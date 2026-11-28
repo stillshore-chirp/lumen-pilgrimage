@@ -91,8 +91,24 @@ export interface UIHostPort {
 
 export interface UIFeatureBinding {
   readonly featureId: string;
-  /** Static option identity, never user input or a media/session value. */
+  /** Static option or composed-part identity, never input or a media/session value. */
   readonly option?: string;
+}
+
+export interface UISceneInteraction {
+  readonly targetId: string;
+  readonly trigger: 'interact' | 'grab';
+  readonly effect: { readonly kind: 'direct' } | { readonly kind: 'opens-section'; readonly sectionId: string };
+  readonly reach: {
+    readonly metric: 'horizontal-point' | 'horizontal-opening' | 'ray-distance';
+    readonly maxDistance: number;
+    readonly roomIds?: readonly string[];
+    readonly conditions: readonly ('inside-room' | 'front-of-mount' | 'not-behind-view' | 'north-of-sliding-leaf' | 'not-opening-while-occupied')[];
+  };
+  readonly selection?: {
+    readonly scope: 'source-group' | 'residence-world';
+    readonly policy: 'nearest' | 'first-match' | 'residence-priority';
+  };
 }
 
 /** Metadata from the same definitions that register actual operations. */
@@ -107,6 +123,8 @@ export interface UIOperationDescriptor {
   readonly invokes: boolean;
   readonly sensitive?: true;
   readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly browserPreparation?: 'capture' | 'screening-files' | 'connection-code';
+  readonly sceneInteraction?: UISceneInteraction;
 }
 
 export interface UICatalogEntry extends UIOperationDescriptor {

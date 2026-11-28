@@ -14,10 +14,47 @@ import { RESIDENCE_BALCONY_DOOR, RESIDENCE_DOORWAYS } from './residencePlan';
 import { createResidenceReflections } from './residenceReflections';
 import { createResidenceShell } from './residenceShell';
 import { createResidenceTheaterLights } from './residenceTheaterLights';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 
 const DOOR_SLIDE_SECONDS = 0.55;
 const DOOR_REACH = 1.12;
 const { e: doorEast, nFrom: doorSouth, nTo: doorNorth } = RESIDENCE_BALCONY_DOOR;
+
+export function describeResidenceBalconyInteraction(): readonly UICatalogEntry[] {
+  const id = 'balcony';
+  return [{ id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+    featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceBalcony',
+    source: 'src/coast/world/residence/ResidenceWorld.ts#loadResidenceScene', routes: [],
+    sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'direct' },
+      reach: { metric: 'horizontal-opening', maxDistance: DOOR_REACH, conditions: ['not-opening-while-occupied'] } } }];
+}
+
+/** Source-owned input definitions only; never scan nearby targets or read state. */
+export function describeResidenceInteractions(sources: readonly {
+  describeInteractions(): readonly UICatalogEntry[];
+}[]): readonly UICatalogEntry[] {
+  return [...sources.flatMap(source => source.describeInteractions()), ...describeResidenceBalconyInteraction()].map(entry => {
+    if (entry.kind !== 'scene-input' || entry.surface !== 'scene-input' || !entry.invokes) {
+      throw new Error('Residence input definitions must be actionable scene inputs');
+    }
+    const interaction = entry.sceneInteraction;
+    if (!interaction) throw new Error('Residence input definition is missing interaction metadata');
+    return {
+      id: entry.id, kind: 'scene-input', surface: 'scene-input', invokes: true,
+      featureBindings: entry.featureBindings.map(binding => ({ featureId: binding.featureId })),
+      adapter: entry.adapter, source: entry.source,
+      routes: interaction.effect.kind === 'opens-section'
+        ? [{ kind: 'device', sectionId: interaction.effect.sectionId, entry: 'local' }] : [],
+      sceneInteraction: { targetId: interaction.targetId, trigger: interaction.trigger,
+        effect: interaction.effect.kind === 'direct' ? { kind: 'direct' }
+          : { kind: 'opens-section', sectionId: interaction.effect.sectionId },
+        reach: { metric: interaction.reach.metric, maxDistance: interaction.reach.maxDistance,
+          conditions: [...interaction.reach.conditions],
+          ...(interaction.reach.roomIds ? { roomIds: [...interaction.reach.roomIds] } : {}) },
+        selection: { scope: 'residence-world', policy: 'residence-priority' } },
+    };
+  });
+}
 
 function northDistanceToDoor(z: number): number {
   return Math.max(doorSouth + z, -z - doorNorth, 0);
@@ -68,6 +105,7 @@ export async function loadResidenceScene(): Promise<ExplorationScene> {
     audio: new ResidenceAudio({ balconyDoor: () => door, doorOpenness: shell.doors.opennessFor,
       appliances: furniture.appliances.audioSources }),
     residenceControls: [...lighting.sections, ...curtainControls, ...furniture.appliances.sections],
+    sceneOperations: describeResidenceInteractions([lighting, curtains, shell.doors, shoji, furniture.appliances]),
     interaction: {
       label(position, facing) {
         const distance = Math.hypot(position.x - doorEast, northDistanceToDoor(position.z));

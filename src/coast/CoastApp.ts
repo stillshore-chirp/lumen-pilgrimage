@@ -29,6 +29,7 @@ import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
 import { bindWorldLightingControl, worldLightingChoices, type WorldLightingControl } from './WorldLightingControl';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
+import type { UICatalogEntry } from './ui/ExplorationCommands';
 import './coast.css';
 
 const qualitySettings = {
@@ -75,6 +76,7 @@ export type ExplorationScene = {
   readonly audio: ExplorationAudio;
   readonly interaction?: ExplorationInteraction;
   readonly residenceControls?: readonly ResidenceControlSection[];
+  readonly sceneOperations?: readonly UICatalogEntry[];
   readonly cinemaControls?: CinemaControls;
   readonly lakeSettings?: LakeSettings;
   readonly lakeKoto?: LakeKotoControls;

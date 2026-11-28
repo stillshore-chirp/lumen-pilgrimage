@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { applianceTime, createApplianceCycle } from './residenceApplianceCycle';
-import type { UIAvailability } from '../../ui/ExplorationCommands';
+import type { UIAvailability, UICatalogEntry } from '../../ui/ExplorationCommands';
 import type { ResidenceControl, ResidenceControlSection } from '../../ResidenceControlTypes';
 import type { FurnitureModel } from './residenceFurnitureModel';
 import type { ResidenceMaterials } from './residenceMaterials';
@@ -59,6 +59,19 @@ export class ResidenceAppliances {
 
   get sections(): readonly ApplianceSection[] { return this.panels; }
   get audioSources(): readonly ResidenceApplianceAudioSource[] { return this.sources; }
+
+  describeInteractions(): readonly UICatalogEntry[] {
+    return this.nearbyFixtures.map(({ section }) => {
+      const id = `open-device.${section.id}`;
+      return { id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+        featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceAppliances',
+        source: 'src/coast/world/residence/residenceAppliances.ts#ResidenceAppliances',
+        routes: [{ kind: 'device', sectionId: section.id, entry: 'local' }],
+        sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'opens-section', sectionId: section.id },
+          reach: { metric: 'horizontal-point', maxDistance: interactionReach, roomIds: [section.location.roomId], conditions: ['inside-room'] },
+          selection: { scope: 'source-group', policy: 'nearest' } } };
+    });
+  }
 
   nearby(position: Point): { distance: number; label: string; sectionId: string } | null {
     let nearest = null;

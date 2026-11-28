@@ -12,6 +12,7 @@ import type { ResidenceMaterials } from './residenceMaterials';
 import { RESIDENCE_ROOMS, type ResidenceRect, type ResidenceRoom } from './residencePlan';
 import { FurnitureModel } from './residenceFurnitureModel';
 import type { createResidenceTheaterLights } from './residenceTheaterLights';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 
 const switchMounts: Readonly<Record<string, readonly [east: number, north: number, heading: number]>> = {
   LD: [11.072, 4.78, Math.PI / 2],
@@ -64,6 +65,7 @@ function createLightingSwitches(materials: ResidenceMaterials) {
     const sources = mainFixtures.length ? mainFixtures : roomFixtures;
 
     return [{
+      id: `light-switch.${room.id}`, roomId: room.id,
       candidate(position: THREE.Vector3) {
         const dx = position.x - east;
         const dz = position.z + north;
@@ -77,6 +79,17 @@ function createLightingSwitches(materials: ResidenceMaterials) {
   plates.finish();
   return {
     group: plates.group,
+    describeInteractions(): readonly UICatalogEntry[] {
+      return switches.map(({ id, roomId }) => ({
+        id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+        featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceLighting',
+        source: 'src/coast/world/residence/residenceLighting.ts#createLightingSwitches', routes: [],
+        sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'direct' },
+          reach: { metric: 'horizontal-point', maxDistance: switchReach, roomIds: [roomId],
+            conditions: ['inside-room', 'front-of-mount'] },
+          selection: { scope: 'source-group', policy: 'nearest' } },
+      }));
+    },
     nearby(position: THREE.Vector3) {
       let nearest: ReturnType<(typeof switches)[number]['candidate']> = null;
       for (const { candidate } of switches) {
@@ -394,6 +407,7 @@ export function createResidenceLighting(scene: THREE.Scene, materials: Residence
     ...fabricLamps,
     { room: '05', id: '05-desk' },
   ].map(({ room, id }) => ({
+    id: `lamp.${id}`,
     room: RESIDENCE_ROOMS.find(candidate => candidate.id === room)!,
     source: fixtureById.get(id)!,
   }));
@@ -587,6 +601,17 @@ export function createResidenceLighting(scene: THREE.Scene, materials: Residence
     },
     sections,
     nearby,
+    describeInteractions(): readonly UICatalogEntry[] {
+      return [...switches.describeInteractions(), ...localLamps.map(({ id, room }) => ({
+        id: `residence.local.${id}`, kind: 'scene-input' as const, surface: 'scene-input' as const, invokes: true,
+        featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceLighting',
+        source: 'src/coast/world/residence/residenceLighting.ts#createResidenceLighting', routes: [],
+        sceneInteraction: { targetId: id, trigger: 'interact' as const, effect: { kind: 'direct' as const },
+          reach: { metric: 'horizontal-point' as const, maxDistance: lampReach, roomIds: [room.id],
+            conditions: ['inside-room' as const, 'not-behind-view' as const] },
+          selection: { scope: 'source-group' as const, policy: 'nearest' as const } },
+      }))];
+    },
     get artificialLightingMode(): WorldLightingState {
       return individuallyAdjusted ? 'custom' : lightingMode;
     },

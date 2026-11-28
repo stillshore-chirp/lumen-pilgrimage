@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FurnitureModel } from './residenceFurnitureModel';
 import type { ResidenceMaterials } from './residenceMaterials';
 import { RESIDENCE_BALCONY_DOOR, RESIDENCE_ROOMS, type ResidenceRect } from './residencePlan';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 
 type Mount = readonly [east: number, north: number, heading: number];
 
@@ -238,6 +239,7 @@ export function createResidenceCurtains(m: ResidenceMaterials) {
     for (const panel of panels) panel.update(openness);
 
     return {
+      id: `curtain.${id}`, roomId: id,
       section: {
         id: `curtains-${id}`, title: displayLabel ?? label, category: 'curtains' as const,
         location: { roomId: id, markers: tracks.map(({ mount: [e, n, angle], length }): ResidenceRect => {
@@ -287,6 +289,17 @@ export function createResidenceCurtains(m: ResidenceMaterials) {
     group,
     sections: controllers.map(controller => controller.section),
     daylight: controllers.map(controller => controller.daylight),
+    describeInteractions(): readonly UICatalogEntry[] {
+      return controllers.map(({ id, roomId }) => ({
+        id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+        featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceCurtains',
+        source: 'src/coast/world/residence/residenceCurtains.ts#createResidenceCurtains', routes: [],
+        sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'direct' },
+          reach: { metric: 'horizontal-point', maxDistance: SWITCH_REACH, roomIds: [roomId],
+            conditions: ['inside-room', 'front-of-mount'] },
+          selection: { scope: 'source-group', policy: 'first-match' } },
+      }));
+    },
     nearby(position: THREE.Vector3) {
       for (const controller of controllers) {
         const candidate = controller.candidate(position);
