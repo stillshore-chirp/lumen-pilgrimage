@@ -159,7 +159,6 @@ export class ExplorationViews {
       const navigation = select(preferencePages.map(page => `nav.preferences.${page}`));
       controls = [...navigation, ...select(route.page === 'display' ? ['settings.quality', 'settings.fov', 'settings.fov.reset', 'settings.uiScale']
         : route.page === 'xr' ? ['xr.session.entry'] : ['exploration.flight', 'exploration.posture', 'help.exploration'])];
-      status = route.page === 'xr' ? [this.context.xrState().status].filter(Boolean) : [];
     } else if (route.kind === 'watch' || route.kind === 'browser-preparation') {
       title = '映像を見る'; breadcrumb.push(title);
       const page = route.kind === 'watch' ? route.page : route.task === 'screening-files' ? 'screening' : 'source';
@@ -385,8 +384,11 @@ export class ExplorationViews {
     this.register(posture, [{ kind: 'preferences', page: 'controls' }], undefined, 'choice',
       [{ value: 'standing', label: '標準の視点' }, { value: 'crouch', label: '低い視点' }]);
     this.output('help.exploration', '操作方法', () => 'W A S D 移動 · マウス 視点 · Esc 操作へ · Space ジャンプ · C 低い視点/水中下降 · F 掴む/置く（対象がなければ飛行） · E 近くの設備 · T 移動先。ゲームパッド: 左/右スティック、A ジャンプ、B 水中下降、Y 飛行。', [{ kind: 'preferences', page: 'controls' }]);
-    this.action('xr.session.entry', 'VRを開始', () => c.toggleXR(), () => ({ label: c.xrState().label,
-      availability: c.xrState().availability, busy: c.xrState().busy, status: c.xrState().status }), [{ kind: 'preferences', page: 'xr' }], ['xr.session.entry', 'monitor.xr.entry'], 'transient-user');
+    this.action('xr.session.entry', 'VRを開始', () => c.toggleXR(), () => {
+      const state = c.xrState();
+      return { label: state.label, availability: state.availability, busy: state.busy,
+        status: !state.availability.enabled && state.status === state.availability.reason.message ? undefined : state.status };
+    }, [{ kind: 'preferences', page: 'xr' }], ['xr.session.entry', 'monitor.xr.entry'], 'transient-user');
   }
 
   private defineResidence(): void {

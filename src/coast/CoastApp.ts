@@ -415,7 +415,17 @@ export class CoastApp {
     const retryPrepare = canStart && this.residenceShaders?.state === 'failed';
     const recheck = this.pcVR && state.state === 'unavailable' && isSecureContext && Boolean(navigator.xr);
     const enabled = state.state === 'presenting' || recheck || (canStart && !preparing);
-    const message = preparing ? 'VRの描画を準備しています。' : retryPrepare ? 'VRの描画準備をやり直してください。' : state.message;
+    let message = state.message;
+    if (preparing) message = 'VRの描画を準備しています。';
+    else if (retryPrepare) message = 'VRの描画を準備できませんでした。準備をやり直してください。';
+    else if (recheck) message = 'Meta Horizon Link で Quest を接続し、OpenXR ランタイムを確認してから再確認してください。';
+    else if (this.pcVR && state.state === 'available') {
+      message = 'Quest を Meta Horizon Link で接続したら、Windows の Chrome でこのページの「VRを開始」を押してください。';
+    } else if (this.pcVR && state.state === 'error') {
+      message = `${state.message} Windows の Meta Horizon Link で Quest を接続し、OpenXR ランタイムを確認してください。`;
+    } else if (this.pcVR && state.state === 'unavailable' && isSecureContext) {
+      message = `${state.message} Windows の Chrome でページを開いてください。`;
+    }
     return { label: state.state === 'presenting' ? 'VRを終了' : preparing ? 'VRの描画を準備中' : retryPrepare ? '描画準備をやり直す' : recheck ? 'VRの接続を再確認' : 'VRを開始',
       availability: enabled ? { enabled: true } : { enabled: false, reason: { code: preparing ? 'xr.preparing' : `xr.${state.state}`, message } },
       status: message, busy: state.state === 'starting' || preparing };

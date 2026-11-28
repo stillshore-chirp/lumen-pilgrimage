@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "cd20d57def0dbbc1eeaabf4b4cb595744fc3c8684de1fbce6404fa02dc239a41"
+      "sha256": "c5e384d68fd180b4c3f69d53a081f82e6df4ef54c6e85336b61f13e0f359fff5"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "b8ebe2e30a10a009cefde8285ef755d549764b6cb95008dbec0933f15b120a60"
+      "sha256": "b32b0384df31d89427104f694e22cd36603026a2fde1e4b1b145eca3acaa0156"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -450,7 +450,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "cd20d57def0dbbc1eeaabf4b4cb595744fc3c8684de1fbce6404fa02dc239a41"
+      "sha256": "c5e384d68fd180b4c3f69d53a081f82e6df4ef54c6e85336b61f13e0f359fff5"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -466,7 +466,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "b8ebe2e30a10a009cefde8285ef755d549764b6cb95008dbec0933f15b120a60"
+      "sha256": "b32b0384df31d89427104f694e22cd36603026a2fde1e4b1b145eca3acaa0156"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",

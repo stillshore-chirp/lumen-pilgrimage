@@ -452,7 +452,14 @@ export class ExplorationUIHost implements UIHostPort {
     native.setAttribute('aria-describedby', `${reason.id} ${status.id}`);
     native.addEventListener('focus', () => this.options.onControlFocus?.(initial.id));
     native.addEventListener('pointerenter', () => this.options.onControlFocus?.(initial.id));
-    wrapper.append(reason, status, recovery);
+    if (initial.id === 'xr.session.entry') {
+      const messages = document.createElement('div');
+      messages.setAttribute('role', 'status');
+      messages.setAttribute('aria-live', 'polite');
+      messages.setAttribute('aria-atomic', 'true');
+      messages.append(reason, status);
+      wrapper.append(messages, recovery);
+    } else wrapper.append(reason, status, recovery);
     return { element: wrapper, native, input, output, update: command => {
       const state = command.read();
       const kind = command.semantics.kind;
@@ -485,12 +492,15 @@ export class ExplorationUIHost implements UIHostPort {
       native.setAttribute('aria-busy', String(state.busy === true));
       const optionReasons = command.semantics.kind === 'choice' ? command.semantics.options.flatMap(option =>
         option.availability?.enabled === false ? [`${option.label}: ${option.availability.reason.message}`] : []) : [];
-      reason.textContent = state.availability.enabled ? optionReasons.join(' ') : state.availability.reason.message;
-      reason.hidden = state.availability.enabled && optionReasons.length === 0;
+      const reasonText = state.availability.enabled ? optionReasons.join(' ') : state.availability.reason.message;
+      if (reason.textContent !== reasonText) reason.textContent = reasonText;
+      const reasonHidden = state.availability.enabled && optionReasons.length === 0;
+      if (reason.hidden !== reasonHidden) reason.hidden = reasonHidden;
       recovery.hidden = state.availability.enabled || !state.availability.reason.recoveryCommandId;
       recovery.setAttribute('aria-label', `${state.label}：利用できる方法を開く`);
-      status.textContent = state.status ?? '';
-      status.hidden = !state.status;
+      const statusText = state.status ?? '';
+      if (status.textContent !== statusText) status.textContent = statusText;
+      if (status.hidden !== !state.status) status.hidden = !state.status;
     } };
   }
 

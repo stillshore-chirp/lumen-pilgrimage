@@ -27,6 +27,7 @@ const { EXPLORATION_WORLDS } = await import('../src/coast/coastDestinations.ts')
 const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { CoastControls } = await import('../src/coast/CoastControls.ts');
 const { CoastXR } = await import('../src/coast/CoastXR.ts');
+const { projectImmersiveView } = await import('../src/xr/ImmersiveProjection.ts');
 hooks.deregister();
 
 function fixture(semantics = { kind: 'action' }) {
@@ -556,4 +557,151 @@ test('startup XR binding leaves BODY ready for the first scene keys after delaye
   assert.equal(f.controls.jumpQueued, false, 'The existing closed-HUD restriction is not broadened');
   f.up('KeyW'); f.key('KeyW'); f.frame(); f.up('KeyW');
   assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2);
+});
+
+test('VR guidance appears once for an identical disabled reason and retains distinct preparation, failure and ready details', () => {
+  let current, reads = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined,
+    xrState() { ++reads; return current; }, toggleXR() { assert.fail('Reading VR guidance must not start a session'); },
+  }, { restoreUiScale: false });
+  const host = { element: { style: { setProperty() {} } }, revision: 1, worldRevision: 1, close() {} };
+  const cases = [
+    { label: 'VRへの対応を確認中', availability: { enabled: false, reason: { code: 'xr.checking', message: '対応を確認しています。' } },
+      busy: true, status: '対応を確認しています。', visible: ['対応を確認しています。'] },
+    { label: 'VRの描画を準備中', availability: { enabled: false, reason: { code: 'xr.preparing', message: '描画を準備しています。' } },
+      busy: true, status: '描画を準備しています。', visible: ['描画を準備しています。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.unavailable', message: 'この環境ではVRを利用できません。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: 'この環境ではVRを利用できません。', visible: ['この環境ではVRを利用できません。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.error', message: 'VRを開始できませんでした。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: '接続を確認して、もう一度試してください。', visible: ['接続を確認して、もう一度試してください。', 'VRを開始できませんでした。'] },
+    { label: 'VRを開始', availability: { enabled: true }, busy: false, status: 'ヘッドセットを接続して開始してください。',
+      visible: ['ヘッドセットを接続して開始してください。'] },
+    { label: '描画準備をやり直す', availability: { enabled: true }, busy: false, status: '描画を準備できませんでした。再試行できます。',
+      visible: ['描画を準備できませんでした。再試行できます。'] },
+    { label: 'VRを終了', availability: { enabled: true }, busy: false, status: 'VRで探索しています。', visible: ['VRで探索しています。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.detail', message: '接続を確認してください。' } },
+      busy: false, status: '接続を確認してください。 詳細を開けます。', visible: ['接続を確認してください。 詳細を開けます。', '接続を確認してください。'] },
+  ];
+  for (const item of cases) for (const route of [{ kind: 'watch', page: 'source' }, { kind: 'preferences', page: 'xr' }]) {
+    current = item; reads = 0;
+    const model = views.build(route, host), command = model.controls.find(command => command.id === 'xr.session.entry');
+    assert.ok(command); assert.equal(reads, 0, 'The containing view must not independently read and repeat the command state');
+    assert.deepEqual(model.status, []);
+    const state = command.read();
+    assert.equal(reads, 1, 'Label, availability, pending state and detail come from one current snapshot');
+    assert.equal(state.label, item.label); assert.equal(state.busy, item.busy);
+    assert.equal(state.availability, item.availability, 'The structured reason and recovery reference remain intact');
+    assert.deepEqual([state.status, !state.availability.enabled && state.availability.reason.message].filter(Boolean), item.visible);
+    reads = 0;
+    const projection = projectImmersiveView({ ...model, controls: [command] }, 0, undefined, command.id);
+    assert.equal(reads, 1);
+    assert.deepEqual(projection.rows.filter(row => row.id.startsWith('detail-')).map(row => row.label), [item.label, ...item.visible]);
+    assert.equal(projection.targets.some(target => target.action.kind === 'recovery'),
+      !item.availability.enabled && Boolean(item.availability.reason.recoveryCommandId));
+  }
+});
+
+test('VR status presentation preserves fresh dispatch eligibility, synchronous activation and both catalog feature bindings', () => {
+  let current = { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.unavailable', message: 'VRを利用できません。' } },
+    busy: false, status: 'VRを利用できません。' }, reads = 0, starts = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined,
+    xrState() { ++reads; return current; }, toggleXR() { ++starts; return Promise.resolve(); },
+  }, { restoreUiScale: false });
+  const host = { element: { style: { setProperty() {} } }, revision: 2, worldRevision: 3, close() {} };
+  const catalog = views.registry.catalog(), ids = views.registry.registeredCommandIds();
+  const descriptor = catalog.find(entry => entry.id === 'xr.session.entry');
+  assert.deepEqual(descriptor.featureBindings, [{ featureId: 'xr.session.entry' }, { featureId: 'monitor.xr.entry' }]);
+  assert.equal(descriptor.invokes, true); assert.equal(descriptor.kind, 'action');
+  assert.ok(descriptor.routes.some(route => route.kind === 'preferences' && route.page === 'xr'));
+  for (const page of ['source', 'session']) assert.ok(descriptor.routes.some(route => route.kind === 'watch' && route.page === page));
+  const model = views.build({ kind: 'preferences', page: 'xr' }, host), command = views.registry.get('xr.session.entry');
+  const invocation = { commandId: command.id, source: 'dom', gesture: 'trusted-dom', at: 1,
+    viewId: model.id, viewRevision: model.revision, worldRevision: model.worldRevision };
+  assert.equal(dispatchUICommand(model, command.id, undefined, invocation).reason.code, 'xr.unavailable');
+  assert.equal(starts, 0); assert.equal(reads, 1);
+  current = { label: 'VRを開始', availability: { enabled: true }, busy: false, status: '接続したヘッドセットで開始できます。' };
+  reads = 0;
+  const result = dispatchUICommand(model, command.id, undefined, invocation);
+  assert.equal(result.kind, 'invoked'); assert.equal(starts, 1, 'The trusted input calls the backend before returning a completion');
+  assert.equal(reads, 1); assert.ok(result.completion instanceof Promise);
+  assert.equal(command.activation, 'transient-user');
+  assert.deepEqual(views.registry.catalog(), catalog); assert.deepEqual(views.registry.registeredCommandIds(), ids);
+});
+
+test('the actual VR control owns one polite message region, preserves descriptions and does not mutate repeated messages', t => {
+  class ElementPort {
+    constructor(tagName) { this.tagName = tagName; }
+    children = [];
+    dataset = {};
+    attributes = new Map();
+    writes = [];
+    text = '';
+    concealed = false;
+    append(...children) { for (const child of children) { child.parentElement = this; this.children.push(child); } }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    addEventListener() {}
+    get textContent() { return this.text; }
+    set textContent(value) { this.text = value; this.writes.push(['text', value]); }
+    get hidden() { return this.concealed; }
+    set hidden(value) { this.concealed = value; this.writes.push(['hidden', value]); }
+  }
+  class ButtonPort extends ElementPort {}
+  class InputPort extends ElementPort {}
+  class SelectPort extends ElementPort {}
+  const originals = Object.entries({ document: { createElement: tag => tag === 'button' ? new ButtonPort(tag) : new ElementPort(tag) },
+    HTMLButtonElement: ButtonPort, HTMLInputElement: InputPort, HTMLSelectElement: SelectPort }).map(([name, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    return [name, original];
+  });
+  t.after(() => { for (const [name, original] of originals.reverse()) {
+    if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
+  } });
+  const descendants = element => [element, ...element.children.flatMap(descendants)];
+  let current, reads = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    xrState() { ++reads; return current; }, toggleXR() { assert.fail('Rendering a notification must not start VR'); },
+  }, { restoreUiScale: false });
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { options: {} });
+  const command = views.registry.get('xr.session.entry'), rendered = host.renderControl(command);
+  const elements = descendants(rendered.element), region = elements.find(element => element.getAttribute('role') === 'status');
+  const reason = elements.find(element => element.dataset.uiReason === command.id);
+  const status = elements.find(element => element.dataset.uiCommandStatus === command.id);
+  const recovery = elements.find(element => element.dataset.uiRecovery === command.id);
+  assert.equal(elements.filter(element => element.getAttribute('role') === 'status').length, 1);
+  assert.equal(region.tagName, 'div'); assert.equal(region.getAttribute('aria-live'), 'polite');
+  assert.equal(region.getAttribute('aria-atomic'), 'true'); assert.equal(region.hidden, false);
+  assert.equal(reason.parentElement, region); assert.equal(status.parentElement, region);
+  assert.equal(recovery.parentElement, rendered.element, 'The recovery action must stay outside the noninteractive notification');
+  assert.equal(descendants(region).some(element => element instanceof ButtonPort), false);
+  assert.equal(rendered.native.getAttribute('aria-describedby'), `${reason.id} ${status.id}`);
+  const cases = [
+    { state: { label: 'VRを確認中', availability: { enabled: false, reason: { code: 'xr.checking', message: '対応を確認しています。' } },
+      busy: true, status: '対応を確認しています。' }, visible: ['対応を確認しています。'], disabled: true },
+    { state: { label: 'VRを開始', availability: { enabled: true }, busy: false, status: '接続したヘッドセットで開始できます。' },
+      visible: ['接続したヘッドセットで開始できます。'], disabled: false },
+    { state: { label: 'VRの描画を準備中', availability: { enabled: false, reason: { code: 'xr.preparing', message: '描画を準備しています。' } },
+      busy: true, status: '描画を準備しています。' }, visible: ['描画を準備しています。'], disabled: true },
+    { state: { label: '描画準備をやり直す', availability: { enabled: true }, busy: false, status: '描画を準備できませんでした。再試行できます。' },
+      visible: ['描画を準備できませんでした。再試行できます。'], disabled: false },
+    { state: { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.error', message: 'VRを開始できませんでした。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: '接続を確認して再試行してください。' },
+      visible: ['VRを開始できませんでした。', '接続を確認して再試行してください。'], disabled: true },
+  ];
+  for (const item of cases) {
+    current = item.state; reads = 0; rendered.update(command);
+    assert.equal(reads, 1); assert.equal(rendered.native.disabled, item.disabled);
+    assert.equal(rendered.native.getAttribute('aria-busy'), String(item.state.busy));
+    assert.deepEqual(region.children.filter(element => !element.hidden).map(element => element.textContent), item.visible);
+    const writes = reason.writes.length + status.writes.length;
+    rendered.update(command); rendered.update(command);
+    assert.equal(reason.writes.length + status.writes.length, writes, 'Animation refreshes must not rewrite the same live text or visibility');
+    assert.equal(region.hidden, false, 'The live region remains mounted when reason and status exchange responsibility');
+  }
+  for (const id of ['nav.preferences.xr', 'nav.watch']) {
+    const other = host.renderControl(views.registry.get(id));
+    assert.equal(descendants(other.element).some(element => element.getAttribute('role') === 'status' || element.getAttribute('aria-live')), false,
+      'Other controls must not become competing live announcers');
+  }
 });
