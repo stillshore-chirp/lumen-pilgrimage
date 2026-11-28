@@ -96,8 +96,11 @@ const monitorDefinitions: readonly Definition<MonitorCommandsContext>[] = [
     ({ monitor, hooks }) => { monitor.setPlacementMode(null); hooks.placementChanged?.(); }, 'none', []),
   { descriptor: descriptor('monitor.audio.toggle', 'toggle', 'monitor', true),
     create: ({ monitor }) => ({ id: 'monitor.audio.toggle', activation: 'transient-user', semantics: { kind: 'toggle' },
-      read: () => ({ label: monitor.audioActionLabel, value: monitor.read().audio.requestedOn, availability: monitor.read().audio.toggleAvailability,
-        status: monitor.read().audio.detail, busy: monitor.read().audio.playback === 'starting' }), invoke: () => monitor.toggleAudio() }) },
+      read: () => {
+        const audio = monitor.read().audio;
+        return { label: monitor.audioActionLabel, value: audio.playback === 'on' || audio.playback === 'starting',
+          availability: audio.toggleAvailability, status: audio.detail, busy: audio.playback === 'starting' };
+      }, invoke: () => monitor.toggleAudio() }) },
   { descriptor: descriptor('monitor.audio.volume', 'range', 'monitor', true),
     create: ({ monitor }) => ({ id: 'monitor.audio.volume', activation: 'none', semantics: { kind: 'range', min: 0, max: 100, step: 1, unit: '%' },
       read: () => ({ label: 'モニター音量', value: Math.round(monitor.read().audio.volume * 100), availability: monitorAvailable }),

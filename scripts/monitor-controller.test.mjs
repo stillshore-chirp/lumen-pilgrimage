@@ -22,6 +22,7 @@ const { MonitorSenderController } = await import('../src/monitor/monitorSenderCo
 const { adjustMonitorPlacement } = await import('../src/monitor/monitorPlacement.ts');
 const { MonitorLocalPairing } = await import('../src/monitor/monitorPairing.ts');
 const { createMonitorCommands, createMonitorSenderCommands, monitorOperationDescriptors, monitorSenderOperationDescriptors } = await import('../src/monitor/monitorCommands.ts');
+const { projectImmersiveView } = await import('../src/xr/ImmersiveProjection.ts');
 hooks.deregister();
 
 class TestCanvas extends EventTarget {
@@ -214,6 +215,61 @@ test('sender readonly pairing commands and metadata can be constructed without a
   assert.deepEqual(monitorSenderOperationDescriptors.flatMap(item => item.featureBindings)
     .filter(binding => binding.featureId === 'sender.approval').map(binding => binding.option).sort(), ['allow', 'reject', 'verification']);
   assert.equal(JSON.stringify(descriptors).includes('test-role'), false);
+});
+
+test('audio toggle projects current playback while retaining intent across output restrictions and recovery', () => {
+  const available = Object.freeze({ enabled: true });
+  const unavailable = Object.freeze({ enabled: false, reason: Object.freeze({ code: 'monitor-audio-unavailable', message: '共有音声は停止中です。' }) });
+  const cases = [
+    { name: 'new pairing begins off', requestedOn: false, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
+    { name: 'both output is on', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
+    { name: 'pc-only stops the current control but retains on intent', requestedOn: true, playback: 'unavailable', availability: unavailable, label: 'モニター音声 停止中', pressed: false, output: 'pc' },
+    { name: 'both output restores the retained on intent', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
+    { name: 'source audio loss retains intent without claiming playback', requestedOn: true, playback: 'unavailable', availability: unavailable, label: 'モニター音声 停止中', pressed: false },
+    { name: 'source audio return restores current on state', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
+    { name: 'interrupted playback is not pressed solely because intent remains on', requestedOn: true, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
+    { name: 'starting remains pressed and cancelable', requestedOn: true, playback: 'starting', availability: available, label: 'モニター音声 開始待ち', pressed: true, busy: true },
+    { name: 'canceled start is off', requestedOn: false, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
+    { name: 'failed start can retry without claiming current playback', requestedOn: false, playback: 'retry', availability: available, label: 'モニター音声 オフ', pressed: false },
+    { name: 'retry start is cancelable', requestedOn: true, playback: 'starting', availability: available, label: 'モニター音声 開始待ち', pressed: true, busy: true },
+    { name: 'retry completion is on', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
+    { name: 'ended pairing has no retained on intent', requestedOn: false, playback: 'unavailable', availability: unavailable, label: 'モニター音声 オフ', pressed: false },
+  ];
+  let current;
+  let reads = 0;
+  let toggles = 0;
+  const monitor = {
+    read() { ++reads; return current.snapshot; },
+    get audioActionLabel() { return current.label; },
+    toggleAudio() { ++toggles; return Promise.resolve(); },
+  };
+  const command = createMonitorCommands(monitor).find(item => item.id === 'monitor.audio.toggle');
+  for (const scenario of cases) {
+    const detail = scenario.availability.enabled ? '' : scenario.availability.reason.message;
+    const audio = Object.freeze({ requestedOn: scenario.requestedOn, playback: scenario.playback,
+      senderOutput: scenario.output ?? 'both', toggleAvailability: scenario.availability, detail });
+    current = { label: scenario.label, snapshot: Object.freeze({ audio }) };
+    const before = reads;
+    const state = command.read();
+    assert.equal(reads, before + 1, `${scenario.name}: one coherent domain snapshot`);
+    assert.equal(state.value, scenario.pressed, scenario.name);
+    assert.equal(state.availability, scenario.availability, scenario.name);
+    assert.equal(state.status, detail, scenario.name);
+    assert.equal(state.label, scenario.label, scenario.name);
+    assert.equal(state.busy, scenario.busy === true, scenario.name);
+    assert.equal(audio.requestedOn, scenario.requestedOn, `${scenario.name}: preference is not consumed or changed`);
+    const projection = projectImmersiveView({ id: 'watch.sound', revision: 1, worldRevision: 1, title: '共有音声',
+      breadcrumb: ['操作', '映像を見る'], controls: [command], status: [], close() {} }, 0);
+    const target = projection.targets.find(item => item.id === command.id);
+    assert.equal(target.selected, scenario.pressed, `${scenario.name}: XR uses the same current toggle value`);
+    assert.equal(target.availability, scenario.availability, scenario.name);
+    if (scenario.busy) {
+      assert.equal(state.availability.enabled, true, 'Pending audio remains cancelable');
+      const priorToggles = toggles;
+      command.invoke(undefined, { source: 'xr', gesture: 'xr-select', at: 0, viewId: 'watch.sound', viewRevision: 1, worldRevision: 1, commandId: command.id });
+      assert.equal(toggles, priorToggles + 1, 'Pending audio action still forwards cancellation to its owner');
+    }
+  }
 });
 
 test('XR capture commands request browser preparation without opening a popup', () => {
