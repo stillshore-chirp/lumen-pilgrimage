@@ -628,7 +628,7 @@ test('VR status presentation preserves fresh dispatch eligibility, synchronous a
   assert.deepEqual(views.registry.catalog(), catalog); assert.deepEqual(views.registry.registeredCommandIds(), ids);
 });
 
-test('the actual VR control owns one polite message region, preserves descriptions and does not mutate repeated messages', t => {
+function hostDOMFixture(t) {
   class ElementPort {
     constructor(tagName) { this.tagName = tagName; }
     children = [];
@@ -637,10 +637,23 @@ test('the actual VR control owns one polite message region, preserves descriptio
     writes = [];
     text = '';
     concealed = false;
-    append(...children) { for (const child of children) { child.parentElement = this; this.children.push(child); } }
+    open = false;
+    isConnected = true;
+    scrollTop = 0;
+    style = { setProperty() {} };
+    append(...children) { for (const child of children) { child.remove(); child.parentElement = this; this.children.push(child); } }
+    remove() {
+      if (this.parentElement) this.parentElement.children.splice(this.parentElement.children.indexOf(this), 1);
+      this.parentElement = undefined;
+    }
+    replaceChildren(...children) { for (const child of [...this.children]) child.remove(); this.append(...children); }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     addEventListener() {}
+    focus() { document.activeElement = this; }
+    getClientRects() { return this.hidden ? [] : [{}]; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
     get textContent() { return this.text; }
     set textContent(value) { this.text = value; this.writes.push(['text', value]); }
     get hidden() { return this.concealed; }
@@ -649,7 +662,10 @@ test('the actual VR control owns one polite message region, preserves descriptio
   class ButtonPort extends ElementPort {}
   class InputPort extends ElementPort {}
   class SelectPort extends ElementPort {}
-  const originals = Object.entries({ document: { createElement: tag => tag === 'button' ? new ButtonPort(tag) : new ElementPort(tag) },
+  const document = { body: new ElementPort('body'), createElement: tag => tag === 'button' ? new ButtonPort(tag)
+    : tag === 'input' ? new InputPort(tag) : tag === 'select' ? new SelectPort(tag) : new ElementPort(tag) };
+  document.activeElement = document.body;
+  const originals = Object.entries({ document, Element: ElementPort, HTMLElement: ElementPort,
     HTMLButtonElement: ButtonPort, HTMLInputElement: InputPort, HTMLSelectElement: SelectPort }).map(([name, value]) => {
     const original = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -659,6 +675,11 @@ test('the actual VR control owns one polite message region, preserves descriptio
     if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
   } });
   const descendants = element => [element, ...element.children.flatMap(descendants)];
+  return { document, descendants, ButtonPort };
+}
+
+test('the actual VR control owns one polite message region, preserves descriptions and does not mutate repeated messages', t => {
+  const { descendants, ButtonPort } = hostDOMFixture(t);
   let current, reads = 0;
   const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
     xrState() { ++reads; return current; }, toggleXR() { assert.fail('Rendering a notification must not start VR'); },
@@ -704,4 +725,53 @@ test('the actual VR control owns one polite message region, preserves descriptio
     assert.equal(descendants(other.element).some(element => element.getAttribute('role') === 'status' || element.getAttribute('aria-live')), false,
       'Other controls must not become competing live announcers');
   }
+});
+
+test('the actual host keeps one entry and one ordered dock while moving the shared workspace through editing and modal exits', t => {
+  const { document, descendants } = hostDOMFixture(t);
+  let mode = null, releases = 0;
+  const done = { id: 'monitor.placement.done', activation: 'none', semantics: { kind: 'action' },
+    read: () => ({ label: '配置を完了', availability: { enabled: true } }), invoke() {} };
+  const host = new ExplorationUIHost({ canvas: {},
+    worldLabel: () => '探索', movementLabel: () => '歩行', summary: () => '共有を視聴中',
+    appliedQuality: () => 'light', pendingQuality: () => undefined,
+    beforeOpen() { ++releases; mode = null; }, beforeClose() { ++releases; mode = null; },
+    onRoute(route) { if (route.kind !== 'watch' || route.page !== 'placement') mode = null; },
+    isEditing: () => mode !== null, isImmersive: () => false, lockView() {}, prepareBrowser() {},
+    buildView: route => ({ id: route.kind === 'watch' ? `watch.${route.page}` : route.kind,
+      title: '操作', revision: host.revision, worldRevision: host.worldRevision, breadcrumb: [], status: [],
+      controls: route.kind === 'watch' && route.page === 'placement' ? [done] : [], close: () => host.close() }),
+  });
+  document.body.append(host.element);
+  const initial = descendants(host.element), dock = initial.find(element => 'uiSceneDock' in element.dataset);
+  const hud = initial.find(element => 'uiHud' in element.dataset), bar = initial.find(element => 'uiEditBar' in element.dataset);
+  const entry = initial.find(element => 'uiEntry' in element.dataset), sharedBody = host.body;
+  assert.deepEqual(dock.children, [bar, hud]); assert.equal(bar.parentElement, hud.parentElement);
+  assert.ok('uiEditScroll' in bar.dataset); assert.equal(bar.hidden, true);
+  assert.equal(host.dialog.parentElement, host.element, 'The one native modal remains outside the scene dock');
+  const assertIdentities = () => {
+    const nodes = descendants(host.element);
+    for (const hook of ['uiSceneDock', 'uiHud', 'uiEditBar', 'uiEditScroll', 'uiEntry']) {
+      assert.equal(nodes.filter(element => hook in element.dataset).length, 1, hook);
+    }
+    assert.equal(nodes.find(element => 'uiEntry' in element.dataset), entry);
+    assert.deepEqual(dock.children, [bar, hud]); assert.equal(host.body, sharedBody);
+  };
+  host.open({ kind: 'watch', page: 'display' }, entry);
+  assert.equal(host.dialog.open, true); assert.equal(sharedBody.parentElement, host.dialog); assertIdentities();
+  for (const nextMode of ['move', 'rotate', 'scale']) {
+    mode = nextMode; host.push({ kind: 'watch', page: 'placement' });
+    assert.equal(mode, nextMode); assert.equal(host.dialog.open, false); assert.equal(bar.hidden, false);
+    assert.equal(sharedBody.parentElement, bar); assert.equal(document.activeElement, bar);
+    assert.equal(descendants(bar).filter(element => element.dataset.uiControl === done.id).length, 1);
+    assertIdentities();
+    host.push({ kind: 'home' });
+    assert.equal(mode, null); assert.equal(host.dialog.open, true); assert.equal(bar.hidden, true);
+    assert.equal(sharedBody.parentElement, host.dialog); assertIdentities();
+  }
+  mode = 'move'; host.push({ kind: 'watch', page: 'placement' }); host.close();
+  assert.equal(mode, null); assert.equal(host.active, false); assert.equal(bar.hidden, true);
+  assert.equal(document.activeElement, entry); assertIdentities();
+  assert.equal(releases, 2, 'Scene input ownership still releases on the original Open and Close boundaries');
+  host.dispose(); assert.equal(document.body.children.includes(host.element), false);
 });

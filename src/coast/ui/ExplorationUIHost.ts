@@ -80,6 +80,7 @@ export class ExplorationUIHost implements UIHostPort {
   private readonly entry = button('操作');
   private readonly sessionBar = document.createElement('div');
   private readonly sessionSummary = document.createElement('span');
+  private readonly sceneDock = document.createElement('div');
   private readonly editBar = document.createElement('section');
   private readonly controls = new Map<string, RenderedControl>();
   private readonly events = new AbortController();
@@ -97,6 +98,7 @@ export class ExplorationUIHost implements UIHostPort {
     this.element.className = 'coast-ui';
     const hud = document.createElement('div');
     hud.className = 'exploration-hud';
+    hud.dataset.uiHud = '';
     const row = document.createElement('div');
     row.className = 'exploration-hud-row';
     const place = document.createElement('div');
@@ -146,6 +148,8 @@ export class ExplorationUIHost implements UIHostPort {
     this.body.append(this.viewStatus, this.controlGrid);
     this.dialog.append(header, this.body);
     this.editBar.className = 'exploration-edit-bar';
+    this.editBar.dataset.uiEditBar = '';
+    this.editBar.dataset.uiEditScroll = '';
     this.editBar.tabIndex = -1;
     this.editBar.setAttribute('aria-label', 'モニターの配置編集');
     this.editBar.hidden = true;
@@ -160,7 +164,10 @@ export class ExplorationUIHost implements UIHostPort {
       if (files.length) this.selectFiles?.(files);
       this.refresh();
     }, { signal: this.events.signal });
-    this.element.append(hud, this.dialog, this.editBar, this.fileInput);
+    this.sceneDock.className = 'exploration-scene-dock';
+    this.sceneDock.dataset.uiSceneDock = '';
+    this.sceneDock.append(this.editBar, hud);
+    this.element.append(this.sceneDock, this.dialog, this.fileInput);
     this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close(); }, { signal: this.events.signal });
     this.dialog.addEventListener('keydown', event => this.trapFocus(event), { signal: this.events.signal });
     this.refreshHud();

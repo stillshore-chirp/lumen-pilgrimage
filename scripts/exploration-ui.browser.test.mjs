@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
+import { installSimulatedXR } from './simulated-xr.mjs';
 import {
-  backWorkspace, closeWorkspace, currentView, openHome, openPurpose, openView,
-  prepareNativeSelectKey, requireView, setQuality, uiControl, workspace,
+  backWorkspace, closeWorkspace, currentView, exitXR, openHome, openPurpose, openView,
+  prepareNativeSelectKey, requireView, setQuality, startXR, travelTo, uiControl, workspace,
 } from './exploration-ui-helpers.mjs';
 
 const timeout = 90_000;
@@ -581,3 +583,261 @@ test('automatic tab zoom changes the browser layout and returns to the same task
   } finally { await changeZoom(1); }
   assert.deepEqual(errors, []);
 });
+
+test('connected placement keeps the scene entry reachable through scaling, keyboard scrolling and every exit',
+  { timeout: 180_000 }, async t => {
+    const { page, errors } = await newPage(t);
+    await page.addInitScript(observePeers);
+    await page.addInitScript(installSimulatedXR);
+    await page.reload({ waitUntil: 'commit' });
+    await page.locator('[data-ui-entry]').waitFor();
+    await page.waitForFunction(() => Boolean(window.explorationUIProbe.camera));
+    const sender = await context.newPage();
+    t.after(() => sender.close());
+    sender.on('pageerror', () => errors.push('sender page error'));
+    await sender.addInitScript(installSyntheticCapture);
+    await sender.addInitScript(observePeers);
+    await sender.goto(`${origin}/?monitor=sender`, { waitUntil: 'commit' });
+    await requestPairing(sender, page);
+    await sender.getByRole('button', { name: 'この視聴先を許可', exact: true }).click();
+    await waitForVideo(page, 1);
+    await page.bringToFront();
+    assert.equal(await sender.evaluate(() => window.captureFixture.activeGesture), true);
+    const media = await page.evaluateHandle(() => {
+      const video = document.querySelector('[data-monitor-video]');
+      return { video, stream: video.srcObject, tracks: video.srcObject.getTracks(), peer: window.monitorPeers[0] };
+    });
+    const dock = page.locator('[data-ui-scene-dock]');
+    const hud = page.locator('[data-ui-hud]');
+    const bar = page.locator('[data-ui-edit-bar]');
+    const scroll = page.locator('[data-ui-edit-scroll]');
+    const entry = page.locator('[data-ui-entry]');
+    const canvas = page.locator('canvas.coast-view');
+    const edit = uiControl(page, 'monitor.display.edit');
+    const point = () => page.evaluate(() => window.explorationUIProbe.camera);
+    const distance = (a, b) => Math.hypot(...a.map((value, index) => value - b[index]));
+    const browserZoom = () => zoomWorker.evaluate(async url => {
+      const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
+      if (!tab?.id) throw new Error('Owned placement tab unavailable');
+      return chrome.tabs.getZoom(tab.id);
+    }, page.url());
+    const liveMedia = async () => {
+      assert.equal(await media.evaluate(before => {
+        const video = document.querySelector('[data-monitor-video]');
+        return video === before.video && video.srcObject === before.stream && !video.paused
+          && window.monitorPeers.length === 1 && window.monitorPeers[0] === before.peer
+          && before.peer.connectionState === 'connected' && before.tracks.length === before.stream.getTracks().length
+          && before.tracks.every(track => before.stream.getTracks().includes(track) && track.readyState === 'live');
+      }), true, 'The same video, peer, stream and live tracks survive UI, world and XR transitions');
+      const time = await media.evaluate(before => before.video.currentTime);
+      await page.waitForFunction(({ before, time }) => before.video.currentTime > time + .03, { before: media, time });
+    };
+    const setProductScale = async percent => {
+      await openView(page, 'preferences.display');
+      await uiControl(page, 'settings.uiScale').selectOption(percent);
+      assert.equal(await uiControl(page, 'settings.uiScale').inputValue(), percent);
+      await closeWorkspace(page);
+    };
+    const beginPlacement = async () => {
+      assert.equal(await page.locator('.exploration-session-bar').isVisible(), true,
+        'The connected session summary is present before editing changes the HUD presentation');
+      await openView(page, 'watch.display');
+      assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+      await edit.click();
+      await bar.waitFor({ state: 'visible' });
+      assert.equal(await workspace(page).isVisible(), false);
+      assert.equal(await canvas.evaluate(node => node.classList.contains('monitor-editing')), true);
+      assert.equal(await uiControl(bar, 'monitor.placement.mode').inputValue(), 'move');
+      await liveMedia();
+    };
+    const placementGeometry = async () => {
+      assert.equal(await dock.count(), 1);
+      assert.equal(await hud.count(), 1);
+      assert.equal(await bar.count(), 1);
+      assert.equal(await entry.count(), 1, 'Editing retains the same single global entry');
+      const geometry = await dock.evaluate(node => {
+        const bar = node.querySelector('[data-ui-edit-bar]');
+        const hud = node.querySelector('[data-ui-hud]');
+        const entry = node.querySelector('[data-ui-entry]');
+        const rect = element => {
+          const box = element.getBoundingClientRect();
+          return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom };
+        };
+        const box = entry.getBoundingClientRect();
+        const center = [box.x + box.width / 2, box.y + box.height / 2];
+        return { bar: rect(bar), hud: rect(hud), entry: rect(entry), center,
+          ownsChildren: bar.parentElement === node && hud.parentElement === node,
+          barBeforeHud: Boolean(bar.compareDocumentPosition(hud) & Node.DOCUMENT_POSITION_FOLLOWING),
+          hit: entry.contains(document.elementFromPoint(...center)),
+          scroll: { client: bar.clientHeight, extent: bar.scrollHeight, top: bar.scrollTop }, viewport: [innerWidth, innerHeight] };
+      });
+      assert.equal(geometry.ownsChildren && geometry.barBeforeHud, true);
+      assert.ok(geometry.bar.height > 0 && geometry.hud.height > 0);
+      assert.ok(geometry.bar.bottom <= geometry.hud.y + .5, 'The real edit scrollport does not overlap the HUD');
+      assert.ok(geometry.center.every((value, index) => value >= 0 && value < geometry.viewport[index]));
+      assert.equal(geometry.hit, true, 'The entry center hits the real entry, rather than an edit-bar overlay');
+      assert.ok(geometry.entry.width >= 44 && geometry.entry.height >= 44);
+      return geometry;
+    };
+    const focusedControlVisible = async control => {
+      assert.equal(await control.evaluate(node => node === document.activeElement), true);
+      assert.equal(await control.evaluate(node => {
+        const viewport = node.closest('[data-ui-edit-scroll]');
+        const box = node.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        const outline = Math.max(0, Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset));
+        return box.top - outline >= bounds.top - .5 && box.bottom + outline <= bounds.bottom + .5
+          && box.left - outline >= bounds.left - .5 && box.right + outline <= bounds.right + .5
+          && box.top >= 0 && box.bottom <= innerHeight
+          && node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }), true, 'Keyboard scrolling fully reveals the active control and its focus outline inside the edit scrollport');
+      await placementGeometry();
+    };
+    const noHeldMovement = async () => {
+      await frames(page, 4);
+      const before = await point();
+      await frames(page, 8);
+      assert.ok(distance(await point(), before) < .002, 'An input held before leaving editing does not carry into the scene');
+    };
+    const sceneInputWorks = async () => {
+      await canvas.focus();
+      const before = await point();
+      await page.keyboard.down('w');
+      try {
+        await page.waitForFunction(before => Math.hypot(...window.explorationUIProbe.camera.map((value, index) => value - before[index])) > .05, before);
+      } finally { await page.keyboard.up('w'); }
+    };
+    try {
+      await closeWorkspace(page);
+      assert.equal(await browserZoom(), 1);
+      const initialDpr = (await metrics(page)).dpr;
+      for (const viewport of [{ width: 320, height: 300 }, { width: 1280, height: 720 }, { width: 3840, height: 2160 }]) {
+        await page.setViewportSize(viewport);
+        let baseFont;
+        for (const percent of ['100', '150', '200']) {
+          await setProductScale(percent);
+          const measured = await metrics(page);
+          assert.deepEqual(measured.inner, [viewport.width, viewport.height]);
+          assert.equal(measured.dpr, initialDpr, 'Product scaling does not emulate DPR');
+          assert.equal(await browserZoom(), 1, 'This matrix changes product scale, not browser zoom');
+          await beginPlacement();
+          const font = await entry.evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
+          if (percent === '100') baseFont = font;
+          assert.ok(font >= baseFont * Number(percent) / 100 - 1, 'The actual entry text responds to product scaling');
+          const first = uiControl(bar, 'monitor.placement.mode');
+          const done = uiControl(bar, 'monitor.placement.done');
+          const controls = bar.locator('button:enabled, select:enabled, input:enabled');
+          await bar.focus();
+          await page.keyboard.press('Tab');
+          await focusedControlVisible(first);
+          const firstGeometry = await placementGeometry();
+          if (viewport.width === 320 && percent === '200') await capture(page, 'ui-placement-320x300-scale200-first', {
+            condition: 'connected editing; CSS viewport and product scale; browser zoom100', percent, metrics: measured, geometry: firstGeometry,
+          });
+          const count = await controls.count();
+          assert.ok(count > 2 && count < 40);
+          for (let index = 1; index < count; index++) await page.keyboard.press('Tab');
+          await focusedControlVisible(done);
+          const lastGeometry = await placementGeometry();
+          assert.equal(await scroll.evaluate(node => node === node.closest('[data-ui-edit-bar]')), true,
+            'The bounded edit bar itself owns scrolling');
+          if (lastGeometry.scroll.extent > lastGeometry.scroll.client + 1) assert.ok(lastGeometry.scroll.top > 0);
+          await capture(page, `ui-placement-${viewport.width}x${viewport.height}-scale${percent}-last`, {
+            condition: 'connected editing; keyboard first-to-last; product scale distinct from DPR/browser zoom',
+            percent, metrics: measured, firstGeometry, lastGeometry,
+          });
+          await page.keyboard.press('Enter');
+          await requireView(page, 'watch.display');
+          assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+          assert.equal(await edit.evaluate(node => node === document.activeElement), true);
+          await closeWorkspace(page);
+          for (const position of ['first', 'last']) {
+            await beginPlacement();
+            await bar.focus();
+            await page.keyboard.press('Tab');
+            if (position === 'last') for (let index = 1; index < count; index++) await page.keyboard.press('Tab');
+            await focusedControlVisible(position === 'first' ? first : done);
+            await entry.click();
+            await requireView(page, 'home');
+            assert.equal(await bar.isVisible(), false);
+            assert.equal(await canvas.evaluate(node => node.classList.contains('monitor-editing')), false);
+            const before = await point();
+            await page.keyboard.press('w');
+            await page.evaluate(() => { window.explorationUIProbe.pad.axes = [1, -1, 1, 0]; });
+            await frames(page, 6);
+            await page.evaluate(() => { window.explorationUIProbe.pad.axes = [0, 0, 0, 0]; });
+            assert.ok(distance(await point(), before) < .002, 'Opening Home excludes scene locomotion');
+            assert.equal(await page.evaluate(() => document.pointerLockElement === null), true);
+            await liveMedia();
+            await closeWorkspace(page);
+          }
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await setProductScale('100');
+      for (const exit of ['done', 'escape-canvas', 'escape-select', 'home', 'close', 'world', 'xr']) {
+        await canvas.focus();
+        const moving = await point();
+        await page.keyboard.down('w');
+        try {
+          await page.waitForFunction(before => Math.hypot(...window.explorationUIProbe.camera.map((value, index) => value - before[index])) > .05, moving);
+          await beginPlacement();
+          const before = await point();
+          await frames(page, 6);
+          assert.ok(distance(await point(), before) < .002, 'Editing releases the actual scene input while its native key remains held');
+          if (exit === 'done') await uiControl(bar, 'monitor.placement.done').click();
+          else if (exit.startsWith('escape')) {
+            if (exit === 'escape-canvas') await canvas.focus();
+            else {
+              // Focus alone leaves the native select popup closed; Escape belongs to editing.
+              await uiControl(bar, 'monitor.placement.mode').focus();
+              assert.equal(await uiControl(bar, 'monitor.placement.mode').evaluate(node => node === document.activeElement), true);
+            }
+            await page.keyboard.press('Escape');
+          } else {
+            await entry.click();
+            await requireView(page, 'home');
+            if (exit === 'close') await closeWorkspace(page);
+            else if (exit === 'world') await travelTo(page, { world: 'overlook', place: 'east-terrace' });
+            else if (exit === 'xr') {
+              await startXR(page);
+              await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+              const head = await page.evaluate(() => [0, 320].map(eye => window.xrFixture.eyePoses[eye]).reduce((a, eye) =>
+                a.map((value, index) => value + [eye.x, eye.y, eye.z][index] / 2), [0, 0, 0]));
+              await page.evaluate(() => window.xrFixture.mutate({ frames: 8 }));
+              const after = await page.evaluate(() => [0, 320].map(eye => window.xrFixture.eyePoses[eye]).reduce((a, eye) =>
+                a.map((value, index) => value + [eye.x, eye.y, eye.z][index] / 2), [0, 0, 0]));
+              assert.ok(distance(after, head) < .002, 'A held desktop key does not become XR locomotion');
+              await exitXR(page);
+            }
+          }
+          if (exit === 'done' || exit.startsWith('escape')) {
+            await requireView(page, 'watch.display');
+            assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+            assert.equal(await edit.evaluate(node => node === document.activeElement), true);
+            assert.equal(await workspace(page).isVisible(), true, 'A single editing Escape does not also cancel the dialog');
+          }
+          assert.equal(await bar.isVisible(), false);
+          assert.equal(await canvas.evaluate(node => node.classList.contains('monitor-editing')), false);
+          if (await workspace(page).isVisible()) await closeWorkspace(page);
+          await noHeldMovement();
+        } finally { await page.keyboard.up('w'); }
+        await liveMedia();
+        await sceneInputWorks();
+        if (exit === 'world') await travelTo(page, { world: 'coast', place: 'inlet' });
+      }
+      await openView(page, 'watch.display');
+      assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+      await liveMedia();
+      await closeWorkspace(page);
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.keyboard.up('w');
+      await page.evaluate(() => { window.explorationUIProbe.pad.axes = [0, 0, 0, 0]; });
+      await media.dispose();
+      if (!sender.isClosed()) {
+        const stop = sender.getByRole('button', { name: '共有を停止', exact: true });
+        if (await stop.isVisible()) await stop.click();
+      }
+    }
+  });
