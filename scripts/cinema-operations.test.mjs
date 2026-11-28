@@ -50,12 +50,17 @@ test('cinema safe metadata binds mode choices to all nine operation leaves and c
 });
 
 test('service and emergency recover to the actual registered mode choice without choosing a value', async () => {
-  const { registerHooks } = await import('node:module');
+  const { registerHooks, stripTypeScriptTypes } = await import('node:module');
   const src = new URL('../src/', import.meta.url).href;
   const hook = registerHooks({ resolve(specifier, context, nextResolve) {
     if (specifier.endsWith('.css')) return { url: 'data:text/javascript,export {};', shortCircuit: true };
     const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
     return nextResolve(internal ? `${specifier}.ts` : specifier, context);
+  }, load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    if (url.startsWith(src) && url.endsWith('.ts') && result.source) return { ...result, format: 'module',
+      source: stripTypeScriptTypes(result.source.toString(), { mode: 'transform' }) };
+    return result;
   } });
   try {
     const { createExplorationOperationCatalog } = await import('../src/coast/ui/ExplorationViews.ts');
