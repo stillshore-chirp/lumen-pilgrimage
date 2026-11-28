@@ -88,11 +88,37 @@ async function sampleRendering(page, quality) {
 }
 
 function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps = false } = {}) {
+  const records = new WeakMap();
   const probe = {
-    context: null, analyser: null, panners: [], pannerTargets: new WeakMap(), delays: [], pad: null,
-    decoded: 0, contexts: 0, resumeGestures: [], graphNodes: 0, graphConnections: 0, sourceStarts: 0, audioFetches: 0,
+    context: null, analyser: null, pannerTargets: new WeakMap(), pad: null,
+    decoded: 0, contexts: 0, resumeGestures: [], sourceStarts: 0, audioFetches: 0, ledger: [],
   };
   window.coastProbe = probe;
+  const current = () => records.get(probe.context);
+  Object.defineProperties(probe, {
+    panners: { get: () => current()?.panners ?? [] },
+    delays: { get: () => current()?.delays ?? [] },
+    graphNodes: { get: () => current()?.nodes.size ?? 0 },
+    graphConnections: { get: () => current()?.connections ?? 0 },
+  });
+  const register = (context, node) => {
+    records.get(context)?.nodes.add(node);
+    return node;
+  };
+  probe.snapshot = () => probe.ledger.map(record => ({
+    id: record.id, state: record.context.state, nodes: record.nodes.size,
+    edges: [...record.edges.values()].reduce((count, edges) => count + edges.length, 0),
+    destinationEdges: [...record.edges.values()].reduce((count, edges) => count
+      + edges.filter(edge => edge.destination === record.context.destination).length, 0),
+    connections: record.connections, sourceStarts: record.sourceStarts,
+    activeSources: [...record.sources.values()].filter(source => source.started && !source.stopped && !source.ended
+      && record.context.state !== 'closed').length,
+    sourceContextsClosed: [...record.sources.keys()].every(source => source.context.state === 'closed'),
+    startsAtClose: record.startsAtClose, startsAfterClose: record.startsAfterClose,
+    sources: record.sources.size, sourcesAtClose: record.sourcesAtClose, sourcesAfterClose: record.sourcesAfterClose,
+    closeCalls: record.closeCalls, resumeCalls: record.resumeGestures.length,
+    decoded: record.decoded, audioFetches: record.audioFetches,
+  }));
   probe.peak = () => {
     const signal = new Float32Array(probe.analyser.fftSize);
     probe.analyser.getFloatTimeDomainData(signal);
@@ -101,13 +127,33 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
   const fetch = window.fetch;
   window.fetch = function (input, ...args) {
     const address = input instanceof Request ? input.url : String(input);
-    if (new URL(address, location.href).pathname.startsWith('/coast-audio/')) probe.audioFetches++;
+    const pathname = new URL(address, location.href).pathname;
+    if (/^\/(?:coast|residence|cinema|atrium|lake)-audio\//.test(pathname)
+      || /^\/coast-overlook\/.*\.(?:ogg|wav)$/.test(pathname)) {
+      probe.audioFetches++;
+      if (current()) current().audioFetches++;
+    }
     return fetch.call(this, input, ...args);
   };
   const nativeSourceStart = AudioBufferSourceNode.prototype.start;
+  const nativeSourceStop = AudioBufferSourceNode.prototype.stop;
   AudioBufferSourceNode.prototype.start = function (...args) {
     probe.sourceStarts++;
-    return nativeSourceStart.apply(this, args);
+    const record = records.get(this.context);
+    if (record) {
+      record.sourceStarts++;
+      if (record.startsAtClose !== null || this.context.state === 'closed') record.startsAfterClose++;
+    }
+    const result = nativeSourceStart.apply(this, args);
+    const source = record?.sources.get(this);
+    if (source) source.started = true;
+    return result;
+  };
+  AudioBufferSourceNode.prototype.stop = function (...args) {
+    const result = nativeSourceStop.apply(this, args);
+    const source = records.get(this.context)?.sources.get(this);
+    if (source) source.stopped = true;
+    return result;
   };
   if (measureFootsteps) {
     const start = AudioBufferSourceNode.prototype.start;
@@ -155,22 +201,37 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
   }
   const NativeAudioContext = window.AudioContext;
   const connect = AudioNode.prototype.connect;
+  const disconnect = AudioNode.prototype.disconnect;
   window.AudioContext = class extends NativeAudioContext {
     constructor(...args) {
       super(...args);
-      probe.contexts++;
+      const record = { id: ++probe.contexts, context: this, nodes: new Set(), edges: new Map(), sources: new Map(),
+        panners: [], delays: [], connections: 0, sourceStarts: 0, startsAtClose: null, startsAfterClose: 0,
+        sourcesAtClose: null, sourcesAfterClose: 0, closeCalls: 0, resumeGestures: [], decoded: 0, audioFetches: 0 };
+      records.set(this, record);
+      probe.ledger.push(record);
       probe.context = this;
-      probe.analyser = this.createAnalyser();
+      probe.analyser = super.createAnalyser();
       probe.analyser.fftSize = 1024;
+      record.analyser = probe.analyser;
       this.testSuspended = blockAudioUntilGesture;
       if (this.testSuspended) void this.suspend();
     }
     get state() {
-      return this.testSuspended ? 'suspended' : super.state;
+      const state = super.state;
+      return this.testSuspended && state !== 'closed' ? 'suspended' : state;
+    }
+    close() {
+      const record = records.get(this);
+      record.closeCalls++;
+      record.startsAtClose ??= record.sourceStarts;
+      record.sourcesAtClose ??= record.sources.size;
+      return super.close();
     }
     async resume() {
       const gesture = blockAudioUntilGesture ? trustedGesture : navigator.userActivation.isActive;
       probe.resumeGestures.push(gesture);
+      records.get(this).resumeGestures.push(gesture);
       if (this.testSuspended && !gesture) {
         await new Promise(resolve => { this.releaseResume = resolve; });
         return;
@@ -179,52 +240,101 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
       this.testSuspended = false;
       this.releaseResume?.();
     }
-    createGain() { probe.graphNodes++; return super.createGain(); }
-    createBiquadFilter() { probe.graphNodes++; return super.createBiquadFilter(); }
-    createBufferSource() { probe.graphNodes++; return super.createBufferSource(); }
+    createGain() { return register(this, super.createGain()); }
+    createBiquadFilter() { return register(this, super.createBiquadFilter()); }
+    createConvolver() { return register(this, super.createConvolver()); }
+    createDynamicsCompressor() { return register(this, super.createDynamicsCompressor()); }
+    createAnalyser() { return register(this, super.createAnalyser()); }
+    createBufferSource() {
+      const source = register(this, super.createBufferSource());
+      const state = { started: false, stopped: false, ended: false };
+      const record = records.get(this);
+      if (record.startsAtClose !== null || this.state === 'closed') record.sourcesAfterClose++;
+      record.sources.set(source, state);
+      source.addEventListener('ended', () => { state.ended = true; });
+      return source;
+    }
     createPanner() {
-      probe.graphNodes++;
-      const panner = super.createPanner();
-      probe.panners.push(panner);
+      const panner = register(this, super.createPanner());
+      records.get(this).panners.push(panner);
       return panner;
     }
     createDelay(...args) {
-      probe.graphNodes++;
-      const delay = super.createDelay(...args);
-      probe.delays.push(delay);
+      const delay = register(this, super.createDelay(...args));
+      records.get(this).delays.push(delay);
       return delay;
     }
     async decodeAudioData(buffer, success, failure) {
       const decoded = await super.decodeAudioData(buffer, success, failure);
       probe.decoded++;
+      records.get(this).decoded++;
       return decoded;
     }
   };
   AudioNode.prototype.connect = function (destination, ...args) {
-    if (this.context === probe.context) probe.graphConnections++;
-    if (destination === probe.context?.destination) {
-      connect.call(this, probe.analyser);
+    const result = connect.call(this, destination, ...args);
+    const record = records.get(this.context);
+    if (record) {
+      record.connections++;
+      const edges = record.edges.get(this) ?? [];
+      const output = args[0] ?? 0, input = args[1] ?? 0;
+      if (!edges.some(edge => edge.destination === destination && edge.output === output && edge.input === input)) {
+        edges.push({ destination, output, input });
+        record.edges.set(this, edges);
+      }
+      if (destination === this.context.destination) connect.call(this, record.analyser);
     }
     if (this instanceof PannerNode) probe.pannerTargets.set(this, destination);
-    return connect.call(this, destination, ...args);
+    return result;
+  };
+  AudioNode.prototype.disconnect = function (...args) {
+    const result = disconnect.apply(this, args);
+    const edges = records.get(this.context)?.edges;
+    if (!edges) return result;
+    const [destination, output, input] = args;
+    const remaining = (edges.get(this) ?? []).filter(edge => {
+      if (!args.length) return false;
+      if (typeof destination === 'number') return edge.output !== destination;
+      return edge.destination !== destination || output !== undefined && edge.output !== output
+        || input !== undefined && edge.input !== input;
+    });
+    if (remaining.length) edges.set(this, remaining); else edges.delete(this);
+    return result;
   };
   Object.defineProperty(navigator, 'getGamepads', {
     value: () => [probe.pad, null, null, null],
   });
 }
 
-async function expectUnusedPreparedAudio(page) {
+async function expectUnusedPreparedAudio(page, { since = 0 } = {}) {
   await page.waitForFunction(() => window.coastProbe.context?.state === 'suspended');
-  const unused = await page.evaluate(() => {
+  const unused = await page.evaluate(since => {
     const probe = window.coastProbe;
-    return { contexts: probe.contexts, state: probe.context.state, peak: probe.peak(),
-      graphNodes: probe.graphNodes, graphConnections: probe.graphConnections,
-      sourceStarts: probe.sourceStarts, decoded: probe.decoded, audioFetches: probe.audioFetches,
-      resumeCalls: probe.resumeGestures.length };
-  });
-  assert.deepEqual(unused, { contexts: 1, state: 'suspended', peak: 0, graphNodes: 0,
-    graphConnections: 0, sourceStarts: 0, decoded: 0, audioFetches: 0, resumeCalls: 0 },
-  'Unused audio preparation stays suspended and silent without beginning its graph, assets, sources or resume');
+    const current = probe.snapshot().find(record => record.id === probe.contexts);
+    return { generated: probe.ledger.length - since, live: probe.snapshot().filter(record => record.state !== 'closed').length,
+      state: current.state, peak: probe.peak(), nodes: current.nodes, edges: current.edges,
+      sourceStarts: current.sourceStarts, decoded: current.decoded, audioFetches: current.audioFetches, resumeCalls: current.resumeCalls };
+  }, since);
+  assert.deepEqual(unused, { generated: 1, live: 1, state: 'suspended', peak: 0, nodes: 0, edges: 0,
+    sourceStarts: 0, decoded: 0, audioFetches: 0, resumeCalls: 0 },
+  'Unused preparation creates only one current suspended silent context without beginning its graph, assets, sources or resume');
+}
+
+async function expectAudioRetirement(page, { generated, live, neverStarted = [] }) {
+  await page.waitForFunction(live => window.coastProbe.snapshot().filter(record => record.state !== 'closed').length === live, live);
+  const ledger = await page.evaluate(() => window.coastProbe.snapshot());
+  assert.equal(ledger.length, generated);
+  assert.equal(ledger.filter(record => record.state !== 'closed').length, live);
+  const retired = ledger.filter(record => record.state === 'closed');
+  assert.ok(retired.every(record => record.destinationEdges === 0 && record.activeSources === 0 && record.sourceContextsClosed
+    && record.closeCalls > 0 && record.startsAtClose === record.sourceStarts && record.startsAfterClose === 0
+    && record.sourcesAtClose === record.sources && record.sourcesAfterClose === 0),
+  'Every retired context is actually closed, disconnected from its output and incapable of later source activity');
+  for (const id of neverStarted) {
+    const record = retired.find(record => record.id === id);
+    assert.ok(record, 'The failed attempt is a retired native context');
+    assert.equal(record.sourceStarts, 0, 'The failed asset attempt never began a source');
+  }
 }
 
 function installProjectionProbe() {
@@ -405,8 +515,10 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
     assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
+    await expectAudioRetirement(page, { generated: 2, live: 1, neverStarted: [1] });
     const graph = () => ({
-      contexts: window.coastProbe.contexts,
+      contexts: window.coastProbe.snapshot().filter(record => record.state !== 'closed').length,
+      contextId: window.coastProbe.contexts,
       contextState: window.coastProbe.context.state,
       decoded: window.coastProbe.decoded,
       delays: window.coastProbe.delays.length,
@@ -416,6 +528,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       ]),
     });
     const initialZ = await page.evaluate(() => {
+      window.coastProbe.originalContext = window.coastProbe.context;
       window.coastProbe.originalPanners = window.coastProbe.panners.slice();
       return window.coastProbe.panners.map(node => node.positionZ.value);
     });
@@ -580,6 +693,10 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(() => Boolean(document.querySelector('[data-ui-movement]')?.textContent) && document.querySelector('[data-ui-movement]').textContent !== '自由飛行');
     await page.evaluate(setPad, { connected: false });
 
+    await expectAudioRetirement(page, { generated: 2, live: 1, neverStarted: [1] });
+    assert.equal(await page.evaluate(() => window.coastProbe.context === window.coastProbe.originalContext), true);
+    assert.equal(await page.evaluate(() => window.coastProbe.contexts), beforeSwitch.contextId,
+      'The same recovered native context survives mix, resume, movement and quality changes');
     await setQuality(page, 'high');
     await page.reload({ waitUntil: 'commit' });
     await page.waitForFunction(width => document.querySelector('canvas.coast-view')?.width === width, lightWidth);
@@ -600,6 +717,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
 
 test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async () => {
   const page = await newPage();
+  let documentHandle;
   const shell = workspace(page);
   const volume = uiControl(shell, 'settings.sound.master');
   const steps = uiControl(shell, 'settings.sound.level.footsteps');
@@ -614,12 +732,15 @@ test('sound settings align and follow fast travel without starting audio on a fr
   async function goTo(label, world) {
     const places = { overlook: 'main-deck', residence: 'living-window', cinema: 'center', coast: 'inlet' };
     await travelTo(page, { world, place: places[world], destinationLabel: label });
+    assert.equal(await page.evaluate(previous => document === previous, documentHandle), true,
+      'Public world travel keeps the same document and its native audio ledger');
   }
 
   await page.addInitScript(installBrowserProbes);
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(url, { waitUntil: 'commit' });
+    documentHandle = await page.evaluateHandle(() => document);
     await openView(page, 'environment.overview');
     assert.equal(await volume.inputValue(), '100');
     assert.equal(await uiControl(shell, 'settings.sound.footsteps').count(), 0);
@@ -671,11 +792,13 @@ test('sound settings align and follow fast travel without starting audio on a fr
     await toggleSound(page, 'environment', { close: false, from: false });
     await expectSoundState(page, 'environment', true);
     await toggleSound(page, 'footsteps', { close: false, from: true });
+    const beforeOverlook = await page.evaluate(() => window.coastProbe.contexts);
     await goTo('中央展望デッキ', 'overlook');
 
     // Observe automatic restoration before another trusted navigation click.
     await page.waitForFunction(() => window.coastProbe.context?.state === 'running');
     assert.equal(await page.evaluate(() => window.coastProbe.context.state), 'running');
+    await expectAudioRetirement(page, { generated: beforeOverlook + 1, live: 1 });
     await openView(page, 'environment.overview');
     assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'true');
     assert.equal(await steps.isVisible(), false);
@@ -692,6 +815,11 @@ test('sound settings align and follow fast travel without starting audio on a fr
     for (const [label, world] of [
       ['リビング南窓', 'residence'], ['中段中央（R09）', 'cinema'], ['入り江の浜', 'coast'],
     ]) {
+      const beforeTravel = await page.evaluate(() => {
+        const probe = window.coastProbe;
+        return { contexts: probe.contexts, sourceStarts: probe.sourceStarts,
+          audioFetches: probe.audioFetches, resumeCalls: probe.resumeGestures.length };
+      });
       await goTo(label, world);
       await openView(page, 'environment.overview');
       await volume.waitFor();
@@ -701,14 +829,22 @@ test('sound settings align and follow fast travel without starting audio on a fr
       assert.equal(await steps.inputValue(), '99');
       assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
       assert.equal(await uiControl(shell, 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
-      if (world === 'coast') await expectUnusedPreparedAudio(page);
-      else assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
+      const afterTravel = await page.evaluate(() => {
+        const probe = window.coastProbe;
+        return { contexts: probe.contexts, sourceStarts: probe.sourceStarts,
+          audioFetches: probe.audioFetches, resumeCalls: probe.resumeGestures.length };
+      });
+      assert.deepEqual(afterTravel, { ...beforeTravel, contexts: beforeTravel.contexts + (world === 'coast' ? 1 : 0) },
+        'Muted travel starts no source, asset request or resume; only the coast creates one unused prepared context');
+      await expectAudioRetirement(page, { generated: afterTravel.contexts, live: world === 'coast' ? 1 : 0 });
+      if (world === 'coast') await expectUnusedPreparedAudio(page, { since: beforeTravel.contexts });
     }
     await toggleSound(page, 'footsteps', { close: false, from: false });
     await expectSoundState(page, 'footsteps', true);
     assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
     await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
   } finally {
+    await documentHandle?.dispose();
     await page.close();
   }
 });
