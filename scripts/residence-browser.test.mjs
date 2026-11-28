@@ -1340,6 +1340,8 @@ test('the residence plan selects real rooms and keeps the individual device loca
       pathVisible: Boolean(box?.width && box?.height && pathStyle?.display !== 'none'
         && pathStyle?.visibility === 'visible' && Number(pathStyle?.opacity) > 0) };
   });
+  if (screenshots) await writeFile(join(screenshots, 'residence-spatial-svg-focus.json'),
+    JSON.stringify(svgFocus, null, 2));
   assert.ok(svgFocus.activeSvg && svgFocus.focusVisible && svgFocus.outlineStyle === 'none',
     'The keyboard-focused SVG room must suppress its outer outline');
   assert.ok(svgFocus.pathVisible && svgFocus.stroke?.replace(/\s/g, '') === 'rgb(159,51,8)' && svgFocus.strokeWidth > 0,
