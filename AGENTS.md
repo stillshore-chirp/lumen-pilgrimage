@@ -17,7 +17,7 @@
 
 ## 変更時に確認する契約
 
-- 入力やファストトラベルを変更するときは、`CoastControls` と `CoastTravelPanel` に接続されている操作と、実際の移動経路を確認してください。
+- 入力やファストトラベルを変更するときは、`CoastControls` と `ExplorationViews` の共通操作定義、および実際の移動経路を確認してください。[操作設計](docs/interaction-design.md)と[操作台帳](docs/interaction-catalog.json)を通常画面・XR・現地操作の照合に使います。
 - 地形、散策路、ワールド間移動を変更するときは、海岸と丘陵展望台それぞれの着地点・URL状態・時間帯の引き継ぎを確認してください。
 
 ## 実在する対象を参考にした制作

@@ -11,17 +11,18 @@ const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
-  coast: ['coast-controls', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route'],
-  monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio'],
+  coast: ['coast-controls', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
+    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'exploration-ui-measurement-inputs', 'exploration-catalog', 'xr-fixture-input'],
+  monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
-    'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion'],
-  cinema: ['cinema-navigation', 'cinema-ventilation', 'cinema-lighting', 'cinema-audio', 'cinema-source', 'cinema-movie-output', 'cinema-screening-clock', 'cinema-routing', 'cinema-routing-packet', 'cinema-reflections-geometry', 'cinema-room-audio'],
+    'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion', 'residence-control-catalog'],
+  cinema: ['cinema-navigation', 'cinema-ventilation', 'cinema-lighting', 'cinema-audio', 'cinema-source', 'cinema-movie-output', 'cinema-screening-clock', 'cinema-routing', 'cinema-routing-packet', 'cinema-reflections-geometry', 'cinema-room-audio', 'cinema-operations'],
   atrium: ['atrium-navigation', 'atrium-audio', 'atrium-facility'],
-  lake: ['lake-navigation', 'lake-audio', 'lake-geometry', 'lake-fish', 'lake-vegetation'],
+  lake: ['lake-navigation', 'lake-audio', 'lake-geometry', 'lake-fish', 'lake-vegetation', 'lake-input-metadata'],
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
-  coast: ['coast-browser'], monitor: ['monitor-browser'],
+  coast: ['coast-browser', 'exploration-ui.browser'], monitor: ['monitor-browser'],
   residence: ['residence-browser', 'residence-light-motion'],
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],
@@ -54,13 +55,18 @@ const sceneRoots = {
   lake: ['src/coast/world/lake/LakeWorld.ts', overlookSceneRoot],
   koto: ['src/dev/kotoAudition.ts', 'src/dev/kotoAudition.css', 'tools/koto-audition.html'],
 };
-const browserGates = worlds.map(world => gate(`${world}-browser`, `test:${world}:browser`, [
+const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${world}:browser`, [
   ...testPaths(browsers[world]), ...sceneRoots[world],
   ...(world === 'koto' ? [] : ['index.html', 'src/main.ts', 'src/coast/CoastApp.ts']),
-]));
-const knownTests = new Set([...Object.values(tests), ...Object.values(browsers), ['validate-harness', 'validate-audio-samples', 'ci-impact', 'check-affected']].flatMap(testPaths));
+])), gate('xr-ui-browser', 'test:ui:xr:browser', [
+  'scripts/xr-interaction.browser.test.mjs', 'index.html', 'src/main.ts', 'src/coast/CoastApp.ts',
+  ...coastSceneRoots, residenceSceneRoot, cinemaSceneRoot,
+  'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
+])];
+const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
+  ['xr-interaction.browser', 'validate-harness', 'validate-audio-samples', 'ci-impact', 'check-affected']].flatMap(testPaths));
 const sharedSources = new Set([
-  'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
+  'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
   'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));
@@ -68,7 +74,7 @@ const sharedSources = new Set([
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
 const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
 const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected)\.mjs$)/;
-const docs = path => /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
+const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)
   || /(?:^|\/)ATTRIBUTION\.md$/.test(path) || /\.md$/.test(path);
 // These tools and their non-imported inputs produce documentation, not runtime assets.
@@ -84,6 +90,11 @@ const drawingInputs = new Set([
 // Declare exact inputs; unknown capture tools still require classification.
 const browserEvidenceInputs = new Map([
   ['scripts/atrium-cafe-views.mjs', 'atrium-browser'],
+  ['scripts/measure-exploration-ui.mjs', 'coast-browser'],
+  ['scripts/exploration-ui-measurement/worker.mjs', 'coast-browser'],
+  ['scripts/exploration-ui-measurement/observer.mjs', 'coast-browser'],
+  ['scripts/exploration-ui-measurement/current-adapter.mjs', 'coast-browser'],
+  ['scripts/exploration-ui-measurement/cases-baseline.json', 'coast-browser'],
 ]);
 // Vite copies these notices from public/ into the build. The gates check packaging and
 // document links; they do not establish license compliance or regeneration equality.
@@ -103,8 +114,8 @@ function owner(path) {
   if (/^src\/monitor\//.test(path) || /^server\/virtual-monitor-signaling\.mjs$/.test(path)) return 'monitor';
   if (/^src\/dev\/kotoAudition\./.test(path) || path === 'tools/koto-audition.html') return 'audition';
   if (/^src\/coast\/(?:LakeEnvironmentPanel|lakeEnvironmentPanel)\./.test(path)) return 'lake';
-  if (/^src\/coast\/(?:ResidenceControlPanel|residenceControlPanel)\./.test(path)) return 'residence';
-  if (sharedSources.has(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
+  if (/^src\/coast\/(?:ResidenceControlPanel|ResidenceControlTypes|residenceControlPanel)\./.test(path)) return 'residence';
+  if (sharedSources.has(path) || /^src\/coast\/ui\//.test(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
 }
 
 async function git(root, args) {
@@ -267,6 +278,14 @@ function dependencies(path, source, files, fallbacks) {
       // Existing source-transforming tests import their captured local source as data: URLs.
       // Their readFile/new URL edges below describe those inputs instead.
     }
+    // The catalog's repository loader imports these literal source paths via file: URLs.
+    // They are real validation inputs even though they are not ordinary ESM specifiers.
+    if (path === 'scripts/exploration-catalog.mjs' && ts.isCallExpression(node)
+      && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'load') {
+      const value = string(node.arguments[0]);
+      if (value?.startsWith('src/') && files.has(value)) add(value);
+      else fallbacks.push(`Interaction catalog input cannot be classified: ${path}`);
+    }
     if (ts.isNewExpression(node) && node.expression.getText(ast) === 'URL' && node.arguments?.length >= 2
       && node.arguments[1].getText(ast) === 'import.meta.url') {
       const value = string(node.arguments[0]);
@@ -299,14 +318,22 @@ function dependencies(path, source, files, fallbacks) {
 }
 function closure(roots, graph, browserWorld) {
   const seen = new Set();
-  const visit = path => {
-    if (seen.has(path)) return;
+  const visited = new Set();
+  const visit = (path, sourceOnly = false) => {
+    const key = `${sourceOnly ? 'catalog-source' : 'runtime'}:${path}`;
+    if (visited.has(key)) return;
+    visited.add(key);
     seen.add(path);
     for (const [target, runtime] of graph.get(path) ?? []) {
       if (browserWorld && !runtime) continue;
       const targetOwner = owner(target);
       if (browserWorld && dispatchModules.has(path) && targetOwner && !['shared', browserWorld].includes(targetOwner)) continue;
-      visit(target);
+      // The invariant catalog imports source modules but stubs CSS and never
+      // fetches scene assets. Keep its transitive code inputs without treating
+      // an unused runtime WAV/texture declaration as a catalog test input.
+      const catalogSource = sourceOnly || path === 'scripts/exploration-catalog.mjs' && target.startsWith('src/');
+      if (catalogSource && !codeExtension.test(target) && !target.endsWith('.json')) continue;
+      visit(target, catalogSource);
     }
   };
   for (const root of roots) visit(root);
@@ -401,7 +428,11 @@ export async function planAffected(options = {}) {
   for (const path of comparison.removedPaths) select('harness', `Removed or renamed repository link target: ${path}`);
   for (const path of comparison.changedPaths) {
     if (fullInputs.test(path)) { fallbackReasons.push(`Shared build, dependency or CI configuration changed: ${path}`); continue; }
-    if (docs(path) && !softwareNoticeInputs.has(path)) { select('harness', `Documentation or reference input: ${path}`); continue; }
+    if (docs(path) && !softwareNoticeInputs.has(path)) {
+      select('harness', `Documentation or reference input: ${path}`);
+      if (path === 'docs/interaction-catalog.json') select('coast', `Current interaction catalog: ${path}`);
+      continue;
+    }
     let classified = false;
     for (const item of gates) if (closures.get(item.id).has(path)) {
       select(item.id, `Test dependency: ${path}`); classified = true;

@@ -54,7 +54,7 @@ test('distributed audio reaches the loader and audition consumers; samples retai
   const output = await planAffected({ root: repository, changedPaths: ['public/lake-audio/koto-performance.wav'] });
   assert.deepEqual(output.fallbackReasons, []);
   assert.ok(selected(output).includes('koto') && selected(output).includes('audio-samples'));
-  assert.deepEqual(browser(output), ['lake-browser', 'koto-browser']);
+  assert.deepEqual(browser(output), ['lake-browser', 'koto-browser', 'xr-ui-browser']);
   assert.ok(!selected(output).includes('coast'));
   const sample = await planAffected({ root: repository, changedPaths: ['public/lake-audio/samples/bank.json'] });
   assert.ok(selected(sample).includes('koto') && selected(sample).includes('audio-samples'));
@@ -110,7 +110,7 @@ test('declared atrium capture tooling retains additional test and browser consum
   const plan = await planAffected({ root, changedPaths: [path] });
   assert.deepEqual(plan.fallbackReasons, []);
   assert.deepEqual(selected(plan), ['coast']);
-  assert.deepEqual(browser(plan), ['atrium-browser', 'lake-browser']);
+  assert.deepEqual(browser(plan), ['atrium-browser', 'lake-browser', 'xr-ui-browser']);
 });
 
 test('imported case modules and their transitive sources remain suite inputs', async t => {
@@ -184,7 +184,7 @@ test('declared drawing and notice inputs cannot hide runtime imports or public U
     const plan = await planAffected({ root, changedPaths: [path] });
     assert.deepEqual(plan.fallbackReasons, [], path);
     assert.deepEqual(selected(plan), [...(noticePaths.includes(path) ? ['build'] : []), 'harness'], path);
-    assert.deepEqual(browser(plan), ['lake-browser'], path);
+    assert.deepEqual(browser(plan), ['lake-browser', 'xr-ui-browser'], path);
   }
 });
 
@@ -227,7 +227,7 @@ test('deleted software notice keeps its former runtime consumer after the refere
   const head = commit(root, [path, scene]);
   const plan = await planAffected({ root, base, head, diffMode: 'direct' });
   assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(browser(plan), ['lake-browser']);
+  assert.deepEqual(browser(plan), ['lake-browser', 'xr-ui-browser']);
   const reasons = plan.browser.find(gate => gate.id === 'lake-browser').reasons;
   assert.ok(reasons.includes(`Runtime or browser-test dependency: ${path}`));
 });
@@ -275,7 +275,7 @@ test('cross-world browser suites retain the scenes and interactions their real t
     ['src/coast/world/residence/residenceLighting.ts', ['coast-browser', 'monitor-browser', 'residence-browser']],
     ['src/coast/world/residence/residenceNavigation.ts', ['coast-browser', 'monitor-browser', 'residence-browser']],
     ['src/coast/world/cinema/cinemaAmbience.ts', ['coast-browser', 'monitor-browser', 'cinema-browser']],
-    ['src/coast/ResidenceControlPanel.ts', ['monitor-browser', 'residence-browser']],
+    ['src/coast/world/residence/residenceAppliances.ts', ['monitor-browser', 'residence-browser', 'xr-ui-browser']],
     ['src/coast/world/overlook/overlookAudio.ts', ['coast-browser', 'monitor-browser', 'residence-browser', 'lake-browser']],
     ['src/coast/world/coastSceneryAssets.ts', ['coast-browser', 'monitor-browser', 'residence-browser', 'cinema-browser']],
   ];
@@ -541,4 +541,87 @@ test('object rename input and invalid escaping paths are handled explicitly', as
   const invalid = await planAffected({ root, changedPaths: ['../outside.ts'] });
   assert.equal(invalid.selectionMode, 'fallback');
   assert.equal(invalid.skipped.length, 0);
+});
+
+
+test('interaction catalog repository-loader inputs reach the UI validation gate', async t => {
+  const root = await fixture(t, {
+    'src/coast/ui/FixtureDefinition.ts': 'export const definition = 1;\n',
+    'scripts/exploration-catalog.mjs': "export async function collect(sources) { return sources.load('src/coast/ui/FixtureDefinition.ts'); }\n",
+    'scripts/exploration-catalog.test.mjs': "import './exploration-catalog.mjs';\n",
+  });
+  const plan = await planAffected({ root, changedPaths: ['src/coast/ui/FixtureDefinition.ts'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.ok(selected(plan).includes('build'));
+  assert.ok(selected(plan).includes('coast'), 'the current catalog check depends on its actual source definitions');
+  assert.ok(!selected(plan).includes('koto'));
+  assert.deepEqual(browser(plan), []);
+});
+
+test('computed interaction catalog inputs require an explicit conservative fallback', async t => {
+  const root = await fixture(t, {
+    'scripts/exploration-catalog.mjs': 'export async function collect(sources, target) { return sources.load(target); }\n',
+    'scripts/exploration-catalog.test.mjs': "import './exploration-catalog.mjs';\n",
+  });
+  const plan = await planAffected({ root, changedPaths: ['scripts/exploration-catalog.mjs'] });
+  assert.ok(plan.fallbackReasons.some(reason => reason.includes('Interaction catalog input cannot be classified')));
+});
+
+test('current catalog edits select metadata validation and documentation checks', async t => {
+  const root = await fixture(t, { 'docs/interaction-catalog.json': '{}\n' });
+  const plan = await planAffected({ root, changedPaths: ['docs/interaction-catalog.json'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(selected(plan), ['harness', 'coast']);
+  assert.deepEqual(browser(plan), []);
+});
+
+test('optional UI measurement tools select their browser evidence without unrelated worlds', async t => {
+  const root = await fixture(t, { 'scripts/measure-exploration-ui.mjs': 'export const optional = true;\n' });
+  const plan = await planAffected({ root, changedPaths: ['scripts/measure-exploration-ui.mjs'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(selected(plan), []);
+  assert.deepEqual(browser(plan), ['coast-browser']);
+});
+
+
+test('XR interaction browser inputs retain their dedicated gate without unrelated scene suites', async t => {
+  const root = await fixture(t, {
+    'src/xr/ImmersiveProjection.ts': 'export const projection = 1;',
+    'scripts/xr-interaction.browser.test.mjs': "import '../src/xr/ImmersiveProjection.ts';",
+  });
+  const plan = await planAffected({ root, changedPaths: ['src/xr/ImmersiveProjection.ts'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(browser(plan), ['xr-ui-browser']);
+});
+
+test('XR fixture inputs select their CPU and dedicated browser consumers', async t => {
+  const root = await fixture(t, {
+    'scripts/simulated-xr.mjs': 'export const fixture = 1;',
+    'scripts/xr-fixture-input.test.mjs': "import './simulated-xr.mjs';",
+    'scripts/xr-interaction.browser.test.mjs': "import './simulated-xr.mjs';",
+  });
+  const plan = await planAffected({ root, changedPaths: ['scripts/simulated-xr.mjs'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(selected(plan), ['coast']);
+  assert.deepEqual(browser(plan), ['xr-ui-browser']);
+});
+
+
+test('catalog module imports retain transitive code without consuming unused scene audio', async t => {
+  const root = await fixture(t, {
+    'scripts/exploration-catalog.mjs': "export async function collect(sources) { return sources.load('src/coast/ui/FixtureDefinition.ts'); }",
+    'scripts/exploration-catalog.test.mjs': "import './exploration-catalog.mjs';",
+    'src/coast/ui/FixtureDefinition.ts': "import './FixtureDetail'; export const unusedAudio = '/lake-audio/koto-performance.wav';",
+    'src/coast/ui/FixtureDetail.ts': 'export const detail = 1;',
+    'public/lake-audio/koto-performance.wav': 'fixture',
+  });
+  const code = await planAffected({ root, changedPaths: ['src/coast/ui/FixtureDetail.ts'] });
+  assert.deepEqual(code.fallbackReasons, []);
+  assert.ok(selected(code).includes('coast'));
+  const audio = await planAffected({ root, changedPaths: ['public/lake-audio/koto-performance.wav'] });
+  assert.deepEqual(audio.fallbackReasons, []);
+  assert.ok(selected(audio).includes('koto'));
+  assert.ok(!selected(audio).includes('coast'));
 });
