@@ -299,6 +299,13 @@ async function assertWorldLightingKeepsPlayback(viewer) {
   await closeWorkspace(viewer);
 }
 
+async function restoreMonitorTask(viewer, view, connected) {
+  if (view === 'watch.source' || view === 'watch.session') {
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, connected ? 'watch.session' : 'watch.source');
+  } else await openView(viewer, view);
+}
+
 async function screenPixels(viewer, file) {
   const restoreView = await workspace(viewer).isVisible() ? await currentView(viewer) : undefined;
   const media = await viewer.evaluateHandle(selector => {
@@ -349,19 +356,131 @@ async function screenPixels(viewer, file) {
     return { count, width: right - left, height: bottom - top, x: (left + right) / 2, y: (top + bottom) / 2 };
   }, screenshot.toString('base64'));
   } finally {
+    const connected = await media.evaluate(before => Boolean(before.stream));
     await media.dispose();
-    if (restoreView) await openView(viewer, restoreView);
+    if (restoreView) await restoreMonitorTask(viewer, restoreView, connected);
   }
 }
 
-async function drag(viewer, point, dx, dy) {
-  await viewer.mouse.move(point.x, point.y);
-  await viewer.mouse.down();
+let dragObservation = 0;
+
+async function drag(viewer, frame, dx, dy) {
+  const name = `monitor-drag-${++dragObservation}`;
+  await viewer.evaluate(() => {
+    window.monitorDragProbe?.abort.abort();
+    const canvas = document.querySelector('canvas.coast-view');
+    const abort = new AbortController(), events = [];
+    window.monitorDragProbe = { abort, events };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'click']) {
+      document.addEventListener(type, event => {
+        if (events.length >= 80) return;
+        const target = event.target;
+        const command = target instanceof Element ? target.closest('[data-ui-control]')?.dataset.uiControl : undefined;
+        // Only geometry and fixed command IDs are observed, never text or input values.
+        queueMicrotask(() => events.push({ type, command, targetTag: target?.tagName,
+          targetIsCanvas: target === canvas, pointerId: event.pointerId, button: event.button,
+          buttons: event.buttons, x: event.clientX, y: event.clientY, trusted: event.isTrusted,
+          prevented: event.defaultPrevented, capture: Number.isInteger(event.pointerId) && canvas.hasPointerCapture(event.pointerId) }));
+      }, { capture: true, signal: abort.signal });
+    }
+  });
+  let downAttempted = false, captured, trace;
   try {
+    const beforePath = screenshotDirectory ? join(screenshotDirectory, `${name}-normal-before.png`) : undefined;
+    const screenshot = await viewer.screenshot({ path: beforePath, scale: 'css' });
+    const observed = await viewer.evaluate(async ({ encoded, frame, dx, dy }) => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const sample = document.createElement('canvas');
+      sample.width = bitmap.width; sample.height = bitmap.height;
+      const context = sample.getContext('2d'); context.drawImage(bitmap, 0, 0); bitmap.close();
+      const image = context.getImageData(0, 0, sample.width, sample.height);
+      const canvas = document.querySelector('canvas.coast-view');
+      const rect = element => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      };
+      const geometry = ['canvas.coast-view', '.exploration-edit-bar', '.exploration-hud'].map(selector => {
+        const element = document.querySelector(selector), style = getComputedStyle(element);
+        return { selector, rect: rect(element), hidden: element.hidden, display: style.display, pointerEvents: style.pointerEvents };
+      });
+      const controls = [...document.querySelectorAll('.exploration-edit-bar [data-ui-control]')]
+        .map(element => ({ id: element.dataset.uiControl, rect: rect(element) }));
+      const identify = (x, y) => {
+        const target = document.elementFromPoint(x, y);
+        return { x, y, targetTag: target?.tagName, command: target?.closest('[data-ui-control]')?.dataset.uiControl,
+          canvas: target === canvas };
+      };
+      const magenta = (x, y) => {
+        const index = (Math.round(y) * image.width + Math.round(x)) * 4;
+        return image.data[index] >= 180 && image.data[index + 1] <= 60 && image.data[index + 2] >= 145;
+      };
+      const left = frame.x - frame.width / 2, top = frame.y - frame.height / 2;
+      const grid = (minimum, size, center) => [...new Set([
+        minimum + 4, minimum + 8, minimum + 12, center,
+        ...Array.from({ length: Math.max(0, Math.floor((size - 36) / 12) + 1) }, (_, index) => minimum + 18 + index * 12),
+        minimum + size - 12, minimum + size - 8, minimum + size - 4,
+      ])].filter(value => value > minimum && value < minimum + size);
+      const candidates = [];
+      for (const y of grid(top, frame.height, frame.y)) {
+        for (const x of grid(left, frame.width, frame.x)) {
+          const neighbourhood = [-2, 0, 2].flatMap(yOffset => [-2, 0, 2].map(xOffset => ({ x: x + xOffset, y: y + yOffset })));
+          if (!neighbourhood.every(point => magenta(point.x, point.y) && document.elementFromPoint(point.x, point.y) === canvas)) continue;
+          if (x + dx < 0 || x + dx >= innerWidth || y + dy < 0 || y + dy >= innerHeight) continue;
+          const clearance = Math.min(x - left, left + frame.width - x, y - top, top + frame.height - y,
+            ...geometry.filter(item => item.selector !== 'canvas.coast-view' && !item.hidden && item.display !== 'none')
+              .map(({ rect: box }) => Math.hypot(Math.max(box.x - x, 0, x - box.x - box.width), Math.max(box.y - y, 0, y - box.y - box.height))));
+          candidates.push({ x, y, clearance });
+        }
+      }
+      candidates.sort((a, b) => b.clearance - a.clearance || a.y - b.y || a.x - b.x);
+      return { viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [image.width, image.height], geometry, controls,
+        centroidHit: identify(frame.x, frame.y), candidateCount: candidates.length,
+        candidateHits: candidates.slice(0, 12).map(point => ({ ...point, ...identify(point.x, point.y) })), start: candidates[0],
+        mode: document.querySelector('[data-ui-control="monitor.placement.mode"]')?.value,
+        editing: canvas.classList.contains('monitor-editing'), delta: [dx, dy] };
+    }, { encoded: screenshot.toString('base64'), frame, dx, dy });
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${name}-before.json`), JSON.stringify(observed, null, 2) + '\n');
+    assert.deepEqual(observed.image, observed.viewport, 'The normal UI snapshot and mouse coordinates both use CSS pixels');
+    assert.equal(observed.dpr, 1, 'The existing monitor geometry case uses its original DPR1 condition');
+    assert.equal(observed.editing, true);
+    assert.ok(['move', 'rotate', 'scale'].includes(observed.mode));
+    assert.ok(observed.start, 'The visible UI must leave a real monitor surface exposed for ordinary dragging');
+    const point = observed.start;
+    await viewer.mouse.move(point.x, point.y);
+    downAttempted = true;
+    await viewer.mouse.down();
+    captured = await viewer.evaluate(() => {
+      const down = window.monitorDragProbe.events.findLast(event => event.type === 'pointerdown');
+      const canvas = document.querySelector('canvas.coast-view');
+      return { down, capture: Boolean(down && canvas.hasPointerCapture(down.pointerId)) };
+    });
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${name}-down.json`), JSON.stringify(captured, null, 2) + '\n');
+    assert.ok(captured.down?.targetIsCanvas && captured.down.trusted && captured.down.button === 0,
+      'An ordinary primary pointerdown reaches the visible canvas surface');
+    assert.equal(captured.capture, true, 'The production monitor ray hit must accept the drag and capture its pointer');
+    // gotpointercapture may arrive with the next event; hasPointerCapture above is immediate.
     await viewer.mouse.move(point.x + dx, point.y + dy, { steps: 4 });
   } finally {
-    await viewer.mouse.up();
+    if (downAttempted) await viewer.mouse.up();
+    await viewer.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    trace = await viewer.evaluate(() => {
+      const probe = window.monitorDragProbe;
+      probe.abort.abort();
+      const down = probe.events.findLast(event => event.type === 'pointerdown');
+      return { events: probe.events, captureAfterUp: Boolean(down
+        && document.querySelector('canvas.coast-view').hasPointerCapture(down.pointerId)) };
+    });
+    if (screenshotDirectory) {
+      await writeFile(join(screenshotDirectory, `${name}-events.json`), JSON.stringify(trace, null, 2) + '\n');
+      await viewer.screenshot({ path: join(screenshotDirectory, `${name}-normal-after.png`), scale: 'css' });
+    }
   }
+  assert.ok(trace.events.some(event => event.type === 'gotpointercapture' && event.pointerId === captured.down.pointerId && event.targetIsCanvas));
+  assert.ok(trace.events.some(event => event.type === 'lostpointercapture' && event.pointerId === captured.down.pointerId && event.targetIsCanvas));
+  assert.equal(trace.captureAfterUp, false);
+  assert.equal(trace.events.filter(event => event.type === 'click' && event.command).length, 0,
+    'A canvas drag must not activate an editing command underneath its old centroid');
 }
 
 async function waitForMix(viewer, { natural, monitor, spatial }) {
@@ -1125,8 +1244,9 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     beforeTravel = await video.evaluate(element => element.currentTime);
     await travelTo('入り江の浜', 'coast', 'inlet');
     await openView(viewer, 'watch.display');
-    assert.equal(await uiControl(viewer, 'monitor.display.target').locator('option[value="world-screen"]').isDisabled(), true,
-      'A destination without a fixed screen cannot keep the prior world screen selected');
+    assert.deepEqual(await uiControl(viewer, 'monitor.display.target').locator('option').evaluateAll(nodes => nodes.map(node => node.value)), ['floating'],
+      'A destination without a fixed screen exposes only its supported floating target');
+    assert.equal(await target.inputValue(), 'floating', 'The prior world screen cannot remain selected');
     await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'spatial');
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
@@ -1305,8 +1425,9 @@ async function measureCinemaCarpet(viewer, file) {
       });
     }, screenshot.toString('base64'));
   } finally {
+    const connected = await media.evaluate(before => Boolean(before.stream));
     await media.dispose();
-    if (restoreView) await openView(viewer, restoreView);
+    if (restoreView) await restoreMonitorTask(viewer, restoreView, connected);
   }
 }
 
