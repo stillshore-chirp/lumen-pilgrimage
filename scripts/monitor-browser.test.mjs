@@ -1063,6 +1063,9 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await viewer.route(terrain, route => route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' }),
       { times: 1 });
     await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.target').selectOption('floating');
+    assert.equal(await uiControl(viewer, 'monitor.display.target').inputValue(), 'floating');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').isEnabled(), true);
     await uiControl(viewer, 'monitor.display.edit').click();
     await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
     await selectDestination('中央展望デッキ');
@@ -1263,29 +1266,48 @@ async function sampleCinemaCarpet(sender, viewer, frame) {
 }
 
 async function measureCinemaCarpet(viewer, file) {
-  const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
-  const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
-  return viewer.evaluate(async encoded => {
-    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    // The two carpet patches are between the bottom of the screen and the first seat row.
-    return [-1, 1].map(side => {
-      const x = Math.round(canvas.width / 2 + canvas.height * (0.22 * side - 0.04));
-      const y = Math.round(canvas.height * 0.771);
-      const { data } = context.getImageData(x, y, Math.round(canvas.height * 0.08), Math.round(canvas.height * 0.026));
-      const rgb = [0, 0, 0];
-      for (let index = 0; index < data.length; index += 4) {
-        for (let channel = 0; channel < rgb.length; channel++) rgb[channel] += data[index + channel];
-      }
-      return rgb.map(sum => sum / (data.length / 4));
-    });
-  }, screenshot.toString('base64'));
+  const restoreView = await workspace(viewer).isVisible() ? await currentView(viewer) : undefined;
+  const media = await viewer.evaluateHandle(selector => {
+    const video = document.querySelector(selector);
+    return { video, stream: video.srcObject, tracks: video.srcObject.getTracks(), peers: window.monitorPeers.slice(), time: video.currentTime };
+  }, videoSelector);
+  try {
+    if (restoreView) await closeWorkspace(viewer);
+    const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
+    const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
+    assert.equal(await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return video === before.video && video.srcObject === before.stream && !video.paused && video.currentTime >= before.time
+        && window.monitorPeers.length === before.peers.length
+        && before.peers.every((peer, index) => window.monitorPeers[index] === peer && peer.connectionState === 'connected')
+        && before.tracks.length === before.stream.getTracks().length
+        && before.tracks.every(track => before.stream.getTracks().includes(track) && track.readyState === 'live');
+    }, videoSelector), true, 'Closing the task for carpet sampling preserves its video, peer, stream and live tracks');
+    return await viewer.evaluate(async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      // The two carpet patches are between the bottom of the screen and the first seat row.
+      return [-1, 1].map(side => {
+        const x = Math.round(canvas.width / 2 + canvas.height * (0.22 * side - 0.04));
+        const y = Math.round(canvas.height * 0.771);
+        const { data } = context.getImageData(x, y, Math.round(canvas.height * 0.08), Math.round(canvas.height * 0.026));
+        const rgb = [0, 0, 0];
+        for (let index = 0; index < data.length; index += 4) {
+          for (let channel = 0; channel < rgb.length; channel++) rgb[channel] += data[index + channel];
+        }
+        return rgb.map(sum => sum / (data.length / 4));
+      });
+    }, screenshot.toString('base64'));
+  } finally {
+    await media.dispose();
+    if (restoreView) await openView(viewer, restoreView);
+  }
 }
 
 test('cinema projects one native WebRTC stream and pauses its own output during an emergency check', { timeout }, async () => {
