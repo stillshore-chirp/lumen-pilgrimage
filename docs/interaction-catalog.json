@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "91d9f75d21edc97597c941a87499474a3f9ead71ddc6d8ebd7e3a10a35ed4cea"
+      "sha256": "d7c06012d8b341cd77f015ad9a6d70392bee6093acfe2efc8df9fa814749e397"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
