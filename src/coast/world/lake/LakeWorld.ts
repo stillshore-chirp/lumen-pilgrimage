@@ -3,7 +3,7 @@ import type { ExplorationScene } from '../../CoastApp';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';
-import { buildLakeAndon } from './lakeAndon';
+import { buildLakeAndon, describeLakeAndonGrabOperations } from './lakeAndon';
 import { LakeAudio } from './lakeAudio';
 import { buildLakeBasin } from './lakeBasin';
 import { buildLakeFloatingLanterns } from './lakeFloatingLanterns';
@@ -121,6 +121,7 @@ export async function loadLakeScene(): Promise<ExplorationScene> {
     audio,
     lakeKoto: audio,
     lakeSettings,
+    sceneOperations: describeLakeAndonGrabOperations(),
     world: {
       scene,
       grabTargets: [andon.grabTarget],

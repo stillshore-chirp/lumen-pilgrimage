@@ -1,3 +1,4 @@
+import { setQuality, setWorldLighting } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -76,7 +77,7 @@ export function installFacilityProbe({ freezeTime = false } = {}) {
 }
 
 export async function waitForFacility(page) {
-  await page.getByRole('heading', { name: '商業アトリウム', exact: true }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor();
   await page.waitForFunction(() => Boolean(window.atriumFacilityProbe?.view));
 }
 
@@ -86,7 +87,7 @@ export async function settleFacilityFrames(page) {
 }
 
 export async function aimFacilityView(page, yaw, pitch = 0) {
-  await page.getByRole('button', { name: 'マウス操作を開始', exact: true }).click();
+  await page.getByRole('button', { name: '見回す', exact: true }).click();
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   try {
     await page.evaluate(({ yaw, pitch }) => {
@@ -112,7 +113,7 @@ export async function walkFacilityTo(page, x, z) {
   const start = await page.evaluate(() => window.atriumFacilityProbe.view.position);
   if (Math.hypot(x - start[0], z - start[2]) < .15) return;
   await aimFacilityView(page, Math.atan2(start[0] - x, start[2] - z));
-  await page.getByRole('button', { name: 'マウス操作を開始', exact: true }).click();
+  await page.getByRole('button', { name: '見回す', exact: true }).click();
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   await page.keyboard.down('w');
   try {
@@ -160,10 +161,8 @@ async function captureViews() {
     const open = async place => {
       await page.goto(`${origin}/?world=atrium&time=${time}&place=${place}`, { waitUntil: 'networkidle' });
       await waitForFacility(page);
-      if (quality === 'high') await page.getByRole('button', { name: '高品質', exact: true }).click();
-      if (lighting !== 'default') await page.getByRole('button', {
-        name: lighting === 'on' ? '一括点灯' : '一括消灯', exact: true,
-      }).click();
+      if (quality === 'high') await setQuality(page, 'high');
+      if (lighting !== 'default') await setWorldLighting(page, lighting);
       await settleFacilityFrames(page);
     };
     const capture = async (name, route) => {

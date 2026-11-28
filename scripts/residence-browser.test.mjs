@@ -1,3 +1,4 @@
+import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -351,7 +352,7 @@ async function openResidence(t, place = '', inspect = false) {
   const started = Date.now();
   const remaining = () => Math.max(1, 60000 - (Date.now() - started));
   await withDeadline(page.goto(address.href, { waitUntil: 'commit', timeout: 20000 }), 22000);
-  await withDeadline(page.getByRole('heading', { name: residenceHeading, exact: true }).waitFor({ timeout: remaining() }), remaining() + 1000);
+  await withDeadline(page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ timeout: remaining() }), remaining() + 1000);
   await withDeadline(page.bringToFront(), 5000);
   await withDeadline(page.waitForFunction(() => document.hasFocus() && window.residenceProbe.camera, null,
     { timeout: remaining() }), remaining() + 1000);
@@ -380,26 +381,28 @@ function residenceDialog(page, name) {
 }
 
 async function selectResidenceDevice(page, category, name) {
-  const directory = residenceDialog(page, '住戸の遠隔操作');
-  await button(directory, category).click();
-  await button(directory, name).click();
-  return residenceDialog(page, name);
+  const categories = { '照明': 'lighting', 'カーテン': 'curtains', '家電・水栓': 'appliances' };
+  const applianceTargets = {
+    'キッチンの水栓': { room: 'K', section: 'kitchen-tap' },
+    '電子レンジ': { room: 'K', section: 'microwave' },
+    '洗濯機（入口側）': { room: 'UT', section: 'washer-front' },
+    '洗濯機（奥側）': { room: 'UT', section: 'washer-back' },
+  };
+  const kind = categories[category];
+  assert.ok(kind, 'The regression chooses a known equipment category');
+  const room = RESIDENCE_ROOMS.find(room => room.label === name || (name === 'リビング' && room.id === 'LD'));
+  const target = kind === 'appliances' ? applianceTargets[name]
+    : room && { room: room.id, section: `${kind === 'lighting' ? 'lighting' : 'curtains'}-${room.id}` };
+  assert.ok(target, 'The test input identifies a real room and device');
+  return openRemoteDevice(page, { ...target, category: kind });
 }
 
 async function openResidenceDevice(page, category, name) {
-  await button(page, 'メニュー').click();
-  await button(residenceDialog(page, 'メニュー'), '住戸の遠隔操作').click();
   return selectResidenceDevice(page, category, name);
 }
 
 async function travel(page, label, world, place, time) {
-  await button(page, 'ファストトラベル').click();
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  await dialog.getByRole('button', { name: label }).click();
-  await page.waitForURL(address => address.searchParams.get('world') === world
-    && address.searchParams.get('place') === place && address.searchParams.get('time') === time,
-  { waitUntil: 'commit' });
-  await dialog.waitFor({ state: 'hidden' });
+  await travelTo(page, { world, place, time, destinationLabel: label });
 }
 
 async function hold(page, key, whileHeld) {
@@ -445,7 +448,7 @@ async function exposeResidenceScene(page) {
     const prepare = 'this.world.prepareRender?.(';
     assert.ok(source.includes(prepare), 'The residence test hook requires exploration render preparation');
     const hook = 'window.residenceProbe.scene=this.world.scene,'
-      + 'window.residenceProbe.controls=this.residenceControls,'
+      + 'window.residenceProbe.controls=this.views.context.sections,'
       + (evidence?.spatialCase ? '' : 'window.residenceProbe.relocate??=(pose=>this.controls.relocate(pose)),');
     const body = source.replace(prepare, hook + prepare);
     if (evidence) evidence.observationBundle = { path, sha256: sha256(body),
@@ -480,7 +483,6 @@ async function brightness(canvas, area = [0, 0, 1, 1]) {
 test('the residence accepts startup walking and preserves its views across time, quality and travel', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
   const canvas = page.locator('canvas.coast-view');
-  assert.equal(await button(page, '夜').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => document.activeElement === document.body
     && document.pointerLockElement === null && window.residenceProbe.contexts === 0), true);
 
@@ -499,6 +501,11 @@ test('the residence accepts startup walking and preserves its views across time,
     }, start, { timeout: 5000 }));
   }
 
+  // Inspect the initial time only after the untouched first-key/focus checks.
+  await openView(page, 'environment.overview');
+  assert.equal(await uiControl(page, 'settings.time').inputValue(), 'night');
+  await closeWorkspace(page);
+
   await travel(page, 'リビング南窓', 'residence', 'living-window', 'night');
   await page.waitForFunction(() => {
     const { x, z } = window.residenceProbe.camera;
@@ -515,40 +522,39 @@ test('the residence accepts startup walking and preserves its views across time,
   assert.ok(night.colors > 40, `Night canvas had ${night.colors} sampled colors`);
   await capture(page, 'residence-south-window-night');
 
-  await button(page, '昼').click();
+  await setTime(page, 'day');
   await page.waitForURL(address => address.searchParams.get('time') === 'day');
-  assert.equal(await button(page, '昼').getAttribute('aria-pressed'), 'true');
+  assert.equal(new URL(page.url()).searchParams.get('time'), 'day');
   const day = await brightness(canvas);
   assert.ok(day.colors > 40 && day.mean > night.mean + 10,
     `Day frame should be brighter at the same window (day=${day.mean}, night=${night.mean})`);
   await capture(page, 'residence-south-window-day');
 
-  await button(page, '高品質').click();
+  await setQuality(page, 'high');
   const renderedWidth = width => canvas.evaluate((element, expected) => element.width === expected, width);
   assert.equal(await renderedWidth(viewport.width), true);
-  assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
   assert.ok((await brightness(canvas)).colors > 40);
   assert.deepEqual(await camera(page), standing);
   await capture(page, 'residence-south-window-day-high');
-  await button(page, '軽量').click();
+  await setQuality(page, 'light');
   assert.equal(await renderedWidth(Math.floor(viewport.width * 0.8)), true);
 
-  const monitor = button(page, '仮想モニター');
-  assert.equal(await monitor.getAttribute('aria-expanded'), 'false');
-  await monitor.click();
-  await button(page, 'モニターを表示').waitFor();
-  await monitor.click();
+  assert.equal(await workspace(page).isVisible(), false);
+  const monitor = await openView(page, 'watch.display');
+  assert.equal(await uiControl(monitor, 'monitor.display.visibility').getAttribute('aria-pressed'), 'false');
+  await closeWorkspace(page);
 
   await travel(page, '中央展望デッキ', 'overlook', 'main-deck', 'day');
-  await page.getByRole('heading', { name: '丘陵展望台', exact: true }).waitFor();
-  assert.equal(await button(page, '昼').getAttribute('aria-pressed'), 'true');
+  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('time'), 'day');
   await travel(page, '住戸の玄関', 'residence', 'foyer', 'day');
-  await page.getByRole('heading', { name: residenceHeading, exact: true }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
   await page.waitForFunction(() => {
     const pose = window.residenceProbe.camera;
     return pose && Math.hypot(pose.x - 11.8, pose.z + 14.17) < 0.22;
   });
-  assert.equal(await button(page, '昼').getAttribute('aria-pressed'), 'true');
+  assert.equal(new URL(page.url()).searchParams.get('time'), 'day');
   await capture(page, 'residence-foyer-day');
   await hold(page, 'Shift', () => hold(page, 'w', () => page.waitForFunction(() => {
     const { x, y, z } = window.residenceProbe.camera;
@@ -556,11 +562,11 @@ test('the residence accepts startup walking and preserves its views across time,
   })));
 
   await travel(page, '入り江の浜', 'coast', 'inlet', 'day');
-  await page.getByRole('heading', { name: '自然景観探索', exact: true }).waitFor();
-  await button(page, '夜').click();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+  await setTime(page, 'night');
   await travel(page, 'リビング南窓', 'residence', 'living-window', 'night');
-  await page.getByRole('heading', { name: residenceHeading, exact: true }).waitFor();
-  assert.equal(await button(page, '夜').getAttribute('aria-pressed'), 'true');
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('time'), 'night');
   assert.deepEqual(errors, []);
 });
 
@@ -569,7 +575,7 @@ test('the night residence preserves oak grain, speaker contours and the unlit sc
   await exposeResidenceScene(page);
   await page.goto(`${origin}/?world=residence&place=living-theater&time=night`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.residenceProbe.relocate && window.residenceProbe.scene?.children.length > 0);
-  await button(page, '高品質').click();
+  await setQuality(page, 'high');
   const canvas = page.locator('canvas.coast-view');
   const relocate = async (x, z, yaw, pitch) => {
     await page.evaluate(pose => window.residenceProbe.relocate(pose), { x, z, yaw, pitch });
@@ -584,10 +590,10 @@ test('the night residence preserves oak grain, speaker contours and the unlit sc
   const [red, green, blue] = oakAtNight.rgb;
   assert.ok(red > green && green > blue && blue >= 29, `Warm oak with distinct blue-channel detail: ${JSON.stringify(oakAtNight)}`);
   assert.ok(oakAtNight.colors > 35, 'the wood retains visible texture');
-  await button(page, '昼').click();
+  await setTime(page, 'day');
   const oakByDay = await brightness(canvas, floorArea);
   assert.ok(oakByDay.mean > oakAtNight.mean + 15, 'day and night keep visibly different floor lighting');
-  await button(page, '夜').click();
+  await setTime(page, 'night');
 
   await relocate(21.25, -4.21, -.28, -.23);
   const cone = await brightness(canvas, [412 / 768, 177 / 480, 35 / 768, 24 / 480]);
@@ -604,7 +610,7 @@ test('the night residence preserves oak grain, speaker contours and the unlit sc
 
 test('C crouches and stands at the living-room window and fast travel restores standing', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
-  const mode = page.locator('.coast-mode');
+  const mode = page.locator('[data-ui-movement]');
   const spawn = await camera(page);
   assert.ok(Math.abs(spawn.y - 1.65) < 0.001);
   await capture(page, 'residence-south-window-standing');
@@ -621,7 +627,7 @@ test('C crouches and stands at the living-room window and fast travel restores s
   assert.equal(await mode.textContent(), '歩行');
 
   await page.keyboard.press('t');
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
+  const dialog = await requireView(page, 'travel');
   await dialog.waitFor();
   await page.keyboard.press('c');
   await page.keyboard.press('Escape');
@@ -643,17 +649,23 @@ test('C crouches and stands at the living-room window and fast travel restores s
 
 test('the residence jumps and flies within the living room ceiling and windows', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
-  const mode = page.locator('.coast-mode');
-  const flight = button(page, '自由飛行');
+  const mode = page.locator('[data-ui-movement]');
+  const flight = uiControl(workspace(page), 'exploration.flight');
   const start = await camera(page);
+  await openView(page, 'preferences.controls');
   assert.equal(await flight.getAttribute('aria-pressed'), 'false');
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(y => window.residenceProbe.camera.y > y + .35, start.y);
   await page.waitForFunction(y => Math.abs(window.residenceProbe.camera.y - y) < .01, start.y);
 
   await page.keyboard.press('f');
   assert.equal(await mode.textContent(), '自由飛行');
+  await openView(page, 'preferences.controls');
   assert.equal(await flight.getAttribute('aria-pressed'), 'true');
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await hold(page, 'Space', () => page.waitForFunction(() => window.residenceProbe.camera.y > 2.74));
   assert.ok((await camera(page)).y < 2.76);
 
@@ -663,8 +675,11 @@ test('the residence jumps and flies within the living room ceiling and windows',
   });
   const byWindow = await camera(page);
   assert.ok(byWindow.z < -.35 && byWindow.y < 2.76, JSON.stringify(byWindow));
+  await openView(page, 'preferences.controls');
   await flight.click();
   assert.equal(await flight.getAttribute('aria-pressed'), 'false');
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(y => Math.abs(window.residenceProbe.camera.y - y) < .01, start.y);
   const landed = await camera(page);
   assert.ok(Math.hypot(landed.x - byWindow.x, landed.z - byWindow.z) < .01);
@@ -685,7 +700,7 @@ test('tea room and study are accessible in the travel panel and have flush walki
     return z > -3.08 && x < 6.1 && Math.abs(y - 1.65) < .10;
   }));
 
-  await button(page, '昼').click();
+  await setTime(page, 'day');
   await travel(page, '書斎05', 'residence', 'study', 'day');
   await page.waitForFunction(() => {
     const { x, y, z } = window.residenceProbe.camera;
@@ -720,7 +735,7 @@ test('room switches draw, reverse and reopen the same woven curtain panels', { t
   });
   await exposeResidenceScene(page);
   await page.goto(`${origin}/?world=residence`, { waitUntil: 'commit' });
-  await page.getByRole('heading', { name: residenceHeading, exact: true }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
   await page.waitForFunction(() => window.curtainPanels('LD').length === 6);
   const start = await page.evaluate(() => window.curtainPanels('LD'));
   const close = button(page, 'リビングのカーテンを閉める');
@@ -745,7 +760,7 @@ test('room switches draw, reverse and reopen the same woven curtain panels', { t
   await page.keyboard.press('e');
   await hold(page, 'd', () => page.waitForFunction(() => window.residenceProbe.camera.x < 17.28));
   await open.waitFor({ state: 'hidden' });
-  await button(page, '昼').click();
+  await setTime(page, 'day');
   await waitForExpansion([6.60, 6.64]);
   const closed = await page.evaluate(() => window.curtainPanels('LD'));
   for (const [i, panel] of closed.entries()) {
@@ -770,7 +785,7 @@ test('room switches draw, reverse and reopen the same woven curtain panels', { t
   await capture(page, 'residence-curtain-switch-day', landscape);
   await relocate(20.34, -2.93, -2.36);
   await capture(page, 'residence-curtains-open-day', landscape);
-  await button(page, '夜').click();
+  await setTime(page, 'night');
   await capture(page, 'residence-curtains-open-night', landscape);
 
   await relocate(7.06, -5.48, Math.PI);
@@ -821,7 +836,7 @@ test('tea room shoji and curtain independently control the window through local 
   await page.goto(`${origin}/?world=residence&place=tea-room&time=day`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.residenceProbe.relocate);
 
-  const curtainGroup = page.locator('[data-residence-section="curtains-04"]');
+  const curtainGroup = workspace(page).locator('[data-ui-view="device:curtains-04:remote"]');
   const shoji = curtainGroup.getByRole('button', { name: '障子', exact: true });
   const curtain = curtainGroup.getByRole('button', { name: 'カーテン', exact: true });
   const close = button(page, '茶室の障子を閉める');
@@ -875,8 +890,8 @@ test('tea room shoji and curtain independently control the window through local 
   await page.keyboard.press('Escape');
   await waitForShoji(4.505, .561);
   await capture(page, 'residence-tea-curtain-only-closed-day', landscape);
-  await button(page, '高品質').click();
-  await button(page, '夜').click();
+  await setQuality(page, 'high');
+  await setTime(page, 'night');
   assert.ok((await paperLight()) < .018);
   assert.deepEqual(errors, []);
 });
@@ -948,28 +963,39 @@ test('tea room fusuma moves, stops passage when closed, and leaves the window cu
 
 test('the residence menu opens individual controls and keeps remote and wall controls in sync', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
-  const trigger = button(page, 'メニュー');
-  const menu = residenceDialog(page, 'メニュー');
-  const remote = button(menu, '住戸の遠隔操作');
-  const directory = residenceDialog(page, '住戸の遠隔操作');
-  const livingChoice = button(directory, 'リビング・ダイニング');
+  const trigger = page.locator('[data-ui-entry]');
+  const menu = residenceDialog(page, '操作');
+  const remote = uiControl(menu, 'nav.equipment');
+  const directory = residenceDialog(page, '設備を使う');
+  const livingChoice = uiControl(directory, 'nav.device.lighting-LD');
   const livingLights = residenceDialog(page, 'リビング・ダイニング');
   const west = button(livingLights, 'ペンダント灯（西）');
   const east = button(livingLights, 'ペンダント灯（東）');
   const atStart = await camera(page);
+  await trigger.focus();
   await trigger.press('Enter');
   await menu.waitFor();
   await hold(page, 'd', () => moreMovementFrames(page));
   assert.deepEqual(await camera(page), atStart, 'A modal must suspend scene movement');
   await page.keyboard.press('Tab');
   assert.ok(await button(menu, '閉じる').evaluate(node => node === document.activeElement));
-  await page.keyboard.press('Tab');
+  // Traverse the real five-purpose Home rather than assuming the previous two-button layout.
+  for (let tab = 0; tab < 12 && !(await remote.evaluate(node => node === document.activeElement)); tab += 1) {
+    await page.keyboard.press('Tab');
+  }
   assert.ok(await remote.evaluate(node => node === document.activeElement));
   await page.keyboard.press('Enter');
-  assert.equal(await directory.locator('[data-residence-section]').count(), 0);
+  await requireView(page, 'equipment.rooms');
+  const roomChoice = uiControl(directory, 'residence.remote.room');
+  await roomChoice.focus();
+  await roomChoice.selectOption('LD');
+  await requireView(page, 'equipment.devices');
+  await uiControl(directory, 'residence.remote.category').selectOption('lighting');
+  assert.equal(await directory.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 0);
   await capture(page, 'residence-remote-directory');
   await livingChoice.press('Enter');
-  assert.equal(await livingLights.locator('[data-residence-section]').count(), 1);
+  await requireView(page, 'device:lighting-LD:remote');
+  assert.equal(await livingLights.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 1);
   assert.equal(await west.getAttribute('aria-pressed'), 'true');
   assert.equal(await east.getAttribute('aria-pressed'), 'true');
   await west.click();
@@ -981,26 +1007,29 @@ test('the residence menu opens individual controls and keeps remote and wall con
   assert.equal(await west.getAttribute('aria-pressed'), 'true');
   await west.click();
   await capture(page, 'residence-remote-lighting');
-  await button(livingLights, '設備一覧へ戻る').press('Enter');
+  await backWorkspace(page, 'equipment.devices');
   assert.ok(await livingChoice.evaluate(node => node === document.activeElement));
-  await button(directory, 'メニューへ戻る').press('Enter');
+  await backWorkspace(page, 'equipment.rooms');
+  assert.ok(await roomChoice.evaluate(node => node === document.activeElement));
+  await backWorkspace(page, 'home');
   assert.ok(await remote.evaluate(node => node === document.activeElement));
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
   assert.ok(await trigger.evaluate(node => node === document.activeElement));
-  await button(page, '昼').click();
-  await button(page, '高品質').click();
+  await setTime(page, 'day');
+  await setQuality(page, 'high');
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
   assert.equal(await west.getAttribute('aria-pressed'), 'false');
   assert.equal(await east.getAttribute('aria-pressed'), 'true');
 
-  await button(livingLights, '設備一覧へ戻る').click();
+  await backWorkspace(page, 'equipment.devices');
   const curtains = await selectResidenceDevice(page, 'カーテン', 'リビング');
   const drape = button(curtains, 'カーテン');
   await drape.click();
   assert.equal(await drape.getAttribute('aria-pressed'), 'false');
   await page.keyboard.press('Escape');
-  await button(page, '軽量').click();
+  await setQuality(page, 'light');
+  await page.locator('canvas.coast-view').focus();
   await hold(page, 'd', () => page.waitForFunction(() => window.residenceProbe.camera.x < 18.06));
   await button(page, 'リビングのカーテンを開ける').click();
 
@@ -1013,7 +1042,7 @@ test('the residence menu opens individual controls and keeps remote and wall con
   assert.ok(await curtains.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
   assert.equal(await drape.getAttribute('aria-pressed'), 'true');
   await capture(page, 'residence-remote-curtains-mobile');
-  await button(curtains, '設備一覧へ戻る').click();
+  await backWorkspace(page, 'equipment.devices');
   await selectResidenceDevice(page, '照明', 'リビング・ダイニング');
   assert.ok(await livingLights.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
   await capture(page, 'residence-remote-lighting-mobile');
@@ -1022,10 +1051,8 @@ test('the residence menu opens individual controls and keeps remote and wall con
 
 test('world lighting changes every room and restores the residence light settings', { timeout }, async t => {
   const { page, errors } = await openResidence(t, 'living-theater');
-  const lights = page.getByRole('group', { name: 'ワールド照明' });
-  const on = button(lights, '一括点灯');
-  const off = button(lights, '一括消灯');
-  const automatic = button(lights, '既定');
+  const lights = workspace(page);
+  const off = uiControl(lights, 'settings.lighting.off');
   const canvas = page.locator('canvas.coast-view');
   const landscape = '.coast-ui { visibility: hidden; }';
   const room = await openResidenceDevice(page, '照明', 'リビング・ダイニング');
@@ -1034,10 +1061,10 @@ test('world lighting changes every room and restores the residence light setting
   const theater = button(room, 'シアター照明');
   await west.click();
   await page.keyboard.press('Escape');
-  await on.click();
+  await setWorldLighting(page, 'on');
   const lit = await brightness(canvas, [.20, .18, .60, .67]);
   await capture(page, 'residence-world-light-on', landscape);
-  await off.click();
+  await setWorldLighting(page, 'off');
   const dark = await brightness(canvas, [.20, .18, .60, .67]);
   await capture(page, 'residence-world-light-off', landscape);
   assert.ok(lit.mean - dark.mean > 6, `Living room light: ${dark.mean} → ${lit.mean}`);
@@ -1048,69 +1075,71 @@ test('world lighting changes every room and restores the residence light setting
   assert.equal(await east.getAttribute('aria-pressed'), 'true');
   assert.equal(await west.getAttribute('aria-pressed'), 'false');
   await page.keyboard.press('Escape');
-  await lights.locator('button[aria-pressed="true"]').waitFor({ state: 'hidden' });
+  await openView(page, 'environment.lighting');
+  await lights.locator('[data-ui-command-status^="settings.lighting."]')
+    .filter({ hasText: /^選択中$/ }).waitFor({ state: 'hidden' });
+  await closeWorkspace(page);
 
-  await button(page, '昼').click();
+  await setTime(page, 'day');
   const study = await openResidenceDevice(page, '照明', '書斎05');
   assert.equal(await button(study, 'デスクライト').getAttribute('aria-pressed'), 'false');
   await page.keyboard.press('Escape');
-  await on.click();
+  await setWorldLighting(page, 'on');
   await openResidenceDevice(page, '照明', '書斎05');
   assert.equal(await button(study, 'デスクライト').getAttribute('aria-pressed'), 'true');
   await page.keyboard.press('Escape');
 
-  await button(page, '夜').click();
-  await automatic.click();
+  await setTime(page, 'night');
+  await setWorldLighting(page, 'auto');
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
   assert.equal(await west.getAttribute('aria-pressed'), 'false');
   assert.equal(await east.getAttribute('aria-pressed'), 'true');
   assert.equal(await theater.getAttribute('aria-pressed'), 'false');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 375, height: 710 });
-  await off.click();
-  assert.equal(await off.getAttribute('aria-pressed'), 'true');
+  await setWorldLighting(page, 'off', { close: false });
+  assert.equal(await lights.locator('[data-ui-command-status="settings.lighting.off"]').textContent(), '選択中');
   assert.ok(await lights.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
   await capture(page, 'residence-world-light-mobile');
   assert.deepEqual(errors, []);
 });
 
 test('the residence remote directory keeps its bounds when changing equipment categories', { timeout }, async t => {
-  const { page, errors } = await openResidence(t);
-  const directory = residenceDialog(page, '住戸の遠隔操作');
-  const categoryNames = ['照明', 'カーテン', '家電・水栓'];
-  const tab = name => button(directory, name);
-  const choices = name => directory.getByRole('region', { name, exact: true });
-  const listViewport = name => choices(name).locator('.residence-control-list-viewport:not([inert])');
-  await button(page, 'メニュー').click();
-  await button(residenceDialog(page, 'メニュー'), '住戸の遠隔操作').click();
-
+  const { page, errors } = await openResidence(t, '', true);
+  const directory = await openPurpose(page, 'equipment');
+  const room = uiControl(directory, 'residence.remote.room');
+  const category = uiControl(directory, 'residence.remote.category');
+  const categoryCases = [['lighting', '照明'], ['curtains', 'カーテン'], ['appliances', '家電・水栓']];
+  const devices = () => directory.locator('[data-ui-control^="nav.device."]');
+  const listViewport = () => directory.locator('[data-ui-equipment-list]');
+  await room.selectOption('');
+  const expected = await page.evaluate(() => window.residenceProbe.controls.map(section => ({ id: section.id, category: section.category })));
+  assert.ok(expected.length > 0, 'The actual residence model supplies the equipment directory');
   let bounds;
   const shortViewport = { width: 320, height: 300 };
   for (const size of [{ width: 960, height: 600 }, { width: 375, height: 710 }, shortViewport]) {
     await page.setViewportSize(size);
     const categoryBounds = [];
-    const listGaps = [];
-    for (const [index, name] of categoryNames.entries()) {
-      await tab(name).click();
-      assert.equal(await tab(name).getAttribute('aria-pressed'), 'true');
-      assert.equal(await directory.getByRole('button', { pressed: true }).count(), 1);
-      assert.equal(await directory.getByRole('region').count(), 1, 'Only the selected equipment list is exposed');
-      const list = choices(name);
-      const bottom = element => element.getBoundingClientRect().bottom;
-      listGaps.push(await list.evaluate(bottom) - await list.getByRole('button').last().evaluate(bottom));
+    for (const [index, [value]] of categoryCases.entries()) {
+      await category.selectOption(value);
+      assert.equal(await category.inputValue(), value);
+      assert.equal(await directory.locator('[data-ui-control="residence.remote.category"]').count(), 1);
+      assert.deepEqual(await devices().evaluateAll(nodes => nodes.map(node => node.dataset.uiControl).sort()),
+        expected.filter(section => section.category === value).map(section => `nav.device.${section.id}`).sort(),
+        'Only the selected equipment category is exposed, with every real device present');
       categoryBounds.push(await directory.boundingBox());
-      if (size !== shortViewport) assert.ok(await listViewport(name).evaluate(element => element.clientHeight > 0),
-        'The selected equipment list retains its own usable viewport beside the plan');
+      assert.ok(await listViewport().evaluate(element => element.clientHeight > 0), 'The directory retains a usable scrolling viewport');
       await capture(page, `residence-remote-${size.width}x${size.height}-${index + 1}`);
     }
     [bounds] = categoryBounds;
     assert.ok(bounds);
     for (const box of categoryBounds) assert.deepEqual(box, bounds, `Layout moved at ${size.width}×${size.height}`);
     if (size !== shortViewport) {
-      await tab('カーテン').click();
+      await category.selectOption('curtains');
       await directory.locator('[data-residence-plan] [role="button"]').last().focus();
-      await page.keyboard.press('Tab');
-      assert.ok(await choices('カーテン').getByRole('button').first().evaluate(element => element === document.activeElement));
+      const first = devices().first();
+      for (let step = 0; step < 8 && !(await first.evaluate(element => element === document.activeElement)); step += 1) await page.keyboard.press('Tab');
+      assert.ok(await first.evaluate(element => element === document.activeElement), 'Tab proceeds from the real plan through native selectors to the first device');
     }
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= size.width);
     assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= size.height);
@@ -1118,56 +1147,55 @@ test('the residence remote directory keeps its bounds when changing equipment ca
     if (screenshots) t.diagnostic(`${size.width}×${size.height}: ${JSON.stringify(bounds)}`);
   }
 
-  await button(directory, '図を拡大').click();
+  await uiControl(directory, 'residence.remote.plan').click();
   const enlargedPlan = residenceDialog(page, '平面図');
   assert.ok(await enlargedPlan.locator('[data-residence-plan]').isVisible());
   await capture(page, 'residence-plan-expanded-320x300');
-  await button(enlargedPlan, '前の画面へ戻る').click();
+  await enlargedPlan.locator('[data-ui-back]').click();
   assert.deepEqual(await directory.boundingBox(), bounds);
-  await tab('カーテン').click();
-  assert.ok(await listViewport('カーテン').evaluate(element => {
+  await category.selectOption('curtains');
+  assert.ok(await listViewport().evaluate(element => {
     element.scrollTop = element.scrollHeight;
     return element.scrollTop > 0 && element.scrollHeight - element.clientHeight - element.scrollTop <= 1;
   }));
   assert.ok(await directory.evaluate(element => element.scrollTop === 0 && element.scrollHeight === element.clientHeight));
-  const shownAtEnd = [choices('カーテン').getByRole('button').last(), ...categoryNames.map(tab), button(directory, '閉じる')];
-  for (const control of shownAtEnd) {
+  for (const control of [devices().last(), category, directory.locator('[data-ui-close]')]) {
     assert.ok(await control.evaluate(element => {
       const { x, y, width, height } = element.getBoundingClientRect();
-      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-    }), 'The last device, category buttons and close button must remain visible at the scroll end');
+      return x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight
+        && element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), 'The last device, category selector and Close remain usable together at the scroll end');
   }
   assert.deepEqual(await directory.boundingBox(), bounds);
   await capture(page, 'residence-remote-320x300-curtains-end');
 
-  await tab('家電・水栓').click();
-  const appliances = choices('家電・水栓').getByRole('button');
+  await category.selectOption('appliances');
+  await listViewport().evaluate(element => { element.scrollTop = 0; });
+  const appliances = devices();
   const lastAppliance = appliances.last();
   const applianceName = await lastAppliance.textContent();
-  assert.ok(await lastAppliance.evaluate(element => {
-    const dialog = element.closest('dialog');
-    return element.getBoundingClientRect().bottom > dialog.getBoundingClientRect().bottom;
-  }), 'The short viewport should require scrolling');
+  assert.ok(await lastAppliance.evaluate(element => element.getBoundingClientRect().bottom
+    > element.closest('[data-ui-view]').getBoundingClientRect().bottom), 'The short viewport requires scrolling');
   await appliances.nth(-2).press('Tab');
   assert.ok(await lastAppliance.evaluate(element => element === document.activeElement));
-  assert.ok(await listViewport('家電・水栓').evaluate(element => element.scrollTop > 0));
+  assert.ok(await listViewport().evaluate(element => element.scrollTop > 0));
   await page.keyboard.press('Enter');
   const device = residenceDialog(page, applianceName);
-  assert.equal(await device.locator('[data-residence-section]').count(), 1);
-  await button(device, '設備一覧へ戻る').press('Enter');
+  assert.equal(await device.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 1);
+  await device.locator('[data-ui-back]').press('Enter');
   assert.ok(await lastAppliance.evaluate(element => element === document.activeElement));
   assert.deepEqual(await directory.boundingBox(), bounds);
 
-  await tab('カーテン').press('Space');
-  await tab('家電・水栓').press('Tab');
-  assert.ok(await directory.getByLabel('部屋', { exact: true }).evaluate(element => element === document.activeElement));
-  await button(directory, '図を拡大').focus();
+  await selectNativeChoiceByKeyboard(page, category, 'curtains');
+  assert.equal(await category.inputValue(), 'curtains', 'The native category choice works by keyboard');
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await room.evaluate(element => element === document.activeElement));
+  await uiControl(directory, 'residence.remote.plan').focus();
   await page.keyboard.press('Tab');
-  const firstCurtain = choices('カーテン').getByRole('button').first();
-  assert.ok(await firstCurtain.evaluate(element => element === document.activeElement));
+  assert.ok(await devices().first().evaluate(element => element === document.activeElement));
   await page.keyboard.press('Escape');
   await directory.waitFor({ state: 'hidden' });
-  assert.ok(await button(page, 'メニュー').evaluate(element => element === document.activeElement));
+  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
   assert.deepEqual(errors, []);
 });
 
@@ -1179,9 +1207,9 @@ test('the residence plan selects real rooms and keeps the individual device loca
     .map(script => new URL(script.src).pathname));
   assert.ok(entryScripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
   assert.ok(entryScripts.every(path => !path.includes('@vite/client')), 'The acceptance page must use preview, not dev modules');
-  await button(page, 'メニュー').click();
-  await button(residenceDialog(page, 'メニュー'), '住戸の遠隔操作').click();
-  const directory = residenceDialog(page, '住戸の遠隔操作');
+  await button(page, '操作').click();
+  await button(residenceDialog(page, '操作'), '設備を使う').click();
+  const directory = residenceDialog(page, '設備を使う');
   const room = directory.getByLabel('部屋', { exact: true });
   const focusEnds = await directory.evaluate(element => {
     const nodes = [...element.querySelectorAll('button, select, [tabindex="0"]')]
@@ -1197,19 +1225,19 @@ test('the residence plan selects real rooms and keeps the individual device loca
   await directory.locator('[data-focus-end="last"]').focus();
   await page.keyboard.press('Tab');
   assert.ok(await directory.locator('[data-focus-end="first"]').evaluate(element => element === document.activeElement));
-  await directory.getByRole('heading', { name: '住戸の遠隔操作', exact: true }).focus();
+  await directory.getByRole('heading', { name: '設備を使う', exact: true }).focus();
   await page.keyboard.press('Shift+Tab');
   assert.ok(await directory.locator('[data-focus-end="last"]').evaluate(element => element === document.activeElement));
   const kitchen = directory.locator('[data-residence-plan] [data-residence-room="K"]');
   await kitchen.press('Space');
   assert.equal(await room.inputValue(), 'K');
   assert.equal(await kitchen.getAttribute('aria-current'), 'true');
-  assert.equal(await directory.locator('[data-residence-choice]:visible').count(), 1);
-  await button(directory, '家電・水栓').click();
-  assert.equal(await directory.locator('[data-residence-choice]:visible').count(), 2);
+  assert.equal(await directory.locator('[data-ui-control^="nav.device."]').count(), 1);
+  await uiControl(directory, 'residence.remote.category').selectOption('appliances');
+  assert.equal(await directory.locator('[data-ui-control^="nav.device."]').count(), 2);
   await button(directory, 'キッチンの水栓').press('Enter');
   const device = residenceDialog(page, 'キッチンの水栓');
-  assert.equal(await device.locator('[data-residence-section]').getAttribute('data-residence-room'), 'K');
+  assert.equal(await device.locator('figure[data-residence-section]:has([data-residence-plan])').getAttribute('data-residence-room'), 'K');
   const marker = device.locator('.residence-plan-markers circle');
   assert.equal(await marker.count(), 1);
   const point = await marker.evaluate(element => ({ east: Number(element.dataset.planEast), north: Number(element.dataset.planNorth) }));
@@ -1231,15 +1259,15 @@ test('the residence plan selects real rooms and keeps the individual device loca
   const setWater = on => page.evaluate(on => window.residenceProbe.controls.find(section => section.id === 'kitchen-tap')
     .controls.find(control => control.id === 'flow').set(on), on);
   await setWater(false);
-  await page.waitForFunction(() => document.querySelector('[data-residence-control="flow"]').getAttribute('aria-pressed') === 'false');
+  await page.waitForFunction(() => document.querySelector('[data-ui-control="residence.control.kitchen-tap.flow"]').getAttribute('aria-pressed') === 'false');
   await setWater(true);
-  await page.waitForFunction(() => document.querySelector('[data-residence-control="flow"]').getAttribute('aria-pressed') === 'true');
+  await page.waitForFunction(() => document.querySelector('[data-ui-control="residence.control.kitchen-tap.flow"]').getAttribute('aria-pressed') === 'true');
   await tap.press('Space');
   assert.equal(await tap.getAttribute('aria-pressed'), 'false');
-  await button(device, '設備一覧へ戻る').click();
+  await device.locator('[data-ui-back]').click();
   assert.ok(await button(directory, 'キッチンの水栓').evaluate(element => element === document.activeElement));
   await room.selectOption('');
-  await button(directory, '照明').click();
+  await uiControl(directory, 'residence.remote.category').selectOption('lighting');
   await button(directory, 'リビング・ダイニング').click();
   const lights = residenceDialog(page, 'リビング・ダイニング');
   const west = button(lights, 'ペンダント灯（西）');
@@ -1250,9 +1278,9 @@ test('the residence plan selects real rooms and keeps the individual device loca
     const path = [];
     for (let step = 0; step < 60; step++) {
       await page.keyboard.press('Tab');
-      const target = await page.evaluate(() => document.activeElement?.getAttribute('data-residence-control'));
+      const target = await page.evaluate(() => document.activeElement?.getAttribute('data-ui-control'));
       path.push(target);
-      if (target === 'LD-pendant-west') {
+      if (target === 'residence.control.lighting-LD.LD-pendant-west') {
         tabPaths.push(path);
         return;
       }
@@ -1281,7 +1309,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   pageEvidence.get(page).mixedInput = { hoverPreview, activatedControl: 'LD-pendant-west', tabPaths };
   await page.evaluate(() => window.residenceProbe.controls.find(section => section.id === 'lighting-LD')
     .controls.find(control => control.id === 'LD-pendant-west').set(true));
-  await page.waitForFunction(() => document.querySelector('[data-residence-control="LD-pendant-west"]').getAttribute('aria-pressed') === 'true');
+  await page.waitForFunction(() => document.querySelector('[data-ui-control="residence.control.lighting-LD.LD-pendant-west"]').getAttribute('aria-pressed') === 'true');
   await lit(true);
   const pendant = lights.locator('.residence-plan-markers circle');
   assert.equal(Number(await pendant.getAttribute('data-plan-east')), 15.36);
@@ -1298,7 +1326,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   await page.setViewportSize({ width: 320, height: 300 });
   await button(lights, '図を拡大').click();
   const expanded = residenceDialog(page, '平面図');
-  await button(expanded, '前の画面へ戻る').focus();
+  await expanded.locator('[data-ui-close]').focus();
   await page.keyboard.press('Shift+Tab');
   const svgFocus = await expanded.evaluate(dialog => {
     const active = document.activeElement;
@@ -1312,24 +1340,26 @@ test('the residence plan selects real rooms and keeps the individual device loca
       pathVisible: Boolean(box?.width && box?.height && pathStyle?.display !== 'none'
         && pathStyle?.visibility === 'visible' && Number(pathStyle?.opacity) > 0) };
   });
+  if (screenshots) await writeFile(join(screenshots, 'residence-spatial-svg-focus.json'),
+    JSON.stringify(svgFocus, null, 2));
   assert.ok(svgFocus.activeSvg && svgFocus.focusVisible && svgFocus.outlineStyle === 'none',
     'The keyboard-focused SVG room must suppress its outer outline');
   assert.ok(svgFocus.pathVisible && svgFocus.stroke?.replace(/\s/g, '') === 'rgb(159,51,8)' && svgFocus.strokeWidth > 0,
     'The visible room path must retain its red keyboard focus stroke');
   await capture(page, 'residence-spatial-pendant-expanded');
-  await button(expanded, '前の画面へ戻る').click();
+  await expanded.locator('[data-ui-back]').click();
   assert.ok(await button(lights, '図を拡大').evaluate(element => element === document.activeElement));
   assert.ok(await lights.evaluate(element => element.scrollWidth <= element.clientWidth));
   await page.keyboard.press('Escape');
-  assert.ok(await button(page, 'メニュー').evaluate(element => element === document.activeElement));
+  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
   const previousDocument = await page.evaluate(() => {
-    window.previousResidencePanel = document.querySelector('#residence-control-dialog').parentElement;
+    window.previousResidencePanel = document.querySelector('#exploration-ui-dialog [data-ui-control^="residence.control."]');
     return { timeOrigin: performance.timeOrigin };
   });
-  await button(page, '夜').click();
+  await setTime(page, 'night');
   await travel(page, '中央展望デッキ', 'overlook', 'main-deck', 'night');
-  await page.getByRole('heading', { name: '丘陵展望台', exact: true }).waitFor();
-  assert.equal(await page.locator('#residence-control-dialog').count(), 0);
+  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+  assert.equal(await page.locator('[data-residence-plan], [data-ui-view^="device:"], [data-ui-control^="residence.control."]').count(), 0);
   const replacement = await page.evaluate(previous => ({
     newDocument: performance.timeOrigin !== previous.timeOrigin,
     oldPanelConnected: window.previousResidencePanel?.isConnected ?? null,
@@ -1364,10 +1394,10 @@ test('the open foyer door lights the gallery floor with its own fixtures off', {
 
   const gallery = await openResidenceDevice(page, '照明', '玄関ギャラリー');
   await button(gallery, '一括消灯').click();
-  await button(gallery, '設備一覧へ戻る').click();
+  await gallery.locator('[data-ui-back]').click();
   const kitchen = await selectResidenceDevice(page, '照明', 'キッチン');
   await button(kitchen, '一括消灯').click();
-  await button(kitchen, '設備一覧へ戻る').click();
+  await kitchen.locator('[data-ui-back]').click();
   const foyer = await selectResidenceDevice(page, '照明', '玄関・前室');
   await button(foyer, '一括点灯').click();
   await page.keyboard.press('Escape');
@@ -1431,14 +1461,14 @@ test('theater mode sets RGB illumination and restores the normal living-room lig
   assert.equal(await east.isEnabled(), true);
   assert.equal(await east.getAttribute('aria-pressed'), 'false');
   assert.equal(await tint.inputValue(), '#ffb875');
-  await button(living, '設備一覧へ戻る').click();
+  await living.locator('[data-ui-back]').click();
   const kitchen = await selectResidenceDevice(page, '照明', 'キッチン');
   const kitchenLight = kitchen.getByRole('button', { pressed: true }).first();
   await kitchenLight.waitFor();
   assert.equal(await kitchenLight.isEnabled(), true);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.theaterLight.on && window.theaterLight.tint[0] > window.theaterLight.tint[2]);
-  await button(page, '高品質').click();
+  await setQuality(page, 'high');
   await capture(page, 'residence-theater-rgb-warm', landscape);
 
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
@@ -1446,10 +1476,10 @@ test('theater mode sets RGB illumination and restores the normal living-room lig
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.theaterLight.on && window.theaterLight.tint[2] > window.theaterLight.tint[0]);
   await capture(page, 'residence-theater-rgb-blue', landscape);
-  await button(page, '軽量').click();
-  await button(page, '昼').click();
+  await setQuality(page, 'light');
+  await setTime(page, 'day');
   await page.waitForFunction(() => window.theaterLight.on);
-  await button(page, '夜').click();
+  await setTime(page, 'night');
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
   assert.equal(await tint.inputValue(), '#70bdff');
   await west.click();
@@ -1477,8 +1507,8 @@ test('closing the fusuma reduces street treble and adjoining-room reverb at a fi
   await page.evaluate(() => window.residenceProbe.relocate({ x: 6.49, z: -5.62, yaw: Math.PI, pitch: 0 }));
   const close = button(page, '茶室の襖を閉める');
   await close.waitFor();
-  await button(page, '環境音をオン').click();
-  await button(page, '環境音をオフ').waitFor();
+  await toggleSound(page, 'environment', { close: false, from: false });
+  await expectSoundState(page, 'environment', true);
   await page.waitForFunction(() => {
     const probe = window.residenceProbe;
     return probe.roomSends[5]?.gain.value > .015 && probe.lowpassCutoffs().length >= 3
@@ -1489,6 +1519,8 @@ test('closing the fusuma reduces street treble and adjoining-room reverb at a fi
     teaReverb: window.residenceProbe.roomSends[5].gain.value,
   }));
   const opened = await measure();
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await close.click();
   await page.waitForFunction(() => window.residenceProbe.roomSends[5].gain.value < .003);
   await page.waitForFunction(opened => window.residenceProbe.lowpassCutoffs()
@@ -1516,22 +1548,20 @@ test('the primary bedroom slider gates balcony access and the glass rail stops w
   await hold(page, 'd', () => page.waitForFunction(() => window.residenceProbe.camera.z > -13.67));
   await open.waitFor();
 
-  await button(page, '環境音をオン').click();
-  await button(page, '環境音をオフ').waitFor();
+  await toggleSound(page, 'environment', { close: false, from: false });
+  await expectSoundState(page, 'environment', true);
   await page.waitForFunction(() => {
     const peak = window.residenceProbe.audioPeak();
     return peak > 0.0001 && peak < 0.98;
   });
-  const soundDetails = page.locator('.coast-sound-details > summary');
-  await soundDetails.click();
-  const traffic = page.locator('#coast-sound-traffic');
+  const traffic = uiControl(workspace(page), 'settings.sound.level.traffic');
   await traffic.fill('0');
   await page.waitForFunction(() => window.residenceProbe.audioPeak() < .000001);
   await traffic.fill('100');
   await page.waitForFunction(() => window.residenceProbe.audioPeak() > .0001);
   assert.equal(await page.evaluate(() => window.residenceProbe.contexts), 1);
-  await soundDetails.click();
-  await page.evaluate(() => document.activeElement.blur());
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
 
   async function walkEastTo(x) {
     await page.waitForFunction(limit => window.residenceProbe.camera.x > limit, x);
@@ -1603,9 +1633,9 @@ test('captures the designed seated and balcony sightlines', { timeout, skip: !sc
 
   async function captureDayNight(name, place = 'living-window') {
     await loadView(place);
-    await button(page, '高品質').click();
+    await setQuality(page, 'high');
     await capture(page, `${name}-night`, landscape);
-    await button(page, '昼').click();
+    await setTime(page, 'day');
     await capture(page, `${name}-day`, landscape);
   }
 
@@ -1652,21 +1682,24 @@ test('nearby appliances open individual controls and start localized audio', { t
   await page.waitForFunction(() => window.residenceProbe.relocate);
   await page.evaluate(() => window.residenceProbe.relocate({ x: 13.48, z: -8.99, yaw: 0, pitch: 0 }));
   await button(page, '電子レンジを操作').waitFor();
-  await button(page, '環境音をオン').click();
-  await button(page, '環境音をオフ').waitFor();
+  await toggleSound(page, 'environment', { close: false, from: false });
+  await expectSoundState(page, 'environment', true);
+  await page.waitForFunction(() => window.residenceProbe.loopStarts > 0);
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   const initialLoops = await page.evaluate(() => window.residenceProbe.loopStarts);
   const atStart = await camera(page);
   await page.keyboard.press('e');
   const microwave = residenceDialog(page, '電子レンジ');
   await microwave.waitFor();
-  assert.equal(await microwave.locator('[data-residence-section]').count(), 1);
-  assert.equal(await button(microwave, '設備一覧へ戻る').count(), 0);
+  assert.equal(await currentView(page), 'device:microwave:local');
+  assert.equal(await microwave.locator('[data-ui-back]').isVisible(), false);
   assert.equal(await microwave.locator('[data-residence-plan]').count(), 0);
-  assert.equal(await button(microwave, '図を拡大').count(), 0);
-  assert.equal(await button(microwave, 'メニューへ戻る').count(), 0);
+  assert.equal(await microwave.locator('[data-ui-control="residence.remote.plan"]').count(), 0);
+  assert.equal(await microwave.locator('[data-ui-control="nav.equipment"]').count(), 0);
   assert.equal(await microwave.getByRole('combobox').count(), 0);
   await page.keyboard.press('t');
-  assert.equal(await residenceDialog(page, 'ファストトラベル').count(), 0);
+  assert.equal(await currentView(page), 'device:microwave:local');
   await hold(page, 'd', () => moreMovementFrames(page));
   assert.deepEqual(await camera(page), atStart);
   await capture(page, 'residence-local-microwave');
@@ -1696,13 +1729,13 @@ test('nearby appliances open individual controls and start localized audio', { t
   const tap = button(kitchen, '水栓');
   await tap.click();
   assert.equal(await tap.getAttribute('aria-pressed'), 'true');
-  await button(kitchen, '設備一覧へ戻る').click();
+  await kitchen.locator('[data-ui-back]').click();
   await selectResidenceDevice(page, '家電・水栓', '電子レンジ');
   await microwave.getByText('停止中', { exact: true }).waitFor();
   await heat.click();
   await microwave.getByText('加熱完了', { exact: true }).waitFor();
   await page.waitForFunction(() => window.residenceProbe.completionStarts === 1);
-  await button(microwave, '設備一覧へ戻る').click();
+  await microwave.locator('[data-ui-back]').click();
   await selectResidenceDevice(page, '家電・水栓', 'キッチンの水栓');
   assert.equal(await tap.getAttribute('aria-pressed'), 'true');
   await tap.click();
@@ -1712,10 +1745,10 @@ test('nearby appliances open individual controls and start localized audio', { t
 
   await button(page, '洗濯機（入口側）を操作').click();
   const washer = residenceDialog(page, '洗濯機（入口側）');
-  assert.equal(await button(washer, '設備一覧へ戻る').count(), 0);
+  assert.equal(await washer.locator('[data-ui-back]').isVisible(), false);
   assert.equal(await washer.locator('[data-residence-plan]').count(), 0);
-  assert.equal(await button(washer, '図を拡大').count(), 0);
-  assert.equal(await button(washer, 'メニューへ戻る').count(), 0);
+  assert.equal(await washer.locator('[data-ui-control="residence.remote.plan"]').count(), 0);
+  assert.equal(await washer.locator('[data-ui-control="nav.equipment"]').count(), 0);
   assert.equal(await button(washer, '加熱開始・再開').count(), 0);
   const mode = washer.getByRole('combobox', { name: '運転モード' });
   assert.deepEqual(await mode.locator('option').allTextContents(), ['洗浄', 'すすぎ', '脱水', '乾燥']);
@@ -1755,7 +1788,7 @@ test('nearby appliances open individual controls and start localized audio', { t
   await button(washer, '閉じる').click();
   const otherWasher = await openResidenceDevice(page, '家電・水栓', '洗濯機（奥側）');
   await otherWasher.getByText('待機中・設定 00:40', { exact: true }).waitFor();
-  await button(otherWasher, '設備一覧へ戻る').click();
+  await otherWasher.locator('[data-ui-back]').click();
   await selectResidenceDevice(page, '家電・水栓', '洗濯機（入口側）');
   await power.click();
   await washer.getByText('完了', { exact: true }).waitFor();
@@ -1816,8 +1849,9 @@ test('the foyer pocket door closes locally while the gallery, living room and ki
   await relocate({ ...foyer, z: -14.75, pitch: -.11 });
   await capture(page, 'foyer-door-open', landscape);
   await relocate(foyer);
-  await button(page, '環境音をオン').click();
-  await page.evaluate(() => document.activeElement.blur());
+  await toggleSound(page, 'environment', { close: false, from: false });
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(() => window.foyerTrafficGains().some(gain => gain > .0002));
   await moreMovementFrames(page);
   const openGains = await page.evaluate(() => window.foyerTrafficGains());
@@ -1869,7 +1903,7 @@ test('nearby lighting controls switch a zone or one lamp without opening the res
   await page.goto(`${origin}/?world=residence&time=night`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.residenceProbe.relocate);
 
-  const dialog = page.locator('#residence-control-dialog');
+  const dialog = workspace(page);
   const living = residenceDialog(page, 'リビング・ダイニング');
   const study = residenceDialog(page, '書斎05');
   const tea = residenceDialog(page, '茶室04');

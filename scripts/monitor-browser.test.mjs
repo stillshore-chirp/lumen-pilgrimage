@@ -1,3 +1,5 @@
+import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
+import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,114 +41,7 @@ test('the independent XR color probe preserves measured and unavailable results'
   await runXRColorProbeBrowserTests(t, { browser, url, screenshotDirectory });
 });
 
-function installSyntheticCapture() {
-  // Only the browser picker is substituted. The canvas and oscillator produce native media tracks.
-  const fixture = { mode: 'audio-video', streams: [] };
-  window.captureFixture = fixture;
-  const nativeConstraints = navigator.mediaDevices.getSupportedConstraints.bind(navigator.mediaDevices);
-  Object.defineProperty(navigator.mediaDevices, 'getSupportedConstraints', {
-    value: () => ({ ...nativeConstraints(), displaySurface: true, suppressLocalAudioPlayback: true }),
-  });
-  Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', {
-    value: async options => {
-      if (fixture.mode === 'denied') throw new DOMException('', 'NotAllowedError');
-      const mode = fixture.mode;
-      fixture.activeGesture = navigator.userActivation.isActive;
 
-      const canvas = document.createElement('canvas');
-      canvas.width = fixture.width ?? (mode === 'video-only' ? 180 : 320);
-      canvas.height = fixture.height ?? (mode === 'video-only' ? 320 : 180);
-      const context = canvas.getContext('2d');
-      let frame = 0;
-      const draw = () => {
-        if (fixture.cinemaFrame) {
-          const left = fixture.cinemaFrame === 'warm-left';
-          const dark = fixture.cinemaFrame === 'black';
-          context.fillStyle = dark ? '#000' : left ? '#e9ad73' : '#344d77';
-          context.fillRect(0, 0, canvas.width / 2, canvas.height);
-          context.fillStyle = dark ? '#000' : left ? '#344d77' : '#e9ad73';
-          context.fillRect(canvas.width / 2, 0, canvas.width / 2, canvas.height);
-          return;
-        }
-        context.fillStyle = '#ff00d8';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.fillStyle = '#00e68c';
-        context.fillRect((fixture.frameRate ? performance.now() * 0.12 : frame++ * 8) % canvas.width, 12, 18, 22);
-      };
-      draw();
-      const stream = canvas.captureStream(fixture.frameRate ?? 15);
-      const videoTrack = stream.getVideoTracks()[0];
-      if (mode === 'tab-audio-video') {
-        const settings = videoTrack.getSettings();
-        Object.defineProperty(videoTrack, 'getSettings', { value: () => ({ ...settings, displaySurface: 'browser' }) });
-      }
-      if (fixture.frameRate) {
-        let next = performance.now();
-        const period = 1000 / fixture.frameRate;
-        const paintTimes = [];
-        fixture.paintTimes = paintTimes;
-        const paint = now => {
-          if (videoTrack.readyState === 'ended') return;
-          if (now >= next - .5) {
-            draw();
-            paintTimes.push(now);
-            if (paintTimes.length > 512) paintTimes.shift();
-            next += period;
-            if (now - next > period) next = now + period;
-          }
-          requestAnimationFrame(paint);
-        };
-        requestAnimationFrame(paint);
-      } else {
-        const timer = setInterval(() => {
-          if (videoTrack.readyState === 'ended') clearInterval(timer);
-          else draw();
-        }, 55);
-      }
-      fixture.streams.push(stream);
-      fixture.options = options;
-
-      if (mode === 'audio-video' || mode === 'tab-audio-video') {
-        const audio = new AudioContext();
-        const gain = audio.createGain();
-        gain.gain.value = 0.2;
-        const oscillator = audio.createOscillator();
-        oscillator.frequency.value = 720;
-        const output = audio.createMediaStreamDestination();
-        oscillator.connect(gain).connect(output);
-        oscillator.start();
-        await audio.resume();
-        const track = output.stream.getAudioTracks()[0];
-        if (mode === 'tab-audio-video') {
-          const settings = track.getSettings();
-          const suppressed = options.audio.suppressLocalAudioPlayback === true;
-          Object.defineProperty(track, 'getSettings', { value: () => ({ ...settings, suppressLocalAudioPlayback: suppressed }) });
-        }
-        stream.addTrack(track);
-        const cleanup = setInterval(() => {
-          if (track.readyState !== 'ended') return;
-          clearInterval(cleanup);
-          oscillator.stop();
-          void audio.close();
-        }, 100);
-      }
-      if (mode === 'held') await new Promise(resolve => { fixture.resolveCapture = resolve; });
-      return stream;
-    },
-  });
-}
-
-function observePeers() {
-  const NativePeer = window.RTCPeerConnection;
-  const peers = [];
-  window.monitorPeers = peers;
-  window.RTCPeerConnection = class extends NativePeer {
-    constructor(...args) {
-      super(...args);
-      peers.push(this);
-    }
-  };
-}
 
 function observeAudio() {
   const NativeContext = window.AudioContext;
@@ -349,79 +244,48 @@ async function newPage() {
 }
 
 async function setSliderValue(page, name, value) {
+  const previous = await workspace(page).isVisible() ? await currentView(page) : undefined;
+  await openView(page, 'environment.sound');
   await page.getByRole('slider', { name, exact: true }).evaluate((slider, nextValue) => {
     slider.value = String(nextValue);
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   }, value);
+  if (previous) await openView(page, previous); else await closeWorkspace(page);
 }
 
 function button(page, name) {
   return page.getByRole('button', { name, exact: true });
 }
 
-async function requestPairing(sender, viewer) {
-  const previousSenderPeers = await sender.evaluate(() => window.monitorPeers.length);
-  const previousViewerPeers = await viewer.evaluate(() => window.monitorPeers.length);
-  await button(sender, '画面共有を開始').click();
-  await sender.waitForFunction(() => Boolean(document.querySelector('[data-monitor-pair-code]')?.textContent));
-  const pairCode = await sender.evaluate(() => document.querySelector('[data-monitor-pair-code]')?.textContent);
-  assert.ok(pairCode?.trim(), 'a fresh pairing code is available');
-
-  const input = viewer.getByLabel('接続コード', { exact: true });
-  await input.waitFor();
-  // Keep temporary pairing credentials out of assertion output and action logs.
-  await input.evaluate((node, value) => {
-    node.value = value.trim();
-    node.dispatchEvent(new Event('input', { bubbles: true }));
-  }, pairCode);
-  await button(viewer, '接続').click();
-  await button(sender, '接続を許可').waitFor();
-
-  await viewer.waitForFunction(() => Boolean(document.querySelector('[data-monitor-verification]')?.textContent));
-  const verification = await sender.evaluate(() => document.querySelector('[data-monitor-verification]')?.textContent?.trim());
-  const confirmed = await viewer.evaluate(value =>
-    document.querySelector('[data-monitor-verification]')?.textContent?.trim() === value, verification);
-  assert.ok(verification && confirmed,
-    'the sender and viewer display the same verification number');
-  assert.equal(await sender.evaluate(() => window.monitorPeers.length), previousSenderPeers);
-  assert.equal(await viewer.evaluate(() => window.monitorPeers.length), previousViewerPeers);
-  assert.equal(await viewer.locator(videoSelector).evaluate(video => video.srcObject), null);
+async function xrStatus(page) {
+  const control = uiControl(page, 'xr.session.entry');
+  const messages = control.locator('..').locator('[role="status"][aria-live="polite"]');
+  await messages.waitFor({ state: 'visible' });
+  assert.equal(await messages.count(), 1, 'The actual VR control row exposes one polite live status');
+  assert.equal(await messages.getAttribute('aria-atomic'), 'true');
+  assert.deepEqual(await control.evaluate(node => {
+    const ids = (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    const region = node.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]');
+    return { descriptions: ids.length, distinct: new Set(ids).size === ids.length,
+      associated: ids.every(id => region.contains(document.getElementById(id))) };
+  }), { descriptions: 2, distinct: true, associated: true },
+  'Both native descriptions remain associated with the single user-visible VR status region');
+  return messages;
 }
 
-async function waitForVideo(viewer, expectedAudioTracks, dimensions = [320, 180]) {
-  await viewer.waitForFunction(({ selector, expectedAudioTracks }) => {
-    const video = document.querySelector(selector);
-    return video?.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.currentTime > 0.15
-      && video.getVideoPlaybackQuality().totalVideoFrames > 1
-      && video.srcObject?.getAudioTracks().length === expectedAudioTracks;
-  }, { selector: videoSelector, expectedAudioTracks });
-  const playback = await viewer.locator(videoSelector).evaluate(video => ({
-    width: video.videoWidth,
-    height: video.videoHeight,
-    muted: video.muted,
-    playsInline: video.playsInline,
-    frames: video.getVideoPlaybackQuality().totalVideoFrames,
-  }));
-  if (dimensions) {
-    assert.equal(playback.width, dimensions[0]);
-    assert.equal(playback.height, dimensions[1]);
-  }
-  assert.equal(playback.muted, true);
-  assert.equal(playback.playsInline, true);
-  assert.ok(playback.frames > 1, 'Chrome decoded successive native WebRTC video frames');
-}
+
 
 async function assertWorldLightingKeepsPlayback(viewer) {
-  const lighting = viewer.getByRole('group', { name: 'ワールド照明' });
+  const lighting = await openView(viewer, 'environment.lighting');
   const video = viewer.locator(videoSelector);
   await video.evaluate(element => {
     window.lightingPlayback = { stream: element.srcObject, peer: window.monitorPeers[0] };
   });
-  for (const label of ['一括点灯', '一括消灯', '既定']) {
+  for (const [label, mode] of [['一括点灯', 'on'], ['一括消灯', 'off'], ['既定', 'auto']]) {
     const before = await video.evaluate(element => element.currentTime);
-    const control = button(lighting, label);
+    const control = uiControl(lighting, `settings.lighting.${mode}`);
     await control.click();
-    assert.equal(await control.getAttribute('aria-pressed'), 'true');
+    assert.equal(await lighting.locator(`[data-ui-command-status="settings.lighting.${mode}"]`).textContent(), '選択中');
     assert.equal(await video.evaluate(element => {
       const { stream, peer } = window.lightingPlayback;
       return element.srcObject === stream && window.monitorPeers.length === 1
@@ -432,13 +296,37 @@ async function assertWorldLightingKeepsPlayback(viewer) {
       return document.querySelector(selector).currentTime > before + .1 && audio?.peak > .001;
     }, { selector: videoSelector, before });
   }
+  await closeWorkspace(viewer);
+}
+
+async function restoreMonitorTask(viewer, view, connected) {
+  if (view === 'watch.source' || view === 'watch.session') {
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, connected ? 'watch.session' : 'watch.source');
+  } else await openView(viewer, view);
 }
 
 async function screenPixels(viewer, file) {
-  const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
-  // Measure only what the scene renders. Controls can overlap the projected monitor.
-  const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
-  return viewer.evaluate(async encoded => {
+  const restoreView = await workspace(viewer).isVisible() ? await currentView(viewer) : undefined;
+  const media = await viewer.evaluateHandle(selector => {
+    const video = document.querySelector(selector);
+    return { video, stream: video.srcObject, tracks: video.srcObject?.getTracks() ?? [], peers: window.monitorPeers.slice() };
+  }, videoSelector);
+  try {
+    if (restoreView) await closeWorkspace(viewer);
+    const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
+    // The public Close returns to unobstructed scenery. A nonmodal placement bar
+    // stays active; only its ordinary overlay is omitted from the scene sample.
+    const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
+    assert.equal(await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return video === before.video && video.srcObject === before.stream
+        && window.monitorPeers.length === before.peers.length
+        && before.peers.every((peer, index) => window.monitorPeers[index] === peer)
+        && (!before.stream || before.tracks.length === before.stream.getTracks().length
+          && before.tracks.every(track => before.stream.getTracks().includes(track) && track.readyState === 'live'));
+    }, videoSelector), true, 'Closing only the viewing task preserves its video, peer, stream and live tracks');
+    return await viewer.evaluate(async encoded => {
     const binary = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([binary], { type: 'image/png' }));
     const { width, height } = bitmap;
@@ -467,16 +355,132 @@ async function screenPixels(viewer, file) {
     }
     return { count, width: right - left, height: bottom - top, x: (left + right) / 2, y: (top + bottom) / 2 };
   }, screenshot.toString('base64'));
+  } finally {
+    const connected = await media.evaluate(before => Boolean(before.stream));
+    await media.dispose();
+    if (restoreView) await restoreMonitorTask(viewer, restoreView, connected);
+  }
 }
 
-async function drag(viewer, point, dx, dy) {
-  await viewer.mouse.move(point.x, point.y);
-  await viewer.mouse.down();
+let dragObservation = 0;
+
+async function drag(viewer, frame, dx, dy) {
+  const name = `monitor-drag-${++dragObservation}`;
+  await viewer.evaluate(() => {
+    window.monitorDragProbe?.abort.abort();
+    const canvas = document.querySelector('canvas.coast-view');
+    const abort = new AbortController(), events = [];
+    window.monitorDragProbe = { abort, events };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'click']) {
+      document.addEventListener(type, event => {
+        if (events.length >= 80) return;
+        const target = event.target;
+        const command = target instanceof Element ? target.closest('[data-ui-control]')?.dataset.uiControl : undefined;
+        // Only geometry and fixed command IDs are observed, never text or input values.
+        queueMicrotask(() => events.push({ type, command, targetTag: target?.tagName,
+          targetIsCanvas: target === canvas, pointerId: event.pointerId, button: event.button,
+          buttons: event.buttons, x: event.clientX, y: event.clientY, trusted: event.isTrusted,
+          prevented: event.defaultPrevented, capture: Number.isInteger(event.pointerId) && canvas.hasPointerCapture(event.pointerId) }));
+      }, { capture: true, signal: abort.signal });
+    }
+  });
+  let downAttempted = false, captured, trace;
   try {
+    const beforePath = screenshotDirectory ? join(screenshotDirectory, `${name}-normal-before.png`) : undefined;
+    const screenshot = await viewer.screenshot({ path: beforePath, scale: 'css' });
+    const observed = await viewer.evaluate(async ({ encoded, frame, dx, dy }) => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const sample = document.createElement('canvas');
+      sample.width = bitmap.width; sample.height = bitmap.height;
+      const context = sample.getContext('2d'); context.drawImage(bitmap, 0, 0); bitmap.close();
+      const image = context.getImageData(0, 0, sample.width, sample.height);
+      const canvas = document.querySelector('canvas.coast-view');
+      const rect = element => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      };
+      const geometry = ['canvas.coast-view', '.exploration-edit-bar', '.exploration-hud'].map(selector => {
+        const element = document.querySelector(selector), style = getComputedStyle(element);
+        return { selector, rect: rect(element), hidden: element.hidden, display: style.display, pointerEvents: style.pointerEvents };
+      });
+      const controls = [...document.querySelectorAll('.exploration-edit-bar [data-ui-control]')]
+        .map(element => ({ id: element.dataset.uiControl, rect: rect(element) }));
+      const identify = (x, y) => {
+        const target = document.elementFromPoint(x, y);
+        return { x, y, targetTag: target?.tagName, command: target?.closest('[data-ui-control]')?.dataset.uiControl,
+          canvas: target === canvas };
+      };
+      const magenta = (x, y) => {
+        const index = (Math.round(y) * image.width + Math.round(x)) * 4;
+        return image.data[index] >= 180 && image.data[index + 1] <= 60 && image.data[index + 2] >= 145;
+      };
+      const left = frame.x - frame.width / 2, top = frame.y - frame.height / 2;
+      const grid = (minimum, size, center) => [...new Set([
+        minimum + 4, minimum + 8, minimum + 12, center,
+        ...Array.from({ length: Math.max(0, Math.floor((size - 36) / 12) + 1) }, (_, index) => minimum + 18 + index * 12),
+        minimum + size - 12, minimum + size - 8, minimum + size - 4,
+      ])].filter(value => value > minimum && value < minimum + size);
+      const candidates = [];
+      for (const y of grid(top, frame.height, frame.y)) {
+        for (const x of grid(left, frame.width, frame.x)) {
+          const neighbourhood = [-2, 0, 2].flatMap(yOffset => [-2, 0, 2].map(xOffset => ({ x: x + xOffset, y: y + yOffset })));
+          if (!neighbourhood.every(point => magenta(point.x, point.y) && document.elementFromPoint(point.x, point.y) === canvas)) continue;
+          if (x + dx < 0 || x + dx >= innerWidth || y + dy < 0 || y + dy >= innerHeight) continue;
+          const clearance = Math.min(x - left, left + frame.width - x, y - top, top + frame.height - y,
+            ...geometry.filter(item => item.selector !== 'canvas.coast-view' && !item.hidden && item.display !== 'none')
+              .map(({ rect: box }) => Math.hypot(Math.max(box.x - x, 0, x - box.x - box.width), Math.max(box.y - y, 0, y - box.y - box.height))));
+          candidates.push({ x, y, clearance });
+        }
+      }
+      candidates.sort((a, b) => b.clearance - a.clearance || a.y - b.y || a.x - b.x);
+      return { viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [image.width, image.height], geometry, controls,
+        centroidHit: identify(frame.x, frame.y), candidateCount: candidates.length,
+        candidateHits: candidates.slice(0, 12).map(point => ({ ...point, ...identify(point.x, point.y) })), start: candidates[0],
+        mode: document.querySelector('[data-ui-control="monitor.placement.mode"]')?.value,
+        editing: canvas.classList.contains('monitor-editing'), delta: [dx, dy] };
+    }, { encoded: screenshot.toString('base64'), frame, dx, dy });
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${name}-before.json`), JSON.stringify(observed, null, 2) + '\n');
+    assert.deepEqual(observed.image, observed.viewport, 'The normal UI snapshot and mouse coordinates both use CSS pixels');
+    assert.equal(observed.dpr, 1, 'The existing monitor geometry case uses its original DPR1 condition');
+    assert.equal(observed.editing, true);
+    assert.ok(['move', 'rotate', 'scale'].includes(observed.mode));
+    assert.ok(observed.start, 'The visible UI must leave a real monitor surface exposed for ordinary dragging');
+    const point = observed.start;
+    await viewer.mouse.move(point.x, point.y);
+    downAttempted = true;
+    await viewer.mouse.down();
+    captured = await viewer.evaluate(() => {
+      const down = window.monitorDragProbe.events.findLast(event => event.type === 'pointerdown');
+      const canvas = document.querySelector('canvas.coast-view');
+      return { down, capture: Boolean(down && canvas.hasPointerCapture(down.pointerId)) };
+    });
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${name}-down.json`), JSON.stringify(captured, null, 2) + '\n');
+    assert.ok(captured.down?.targetIsCanvas && captured.down.trusted && captured.down.button === 0,
+      'An ordinary primary pointerdown reaches the visible canvas surface');
+    assert.equal(captured.capture, true, 'The production monitor ray hit must accept the drag and capture its pointer');
+    // gotpointercapture may arrive with the next event; hasPointerCapture above is immediate.
     await viewer.mouse.move(point.x + dx, point.y + dy, { steps: 4 });
   } finally {
-    await viewer.mouse.up();
+    if (downAttempted) await viewer.mouse.up();
+    await viewer.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    trace = await viewer.evaluate(() => {
+      const probe = window.monitorDragProbe;
+      probe.abort.abort();
+      const down = probe.events.findLast(event => event.type === 'pointerdown');
+      return { events: probe.events, captureAfterUp: Boolean(down
+        && document.querySelector('canvas.coast-view').hasPointerCapture(down.pointerId)) };
+    });
+    if (screenshotDirectory) {
+      await writeFile(join(screenshotDirectory, `${name}-events.json`), JSON.stringify(trace, null, 2) + '\n');
+      await viewer.screenshot({ path: join(screenshotDirectory, `${name}-normal-after.png`), scale: 'css' });
+    }
   }
+  assert.ok(trace.events.some(event => event.type === 'gotpointercapture' && event.pointerId === captured.down.pointerId && event.targetIsCanvas));
+  assert.ok(trace.events.some(event => event.type === 'lostpointercapture' && event.pointerId === captured.down.pointerId && event.targetIsCanvas));
+  assert.equal(trace.captureAfterUp, false);
+  assert.equal(trace.events.filter(event => event.type === 'click' && event.command).length, 0,
+    'A canvas drag must not activate an editing command underneath its old centroid');
 }
 
 async function waitForMix(viewer, { natural, monitor, spatial }) {
@@ -510,9 +514,9 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await viewer.goto(url.href);
     // Set the shared master before the monitor view is lazily created.
     await setSliderValue(viewer, '全体音量', 0);
-    await button(viewer, '仮想モニター').click();
-    await viewer.getByRole('region', { name: '仮想モニターの操作' }).waitFor();
-    await button(viewer, 'モニターを表示').click();
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
 
     await requestPairing(sender, viewer);
     const captureRequest = await sender.evaluate(() => {
@@ -520,7 +524,7 @@ test('separate tabs pair with approval, render native WebRTC media and control a
       return { activeGesture, video: options.video, requestedAudio: Boolean(options.audio) };
     });
     assert.deepEqual(captureRequest, { activeGesture: true, video: { frameRate: { ideal: 60, max: 60 } }, requestedAudio: true });
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     assert.deepEqual(await viewer.evaluate(() =>
       window.monitorPeers.map(peer => peer.connectionState)), ['connected']);
@@ -531,15 +535,16 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     assert.ok(original.count > 2_000, 'synthetic frame pixels are rendered in the scenery');
     assert.ok(Math.abs(original.width / original.height - 16 / 9) < 0.15, 'scene preserves the video aspect ratio');
 
-    await button(viewer, '仮想モニター').click();
-    await button(viewer, '環境音をオン').click();
-    await button(viewer, '仮想モニター').click();
-    const audioToggle = button(viewer, 'モニター音声');
-    const audioGroup = viewer.getByRole('group', { name: 'モニター音声', exact: true });
-    assert.equal(await audioGroup.getByRole('button').count(), 1);
+    await closeWorkspace(viewer);
+    await toggleSound(viewer, 'environment', { close: false, from: false });
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    assert.equal(await workspace(viewer).locator('[data-ui-control="monitor.audio.toggle"]').count(), 1);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await audioToggle.textContent(), 'モニター音声 オフ');
     assert.equal(await viewer.evaluate(() => window.monitorSound.read().some(context => context.hasStream)), false);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await waitForMix(viewer, { natural: false, monitor: false });
     await setSliderValue(viewer, '全体音量', 100);
@@ -556,21 +561,20 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await waitForMix(viewer, { natural: false, monitor: false });
     await setSliderValue(viewer, '全体音量', 100);
     await waitForMix(viewer, { natural: true, monitor: true });
-    await button(viewer, '仮想モニター').click();
-    await button(viewer, '環境音をオフ').click();
+    await closeWorkspace(viewer);
+    await toggleSound(viewer, 'environment', { close: false, from: true });
     await waitForMix(viewer, { natural: false, monitor: true });
-    await button(viewer, '環境音をオン').click();
+    await toggleSound(viewer, 'environment', { close: false, from: false });
     await waitForMix(viewer, { natural: true, monitor: true });
-    const soundDetails = viewer.locator('.coast-sound-details > summary');
-    await soundDetails.click();
-    await button(viewer, '歩行音をオフ').click();
+    await toggleSound(viewer, 'footsteps', { close: false, from: true });
     await waitForMix(viewer, { natural: true, monitor: true });
-    await button(viewer, '歩行音をオン').click();
-    await soundDetails.click();
-    await button(viewer, '仮想モニター').click();
+    await toggleSound(viewer, 'footsteps', { close: false, from: false });
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     await waitForMix(viewer, { natural: true, monitor: false });
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await waitForMix(viewer, { natural: true, monitor: true });
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
@@ -581,17 +585,17 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await volume.press('End');
     await waitForMix(viewer, { natural: true, monitor: true });
 
-    const audioOutput = sender.getByRole('combobox', { name: '音声の出力先' });
+    const audioOutput = sender.getByRole('combobox', { name: '共有する音声' });
     await audioOutput.selectOption('pc');
     await sender.waitForFunction(() => !window.captureFixture.streams[0].getAudioTracks()[0].enabled);
-    const pcOnly = '配信元で「PC側のみ」が選ばれているため、視聴側の音声は停止中です。';
-    await viewer.locator('[data-monitor-audio-status]').filter({ hasText: pcOnly }).waitFor();
+    const pcOnly = '配信元で「配信元のみ」が選ばれているため、視聴側の音声は停止中です。';
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: pcOnly }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
-    const description = await audioToggle.evaluate(button =>
-      document.getElementById(button.getAttribute('aria-describedby')).textContent);
-    assert.equal(description, pcOnly);
+    const description = await audioToggle.evaluate(button => button.getAttribute('aria-describedby').split(/\s+/)
+      .map(id => document.getElementById(id)?.textContent).join(' '));
+    assert.ok(description.includes(pcOnly), 'The disabled native control describes the actual output restriction');
     await waitForMix(viewer, { natural: true, monitor: false });
     await audioOutput.selectOption('both');
     await sender.waitForFunction(() => window.captureFixture.streams[0].getAudioTracks()[0].enabled);
@@ -604,24 +608,25 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await waitForMix(viewer, { natural: true, monitor: true });
 
     const audioMode = viewer.getByRole('combobox', { name: 'モニターの音響' });
+    await openView(viewer, 'watch.sound');
     await audioMode.selectOption('spatial');
     await waitForMix(viewer, { natural: true, monitor: true, spatial: true });
-    const monitorPanel = button(viewer, '仮想モニター');
-    await monitorPanel.click();
-    await button(viewer, '高品質').click();
+    await closeWorkspace(viewer);
+    await setQuality(viewer, 'high');
     await waitForMix(viewer, { natural: true, monitor: true, spatial: true });
     assert.equal(await viewer.evaluate(() => window.monitorSound.read().length), 2);
-    await button(viewer, '軽量').click();
-    await monitorPanel.click();
+    await setQuality(viewer, 'light');
+    await openView(viewer, 'watch.display');
     const spatialBeforeDrag = await viewer.evaluate(() =>
       window.monitorSound.read().find(context => context.hasStream).panners[0]);
     assert.equal(spatialBeforeDrag[3], 'HRTF');
 
-    const edit = button(viewer, '配置を編集');
-    const reset = button(viewer, '位置・サイズを戻す');
+    const edit = uiControl(viewer, 'monitor.display.edit');
+    const reset = uiControl(viewer, 'monitor.display.reset');
     await edit.click();
-    assert.equal(await edit.getAttribute('aria-pressed'), 'true');
-    await button(viewer, '移動').click();
+    await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
+    assert.equal(await workspace(viewer).isVisible(), false, 'Editing leaves the canvas interactive');
+    await uiControl(viewer, 'monitor.placement.mode').selectOption('move');
     await drag(viewer, original, 72, -24);
     const moved = await screenPixels(viewer, 'monitor-moved');
     assert.ok(moved.x > original.x + 35 && moved.y < original.y - 10, 'the mouse drag repositions the scene object');
@@ -630,13 +635,13 @@ test('separate tabs pair with approval, render native WebRTC media and control a
       return panner && Math.hypot(panner[0] - previous[0], panner[1] - previous[1], panner[2] - previous[2]) > 0.1;
     }, spatialBeforeDrag);
     await reset.click();
-    await button(viewer, '回転').click();
+    await uiControl(viewer, 'monitor.placement.mode').selectOption('rotate');
     await drag(viewer, original, 105, -25);
     const rotated = await screenPixels(viewer, 'monitor-rotated');
     assert.ok(rotated.count > 1_000 && Math.abs(rotated.width - original.width) > 25,
       'mouse rotation changes the screen projection');
     await reset.click();
-    await button(viewer, '拡大縮小').click();
+    await uiControl(viewer, 'monitor.placement.mode').selectOption('scale');
     await drag(viewer, original, 65, -20);
     const resized = await screenPixels(viewer, 'monitor-resized');
     assert.ok(resized.width > original.width * 1.20, 'mouse scaling increases the projected screen size');
@@ -646,21 +651,28 @@ test('separate tabs pair with approval, render native WebRTC media and control a
       'reset restores the display position and size');
     assert.ok(await viewer.evaluate(() => document.pointerLockElement === null));
 
+    await uiControl(viewer, 'monitor.placement.done').click();
+    await requireView(viewer, 'watch.display');
+    assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+    await openView(viewer, 'watch.sound');
     await audioMode.selectOption('stereo');
     await waitForMix(viewer, { natural: true, monitor: true, spatial: false });
-    await button(viewer, 'モニターを隠す').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     assert.equal((await screenPixels(viewer)).count, 0);
-    await button(viewer, 'モニターを表示').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     assert.ok((await screenPixels(viewer)).count > 2_000);
-    if (await edit.getAttribute('aria-pressed') === 'true') await edit.click();
     assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+    await closeWorkspace(viewer);
     await viewer.bringToFront();
-    await button(viewer, 'マウス操作を開始').click();
+    await button(viewer, '見回す').click();
     await viewer.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await viewer.evaluate(() => document.exitPointerLock());
 
     await button(sender, '共有を停止').click();
-    const viewerStatus = viewer.locator('[data-monitor-status]');
+    await openView(viewer, 'watch.source');
+    const viewerStatus = viewer.locator('[data-ui-status]');
     await viewerStatus.filter({ hasText: /切断|終了|停止/ }).waitFor();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     assert.ok(await sender.evaluate(() => window.captureFixture.streams[0].getTracks().every(track => track.readyState === 'ended')));
@@ -686,9 +698,8 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(url.href);
-    const panel = button(viewer, '仮想モニター');
     const canvas = viewer.locator('canvas.coast-view');
-    const mode = viewer.locator('.coast-mode');
+    const mode = viewer.locator('[data-ui-movement]');
     const hint = viewer.locator('.coast-grab-hint[role="status"]');
     const pickup = hint.filter({ hasText: /^F 浮遊モニターを掴む$/ });
     const release = hint.filter({ hasText: /^F 浮遊モニターを置く$/ });
@@ -706,9 +717,10 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
       }
     };
 
-    await panel.click();
-    await button(viewer, 'モニターを表示').click();
-    const input = viewer.getByRole('textbox', { name: '接続コード' });
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
+    await openView(viewer, 'watch.source');
+    const input = uiControl(viewer, 'monitor.connect.code');
     const initialMode = await mode.textContent();
     await input.press('f');
     assert.equal(await input.inputValue(), 'f');
@@ -717,26 +729,57 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     await input.clear();
 
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
+    await openView(viewer, 'watch.sound');
     await viewer.getByRole('combobox', { name: 'モニターの音響' }).selectOption('spatial');
-    await button(viewer, 'モニター音声').click();
+    await openView(viewer, 'watch.sound');
+    await uiControl(viewer, 'monitor.audio.toggle').click();
     await viewer.waitForFunction(() => {
       const pose = window.monitorSound.placement();
       return pose && Math.hypot(...pose.source.map((value, i) => value - pose.eye[i])) > 3;
     });
 
-    const edit = button(viewer, '配置を編集');
+    await openView(viewer, 'watch.display');
+    const edit = uiControl(viewer, 'monitor.display.edit');
     await edit.click();
+    await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
     const beforeEdit = await pose();
     await canvas.focus();
     await viewer.keyboard.press('f');
-    assert.equal(await edit.getAttribute('aria-pressed'), 'true');
+    assert.equal(await uiControl(viewer, 'monitor.placement.mode').inputValue(), 'move');
     assert.equal(await hint.isVisible(), false);
     assert.equal(await mode.textContent(), initialMode);
     assert.ok(distance((await pose()).source, beforeEdit.source) < 0.02);
-    await edit.click();
-    await panel.click();
+    await uiControl(viewer, 'monitor.placement.done').click();
+    await requireView(viewer, 'watch.display');
+    assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+    for (const focusOrigin of ['keyboard', 'canvas']) {
+      await edit.click();
+      await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
+      if (focusOrigin === 'canvas') await canvas.focus();
+      else await uiControl(viewer, 'monitor.placement.mode').focus();
+      await viewer.keyboard.press('Escape');
+      await requireView(viewer, 'watch.display');
+      assert.equal(await edit.getAttribute('aria-pressed'), 'false', 'Escape clears the actual placement mode');
+      assert.equal(await edit.evaluate(node => node === document.activeElement), true, 'Escape restores the placement origin');
+      assert.equal(await viewer.locator('.exploration-edit-bar').isVisible(), false);
+      assert.equal(await workspace(viewer).isVisible(), true, 'One Escape returns to display without also closing the dialog');
+    }
+    for (const transition of ['another-purpose', 'close']) {
+      await edit.click();
+      await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
+      await button(viewer, '操作').click();
+      await requireView(viewer, 'home');
+      if (transition === 'another-purpose') {
+        await uiControl(workspace(viewer), 'nav.preferences').click();
+        await requireView(viewer, 'preferences.display');
+      } else await closeWorkspace(viewer);
+      assert.equal(await viewer.locator('.exploration-edit-bar').isVisible(), false);
+      await openView(viewer, 'watch.display');
+      assert.equal(await edit.getAttribute('aria-pressed'), 'false', 'Opening another purpose or closing clears placement');
+    }
+    await closeWorkspace(viewer);
     await canvas.focus();
     await pickup.waitFor();
     assert.equal(await viewer.evaluate(() => document.pointerLockElement), null);
@@ -767,9 +810,9 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
 
     // Reset to the wider default distance used by portrait canvases.
     await viewer.setViewportSize({ width: 540, height: 900 });
-    await panel.click();
-    await button(viewer, '位置・サイズを戻す').click();
-    await panel.click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.reset').click();
+    await closeWorkspace(viewer);
     await canvas.focus();
     await pickup.waitFor();
     const portrait = await pose();
@@ -777,7 +820,7 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     await viewer.keyboard.press('f');
     await release.waitFor();
 
-    await button(viewer, 'VRを開始').click();
+    await requestXR(viewer);
     await viewer.waitForFunction(() => window.xrFixture.frames > 3 && window.xrFixture.xrDraws > 0);
     const immersive = await pose();
     await canvas.focus();
@@ -785,7 +828,7 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     assert.equal(await hint.isVisible(), false);
     assert.equal(await mode.textContent(), initialMode);
     assert.ok(distance((await pose()).source, immersive.source) < 0.02);
-    await button(viewer.locator('.coast-xr-entry'), 'VRを終了').click();
+    await exitXR(viewer);
     await viewer.waitForFunction(() => window.xrFixture.ends === 1);
     await canvas.focus();
     await pickup.waitFor();
@@ -807,15 +850,17 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(url.href);
-    await button(viewer, '仮想モニター').click();
-    const audioToggle = button(viewer, 'モニター音声');
-    const audioStatus = viewer.locator('[data-monitor-audio-status]');
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    const audioStatus = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]');
     assert.equal(await audioToggle.isDisabled(), true);
 
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     await viewer.evaluate(() => { window.monitorSound.monitorResume = 'hold'; });
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await audioStatus.filter({ hasText: '共有音声を開始しています。' }).waitFor();
     assert.equal(await audioToggle.isEnabled(), true);
@@ -826,12 +871,14 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     await viewer.waitForFunction(() => window.monitorSound.read().find(context => context.hasStream)?.peak < .0001);
 
     await viewer.evaluate(() => { window.monitorSound.monitorResume = 'reject'; });
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await audioStatus.filter({ hasText: '再試行してください' }).waitFor();
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await viewer.evaluate(() => window.monitorSound.rejectedResumeInUserGesture), true);
 
     await viewer.evaluate(() => { window.monitorSound.monitorResume = 'hold'; });
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await audioStatus.filter({ hasText: 'もう一度押すと取り消せます。' }).waitFor();
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
@@ -851,21 +898,26 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     const latePeak = await viewer.evaluate(() => window.monitorSound.read().find(context => context.hasStream).peak);
     assert.ok(latePeak < .0001, 'late context resume keeps the cancelled stream silent');
 
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     const audible = () => window.monitorSound.read().some(context => context.hasStream && context.peak > .001 && context.state === 'running');
     await viewer.waitForFunction(audible);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    await button(viewer, '切断').click();
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
+    await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
+    await openView(viewer, 'watch.sound');
     assert.equal(await audioToggle.isDisabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
 
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     assert.equal(await audioToggle.isEnabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await viewer.evaluate(() => window.monitorSound.read().filter(context => context.hasStream).length), 1);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await viewer.waitForFunction(audible);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
@@ -890,14 +942,16 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(new URL('?world=residence&place=living-theater&time=day', url).href);
-    await button(viewer, '仮想モニター').click();
-    const target = viewer.getByRole('combobox', { name: '表示先' });
+    await closeWorkspace(viewer);
+    const target = uiControl(viewer, 'monitor.display.target');
     const mode = viewer.getByRole('combobox', { name: 'モニターの音響' });
-    await target.selectOption('television');
-    assert.equal(await button(viewer, '配置を編集').isDisabled(), true);
+    await openView(viewer, 'watch.display');
+    await target.selectOption('world-screen');
+    await openView(viewer, 'watch.display');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').isDisabled(), true);
 
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     const active = await screenPixels(viewer, 'residence-television');
     assert.ok(active.width > viewport.width * .4 && active.width < viewport.width * .55,
@@ -915,8 +969,11 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
         return source;
       };
     });
-    const audioToggle = button(viewer, 'モニター音声');
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
+    await openView(viewer, 'watch.sound');
     await mode.selectOption('television');
     await viewer.waitForFunction(() => {
       const contexts = window.monitorSound.read().filter(context => context.hasStream);
@@ -928,6 +985,8 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
         && audio.spatialRoutes.some(({ pose: source, contributing }) => contributing
           && Math.abs(source[0] - 19.99) < .02 && Math.abs(source[2] + 6.49) < .02 && source[3] === 'HRTF');
     });
+
+    await openView(viewer, 'watch.sound');
 
     await mode.selectOption('surround');
     await viewer.waitForFunction(() => {
@@ -946,36 +1005,47 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     assert.ok(speakers.slice(0, 4).every(channel => channel.some(source => source[2] < -6)));
     assert.ok(speakers.slice(4).every(channel => channel.some(source => source[2] > -2)));
 
-    await button(viewer, '仮想モニター').click();
+    await closeWorkspace(viewer);
     await assertWorldLightingKeepsPlayback(viewer);
-    await button(viewer, '仮想モニター').click();
+    await closeWorkspace(viewer);
 
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await viewer.waitForFunction(() => window.monitorSound.read().find(context => context.hasStream)?.peak < .0001);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
+    await openView(viewer, 'watch.display');
     await target.selectOption('floating');
-    assert.equal(await button(viewer, '配置を編集').isEnabled(), true);
+    await openView(viewer, 'watch.display');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').isEnabled(), true);
+    await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'surround');
     const floating = await screenPixels(viewer);
     assert.ok(floating.count > 2_000 && Math.abs(floating.y - active.y) > 12,
       'the same video is visible at the floating monitor position');
-    await target.selectOption('television');
+    await openView(viewer, 'watch.display');
+    await target.selectOption('world-screen');
     assert.ok(Math.abs((await screenPixels(viewer)).width - active.width) <= 4);
     assert.equal(await video.evaluate(element => element.srcObject === window.originalMonitorStream), true);
     assert.deepEqual(await viewer.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['connected']);
+
+    await openView(viewer, 'watch.sound');
 
     await mode.selectOption('stereo');
     await viewer.waitForFunction(() => {
       const audio = window.monitorSound.read().find(context => context.hasStream);
       return audio?.stereo > .98 && audio.spatial < .02 && audio.surround < .02 && audio.peak > .001;
     });
-    await button(viewer, 'テレビの表示を切る').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     assert.equal((await screenPixels(viewer)).count, 0);
 
-    await button(viewer, 'テレビに表示').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
+    await openView(viewer, 'watch.sound');
     await mode.selectOption('surround');
     await setSliderValue(viewer, '全体音量', 125);
-    await viewer.locator('[data-monitor-volume]').evaluate(input => {
+    await uiControl(viewer, 'monitor.audio.volume').evaluate(input => {
       input.value = '50';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
@@ -989,9 +1059,22 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       };
     }, videoSelector);
 
+    let inXR = false;
     async function selectDestination(label) {
-      await button(viewer, 'ファストトラベル').click();
-      await button(viewer.getByRole('dialog', { name: 'ファストトラベル' }), label).click();
+      const destinations = { '中央展望デッキ': ['overlook', 'main-deck'], '中段中央（R09）': ['cinema', 'center'], '入り江の浜': ['coast', 'inlet'] };
+      const [world, place] = destinations[label];
+      if (inXR) {
+        await openXRHome(viewer);
+        await selectXRTarget(viewer, 'nav.travel');
+        await selectXRTarget(viewer, `nav.travel.world.${world}`);
+        await selectXRTarget(viewer, `travel.${world}.${place}`);
+      } else {
+        const shell = await openPurpose(viewer, 'travel');
+        await uiControl(shell, `nav.travel.world.${world}`).click();
+        const destination = uiControl(shell, `travel.${world}.${place}`);
+        assert.ok((await destination.textContent()).includes(label));
+        await destination.click();
+      }
     }
 
     async function travelTo(label, world, place) {
@@ -1002,11 +1085,11 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     async function waitForArrival(world, place) {
       await viewer.waitForURL(address => address.searchParams.get('world') === world
         && address.searchParams.get('place') === place && address.searchParams.get('time') === 'day');
-      const title = { cinema: '映画館シアター（大）', coast: '自然景観探索', residence: '都心の70階住戸' };
-      await viewer.getByRole('heading', { name: title[world], exact: true }).waitFor();
+      const title = { cinema: '映画館シアター（大）', coast: '入り江と山道', residence: '都心の70階住戸' };
+      await viewer.locator('.exploration-world').filter({ hasText: title[world] }).waitFor();
       await viewer.waitForFunction(() => document.activeElement === document.querySelector('.coast-view'));
       assert.equal(await viewer.locator('.coast-view').count(), 1);
-      await button(viewer, '仮想モニター').click();
+      if (!inXR) await openView(viewer, 'watch.display');
     }
 
     async function assertLiveMedia(beforeTravel, muted = false) {
@@ -1083,20 +1166,33 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     async function assertPlaybackContinues(beforeTravel, muted = false) {
       await assertLiveMedia(beforeTravel, muted);
       if (!muted) await assertFloatingSound();
-      assert.equal(await viewer.locator('[data-monitor-volume]').inputValue(), '50');
+      await openView(viewer, 'watch.sound');
+      assert.equal(await uiControl(viewer, 'monitor.audio.volume').inputValue(), '50');
       assert.equal(await viewer.getByRole('slider', { name: '全体音量', exact: true }).inputValue(), '125');
-      assert.equal(await button(viewer, 'モニターを隠す').isVisible(), true);
-      assert.equal(await button(viewer, '配置を編集').isEnabled(), true);
+      await openView(viewer, 'watch.display');
+      assert.equal(await uiControl(viewer, 'monitor.display.visibility').getAttribute('aria-pressed'), 'true');
+      await openView(viewer, 'watch.display');
+      assert.equal(await uiControl(viewer, 'monitor.display.edit').isEnabled(), true);
       assert.ok((await screenPixels(viewer)).count > 2_000, 'shared video is drawn at the new viewpoint');
+      await closeWorkspace(viewer);
     }
 
     const beforeFailure = viewer.url();
     const terrain = '**/coast-overlook/overlook-elevation.bin';
     await viewer.route(terrain, route => route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' }),
       { times: 1 });
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.target').selectOption('floating');
+    assert.equal(await uiControl(viewer, 'monitor.display.target').inputValue(), 'floating');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').isEnabled(), true);
+    await uiControl(viewer, 'monitor.display.edit').click();
+    await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
     await selectDestination('中央展望デッキ');
-    await viewer.locator('.coast-travel-status').filter({ hasText: '読み込めませんでした' }).waitFor();
+    await openPurpose(viewer, 'travel');
+    await workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込めませんでした' }).waitFor();
     assert.equal(viewer.url(), beforeFailure, 'failed target loading leaves the active world URL in place');
+    await openView(viewer, 'watch.display');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').getAttribute('aria-pressed'), 'false', 'Even a failed destination leaves placement safely ended');
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === window.sharedMonitor.stream
       && window.sharedMonitor.peer.connectionState === 'connected', videoSelector);
 
@@ -1115,7 +1211,9 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     } finally {
       resumeTerrain.resolve();
     }
+    await openView(viewer, 'watch.display');
     assert.equal(await target.inputValue(), 'floating');
+    await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'spatial');
     await assertPlaybackContinues(beforeTravel);
 
@@ -1123,27 +1221,37 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await viewer.route(terrain, route => route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' }),
       { times: 1 });
     await viewer.evaluate(() => history.back());
-    await viewer.locator('.coast-travel-status').filter({ hasText: '読み込めませんでした' }).waitFor();
+    await openPurpose(viewer, 'travel');
+    await workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込めませんでした' }).waitFor();
     await viewer.waitForURL(cinemaUrl);
     await viewer.evaluate(() => history.back());
     await waitForArrival('residence', 'living-theater');
     assert.equal(viewer.url(), beforeFailure, 'a failed Back preserves the destination for retry');
+    await openView(viewer, 'watch.display');
     assert.equal(await target.inputValue(), 'floating');
     await viewer.evaluate(() => history.forward());
     await waitForArrival('cinema', 'center');
     assert.equal(viewer.url(), cinemaUrl);
 
     // Assign the transferred stream to the cinema screen and leave with that room's audio path active.
-    await target.selectOption('television');
+    await openView(viewer, 'watch.display');
+    await target.selectOption('world-screen');
+    await openView(viewer, 'watch.sound');
     await mode.selectOption('cinema');
     assert.ok((await screenPixels(viewer)).count > 8_000);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     beforeTravel = await video.evaluate(element => element.currentTime);
     await travelTo('入り江の浜', 'coast', 'inlet');
-    assert.equal(await viewer.locator('[data-monitor-display-target]').isVisible(), false);
+    await openView(viewer, 'watch.display');
+    assert.deepEqual(await uiControl(viewer, 'monitor.display.target').locator('option').evaluateAll(nodes => nodes.map(node => node.value)), ['floating'],
+      'A destination without a fixed screen exposes only its supported floating target');
+    assert.equal(await target.inputValue(), 'floating', 'The prior world screen cannot remain selected');
+    await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'spatial');
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     await assertPlaybackContinues(beforeTravel, true);
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await assertFloatingSound();
     await setSliderValue(viewer, '全体音量', 0);
@@ -1154,6 +1262,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     beforeTravel = await video.evaluate(element => element.currentTime);
     await viewer.evaluate(() => history.back());
     await waitForArrival('cinema', 'center');
+    await openView(viewer, 'watch.display');
     assert.equal(await target.inputValue(), 'floating');
     await assertPlaybackContinues(beforeTravel);
 
@@ -1162,7 +1271,11 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await waitForArrival('coast', 'inlet');
     await assertPlaybackContinues(beforeTravel);
 
-    await button(viewer, 'VRで見る').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.edit').click();
+    await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
+    await requestXR(viewer);
+    inXR = true;
     await viewer.waitForFunction(() => window.xrFixture.xrDraws > 10);
     const xrInput = input => viewer.evaluate(value => window.xrFixture.mutate(value), input);
     beforeTravel = await video.evaluate(element => element.currentTime);
@@ -1170,36 +1283,28 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await xrInput({ side: 'left', axes: [0, 0] });
     await assertLiveMedia(beforeTravel);
 
-    const pressXRMenu = async () => {
-      await xrInput({ side: 'left', button: 4, pressed: true });
-      await xrInput({ side: 'left', button: 4, pressed: false });
-    };
-    const xrMenuStep = async label => {
-      await xrInput({ side: 'right', axes: [0, 1] });
-      await viewer.waitForFunction(expected => window.xrFixture.selection?.startsWith(expected), label);
-      await xrInput({ side: 'right', axes: [0, 0] });
-    };
-    await pressXRMenu();
-    await viewer.waitForFunction(() => window.xrFixture.menuTitle === 'ファストトラベル');
-    for (const label of ['丘陵展望台', '都心の70階住戸', '映画館シアター（大）', '商業アトリウム', '湖畔の広間', '設定']) {
-      await xrMenuStep(label);
-    }
-    await xrInput({ select: true });
-    await viewer.waitForFunction(() => window.xrFixture.menuTitle === '設定');
-    for (const label of ['歩行音', '昼', '夜', 'ワールド照明', '仮想モニター']) await xrMenuStep(label);
-    await xrInput({ select: true });
-    await viewer.waitForFunction(() => window.xrFixture.menuTitle === '仮想モニター');
-    await xrMenuStep('視界の前に置き直す');
-    await xrMenuStep('モニター音声 オン');
+    await openXRHome(viewer);
+    await selectXRTarget(viewer, 'nav.watch');
+    await selectXRTarget(viewer, 'nav.watch.sound');
+
     beforeTravel = await video.evaluate(element => element.currentTime);
-    await xrInput({ select: true });
-    await viewer.waitForFunction(() => window.xrFixture.selection === 'モニター音声 オフ');
+    await selectXRTarget(viewer, 'monitor.audio.toggle');
+    await viewer.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.audio.toggle' && target.selected === false));
     await assertLiveMedia(beforeTravel, true);
     beforeTravel = await video.evaluate(element => element.currentTime);
-    await xrInput({ select: true });
-    await viewer.waitForFunction(() => window.xrFixture.selection === 'モニター音声 オン');
+    await selectXRTarget(viewer, 'monitor.audio.toggle');
+    await viewer.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.audio.toggle' && target.selected === true));
     await assertLiveMedia(beforeTravel);
-    await pressXRMenu();
+    await openXRHome(viewer);
+    await selectXRTarget(viewer, 'nav.watch');
+    await selectXRTarget(viewer, 'nav.watch.display');
+    await selectXRTarget(viewer, 'monitor.display.edit');
+    await viewer.waitForFunction(() => window.xrFixture.ui.viewId === 'watch.placement');
+    await selectXRTarget(viewer, 'ui.back');
+    await viewer.waitForFunction(() => window.xrFixture.ui.viewId === 'watch.display');
+    assert.equal(await viewer.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'monitor.display.edit')?.selected), false,
+      'Immersive Back clears the same controller placement mode');
+    await selectXRTarget(viewer, 'ui.close');
 
     beforeTravel = await video.evaluate(element => element.currentTime);
     await travelTo('中段中央（R09）', 'cinema', 'center');
@@ -1209,10 +1314,15 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       const { requests, ends, strayDraws } = window.xrFixture;
       return { requests, ends, strayDraws };
     }), { requests: 1, ends: 0, strayDraws: 0 });
-    assert.equal(await target.inputValue(), 'floating');
+    await openXRHome(viewer);
+    await selectXRTarget(viewer, 'nav.watch');
+    await selectXRTarget(viewer, 'nav.watch.display');
+    await selectXRTarget(viewer, 'monitor.display.target');
+    assert.equal(await viewer.evaluate(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.display.target:floating' && target.selected)), true);
     await assertLiveMedia(beforeTravel);
     const oldDesktopDraws = await viewer.evaluate(() => window.xrFixture.desktopDraws);
-    await button(viewer.locator('.coast-xr-entry'), 'VRを終了').click();
+    await exitXR(viewer);
+    inXR = false;
     await viewer.waitForFunction(before => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > before,
       oldDesktopDraws);
     await assertPlaybackContinues(beforeTravel);
@@ -1276,29 +1386,49 @@ async function sampleCinemaCarpet(sender, viewer, frame) {
 }
 
 async function measureCinemaCarpet(viewer, file) {
-  const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
-  const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
-  return viewer.evaluate(async encoded => {
-    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    // The two carpet patches are between the bottom of the screen and the first seat row.
-    return [-1, 1].map(side => {
-      const x = Math.round(canvas.width / 2 + canvas.height * (0.22 * side - 0.04));
-      const y = Math.round(canvas.height * 0.771);
-      const { data } = context.getImageData(x, y, Math.round(canvas.height * 0.08), Math.round(canvas.height * 0.026));
-      const rgb = [0, 0, 0];
-      for (let index = 0; index < data.length; index += 4) {
-        for (let channel = 0; channel < rgb.length; channel++) rgb[channel] += data[index + channel];
-      }
-      return rgb.map(sum => sum / (data.length / 4));
-    });
-  }, screenshot.toString('base64'));
+  const restoreView = await workspace(viewer).isVisible() ? await currentView(viewer) : undefined;
+  const media = await viewer.evaluateHandle(selector => {
+    const video = document.querySelector(selector);
+    return { video, stream: video.srcObject, tracks: video.srcObject.getTracks(), peers: window.monitorPeers.slice(), time: video.currentTime };
+  }, videoSelector);
+  try {
+    if (restoreView) await closeWorkspace(viewer);
+    const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
+    const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
+    assert.equal(await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return video === before.video && video.srcObject === before.stream && !video.paused && video.currentTime >= before.time
+        && window.monitorPeers.length === before.peers.length
+        && before.peers.every((peer, index) => window.monitorPeers[index] === peer && peer.connectionState === 'connected')
+        && before.tracks.length === before.stream.getTracks().length
+        && before.tracks.every(track => before.stream.getTracks().includes(track) && track.readyState === 'live');
+    }, videoSelector), true, 'Closing the task for carpet sampling preserves its video, peer, stream and live tracks');
+    return await viewer.evaluate(async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      // The two carpet patches are between the bottom of the screen and the first seat row.
+      return [-1, 1].map(side => {
+        const x = Math.round(canvas.width / 2 + canvas.height * (0.22 * side - 0.04));
+        const y = Math.round(canvas.height * 0.771);
+        const { data } = context.getImageData(x, y, Math.round(canvas.height * 0.08), Math.round(canvas.height * 0.026));
+        const rgb = [0, 0, 0];
+        for (let index = 0; index < data.length; index += 4) {
+          for (let channel = 0; channel < rgb.length; channel++) rgb[channel] += data[index + channel];
+        }
+        return rgb.map(sum => sum / (data.length / 4));
+      });
+    }, screenshot.toString('base64'));
+  } finally {
+    const connected = await media.evaluate(before => Boolean(before.stream));
+    await media.dispose();
+    if (restoreView) await restoreMonitorTask(viewer, restoreView, connected);
+  }
 }
 
 test('cinema projects one native WebRTC stream and pauses its own output during an emergency check', { timeout }, async () => {
@@ -1317,20 +1447,23 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(new URL('?world=cinema', url).href);
-    await button(viewer, '上映設定').click();
-    const panel = viewer.getByRole('dialog', { name: '上映設定' });
-    await button(panel, '上映').click();
+    await openView(viewer, 'watch.screening');
+    const panel = workspace(viewer);
+    await uiControl(panel, 'cinema.mode').selectOption('screening');
     await button(panel, '閉じる').click();
-    await button(viewer, '仮想モニター').click();
-    const target = viewer.getByRole('combobox', { name: '表示先' });
+    await closeWorkspace(viewer);
+    const target = uiControl(viewer, 'monitor.display.target');
     const mode = viewer.getByRole('combobox', { name: 'モニターの音響' });
-    assert.equal(await target.inputValue(), 'television');
+    await openView(viewer, 'watch.display');
+    assert.equal(await target.inputValue(), 'world-screen');
     assert.equal(await target.locator('option:checked').textContent(), '映画館のスクリーン');
+    await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'cinema');
-    assert.equal(await button(viewer, '配置を編集').isDisabled(), true);
+    await openView(viewer, 'watch.display');
+    assert.equal(await uiControl(viewer, 'monitor.display.edit').isDisabled(), true);
 
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     const picture = await screenPixels(viewer, 'cinema-shared');
     assert.ok(picture.count > 8_000, 'the source is visible on the cinema screen');
@@ -1338,26 +1471,32 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
 
     const audible = () => window.monitorSound.read().find(context => context.hasStream)?.peak > .001;
     const silent = () => window.monitorSound.read().find(context => context.hasStream)?.peak < .0001;
-    const audioToggle = button(viewer, 'モニター音声');
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await viewer.waitForFunction(audible);
+    await openView(viewer, 'watch.sound');
     await mode.selectOption('stereo');
     await viewer.waitForFunction(() => {
       const audio = window.monitorSound.read().find(context => context.hasStream);
       return audio?.stereo > .98 && audio.peak > .001;
     });
+    await openView(viewer, 'watch.sound');
     await mode.selectOption('cinema');
 
     await viewer.waitForFunction(() => window.cinemaArrivalLamp === 0);
     const warmLeft = await sampleCinemaCarpet(sender, viewer, 'warm-left');
     const warmRight = await sampleCinemaCarpet(sender, viewer, 'warm-right');
 
-    await button(viewer, '投影を止める').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     await viewer.waitForFunction(() => window.cinemaProjectionLive === 0);
     const hidden = await measureCinemaCarpet(viewer, 'cinema-hidden-after-warm-frame');
     assert.ok(hidden.flat().every(channel => channel < 1), 'hiding the monitor clears the prior reflection');
     assert.deepEqual(await viewer.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['connected']);
-    await button(viewer, 'スクリーンに映す').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     await viewer.waitForFunction(() => window.cinemaProjectionLive === 1);
     const resumed = await measureCinemaCarpet(viewer, 'cinema-restored-warm-frame');
     assert.ok(resumed[1][0] - resumed[1][2] > hidden[1][0] - hidden[1][2] + 4,
@@ -1371,14 +1510,14 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
       assert.ok(black[side][0] + 6 < warm[0] && black[side][0] < 4, 'a black frame removes that reflected color');
     }
     await sender.evaluate(() => { window.captureFixture.cinemaFrame = null; });
-    await button(viewer, '上映設定').click();
-    await button(panel, '非常点検').click();
+    await openView(viewer, 'watch.screening');
+    await uiControl(panel, 'cinema.mode').selectOption('emergency');
     await button(panel, '閉じる').click();
     await viewer.waitForFunction(silent);
     assert.equal((await screenPixels(viewer)).count, 0);
     assert.deepEqual(await viewer.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['connected']);
-    await button(viewer, '上映設定').click();
-    await button(panel, '上映').click();
+    await openView(viewer, 'watch.screening');
+    await uiControl(panel, 'cinema.mode').selectOption('screening');
     await button(panel, '閉じる').click();
     await viewer.waitForFunction(audible);
     assert.ok((await screenPixels(viewer)).count > 8_000);
@@ -1386,15 +1525,15 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
 
     await button(sender, '共有を停止').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
-    await button(viewer, '仮想モニター').click();
+    await closeWorkspace(viewer);
     await sender.evaluate(() => { window.captureFixture.mode = 'video-only'; });
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 0, [180, 320]);
     const silentPicture = await screenPixels(viewer, 'cinema-silent-portrait');
     assert.ok(silentPicture.count > 2_000);
     assert.ok(Math.abs(silentPicture.width / silentPicture.height - 9 / 16) < .12);
-    await viewer.locator('[data-monitor-audio-status]').filter({ hasText: '共有音声が取得されていません' }).waitFor();
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声が取得されていません' }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
@@ -1418,18 +1557,20 @@ test('picker denial, rejected pairing, video-only restart and viewer disconnect 
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await sender.evaluate(() => { window.captureFixture.mode = 'denied'; });
-    await button(sender, '画面共有を開始').click();
+    await button(sender, '共有する画面を選ぶ').click();
     const senderStatus = sender.locator('[data-monitor-sender]').getByRole('status');
     await senderStatus.filter({ hasText: /キャンセル|許可されません/ }).waitFor();
     await sender.waitForFunction(() => !document.querySelector('[data-monitor-pair-code]')?.textContent);
 
     await viewer.goto(url.href);
-    await button(viewer, '仮想モニター').click();
-    await button(viewer, 'モニターを表示').click();
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     await sender.evaluate(() => { window.captureFixture.mode = 'audio-video'; });
     await requestPairing(sender, viewer);
-    await button(sender, '接続を拒否').click();
-    const viewerStatus = viewer.locator('[data-monitor-status]');
+    await button(sender, '接続を拒否して終了').click();
+    await openView(viewer, 'watch.source');
+    const viewerStatus = viewer.locator('[data-ui-status]');
     await viewerStatus.filter({ hasText: /拒否|終了|切断/ }).waitFor();
     await sender.waitForFunction(() => window.captureFixture.streams[0].getTracks().every(track => track.readyState === 'ended'));
     await sender.waitForFunction(() => !document.querySelector('[data-monitor-pair-code]')?.textContent);
@@ -1438,12 +1579,14 @@ test('picker denial, rejected pairing, video-only restart and viewer disconnect 
     await sender.evaluate(() => { window.captureFixture.mode = 'video-only'; });
     await requestPairing(sender, viewer);
     await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /映像のみ共有中/ }).waitFor();
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 0, [180, 320]);
     const portrait = await screenPixels(viewer);
     assert.ok(portrait.count > 1_000 && Math.abs(portrait.width / portrait.height - 9 / 16) < 0.1,
       'portrait video fits the monitor without stretching');
-    await button(viewer, '切断').click();
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
+    await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await sender.waitForFunction(() => window.captureFixture.streams[1].getTracks().every(track => track.readyState === 'ended'));
     assert.ok(await viewer.evaluate(() => window.monitorPeers[0].signalingState === 'closed'));
@@ -1459,7 +1602,7 @@ test('leaving the sender while capture is pending releases late tracks', { timeo
     await sender.addInitScript(installSyntheticCapture);
     await sender.goto(new URL('?monitor=sender', url).href);
     await sender.evaluate(() => { window.captureFixture.mode = 'held'; });
-    await button(sender, '画面共有を開始').click();
+    await button(sender, '共有する画面を選ぶ').click();
     await sender.waitForFunction(() => typeof window.captureFixture.resolveCapture === 'function');
     await sender.evaluate(() => {
       window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -1467,7 +1610,7 @@ test('leaving the sender while capture is pending releases late tracks', { timeo
     });
     await sender.waitForFunction(() =>
       window.captureFixture.streams[0].getVideoTracks()[0].readyState === 'ended');
-    await button(sender, '画面共有を開始').waitFor();
+    await button(sender, '共有する画面を選ぶ').waitFor();
     await sender.waitForFunction(() => !document.querySelector('[data-monitor-pair-code]')?.textContent);
   } finally {
     await sender.context().close();
@@ -1485,16 +1628,16 @@ test('switching from a locally suppressed tab to PC only stops sending and repor
     ]);
     await Promise.all([sender.goto(new URL('?monitor=sender', url).href), viewer.goto(url.href)]);
     await sender.evaluate(() => { window.captureFixture.mode = 'tab-audio-video'; });
-    const output = sender.getByRole('combobox', { name: '音声の出力先' });
+    const output = sender.getByRole('combobox', { name: '共有する音声' });
     await output.selectOption('viewer');
-    await button(viewer, '仮想モニター').click();
+    await closeWorkspace(viewer);
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     await output.selectOption('pc');
     await sender.waitForFunction(() => !window.captureFixture.streams[0].getAudioTracks()[0].enabled);
-    await viewer.locator('[data-monitor-audio-status]').filter({ hasText: /停止中.*選び直す/ }).waitFor();
-    assert.equal(await button(viewer, 'モニター音声').isDisabled(), true);
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: /停止中.*選び直す/ }).waitFor();
+    assert.equal(await uiControl(viewer, 'monitor.audio.toggle').isDisabled(), true);
     await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /PC側の再生を戻すには/ }).waitFor();
     await waitForVideo(viewer, 1);
   } finally {
@@ -1510,7 +1653,7 @@ test('a browser without screen capture presents an unsupported state', { timeout
     });
     await sender.goto(new URL('?monitor=sender', url).href);
     await sender.locator('[data-monitor-sender]').getByRole('status').filter({ hasText: /利用できません|対応していません/ }).waitFor();
-    assert.equal(await button(sender, '画面共有を開始').isDisabled(), true);
+    assert.equal(await button(sender, '共有する画面を選ぶ').isDisabled(), true);
     await sender.waitForFunction(() => !document.querySelector('[data-monitor-pair-code]')?.textContent);
   } finally {
     await sender.context().close();
@@ -1526,11 +1669,14 @@ test('a secure browser without immersive support labels VR as unavailable and ke
       Object.defineProperty(navigator, 'xr', { value: xr });
     });
     await page.goto(url.href);
-    const vr = button(page, 'VR非対応');
+    await openView(page, 'preferences.xr');
+    const vr = uiControl(page, 'xr.session.entry');
     await vr.waitFor();
     assert.equal(await vr.isDisabled(), true);
-    assert.match(await vr.getAttribute('title'), /没入型VRを利用できません/);
-    await button(page, 'マウス操作を開始').click();
+    assert.equal(await vr.textContent(), 'VRを開始');
+    assert.match(await workspace(page).locator('[data-ui-reason="xr.session.entry"]').textContent(), /没入型VRを利用できません/);
+    await closeWorkspace(page);
+    await button(page, '見回す').click();
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   } finally {
     await page.close();
@@ -1546,12 +1692,12 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     await page.addInitScript(installSimulatedXR);
     await page.addInitScript(observeAudio);
     await page.goto(new URL('?world=coast&place=inlet&time=night', url).href);
-    await button(page, '環境音をオン').click();
+    await toggleSound(page, 'environment', { close: false, from: false });
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
-    await button(page, 'VRを開始').click();
-    await page.locator('#coast-xr-status').filter({ hasText: 'VRを開始できませんでした' }).waitFor();
+    await requestXR(page);
+    await (await xrStatus(page)).filter({ hasText: 'VRを開始できませんでした' }).waitFor();
     assert.equal(await page.locator(videoSelector).count(), 0);
-    await button(page, 'VRを開始').click();
+    await requestXR(page);
     await page.waitForFunction(() => Boolean(window.xrFixture.eyePoses[320]) && window.xrFixture.frames > 4);
     const support = await page.evaluate(() => ({
       activation: window.xrFixture.activations, features: window.xrFixture.features,
@@ -1576,13 +1722,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
       await change({ side, button: index, pressed: true });
       await change({ side, button: index, pressed: false });
     };
-    const step = async (direction, expected) => {
-      await change({ side: 'right', axes: [0, direction] });
-      await page.waitForFunction(label => window.xrFixture.selection === label, expected);
-      await change({ side: 'right', axes: [0, 0] });
-    };
     const choose = async () => { await change({ select: true }); };
-    const waitForMenu = title => page.waitForFunction(label => window.xrFixture.menuTitle === label, title);
 
     const initial = await pose();
     assert.ok(Math.abs(initial.eyeSpacing - .064) < .002, 'both eye cameras render with distinct positions');
@@ -1609,7 +1749,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     assert.ok(Math.hypot(snapped.x - offset.x, snapped.z - offset.z) < .02, 'snap pivots about the tracked head');
     await change({ side: 'right', axes: [0, 0] });
     await clickController('left', 5);
-    assert.equal(await page.locator('.coast-mode').textContent(), '自由飛行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
     await change({ side: 'right', button: 4, pressed: true, frames: 4 });
     const airborne = await pose();
     assert.ok(airborne.y > snapped.y + .05, 'A ascends through the shared flight path');
@@ -1617,20 +1757,15 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     await clickController('left', 5);
 
     await clickController('left', 4);
-    await waitForMenu('ファストトラベル');
+    await page.waitForFunction(() => window.xrFixture.ui?.open && window.xrFixture.ui.viewId === 'home');
     const atMenu = await pose();
     await change({ side: 'left', axes: [0, -1], frames: 5 });
     const modalPose = await pose();
     assert.ok(Math.hypot(modalPose.x - atMenu.x, modalPose.z - atMenu.z) < .02, 'menu pauses locomotion');
     await change({ side: 'left', axes: [0, 0] });
-    await step(1, '丘陵展望台');
-    await step(1, '都心の70階住戸');
-    await choose();
-    await waitForMenu('都心の70階住戸');
-    await step(1, 'リビングのホームシアター');
-    await step(1, '住戸の玄関');
-    await step(1, '主寝室');
-    await choose();
+    await selectXRTarget(page, 'nav.travel');
+    await selectXRTarget(page, 'nav.travel.world.residence');
+    await selectXRTarget(page, 'travel.residence.primary-bedroom');
     await page.waitForURL(address => address.searchParams.get('place') === 'primary-bedroom'
       && address.searchParams.get('time') === 'night');
     await page.waitForFunction(() => window.xrFixture.hint?.includes('バルコニーの引戸を開ける'));
@@ -1649,14 +1784,10 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     await choose();
     await page.waitForFunction(() => window.xrFixture.hint?.includes('バルコニーの引戸を閉める'));
 
-    await clickController('left', 4);
-    await waitForMenu('ファストトラベル');
-    await step(1, '丘陵展望台');
-    await step(1, '都心の70階住戸');
-    await step(1, '映画館シアター（大）');
-    await choose();
-    await waitForMenu('映画館シアター（大）');
-    await choose();
+    await openXRHome(page);
+    await selectXRTarget(page, 'nav.travel');
+    await selectXRTarget(page, 'nav.travel.world.cinema');
+    await selectXRTarget(page, 'travel.cinema.center');
     await page.waitForURL(address => address.searchParams.get('world') === 'cinema'
       && address.searchParams.get('place') === 'center' && address.searchParams.get('time') === 'night');
     const seat = CINEMA_DESTINATIONS[0];
@@ -1664,14 +1795,12 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
       const eye = window.xrFixture.eyePoses[0];
       return eye && Math.abs(eye.z - z) < .04 && Math.abs(eye.y - y) < .02;
     }, { z: seat.z, y: cinemaGroundHeight(seat.x, seat.z) + seat.seatedEyeHeight });
-    assert.equal(await page.locator('.coast-mode').textContent(), '座位');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '座位');
 
-    await clickController('left', 4);
-    await waitForMenu('ファストトラベル');
-    await step(1, '丘陵展望台');
-    await choose();
-    await waitForMenu('丘陵展望台');
-    await choose();
+    await openXRHome(page);
+    await selectXRTarget(page, 'nav.travel');
+    await selectXRTarget(page, 'nav.travel.world.overlook');
+    await selectXRTarget(page, 'travel.overlook.main-deck');
     await page.waitForURL(address => address.searchParams.get('world') === 'overlook'
       && address.searchParams.get('place') === 'main-deck' && address.searchParams.get('time') === 'night');
     await page.waitForFunction(() => window.xrFixture.eyePoses[0]?.y > 345);
@@ -1681,43 +1810,10 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
       return { requests, ends, strayDraws };
     }), { requests: 2, ends: 0, strayDraws: 0 });
 
-    await clickController('left', 4);
-    await waitForMenu('ファストトラベル');
-    await step(1, '丘陵展望台');
-    await step(1, '都心の70階住戸');
-    await step(1, '映画館シアター（大）');
-    await step(1, '商業アトリウム');
-    await step(1, '湖畔の広間');
-    await step(1, '設定');
-    await choose();
-    await waitForMenu('設定');
-    await step(1, '歩行音をオフ');
-    await step(1, '昼');
-    await step(1, '夜（選択中）');
-    await step(1, 'ワールド照明');
-    await choose();
-    await waitForMenu('ワールド照明');
-    const lights = page.getByRole('group', { name: 'ワールド照明' });
-    const pressed = lights.locator('[aria-pressed="true"]');
-    for (const [index, label] of ['一括点灯', '一括消灯', '既定'].entries()) {
-      if (index > 0) await step(1, label);
-      await choose();
-      await page.waitForFunction(expected => window.xrFixture.selection === `${expected}（選択中）`, label);
-      await button(lights, label).and(pressed).waitFor({ state: 'attached' });
-    }
-    await clickController('left', 4);
-    await clickController('left', 4);
-    await waitForMenu('ファストトラベル');
-    await step(1, '丘陵展望台');
-    await step(1, '都心の70階住戸');
-    await step(1, '映画館シアター（大）');
-    await step(1, '商業アトリウム');
-    await step(1, '湖畔の広間');
-    await step(1, '設定');
-    await step(1, 'VRを終了');
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-    await choose();
-    await button(page, 'VRを開始').waitFor();
+    await exitXR(page);
+    await openView(page, 'preferences.xr');
+    await uiControl(page, 'xr.session.entry').waitFor();
     await page.waitForFunction(draws => window.xrFixture.desktopDraws > draws && window.xrFixture.ends === 1, desktopDraws);
     assert.deepEqual(errors, []);
   } finally {
@@ -1731,62 +1827,38 @@ test('XR quality adjusts both layer types and survives travel and desktop return
     try {
       await page.addInitScript(installSimulatedXR, layer);
       await page.goto(new URL('?world=residence&place=living-theater&time=night', url).href);
-      await button(page, 'VRを開始').click();
+      await requestXR(page);
       await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
       const foveation = () => page.evaluate(() => ({
         value: window.xrFixture.layer.fixedFoveation, scale: window.xrFixture.scaleFactor,
       }));
       assert.deepEqual(await foveation(), { value: .5, scale: 1 }, layer);
-      const change = input => page.evaluate(value => window.xrFixture.mutate(value), input);
-      await change({ side: 'left', button: 4, pressed: true });
-      await change({ side: 'left', button: 4, pressed: false });
-      const next = async expected => {
-        await change({ side: 'right', axes: [0, 1] });
-        await page.waitForFunction(label => window.xrFixture.selection?.startsWith(label), expected);
-        await change({ side: 'right', axes: [0, 0] });
-      };
-      const seek = async expected => {
-        // Drive the real menu with controller input; world-specific items may precede the target.
-        for (let step = 0; step < 12; step++) {
-          if (await page.evaluate(label => window.xrFixture.selection?.startsWith(label), expected)) return;
-          await change({ side: 'right', axes: [0, 1] });
-          await change({ side: 'right', axes: [0, 0] });
-        }
-        assert.fail(`XR menu item was not reached: ${expected}`);
-      };
-      await seek('設定');
-      await change({ select: true });
-      await page.waitForFunction(() => window.xrFixture.menuTitle === '設定');
-      await seek('描画品質');
-      await change({ select: true });
-      await page.waitForFunction(() => window.xrFixture.menuTitle === '描画品質'
-        && window.xrFixture.selection === '軽量（選択中）　周辺の描画負荷を抑える');
-      await next('高品質');
-      await change({ select: true });
-      await page.waitForFunction(() => window.xrFixture.selection === '高品質（選択中）　周辺の細部を保つ');
+      await openXRHome(page);
+      await selectXRTarget(page, 'nav.preferences');
+      await selectXRTarget(page, 'settings.quality');
+      await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'settings.quality:light' && target.selected));
+      await selectXRTarget(page, 'settings.quality:high');
+      await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'settings.quality:high' && target.selected));
+      await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'high'
+        && !document.querySelector('.coast-ui')?.dataset.uiPendingQuality);
       assert.deepEqual(await foveation(), { value: .25, scale: 1 }, layer);
-      assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
       if (layer === 'projection') {
-        for (let presses = 0; presses < 2; presses++) {
-          await change({ side: 'left', button: 4, pressed: true });
-          await change({ side: 'left', button: 4, pressed: false });
-        }
-        await page.waitForFunction(() => window.xrFixture.menuTitle === 'ファストトラベル'
-          && window.xrFixture.selection === '入り江と山道');
-        await change({ select: true });
-        await page.waitForFunction(() => window.xrFixture.menuTitle === '入り江と山道');
-        await change({ select: true });
+        await openXRHome(page);
+        await selectXRTarget(page, 'nav.travel');
+        await selectXRTarget(page, 'nav.travel.world.coast');
+        await selectXRTarget(page, 'travel.coast.inlet');
         await page.waitForURL(address => address.searchParams.get('world') === 'coast');
         assert.deepEqual(await foveation(), { value: .25, scale: 1 }, 'travel preserves the projection layer quality');
-        assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
         assert.equal(await page.evaluate(() => window.xrFixture.requests), 1, 'travel continues the current session');
       }
       const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-      await button(page.locator('.coast-xr-entry'), 'VRを終了').click();
+      await exitXR(page);
       await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws, desktopDraws);
       await page.waitForFunction(width => document.querySelector('canvas.coast-view').width === width, viewport.width);
-      assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
-      await button(page, '軽量').click();
+      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
+      await setQuality(page, 'light');
       await page.waitForFunction(width => document.querySelector('canvas.coast-view').width === width, Math.floor(viewport.width * .8));
     } finally {
       await page.close();
@@ -1833,13 +1905,15 @@ test('the residence prepares the first interior view before starting projection 
       await page.addInitScript(installSimulatedXR, 'projection');
       await page.addInitScript(observeShaderPreparation, true);
       await page.goto(new URL(`?world=residence&place=living-window&time=${time}`, url).href);
-      const entry = button(page, 'VRを開始');
+      await openView(page, 'preferences.xr');
+      const entry = uiControl(page, 'xr.session.entry');
       await page.waitForFunction(() => window.shaderPreparation.polls > 0);
       assert.equal(await entry.isDisabled(), true);
-      assert.equal(await page.locator('#coast-xr-status').textContent(), 'VRの描画を準備しています。');
+      assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
-      await button(page, '高品質').click();
-      assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+      await setQuality(page, 'high');
+      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
+      await openView(page, 'preferences.xr');
       assert.equal(await entry.isDisabled(), true, 'Quality changes preserve the preparation gate');
 
       await page.evaluate(() => { window.shaderPreparation.allow = true; });
@@ -1858,17 +1932,20 @@ test('the residence prepares the first interior view before starting projection 
       assert.deepEqual(result, { links: 0, firstUses: 0, turned: true, activation: [true] }, time);
 
       if (time === 'night') {
-        const travel = page.getByRole('dialog', { name: 'ファストトラベル' });
-        await button(page, 'ファストトラベル').click();
-        await button(travel, '入り江の浜').click();
+        await openXRHome(page);
+        await selectXRTarget(page, 'nav.travel');
+        await selectXRTarget(page, 'nav.travel.world.coast');
+        await selectXRTarget(page, 'travel.coast.inlet');
         await page.waitForURL(address => address.searchParams.get('world') === 'coast');
-        assert.equal(await button(page, 'VRを終了').isEnabled(), true);
+        await openXRHome(page);
+        assert.equal(await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled), true);
         assert.deepEqual(await page.evaluate(() => [window.xrFixture.requests, window.xrFixture.ends]), [1, 0]);
       }
 
       const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-      await button(page, 'VRを終了').click();
+      await exitXR(page);
       await page.waitForFunction(draws => window.xrFixture.desktopDraws > draws && window.xrFixture.ends === 1, desktopDraws);
+      await openView(page, 'preferences.xr');
       assert.equal(await entry.isEnabled(), true);
       assert.deepEqual(errors, []);
     } finally {
@@ -1883,9 +1960,10 @@ test('the residence prepares the first projection XR turn without parallel shade
     await page.addInitScript(installSimulatedXR, 'projection');
     await page.addInitScript(observeShaderPreparation, false);
     await page.goto(new URL('?world=residence&place=living-window&time=night', url).href);
-    const entry = button(page, 'VRを開始');
-    await page.waitForFunction(() => document.querySelector('#coast-xr-status')?.textContent === 'VRの描画を準備しています。'
-      && document.querySelector('.coast-xr-entry button')?.disabled);
+    await openView(page, 'preferences.xr');
+      const entry = uiControl(page, 'xr.session.entry');
+    assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
+    // The fallback may finish before the visitor opens this task; click waits for its real preparation gate.
     await entry.click();
     await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
     const result = await page.evaluate(async () => {
@@ -1900,8 +1978,9 @@ test('the residence prepares the first projection XR turn without parallel shade
       };
     });
     assert.deepEqual(result, { polls: 0, links: 0, firstUses: 0, turned: true, activation: [true] });
-    await button(page, 'VRを終了').click();
-    await button(page, 'VRを開始').waitFor();
+    await exitXR(page);
+    await openView(page, 'preferences.xr');
+    await uiControl(page, 'xr.session.entry').waitFor();
   } finally {
     await page.close();
   }
@@ -1913,7 +1992,7 @@ async function exposeResidencePreparationReset(page) {
     const source = await response.text();
     const prepare = 'this.world.prepareRender?.(';
     assert.equal(source.split(prepare).length - 1, 1, 'The preparation reset fixture needs one render hook');
-    const hook = 'window.resetResidenceShaderPreparation??=(()=>{this.residenceShaders.reset();this.syncXRStatus()}),';
+    const hook = 'window.resetResidenceShaderPreparation??=(()=>{this.residenceShaders.reset();this.uiHost.refresh()}),';
     await route.fulfill({ response, body: source.replace(prepare, hook + prepare) });
   });
 }
@@ -1926,11 +2005,13 @@ test('residence shader timeout and completion errors require preparation retry b
       await page.addInitScript({ content: `(${observeShaderPreparation.toString()})(true);
         window.shaderPreparation.throwCompletion = ${failure === 'exception'};` });
       await page.goto(new URL('?world=residence&place=living-window&time=night', url).href);
+      await openView(page, 'preferences.xr');
       await button(page, '描画準備をやり直す').waitFor();
-      assert.match(await page.locator('#coast-xr-status').textContent(), /描画を準備できませんでした/);
+      assert.match(await (await xrStatus(page)).innerText(), /描画を準備できませんでした/);
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
-      await button(page, '高品質').click();
-      assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+      await setQuality(page, 'high');
+      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
+      await openView(page, 'preferences.xr');
       assert.equal(await button(page, '描画準備をやり直す').isEnabled(), true,
         'Quality remains usable without clearing the failed preparation state');
       await page.evaluate(() => {
@@ -1940,10 +2021,10 @@ test('residence shader timeout and completion errors require preparation retry b
       await button(page, '描画準備をやり直す').click();
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0,
         'Preparation retry must not request a session during the same click');
-      await button(page, 'VRを開始').click();
+      await requestXR(page);
       await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
-      await button(page, 'VRを終了').click();
+      await exitXR(page);
     } finally {
       await page.close();
     }
@@ -1959,34 +2040,34 @@ test('residence preparation gates a denied XR retry while preserving the active 
     await exposeResidencePreparationReset(page);
     await page.goto(new URL('?world=residence&place=living-window&time=day', url).href);
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
-    await button(page, 'VRを開始').click();
-    await page.locator('#coast-xr-status').filter({ hasText: /機器の接続と許可/ }).waitFor();
+    await requestXR(page);
+    await (await xrStatus(page)).filter({ hasText: /機器の接続と許可/ }).waitFor();
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
 
     const waiting = await page.evaluate(() => {
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
-      const entry = document.querySelector('.coast-xr-entry button');
+      const entry = document.querySelector('[data-ui-control="xr.session.entry"]');
       return { disabled: entry.disabled, label: entry.textContent,
-        status: document.querySelector('#coast-xr-status').textContent };
+        status: entry.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]').innerText };
     });
-    assert.deepEqual(waiting, { disabled: true, label: 'VRを開始', status: 'VRの描画を準備しています。' });
+    assert.deepEqual(waiting, { disabled: true, label: 'VRの描画を準備中', status: 'VRの描画を準備しています。' });
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
     await page.evaluate(() => { window.shaderPreparation.allow = true; });
-    await page.waitForFunction(() => !document.querySelector('.coast-xr-entry button').disabled);
-    assert.match(await page.locator('#coast-xr-status').textContent(), /機器の接続と許可/,
+    await page.waitForFunction(() => !document.querySelector('[data-ui-control="xr.session.entry"]').disabled);
+    assert.match(await (await xrStatus(page)).innerText(), /機器の接続と許可/,
       'The session-start failure remains distinct from preparation failure');
-    await button(page, 'VRを開始').click();
+    await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
 
-    const active = await page.evaluate(() => {
+    await page.evaluate(() => {
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
-      const entry = document.querySelector('.coast-xr-entry button');
-      return { disabled: entry.disabled, label: entry.textContent };
     });
-    assert.deepEqual(active, { disabled: false, label: 'VRを終了' });
-    await button(page, 'VRを終了').click();
+    await openXRHome(page);
+    const active = await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled);
+    assert.equal(active, true, 'Shader preparation keeps the actual immersive Exit action available');
+    await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 2);
   } finally {
@@ -1999,7 +2080,7 @@ test('a diagonal stick input cannot push a leaning Quest viewer into a closed ba
   try {
     await page.addInitScript(installSimulatedXR);
     await page.goto(new URL('?world=residence&place=primary-bedroom&time=night', url).href);
-    await button(page, 'VRを開始').click();
+    await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
     const change = input => page.evaluate(value => window.xrFixture.mutate(value), input);
     const pose = () => page.evaluate(() => {
@@ -2047,12 +2128,13 @@ test('residence lighting, display and page state changes preserve the monitor co
       await route.fulfill({ response, body: source.replace(prepare, hook + prepare) });
     });
     await viewer.goto(new URL('?world=residence&place=living-theater&time=night', url).href);
-    const panel = viewer.getByRole('region', { name: '仮想モニターの操作' });
-    await button(viewer, '仮想モニター').click();
-    const target = viewer.getByRole('combobox', { name: '表示先' });
-    await target.selectOption('television');
+    const panel = workspace(viewer);
+    await closeWorkspace(viewer);
+    const target = uiControl(viewer, 'monitor.display.target');
+    await openView(viewer, 'watch.display');
+    await target.selectOption('world-screen');
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     await viewer.evaluate(selector => {
       const video = document.querySelector(selector);
@@ -2065,7 +2147,8 @@ test('residence lighting, display and page state changes preserve the monitor co
       const [stream] = window.captureFixture.streams;
       window.sharedMonitor = { peer, stream, tracks: stream.getTracks() };
     });
-    await button(viewer, 'モニター音声').click();
+    await openView(viewer, 'watch.sound');
+    await uiControl(viewer, 'monitor.audio.toggle').click();
 
     async function assertPlaybackSince(frames) {
       await viewer.waitForFunction(before =>
@@ -2088,14 +2171,12 @@ test('residence lighting, display and page state changes preserve the monitor co
     }
 
     const frameCount = () => viewer.locator(videoSelector).evaluate(video => video.getVideoPlaybackQuality().totalVideoFrames);
-    for (const display of ['television', 'floating']) {
+    for (const display of ['world-screen', 'floating']) {
+      await openView(viewer, 'watch.display');
       await target.selectOption(display);
       const beforeSwitching = await frameCount();
-      await button(viewer, 'メニュー').click();
-      await panel.waitFor({ state: 'hidden' });
-      await button(viewer.getByRole('dialog', { name: 'メニュー' }), '住戸の遠隔操作').click();
-      await button(viewer.getByRole('dialog', { name: '住戸の遠隔操作' }), 'リビング・ダイニング').click();
-      const lights = viewer.getByRole('dialog', { name: 'リビング・ダイニング' });
+      const lights = await openRemoteDevice(viewer, { room: 'LD', category: 'lighting', section: 'lighting-LD' });
+      await requireView(viewer, 'device:lighting-LD:remote');
       const pendant = button(lights, 'ペンダント灯（東）');
       await button(lights, '一括消灯').click();
       assert.equal(await pendant.getAttribute('aria-pressed'), 'false');
@@ -2123,24 +2204,28 @@ test('residence lighting, display and page state changes preserve the monitor co
       await viewer.evaluate(() => window.relocateMonitorViewer({ x: 19.99, z: -3.06, yaw: 0, pitch: -.115 }));
       assert.ok((await screenPixels(viewer)).count > 2_000, 'the image is visible after using the wall switch');
 
-      await button(viewer, '仮想モニター').click();
+      await openView(viewer, 'watch.display');
       await panel.waitFor();
     }
     const beforeDisplay = await frameCount();
-    await button(viewer, 'モニターを隠す').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     assert.equal((await screenPixels(viewer)).count, 0);
     await assertPlaybackSince(beforeDisplay);
-    await button(viewer, 'モニターを表示').click();
-    await button(viewer, '仮想モニター').click();
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
+    await closeWorkspace(viewer);
     const beforeSettings = await frameCount();
-    await button(viewer, '昼').press('Enter');
+    await openView(viewer, 'environment.overview');
+    await selectNativeChoiceByKeyboard(viewer, uiControl(viewer, 'settings.time'), 'day');
     await viewer.waitForURL(address => address.searchParams.get('time') === 'day');
-    await button(viewer, '高品質').click();
-    assert.equal(await button(viewer, '高品質').getAttribute('aria-pressed'), 'true');
+    await closeWorkspace(viewer);
+    await setQuality(viewer, 'high');
+    assert.equal(await viewer.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
     await assertPlaybackSince(beforeSettings);
     assert.ok((await screenPixels(viewer)).count > 2_000, 'the new scene quality still displays the video');
 
-    await button(viewer, '軽量').click();
+    await setQuality(viewer, 'light');
     // Exercise the app's persisted events with native WebRTC; the browser's cache eligibility is independent.
     const beforeHide = await frameCount();
     await viewer.evaluate(() => {
@@ -2166,12 +2251,14 @@ test('a transient signaling poll failure leaves one established WebRTC session r
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(url.href);
-    await button(viewer, '仮想モニター').click();
-    await button(viewer, 'モニターを表示').click();
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
-    await button(viewer, 'モニター音声').click();
+    await openView(viewer, 'watch.sound');
+    await uiControl(viewer, 'monitor.audio.toggle').click();
     const video = viewer.locator(videoSelector);
     const beforePoll = await video.evaluate(element => {
       window.originalMonitorStream = element.srcObject;
@@ -2205,11 +2292,13 @@ test('a transient signaling poll failure leaves one established WebRTC session r
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await sender.waitForFunction(() => window.captureFixture.streams[0].getTracks().every(track => track.readyState === 'ended'));
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     assert.deepEqual(await viewer.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['closed', 'connected']);
     assert.deepEqual(await sender.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['closed', 'connected']);
-    await button(viewer, '切断').click();
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
+    await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await sender.waitForFunction(() => window.captureFixture.streams[1].getTracks().every(track => track.readyState === 'ended'));
   } finally {
@@ -2232,21 +2321,23 @@ test('audio routing recovers from a lost acknowledgment and keeps screen sharing
     ]);
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(url.href);
-    await button(viewer, '仮想モニター').click();
-    await button(viewer, 'モニターを表示').click();
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
     await requestPairing(sender, viewer);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
-    await button(viewer, 'モニター音声').click();
+    await openView(viewer, 'watch.sound');
+    await uiControl(viewer, 'monitor.audio.toggle').click();
 
     const video = viewer.locator(videoSelector);
     const before = await video.evaluate(element => {
       window.originalMonitorStream = element.srcObject;
       return element.getVideoPlaybackQuality().totalVideoFrames;
     });
-    const output = sender.getByRole('combobox', { name: '音声の出力先' });
+    const output = sender.getByRole('combobox', { name: '共有する音声' });
     const pending = sender.getByRole('status').filter({ hasText: '音声の設定を視聴先に反映中です。' });
-    const viewerPCOnly = viewer.locator('[data-monitor-audio-status]').filter({ hasText: 'PC側のみ' });
+    const viewerPCOnly = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '配信元のみ' });
 
     await sender.route(audioPath, async route => {
       applied.resolve((await route.fetch()).ok());
@@ -2296,30 +2387,34 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
   try {
     await page.addInitScript(installSimulatedXR, { supported: false, profile: 'oculus-touch' });
     await page.goto(new URL('?vr=pc&world=coast&place=inlet&time=night', url).href);
-    const recheck = button(page, 'VRの接続を再確認');
-    const startVR = button(page, 'VRを開始');
-    const vrStatus = page.locator('#coast-xr-status');
+    await openView(page, 'preferences.xr');
+    const recheck = uiControl(page, 'xr.session.entry').and(button(page, 'VRの接続を再確認'));
+    const startVR = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
+    const vrStatus = (await xrStatus(page));
     const canvas = page.locator('.coast-view');
     await recheck.waitFor();
-    assert.match(await vrStatus.textContent(), /Meta Horizon Link.*OpenXR/);
-    assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+    assert.match(await vrStatus.innerText(), /Meta Horizon Link.*OpenXR/);
+    assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
     await page.waitForFunction(() => window.xrFixture.desktopDraws > 0);
     const highSize = await canvas.evaluate(view => {
       window.pcViewerCanvas = view;
       return view.width;
     });
-    await button(page, '軽量').click();
-    assert.equal(await button(page, '軽量').getAttribute('aria-pressed'), 'true');
+    await setQuality(page, 'light');
+    assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'light');
     assert.ok(await canvas.evaluate(view => view.width) < highSize);
 
+    await openView(page, 'preferences.xr');
     await recheck.click();
     await page.waitForFunction(() => window.xrFixture.checks === 2);
     await recheck.waitFor();
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
     await page.evaluate(() => { window.xrFixture.supported = true; });
+    await openView(page, 'preferences.xr');
     await recheck.click();
+    await openView(page, 'preferences.xr');
     await startVR.waitFor();
-    assert.match(await vrStatus.textContent(), /Windows の Chrome でこのページの「VRを開始」/);
+    assert.match(await vrStatus.innerText(), /Windows の Chrome でこのページの「VRを開始」/);
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0, 'rechecking never enters VR');
 
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
@@ -2354,20 +2449,16 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     await change({ side: 'left', axes: [0, 0] });
     assert.ok(await page.evaluate(() => window.xrFixture.eyePoses[0].z) < firstZ - .1);
     await press('left', 5);
-    assert.equal(await page.locator('.coast-mode').textContent(), '自由飛行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
     await press('left', 5);
-    await press('left', 4);
-    await page.waitForFunction(() => window.xrFixture.menuTitle === 'ファストトラベル');
-    await change({ side: 'right', axes: [0, 1] });
-    await page.waitForFunction(() => window.xrFixture.selection === '丘陵展望台');
-    await change({ side: 'right', axes: [0, 0] });
-    await change({ select: true });
-    await page.waitForFunction(() => window.xrFixture.menuTitle === '丘陵展望台');
-    await change({ select: true });
+    await openXRHome(page);
+    await selectXRTarget(page, 'nav.travel');
+    await selectXRTarget(page, 'nav.travel.world.overlook');
+    await selectXRTarget(page, 'travel.overlook.main-deck');
     await page.waitForURL(address => address.searchParams.get('vr') === 'pc'
       && address.searchParams.get('world') === 'overlook' && address.searchParams.get('time') === 'night');
     await page.waitForFunction(() => window.xrFixture.eyePoses[0]?.y > 345);
-    assert.equal(await button(page, '軽量').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'light');
     assert.equal(await canvas.evaluate(view => view === window.pcViewerCanvas), true);
     assert.deepEqual(await page.evaluate(() => {
       const { requests, ends, strayDraws } = window.xrFixture;
@@ -2375,15 +2466,15 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     }), { requests: 2, ends: 0, strayDraws: 0 });
 
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-    await button(page.locator('.coast-xr-entry'), 'VRを終了').click();
+    await exitXR(page);
+    await openView(page, 'preferences.xr');
     await startVR.waitFor();
     await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws, desktopDraws);
     assert.equal(new URL(page.url()).searchParams.get('vr'), 'pc');
-    await button(page, 'ファストトラベル').click();
-    await button(page.getByRole('dialog', { name: 'ファストトラベル' }), '入り江の浜').click();
+    await navigateTo(page, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
     await page.waitForURL(address => address.searchParams.get('vr') === 'pc'
       && address.searchParams.get('world') === 'coast');
-    assert.equal(await button(page, '軽量').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'light');
     assert.equal(await canvas.evaluate(view => view === window.pcViewerCanvas), true);
     assert.deepEqual(errors, []);
   } finally {
@@ -2398,18 +2489,20 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await page.addInitScript(installSimulatedXR, { layerType: 'projection', supported: false, profile: 'oculus-touch' });
     await page.addInitScript(observeShaderPreparation, true);
     await page.goto(new URL('?vr=pc&world=residence&place=living-window&time=night', url).href);
+    await openView(page, 'preferences.xr');
     await button(page, 'VRの接続を再確認').waitFor();
-    assert.equal(await button(page, '高品質').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
     await page.evaluate(() => { window.xrFixture.supported = true; });
     await button(page, 'VRの接続を再確認').click();
     await page.waitForFunction(() => window.shaderPreparation.polls > 0);
-    assert.equal(await button(page, 'VRを開始').isDisabled(), true);
-    assert.equal(await page.locator('#coast-xr-status').textContent(), 'VRの描画を準備しています。');
+    await openView(page, 'preferences.xr');
+    assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
+    assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
 
     await page.evaluate(() => { window.shaderPreparation.throwCompletion = true; });
     await button(page, '描画準備をやり直す').waitFor();
-    assert.match(await page.locator('#coast-xr-status').textContent(), /描画を準備できませんでした/);
+    assert.match(await (await xrStatus(page)).innerText(), /描画を準備できませんでした/);
     await page.evaluate(() => {
       window.shaderPreparation.throwCompletion = false;
       window.shaderPreparation.allow = true;
@@ -2418,21 +2511,23 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await button(page, '描画準備をやり直す').click();
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0,
       'Reconnection and preparation retry must not start XR');
-    await button(page, 'VRを開始').click();
-    await page.locator('#coast-xr-status').filter({ hasText: /VRを開始できませんでした.*Meta Horizon Link/ }).waitFor();
-    await button(page, 'VRを開始').click();
+    await requestXR(page);
+    await (await xrStatus(page)).filter({ hasText: /VRを開始できませんでした.*Meta Horizon Link/ }).waitFor();
+    await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
     assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), .25);
     await page.evaluate(() => {
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
     });
-    assert.equal(await button(page, 'VRを終了').isEnabled(), true,
+    await openXRHome(page);
+    assert.equal(await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled), true,
       'Shader preparation cannot block an active session from ending');
-    await button(page, 'VRを終了').click();
+    await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
-    assert.equal(await button(page, 'VRを開始').isDisabled(), true);
-    assert.equal(await page.locator('#coast-xr-status').textContent(), 'VRの描画を準備しています。');
+    await openView(page, 'preferences.xr');
+    assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
+    assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
     assert.deepEqual(await page.evaluate(() => window.xrFixture.activations), [true, true]);
   } finally {
     await page.close();
@@ -2446,26 +2541,26 @@ test('same-device sharing hands off one code without bypassing the chooser or se
   const viewer = await context.newPage();
   try {
     await viewer.goto(url.href);
-    await button(viewer, '仮想モニター').click();
+    await openView(viewer, 'watch.source');
     const popup = viewer.waitForEvent('popup');
-    await button(viewer, 'この端末から共有').click();
+    await uiControl(workspace(viewer), 'monitor.connect.local').click();
     const sender = await popup;
     await sender.locator('[data-share-button]').waitFor();
     assert.equal(await sender.evaluate(() => window.opener), null);
     assert.equal(await sender.evaluate(() => window.captureFixture.streams.length), 0);
-    assert.equal(await viewer.locator('#monitor-join-code').inputValue(), '');
-    await button(sender, '画面共有を開始').click();
+    assert.equal(await uiControl(workspace(viewer), 'monitor.connect.code').inputValue(), '');
+    await button(sender, '共有する画面を選ぶ').click();
     await sender.locator('[data-monitor-verification]').filter({ hasText: /^\d{6}$/ }).waitFor();
     const number = await sender.locator('[data-monitor-verification]').textContent();
-    assert.equal(await viewer.evaluate(value => document.querySelector('[data-monitor-verification]').textContent === value, number), true);
-    assert.equal(await viewer.locator('#monitor-join-code').inputValue(), '');
+    assert.equal(await viewer.evaluate(value => document.querySelector('[data-ui-control="monitor.connection.verification"]')?.textContent === value, number), true);
+    assert.equal(await uiControl(workspace(viewer), 'monitor.connect.code').count(), 0, 'The submitted code field is removed from the approval task');
     assert.equal(await sender.evaluate(() => window.captureFixture.activeGesture), true);
     assert.equal(await sender.evaluate(() => window.monitorPeers.length), 0);
     assert.equal(await viewer.evaluate(() => window.monitorPeers.length), 0);
     assert.equal(await viewer.locator(videoSelector).evaluate(video => video.srcObject), null);
     assert.equal(new URL(sender.url()).search, '?monitor=sender');
     assert.equal(new URL(viewer.url()).searchParams.has('code'), false);
-    await button(sender, '接続を許可').click();
+    await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     await button(sender, '共有を停止').click();
     await viewer.waitForFunction(selector => document.querySelector(selector).srcObject === null, videoSelector);
@@ -2488,9 +2583,20 @@ test('same-device sharing hands off one code without bypassing the chooser or se
 // Exercise the production diagnostics: one three-second interval includes transport,
 // video composition, the main-camera surface draw and distinct VideoTexture versions.
 async function measurePipelinePage(page) {
-  return page.evaluate(async () => {
-    const control = document.querySelector('[data-monitor-measure-video]');
-    const output = document.querySelector('[data-monitor-video-statistics]');
+  const sender = new URL(page.url()).searchParams.get('monitor') === 'sender';
+  if (sender) {
+    const details = page.locator('details').filter({ has: page.locator('[data-monitor-measure-video]') });
+    if (!(await details.evaluate(node => node.open))) await details.locator('summary').click();
+  } else {
+    await openPurpose(page, 'watch');
+    await requireView(page, 'watch.session');
+  }
+  const selectors = sender
+    ? { control: '[data-monitor-measure-video]', output: '[data-monitor-video-statistics]' }
+    : { control: '[data-ui-control="monitor.video.measure"]', output: '[data-ui-command-status="monitor.video.measure"]' };
+  return page.evaluate(async selectors => {
+    const control = document.querySelector(selectors.control);
+    const output = document.querySelector(selectors.output);
     const started = Date.now();
     const video = document.querySelector('[data-monitor-video]');
     const observationStarted = performance.now();
@@ -2545,7 +2651,7 @@ async function measurePipelinePage(page) {
       renderedFps: measured.renderedFps, suppliedFps: measured.suppliedFps, uploadFps: measured.uploadFps, playbackPresentedFps: measured.playbackPresentedFps, playbackDroppedFps: measured.playbackDroppedFps, raw: measured,
       surface: text.includes('（浮遊面）') ? 'floating' : text.includes('（テレビ面）') ? 'television' : 'unavailable',
     };
-  });
+  }, selectors);
 }
 
 test('15 30 and 60fps inputs are measured separately across the native video pipeline', { timeout: 120_000 }, async t => {
@@ -2564,10 +2670,11 @@ test('15 30 and 60fps inputs are measured separately across the native video pip
       await sender.evaluate(({ fps, resolution }) => {
         Object.assign(window.captureFixture, { frameRate: fps, width: resolution[0], height: resolution[1] });
       }, { fps: inputFps, resolution });
-      await button(viewer, '仮想モニター').click();
-      await button(viewer, 'モニターを表示').click();
+      await closeWorkspace(viewer);
+      await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
       await requestPairing(sender, viewer);
-      await button(sender, '接続を許可').click();
+      await button(sender, 'この視聴先を許可').click();
       await waitForVideo(viewer, 1, null);
       const captureGeometry = await sender.evaluate(() => {
         const track = window.captureFixture.streams[0].getVideoTracks()[0];

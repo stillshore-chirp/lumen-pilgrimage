@@ -6,6 +6,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
+import { exitXR, setQuality, setWorldLighting, startXR } from './exploration-ui-helpers.mjs';
 import {
   aimFacilityView, installFacilityProbe, settleFacilityFrames, waitForFacility, walkFacilityTo,
 } from './atrium-facility-views.mjs';
@@ -159,20 +160,20 @@ async function verifyShadowLifecycle(page, t) {
   await settleStaticShadow(page);
   assert.equal((await shadowSnapshot(page)).shadows.length, 1, 'stationary ordinary frames reuse the map');
 
-  await button(page, '高品質').click();
+  await setQuality(page, 'high');
   const high = await waitForShadow(page, 1024, initial.shadows.length);
   assert.equal(high.shadows.length, initial.shadows.length + 1, 'quality change regenerates one map');
   assert.notEqual(high.shadows.at(-1).id, initial.shadows[0].id, 'quality change allocates a new render target');
   assert.ok(high.deleted.includes(initial.shadows[0].id), 'the previous shadow framebuffer is disposed');
   shadowPrecedesReflection(high, high.shadows.at(-1), 'the new high-quality map precedes the refreshed floor image');
 
-  await button(page, '一括消灯').click();
-  await button(page, '軽量').click();
+  await setWorldLighting(page, 'off');
+  await setQuality(page, 'light');
   await settleStaticShadow(page);
   const off = await shadowSnapshot(page);
   assert.equal(off.shadows.length, high.shadows.length, 'quality changes while off defer shadow rendering');
   assert.ok(off.deleted.includes(high.shadows.at(-1).id), 'off-state quality change frees the old target');
-  await button(page, '一括点灯').click();
+  await setWorldLighting(page, 'on');
   const relit = await waitForShadow(page, 512, off.shadows.length);
   assert.equal(relit.shadows.length, off.shadows.length + 1, 'off-state dirty work renders once on relight');
   shadowPrecedesReflection(relit, relit.shadows.at(-1), 'relight updates the map before the next floor image');
@@ -246,10 +247,10 @@ test('static G2 shadow follows quality and lighting while new receiving walls da
     for (const sample of samples) {
       await walkFacilityTo(page, ...sample.position);
       await aimFacilityView(page, sample.yaw, .08);
-      await button(page, '一括点灯').click();
+      await setWorldLighting(page, 'on');
       await settleFacilityFrames(page);
       const lit = await surfaceLuminance(page, `facility-${sample.name}-on`, sample.corners);
-      await button(page, '一括消灯').click();
+      await setWorldLighting(page, 'off');
       await settleFacilityFrames(page);
       const dark = await surfaceLuminance(page, `facility-${sample.name}-off`, sample.corners);
       assert.ok(lit - dark > 3, `${sample.name}: receiving wall luminance ${dark.toFixed(2)} → ${lit.toFixed(2)}`);
@@ -264,7 +265,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
     const initialShadow = await waitForShadow(page, 512);
     await walkFacilityTo(page, -2.7, 2.2);
     await aimFacilityView(page, Math.PI, 0);
-    await button(page, 'マウス操作を開始').click();
+    await button(page, '見回す').click();
     await page.waitForFunction(() => Boolean(document.pointerLockElement));
     await page.keyboard.down('w');
     try {
@@ -282,7 +283,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
       'ordinary movement and floor reflections reuse the same static shadow map');
     await capture(page, 'facility-garden-desktop-boundary');
     await page.evaluate(() => { window.xrFixture.head.yaw = Math.PI; });
-    await button(page, 'VRを開始').click();
+    await startXR(page);
     await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
     await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, -1], frames: 20 }));
     await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, 0] }));
@@ -298,7 +299,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
     assert.equal(xrShadow.shadows.length, initialShadow.shadows.length,
       'XR left and right eyes reuse the desktop shadow map without new shadow draws');
     await capture(page, 'facility-garden-simulated-xr-boundary');
-    await button(page, 'VRを終了').click();
+    await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     await settleStaticShadow(page);
     assert.equal((await shadowSnapshot(page)).shadows.length, initialShadow.shadows.length,

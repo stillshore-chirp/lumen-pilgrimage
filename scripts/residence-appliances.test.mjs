@@ -230,3 +230,68 @@ test('every remote appliance points to its generated fixture anchor in the ownin
     assert.ok(appliances.group.getObjectByName(section.id));
   }
 });
+
+test('all 17 restricted appliance controls derive disabled, reason and execution from the same live state', () => {
+  const restricted = appliances.sections.flatMap(section => section.controls.filter(control => control.availability)
+    .map(control => ({ section: section.id, control })));
+  assert.equal(restricted.length, 17);
+  for (const id of ['washer-front', 'washer-back']) {
+    const washer = controls(id);
+    washer.power.set(false); washer.mode.set('wash'); washer['reset-time'].invoke();
+    for (let i = 0; i < 61; i++) washer['time--60'].invoke();
+    assert.equal(washer['time--10'].availability().reason.code, 'washer.minimum-duration');
+    assert.equal(washer['time-10'].availability().enabled, true);
+    for (let i = 0; i < 61; i++) washer['time-60'].invoke();
+    assert.equal(washer['time-10'].availability().reason.code, 'washer.maximum-duration');
+    washer['reset-time'].invoke();
+    washer.power.set(true);
+    const before = washer.status.read();
+    for (const controlId of ['mode', 'time--60', 'time--10', 'time-10', 'time-60', 'reset-time']) {
+      const control = washer[controlId], unavailable = control.availability();
+      assert.equal(unavailable.enabled, false);
+      assert.equal(unavailable.reason.code, 'appliance.running');
+      assert.equal(unavailable.reason.recoveryCommandId, `residence.control.${id}.power`);
+      assert.equal(control.disabled(), !unavailable.enabled);
+      if (control.kind === 'select') control.set('dry'); else control.invoke();
+    }
+    assert.equal(washer.status.read(), before);
+    assert.equal(washer.mode.get(), 'wash');
+    washer.power.set(false);
+    assert.equal(washer.mode.availability().enabled, true);
+  }
+  const microwave = controls('microwave');
+  microwave.stop.invoke(); microwave.reset.invoke();
+  assert.equal(microwave.start.availability().reason.code, 'microwave.time-not-set');
+  assert.equal(microwave.stop.availability().reason.code, 'appliance.not-running');
+  for (let i = 0; i < 30; i++) microwave['add-60'].invoke();
+  assert.equal(microwave['add-10'].availability().reason.code, 'microwave.maximum-duration');
+  microwave.start.invoke();
+  const before = microwave.time.read();
+  for (const id of ['add-10','add-60','start','reset']) {
+    assert.equal(microwave[id].availability().reason.code, 'appliance.running');
+    assert.equal(microwave[id].disabled(), true);
+    microwave[id].invoke();
+  }
+  assert.equal(microwave.time.read(), before);
+  assert.equal(microwave.stop.availability().enabled, true);
+  microwave.stop.invoke(); microwave.reset.invoke();
+  for (const { control } of restricted) assert.equal(control.disabled(), !control.availability().enabled);
+});
+
+test('residence safe descriptors come from actual controls without executing any live reader or operation', async () => {
+  const { describeResidenceControls } = await import('../src/coast/ResidenceControlTypes.ts');
+  const noRead = () => { throw new Error('catalog must not invoke live code'); };
+  const sections = appliances.sections.map(section => ({ ...section, controls: section.controls.map(control => ({
+    ...control, get: noRead, read: noRead, availability: noRead, disabled: noRead, set: noRead, invoke: noRead,
+  })) }));
+  const catalog = describeResidenceControls(sections);
+  assert.equal(catalog.length, 32);
+  assert.equal(new Set(catalog.map(entry => entry.id)).size, 32);
+  for (const [index, control] of appliances.sections.flatMap(section => section.controls).entries()) {
+    const entry = catalog[index];
+    assert.equal(entry.featureBindings[0].featureId, entry.id);
+    assert.equal(entry.invokes, control.kind !== 'output');
+    assert.equal(entry.surface, control.kind === 'output' ? 'readout' : 'command');
+    for (const forbidden of ['read','get','value','status','availability']) assert.equal(forbidden in entry, false);
+  }
+});

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { getEventListeners } from 'node:events';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Scene, Triangle, Vector3 } from 'three';
@@ -12,15 +14,20 @@ import {
 
 const soundControlsUrl = new URL('../src/coast/CoastSoundControls.ts', import.meta.url).href;
 const controlsUrl = new URL('../src/coast/CoastControls.ts', import.meta.url).href;
-// Vite resolves the extensionless terrain import in the app. Resolve that same file in the Node test.
+// Resolve only extensionless relative TypeScript inside this source tree. Other
+// packages and explicit JS imports retain Node's resolver/fallback semantics.
+const sourceRoot = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === './explorationSound' && context.parentURL === soundControlsUrl) return nextResolve('./explorationSound.ts', context);
-    const path = specifier === './terrain' && context.parentURL === controlsUrl ? './terrain.ts' : specifier;
-    return nextResolve(path, context);
+    if (specifier.startsWith('.') && context.parentURL?.startsWith(sourceRoot)
+      && !/\.[a-z]+$/i.test(specifier)) {
+      const target = new URL(`${specifier}.ts`, context.parentURL);
+      if (target.href.startsWith(sourceRoot) && existsSync(fileURLToPath(target))) return nextResolve(target.href, context);
+    }
+    return nextResolve(specifier, context);
   },
 });
-const { CoastControls } = await import(controlsUrl);
+const { CoastControls, describeCoastInputOperations } = await import(controlsUrl);
 const { bindCoastSoundControls } = await import(soundControlsUrl);
 hooks.deregister();
 
@@ -92,6 +99,40 @@ function createControls(browser, camera, callbacks = {}, navigation) {
     diveObstacleHeight: callbacks.diveObstacleHeight
   }, navigation);
 }
+
+test('coast input metadata is static, separate from commands and isolated from its consumer', () => {
+  const restore = ['window', 'document', 'navigator'].map(name => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, get() { throw new Error('Live input access'); } });
+    return () => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name];
+  });
+  try {
+    const operations = describeCoastInputOperations();
+    const ids = [...['walk', 'sprint', 'jump', 'swim', 'dive'].map(name => `exploration.${name}`), 'exploration.flight.scene'];
+    assert.deepEqual(operations.map(operation => operation.id), ids);
+    for (const operation of operations) {
+      assert.deepEqual(Object.keys(operation).sort(),
+        ['adapter', 'featureBindings', 'id', 'invokes', 'kind', 'routes', 'source', 'surface']);
+      assert.equal(operation.kind, 'scene-input');
+      assert.equal(operation.surface, 'scene-input');
+      assert.equal(operation.invokes, true);
+      assert.equal(operation.adapter, 'CoastControls');
+      assert.equal(operation.source, `src/coast/CoastControls.ts#coastInputDefinitions.${operation.id.split('.')[1]}`);
+      assert.deepEqual(operation.featureBindings, operation.id === 'exploration.flight.scene'
+        ? [{ featureId: 'exploration.flight', option: 'scene' }] : [{ featureId: operation.id }]);
+      assert.deepEqual(operation.routes, []);
+    }
+    operations[0].featureBindings[0].featureId = 'consumer.changed';
+    operations[0].routes.push({ kind: 'home' });
+    operations.pop();
+    const fresh = describeCoastInputOperations();
+    assert.deepEqual(fresh.map(operation => operation.id), ids);
+    assert.deepEqual(fresh[0].featureBindings, [{ featureId: 'exploration.walk' }]);
+    assert.deepEqual(fresh[0].routes, []);
+  } finally {
+    restore.reverse().forEach(restoreGlobal => restoreGlobal());
+  }
+});
 
 test('walking passes through each coastal rest bench at ground level', () => {
   const browser = createBrowser();
@@ -1167,4 +1208,33 @@ test('sound control retirement preserves the distinct restore-retry cancellation
     assert.equal(f.events(), 0);
     f.finish(); await f.pending;
   } finally { f.cleanup(); }
+});
+
+test('explicit posture preserves support and seat height, rejects water/air and sweeps the tracked head', () => {
+  const browser = createBrowser(), camera = new PerspectiveCamera();
+  let water = -Infinity, obstacle = false;
+  const controls = createControls(browser, camera, {}, {
+    bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }, spawn: { x: 0, z: 0, yaw: 0, pitch: 0 },
+    groundHeight: () => 3, waterLevel: () => water, flightCeiling: 20,
+    blocksWalking: (x, _z, foot) => obstacle && x > .3 && foot > 3.95 && foot < 4.22,
+  });
+  try {
+    assert.equal(controls.viewPosture, 'standing');
+    const foot = camera.position.y - controls.eyeHeight;
+    const low = controls.requestPosture('crouch', { headOffset: new Vector3() });
+    assert.equal(low.changed, true); assert.ok(Math.abs(low.eyeHeightDelta + .5) < 1e-10);
+    assert.ok(Math.abs(camera.position.y - controls.eyeHeight - foot) < 1e-10);
+    assert.deepEqual(controls.requestPosture('crouch'), { changed: false, posture: 'crouch', eyeHeightDelta: 0 });
+    obstacle = true;
+    const denied = controls.requestPosture('standing', { headOffset: new Vector3(.45, 0, 0) });
+    assert.equal(denied.changed, false); assert.equal(denied.reason.code, 'POSTURE_HEAD_BLOCKED');
+    assert.equal(controls.viewPosture, 'crouch');
+    obstacle = false; assert.equal(controls.requestPosture('standing').changed, true);
+    water = 3.5; assert.equal(controls.readPostureAvailability('crouch').enabled, false);
+    water = -Infinity; controls.toggleFlight(); assert.equal(controls.readPostureAvailability('crouch').enabled, false);
+    controls.relocate({ x: 0, z: 0, yaw: 0, pitch: 0, seatedEyeHeight: 1 });
+    assert.equal(controls.viewPosture, 'crouch'); assert.equal(controls.eyeHeight, 1);
+    assert.ok(Math.abs(controls.requestPosture('standing').eyeHeightDelta - .65) < 1e-10);
+    assert.ok(Math.abs(controls.requestPosture('crouch').eyeHeightDelta + .65) < 1e-10);
+  } finally { controls.dispose(); browser.cleanup(); }
 });

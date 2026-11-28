@@ -1,6 +1,7 @@
 import { Group, MathUtils, type MeshStandardMaterial } from 'three';
 import { FurnitureModel, type FurniturePiece } from './residenceFurnitureModel';
 import type { ResidenceMaterials } from './residenceMaterials';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 
 const LEAF_WIDTH = .690;
 const LEAF_HEIGHT = 2.046;
@@ -100,6 +101,14 @@ export function addTeaRoomShoji(model: FurnitureModel, materials: ResidenceMater
   };
   return {
     control,
+    describeInteractions(): readonly UICatalogEntry[] {
+      const id = control.id;
+      return [{ id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+        featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceShoji',
+        source: 'src/coast/world/residence/residenceShoji.ts#addTeaRoomShoji', routes: [],
+        sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'direct' },
+          reach: { metric: 'horizontal-point', maxDistance: REACH, conditions: ['north-of-sliding-leaf'] } } }];
+    },
     openness: () => amount,
     setPaperLight(intensity: number) { paper.emissiveIntensity = Math.max(0, intensity); },
     nearby(position: { x: number; z: number }) {

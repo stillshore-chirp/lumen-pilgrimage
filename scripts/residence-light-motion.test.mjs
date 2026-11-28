@@ -1,3 +1,4 @@
+import { closeWorkspace, openView, setQuality, uiControl } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
@@ -85,9 +86,10 @@ test('night windows keep the city lights stable during a slow pan', { timeout: 9
   await page.goto(`${origin}/?world=residence&time=night`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.residenceLightMotion?.ready);
   for (const quality of ['light', 'high']) {
-    const choice = page.locator(`.coast-${quality}`);
-    await choice.click();
-    assert.equal(await choice.getAttribute('aria-pressed'), 'true');
+    await setQuality(page, quality);
+    const display = await openView(page, 'preferences.display');
+    assert.equal(await uiControl(display, 'settings.quality').inputValue(), quality);
+    await closeWorkspace(page);
     for (const view of windowViews) {
       const stats = await page.evaluate(view => window.residenceLightMotion.run(view), view);
       const details = `${quality}/${view.name} ${JSON.stringify(stats)}`;

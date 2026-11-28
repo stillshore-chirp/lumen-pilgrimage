@@ -9,13 +9,13 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "check": "npm run build && npm run validate:harness && npm run validate:audio-samples && npm run test:coast && npm run test:monitor && npm run test:residence && npm run test:cinema && npm run test:atrium && npm run test:lake && npm run test:ci-impact",
-    "test:coast": "node --test scripts/coast-controls.test.mjs scripts/coast-texture-lifetime.test.mjs scripts/coast-terrain.test.mjs scripts/coast-acoustics.test.mjs scripts/exploration-route.test.mjs",
-    "test:coast:browser": "node --test scripts/coast-browser.test.mjs",
-    "test:monitor": "node --test scripts/monitor-signaling.test.mjs scripts/monitor-session.test.mjs scripts/monitor-capture.test.mjs scripts/monitor-pose.test.mjs scripts/monitor-xr.test.mjs scripts/monitor-audio.test.mjs",
+    "test:coast": "node --experimental-transform-types --test scripts/coast-controls.test.mjs scripts/coast-texture-lifetime.test.mjs scripts/coast-terrain.test.mjs scripts/coast-acoustics.test.mjs scripts/exploration-route.test.mjs scripts/exploration-ui.test.mjs scripts/exploration-sound-controller.test.mjs scripts/coast-audio-lifecycle.test.mjs scripts/immersive-ui.test.mjs scripts/exploration-ui-measurement-inputs.test.mjs scripts/exploration-ui-measurement-observer.test.mjs scripts/exploration-catalog.test.mjs scripts/xr-fixture-input.test.mjs && npm run validate:interaction-catalog",
+    "test:coast:browser": "node --test --test-concurrency=1 scripts/coast-browser.test.mjs scripts/exploration-ui.browser.test.mjs",
+    "test:monitor": "node --test scripts/monitor-signaling.test.mjs scripts/monitor-session.test.mjs scripts/monitor-capture.test.mjs scripts/monitor-pose.test.mjs scripts/monitor-xr.test.mjs scripts/monitor-audio.test.mjs scripts/monitor-controller.test.mjs",
     "test:monitor:browser": "node --test scripts/monitor-browser.test.mjs",
-    "test:residence": "node --test scripts/residence-navigation.test.mjs scripts/residence-audio.test.mjs scripts/residence-street.test.mjs scripts/residence-lighting.test.mjs scripts/residence-appliances.test.mjs scripts/residence-acoustic-paths.test.mjs scripts/residence-monitor-audio.test.mjs scripts/residence-screen-occlusion.test.mjs",
-    "test:residence:browser": "node --test scripts/residence-browser.test.mjs scripts/residence-light-motion.test.mjs",
-    "test:cinema": "node --test scripts/cinema-navigation.test.mjs scripts/cinema-ventilation.test.mjs scripts/cinema-lighting.test.mjs scripts/cinema-audio.test.mjs scripts/cinema-source.test.mjs scripts/cinema-movie-output.test.mjs scripts/cinema-screening-clock.test.mjs scripts/cinema-routing.test.mjs scripts/cinema-routing-packet.test.mjs scripts/cinema-reflections-geometry.test.mjs scripts/cinema-room-audio.test.mjs",
+    "test:residence": "node --test scripts/residence-navigation.test.mjs scripts/residence-audio.test.mjs scripts/residence-street.test.mjs scripts/residence-lighting.test.mjs scripts/residence-appliances.test.mjs scripts/residence-acoustic-paths.test.mjs scripts/residence-monitor-audio.test.mjs scripts/residence-screen-occlusion.test.mjs scripts/residence-control-catalog.test.mjs",
+    "test:residence:browser": "node --test --test-concurrency=1 scripts/residence-browser.test.mjs scripts/residence-light-motion.test.mjs",
+    "test:cinema": "node --test scripts/cinema-navigation.test.mjs scripts/cinema-ventilation.test.mjs scripts/cinema-lighting.test.mjs scripts/cinema-audio.test.mjs scripts/cinema-source.test.mjs scripts/cinema-movie-output.test.mjs scripts/cinema-screening-clock.test.mjs scripts/cinema-routing.test.mjs scripts/cinema-routing-packet.test.mjs scripts/cinema-reflections-geometry.test.mjs scripts/cinema-room-audio.test.mjs scripts/cinema-operations.test.mjs",
     "test:cinema:browser": "node --test --test-concurrency=1 scripts/cinema-browser.test.mjs scripts/cinema-audio.test.mjs scripts/cinema-movie-video.test.mjs scripts/cinema-screening.browser.test.mjs",
     "test:atrium": "node --experimental-transform-types --test scripts/atrium-navigation.test.mjs scripts/atrium-audio.test.mjs scripts/atrium-facility.test.mjs",
     "test:atrium:browser": "node --test --test-concurrency=1 scripts/atrium-browser.test.mjs scripts/atrium-facility-browser.test.mjs",
@@ -31,7 +31,12 @@
     "test:koto:browser": "node --test scripts/koto-audition-browser.test.mjs",
     "check:affected": "node scripts/check-affected.mjs",
     "test:ci-impact": "node --test scripts/ci-impact.test.mjs scripts/check-affected.test.mjs",
-    "test:lake:unit": "node --experimental-transform-types --test scripts/lake-navigation.test.mjs scripts/lake-audio.test.mjs scripts/lake-geometry.test.mjs scripts/lake-fish.test.mjs scripts/lake-vegetation.test.mjs"
+    "test:lake:unit": "node --experimental-transform-types --test scripts/lake-navigation.test.mjs scripts/lake-audio.test.mjs scripts/lake-geometry.test.mjs scripts/lake-fish.test.mjs scripts/lake-vegetation.test.mjs scripts/lake-input-metadata.test.mjs",
+    "generate:interaction-catalog": "node --experimental-transform-types scripts/exploration-catalog.mjs --write",
+    "validate:interaction-catalog": "node --experimental-transform-types scripts/exploration-catalog.mjs --check",
+    "test:interaction-catalog": "node --experimental-transform-types --test scripts/exploration-catalog.test.mjs",
+    "measure:ui": "node scripts/measure-exploration-ui.mjs",
+    "test:ui:xr:browser": "node --test --test-concurrency=1 scripts/xr-interaction.browser.test.mjs"
   },
   "dependencies": {
     "three": "0.184.0"

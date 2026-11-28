@@ -1,3 +1,4 @@
+import { closeWorkspace, exitXR, expectSoundState, openView, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -140,7 +141,7 @@ function button(page, name) {
 }
 
 async function waitForAtrium(page) {
-  await page.getByRole('heading', { name: '商業アトリウム', exact: true }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor();
   await page.locator('canvas.coast-view').waitFor();
   await page.waitForFunction(() => Boolean(window.atriumProbe?.camera));
 }
@@ -170,12 +171,7 @@ async function waitForCameraAt(page, place) {
 }
 
 async function travel(page, label, place, time) {
-  await button(page, 'ファストトラベル').click();
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  await dialog.getByRole('button', { name: new RegExp(label) }).click();
-  await page.waitForURL(address => address.searchParams.get('world') === 'atrium'
-    && address.searchParams.get('place') === place && address.searchParams.get('time') === time);
-  await dialog.waitFor({ state: 'hidden' });
+  await travelTo(page, { world: 'atrium', place, time, destinationLabel: label });
   await waitForCameraAt(page, place);
 }
 
@@ -222,20 +218,20 @@ test('atrium starts seated, toggles posture, travels between levels, and walks o
     const { page, errors } = await newPage(t);
     await page.goto(`${origin}/?world=atrium`, { waitUntil: 'commit' });
     await waitForAtrium(page);
-    assert.equal(await page.locator('h1').textContent(), '商業アトリウム');
+    assert.equal(await page.locator('.exploration-world').textContent(), '商業アトリウム');
     const spawn = await camera(page);
     assert.ok(Math.abs(spawn.x + 2.7) < 0.02);
     assert.ok(Math.abs(spawn.y - 1.20) < 0.02, `default seated eye height: ${spawn.y}`);
     assert.ok(Math.abs(spawn.z + 29.7) < 0.02);
-    assert.equal(await page.locator('.coast-mode').textContent(), '座位');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '座位');
     await capture(page, 'atrium-lounge-seated');
 
     await page.keyboard.press('c');
     await page.waitForFunction(() => Math.abs(window.atriumProbe.camera.y - 1.65) < 0.02);
-    assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
     await page.keyboard.press('c');
     await page.waitForFunction(() => Math.abs(window.atriumProbe.camera.y - 1.20) < 0.02);
-    assert.equal(await page.locator('.coast-mode').textContent(), '座位');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '座位');
 
     await travel(page, '大階段の前', 'stair-foot', 'day');
     const stairFoot = await camera(page);
@@ -252,7 +248,7 @@ test('atrium starts seated, toggles posture, travels between levels, and walks o
     await travel(page, '正面通路', 'concourse', 'day');
     const concourse = await camera(page);
     assert.ok(Math.abs(concourse.y - 1.65) < 0.02);
-    await button(page, 'マウス操作を開始').click();
+    await button(page, '見回す').click();
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     await page.keyboard.down('w');
     try {
@@ -263,7 +259,7 @@ test('atrium starts seated, toggles posture, travels between levels, and walks o
     }
     const walked = await camera(page);
     assert.ok(Math.abs(walked.y - concourse.y) < 0.03);
-    assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
     assert.deepEqual(errors, []);
   });
 
@@ -275,11 +271,11 @@ test('simulated WebXR follows the headset in view and sound and returns to the d
     await page.addInitScript(observeAtriumAudio);
     await page.goto(`${origin}/?world=atrium&place=upper-gallery&time=night`, { waitUntil: 'commit' });
     await waitForAtrium(page);
-    await button(page, '環境音をオン').click();
+    await toggleSound(page);
     await page.waitForFunction(() => window.atriumAudioProbe.peak() > 0.0001);
     await page.evaluate(() => { window.xrFixture.head.yaw = -2.4; });
 
-    await button(page, 'VRを開始').click();
+    await startXR(page);
     await page.waitForFunction(() => Boolean(window.xrFixture.eyePoses[0])
       && Boolean(window.xrFixture.eyePoses[320]) && window.xrFixture.frames > 4);
     const session = await page.evaluate(() => ({
@@ -332,7 +328,7 @@ test('simulated WebXR follows the headset in view and sound and returns to the d
     assert.equal(await page.evaluate(() => window.atriumAudioProbe.contexts), 1);
 
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-    await button(page, 'VRを終了').click();
+    await exitXR(page);
     await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws,
       desktopDraws);
     assert.equal(await page.evaluate(() => window.xrFixture.strayDraws), 0);
@@ -349,8 +345,9 @@ test('atrium audio reaches the output at the seated listener and keeps footsteps
     const seat = await camera(page);
     assert.ok(Math.abs(seat.y - 1.20) < 0.02);
 
-    await button(page, '環境音をオン').click();
-    await button(page, '環境音をオフ').waitFor();
+    await toggleSound(page, 'environment', { close: false });
+    await expectSoundState(page, 'environment', true);
+    await closeWorkspace(page);
     await page.waitForFunction(() => window.atriumAudioProbe.context?.state === 'running'
       && window.atriumAudioProbe.peak() > 0.0001);
     const listener = await page.evaluate(() => window.atriumAudioProbe.listener());
@@ -359,21 +356,25 @@ test('atrium audio reaches the output at the seated listener and keeps footsteps
     assert.ok(listener.fz > 0.98, 'the seated listener faces the lounge view');
     assert.equal(await page.evaluate(() => window.atriumAudioProbe.contexts), 1);
 
-    await page.locator('.coast-sound-details > summary').click();
+    await openView(page, 'environment.sound');
     assert.equal(await page.getByRole('slider', { name: '店舗の設備音', exact: true }).isVisible(), true);
     assert.equal(await page.getByRole('slider', { name: '共用部の換気音', exact: true }).isVisible(), true);
-    await button(page, '歩行音をオフ').click();
+    await toggleSound(page, 'footsteps', { close: false, from: true });
     await page.waitForFunction(() => window.atriumAudioProbe.peak() > 0.0001);
-    await button(page, '環境音をオフ').click();
-    await button(page, '環境音をオン').waitFor();
+    await toggleSound(page, 'environment', { close: false });
+    await expectSoundState(page, 'environment', false);
+    await closeWorkspace(page);
     await page.waitForFunction(() => window.atriumAudioProbe.peak() < 0.00002, undefined, { timeout: 12_000 });
 
-    await button(page, '歩行音をオン').click();
-    await button(page, '歩行音をオフ').waitFor();
-    assert.equal(await button(page, '環境音をオン').isVisible(), true);
+    await toggleSound(page, 'footsteps', { close: false });
+    await expectSoundState(page, 'footsteps', true);
+    await openView(page, 'environment.overview');
+    assert.equal(await uiControl(workspace(page), 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     await page.keyboard.press('c');
     await page.waitForFunction(() => Math.abs(window.atriumProbe.camera.y - 1.65) < 0.02);
-    await button(page, 'マウス操作を開始').click();
+    await button(page, '見回す').click();
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     const start = await camera(page);
     await page.evaluate(() => window.atriumAudioProbe.beginFootstepWindow());
@@ -389,7 +390,9 @@ test('atrium audio reaches the output at the seated listener and keeps footsteps
     const footstepCapture = await page.evaluate(() => window.atriumAudioProbe.endFootstepWindow());
     assert.ok(footstepCapture.footfalls > 0, 'walking started a generated footfall sample');
     assert.ok(footstepCapture.peak > 0.00005, `footstep reached the output analyser: ${footstepCapture.peak}`);
-    await button(page, '環境音をオン').waitFor();
+    await openView(page, 'environment.overview');
+    await expectSoundState(page, 'environment', false);
+    await closeWorkspace(page);
     assert.deepEqual(errors, []);
     t.diagnostic(`seated listener y=${listener.y}, footfall sources=${footstepCapture.footfalls}, peak=${footstepCapture.peak}`);
   });
@@ -401,20 +404,21 @@ test('night lighting changes the rendered atrium from lower and upper viewpoints
     await waitForAtrium(page);
     await page.waitForFunction(expected => Math.abs(window.atriumProbe.camera.y - expected) < 0.03, expectedY);
     const originalUrl = page.url();
-    const automatic = page.getByRole('button', { name: '既定', exact: true });
-    const off = page.getByRole('button', { name: '一括消灯', exact: true });
-    const on = page.getByRole('button', { name: '一括点灯', exact: true });
-    assert.equal(await automatic.getAttribute('aria-pressed'), 'true');
+    const lighting = await openView(page, 'environment.lighting');
+    const automatic = uiControl(lighting, 'settings.lighting.auto');
+    const on = uiControl(lighting, 'settings.lighting.on');
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.auto"]').textContent(), '選択中');
 
-    await off.click();
+    await setWorldLighting(page, 'off');
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const dark = await renderedBrightness(page, `atrium-${place}-lights-off`);
-    await on.click();
+    await setWorldLighting(page, 'on', { close: false });
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.on"]').textContent(), '選択中');
+    await closeWorkspace(page);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const lit = await renderedBrightness(page, `atrium-${place}-lights-on`);
     assert.ok(lit.upperHalf - dark.upperHalf > 2.5,
       `${place} lit-scene brightness should rise: ${dark.upperHalf} → ${lit.upperHalf}`);
-    assert.equal(await on.getAttribute('aria-pressed'), 'true');
     assert.equal(page.url(), originalUrl);
     t.diagnostic(`${place} upper-half luminance ${dark.upperHalf} → ${lit.upperHalf}; mean ${dark.mean} → ${lit.mean}`);
   }

@@ -1,0 +1,874 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
+import { test } from 'node:test';
+import { Group, PerspectiveCamera, Scene } from 'three';
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.includes('/src/') && specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier)) {
+      const path = new URL(`${specifier}.ts`, context.parentURL);
+      if (existsSync(path)) return nextResolve(path.href, context);
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
+    return nextLoad(url, context);
+  },
+});
+const { dispatchUICommand } = await import('../src/coast/ui/ExplorationDispatch.ts');
+const { ExplorationRouteStack } = await import('../src/coast/ui/ExplorationRouteStack.ts');
+const { ExplorationRegistry } = await import('../src/coast/ui/ExplorationRegistry.ts');
+const { ExplorationViews, createExplorationOperationCatalog } = await import('../src/coast/ui/ExplorationViews.ts');
+const { ExplorationUIHost, handleSceneEditingEscape } = await import('../src/coast/ui/ExplorationUIHost.ts');
+const { createExplorationRuntimeBindings } = await import('../src/coast/ui/ExplorationRuntimeBindings.ts');
+const { EXPLORATION_WORLDS } = await import('../src/coast/coastDestinations.ts');
+const { CoastApp } = await import('../src/coast/CoastApp.ts');
+const { CoastControls } = await import('../src/coast/CoastControls.ts');
+const { CoastXR } = await import('../src/coast/CoastXR.ts');
+const { projectImmersiveView } = await import('../src/xr/ImmersiveProjection.ts');
+hooks.deregister();
+
+function fixture(semantics = { kind: 'action' }) {
+  let runs = 0;
+  let enabled = true;
+  let inHandler = false;
+  let synchronous = false;
+  const command = {
+    id: 'test.operation', activation: 'transient-user', semantics,
+    read: () => ({ label: '操作', availability: enabled ? { enabled: true }
+      : { enabled: false, reason: { code: 'domain.blocked', message: '操作を利用できません。' } } }),
+    invoke() { ++runs; synchronous = inHandler; return Promise.resolve(); },
+  };
+  const view = { id: 'watch.session', revision: 1, worldRevision: 1, title: '映像を見る', controls: [command], breadcrumb: [], status: [], close() {} };
+  const invocation = (fields = {}) => ({ commandId: command.id, source: 'dom', gesture: 'trusted-dom', at: 1,
+    viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  return { command, view, invocation, get runs() { return runs; }, get synchronous() { return synchronous; },
+    set enabled(value) { enabled = value; }, set inHandler(value) { inHandler = value; } };
+}
+
+test('dispatch invokes a permission-sensitive operation synchronously and leaves its completion asynchronous', async () => {
+  const f = fixture();
+  f.inHandler = true;
+  const result = dispatchUICommand(f.view, f.command.id, undefined, f.invocation());
+  f.inHandler = false;
+  assert.equal(result.kind, 'invoked');
+  assert.equal(f.runs, 1);
+  assert.equal(f.synchronous, true);
+  await result.completion;
+});
+
+test('stale view, world, command and unavailable operations cannot invoke an old closure', () => {
+  const f = fixture();
+  for (const fields of [{ viewId: 'old' }, { viewRevision: 0 }, { worldRevision: 0 }, { commandId: 'old' }]) {
+    const result = dispatchUICommand(f.view, f.command.id, undefined, f.invocation(fields));
+    assert.equal(result.kind, 'blocked');
+    assert.equal(result.reason.code, 'ui.stale-invocation');
+  }
+  f.enabled = false;
+  const result = dispatchUICommand(f.view, f.command.id, undefined, f.invocation());
+  assert.equal(result.kind, 'blocked');
+  assert.equal(result.reason.code, 'domain.blocked');
+  assert.equal(f.runs, 0);
+});
+
+test('readonly outputs and invalid range or choice values have no side effects', () => {
+  for (const [semantics, value] of [[{ kind: 'output' }, undefined], [{ kind: 'range', min: 0, max: 100, step: 1, unit: '%' }, 101],
+    [{ kind: 'choice', options: [{ value: 'valid', label: '選択肢' }] }, 'invalid']]) {
+    const f = fixture(semantics);
+    assert.equal(dispatchUICommand(f.view, f.command.id, value, f.invocation()).kind, 'blocked');
+    assert.equal(f.runs, 0);
+  }
+});
+
+test('choice availability and missing gesture return their current recovery reason', () => {
+  const f = fixture({ kind: 'choice', options: [{ value: 'blocked', label: '空間音響', availability: {
+    enabled: false, reason: { code: 'audio.route-failed', message: 'ステレオを選んでください。', recoveryCommandId: 'audio.stereo' },
+  } }] });
+  const result = dispatchUICommand(f.view, f.command.id, 'blocked', f.invocation());
+  assert.equal(result.kind, 'blocked');
+  assert.equal(result.reason.recoveryCommandId, 'audio.stereo');
+  const action = fixture();
+  assert.equal(dispatchUICommand(action.view, action.command.id, undefined, action.invocation({ gesture: 'none' })).kind, 'blocked');
+  assert.equal(action.runs, 0);
+});
+
+test('production catalog registers navigation, destinations and media without reading state or private UI fields', t => {
+  let reads = 0;
+  const forbidden = () => { ++reads; throw new Error('Live state must not be read by catalog registration'); };
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: forbidden });
+  t.after(() => originalStorage ? Object.defineProperty(globalThis, 'localStorage', originalStorage) : delete globalThis.localStorage);
+  const domain = new Proxy({}, { get: forbidden });
+  const context = {
+    worldId: 'coast', world: domain, sound: domain, sections: [],
+    time: forbidden, setTime: forbidden, quality: forbidden, qualityPending: forbidden, setQuality: forbidden,
+    fieldOfView: forbidden, setFieldOfView: forbidden, canFly: forbidden, flying: forbidden, toggleFlight: forbidden,
+    posture: forbidden, postureAvailability: forbidden, setPosture: forbidden, travel: forbidden, lastPlace: forbidden,
+    monitor: forbidden, monitorLoading: forbidden, monitorFailed: forbidden, reloadMonitor: forbidden,
+    immersive: forbidden, xrState: forbidden, toggleXR: forbidden, status: forbidden,
+  };
+  for (const world of EXPLORATION_WORLDS) {
+    const result = createExplorationOperationCatalog({ ...context, worldId: world.id,
+      ...(world.id === 'cinema' ? { cinema: domain } : {}), ...(world.id === 'lake' ? { lake: domain, koto: domain } : {}) }, { monitor: domain });
+    const byId = new Map(result.entries.map(entry => [entry.id, entry]));
+    for (const id of result.registeredCommandIds) assert.ok(byId.has(id), `Registered command ${id} must have safe metadata`);
+    for (const destinationWorld of EXPLORATION_WORLDS) for (const place of destinationWorld.places) {
+      const id = `travel.${destinationWorld.id}.${place.id}`;
+      assert.ok(result.registeredCommandIds.includes(id));
+      assert.ok(byId.get(id).routes.some(route => route.kind === 'travel' && route.worldId === destinationWorld.id));
+    }
+    for (const id of ['nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    assert.deepEqual(byId.get('settings.uiScale').options.map(option => option.value), ['100', '125', '150', '200']);
+    assert.deepEqual(byId.get('exploration.posture').options.map(option => option.value), ['standing', 'crouch']);
+    assert.equal(byId.get('monitor.connect.code').sensitive, true);
+    assert.equal(byId.get('monitor.connection.verification').invokes, false);
+    assert.ok(byId.get('monitor.connect.local').routes.some(route => route.kind === 'browser-preparation' && route.task === 'capture'));
+    assert.ok(byId.get('monitor.display.target').routes.some(route => route.kind === 'watch' && route.page === 'display'));
+    JSON.stringify(result);
+  }
+  assert.equal(reads, 0);
+});
+
+test('local scene operations add a local route only for the section they actually open', () => {
+  const forbidden = () => { throw new Error('Domain state read'); };
+  const section = { id: 'tap', title: '水栓', category: 'appliances', location: { roomId: 'K', markers: [] },
+    controls: [{ id: 'start', kind: 'button', label: '開始', invoke: forbidden }] };
+  const operation = (id, effect, routes) => ({ id, kind: 'scene-input', surface: 'scene-input', invokes: true,
+    featureBindings: [{ featureId: id }], adapter: 'fixture', source: 'fixture#target', routes,
+    sceneInteraction: { targetId: id, trigger: 'interact', effect,
+      reach: { metric: 'horizontal-point', maxDistance: .86, conditions: [] } } });
+  const context = { worldId: 'residence', world: {}, sound: {}, sections: [section] };
+  const result = createExplorationOperationCatalog(context, { sceneOperations: [
+    operation('fixture.door', { kind: 'direct' }, []),
+    operation('fixture.tap', { kind: 'opens-section', sectionId: section.id }, [{ kind: 'device', sectionId: section.id, entry: 'local' }]),
+  ] });
+  const byId = new Map(result.entries.map(entry => [entry.id, entry]));
+  assert.deepEqual(byId.get('fixture.door').routes, []);
+  assert.equal(result.registeredCommandIds.includes('fixture.door'), false);
+  assert.ok(byId.get('residence.control.tap.start').routes.some(route => route.kind === 'device' && route.entry === 'local' && route.sectionId === 'tap'));
+  assert.equal(byId.get('residence.remote.room').options[0].value, '');
+});
+
+test('catalog whitelist does not evaluate command readers, semantic getters or extra descriptor and route getters', () => {
+  let reads = 0;
+  const forbidden = () => { ++reads; throw new Error('Private data read'); };
+  const command = { id: 'safe', activation: 'none', read: forbidden, readSensitiveForUI: forbidden };
+  Object.defineProperty(command, 'semantics', { get: forbidden });
+  const descriptor = { id: 'safe', kind: 'output', surface: 'readout', featureBindings: [], adapter: 'fixture', source: 'fixture#safe', invokes: false };
+  Object.defineProperty(descriptor, 'privateValue', { enumerable: true, get: forbidden });
+  const route = { kind: 'home' };
+  Object.defineProperty(route, 'privateValue', { enumerable: true, get: forbidden });
+  const registry = new ExplorationRegistry(); registry.define(command, descriptor, [route]);
+  assert.deepEqual(registry.catalog()[0].routes, [{ kind: 'home' }]);
+  assert.equal(JSON.stringify(registry.catalog()).includes('privateValue'), false);
+  assert.equal(reads, 0);
+});
+
+test('native runtime binding metadata and callbacks share identities without invoking during description', async () => {
+  const calls = [];
+  const bindings = createExplorationRuntimeBindings({ start: async value => { calls.push(['start', value]); }, look: () => calls.push(['look']),
+    grab: () => { calls.push(['grab']); return true; }, interact: value => { calls.push(['interact', value]); return true; },
+    history: () => calls.push(['history']), viewport: () => calls.push(['viewport']) });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(bindings.operations.map(item => item.id), ['entry.exploration', 'exploration.look', 'exploration.grab', 'exploration.interact', 'travel.history', 'display.viewport']);
+  await bindings.start('previous'); bindings.look(); assert.equal(bindings.grab(), true); assert.equal(bindings.interact('viewer'), true); bindings.history(); bindings.viewport();
+  assert.deepEqual(calls, [['start', 'previous'], ['look'], ['grab'], ['interact', 'viewer'], ['history'], ['viewport']]);
+});
+
+test('route Back restores UI context while Close and world bind invalidate captured presses', () => {
+  const routes = new ExplorationRouteStack();
+  routes.open({ kind: 'equipment', page: 'devices', roomId: '01' });
+  const before = routes.revision;
+  routes.push({ kind: 'device', sectionId: 'lighting-01', entry: 'remote' }, 'nav.device.lighting-01', 180);
+  const restored = routes.back();
+  assert.equal(restored.route.roomId, '01');
+  assert.equal(restored.focusId, 'nav.device.lighting-01');
+  assert.equal(restored.scrollTop, 180);
+  assert.equal(restored.equipmentScrollTop, undefined, 'Existing three-argument routes have no equipment scroll state');
+  assert.ok(routes.revision > before);
+  const world = routes.worldRevision;
+  routes.bindWorld();
+  assert.equal(routes.worldRevision, world + 1);
+  routes.close();
+  assert.equal(routes.current, undefined);
+  assert.equal(routes.canGoBack, false);
+});
+
+test('a replacement world host rejects a captured press from an identically named old view', () => {
+  const oldRoutes = new ExplorationRouteStack(), nextRoutes = new ExplorationRouteStack();
+  oldRoutes.open({ kind: 'home' }); nextRoutes.open({ kind: 'home' });
+  assert.equal(oldRoutes.revision, nextRoutes.revision);
+  const f = fixture();
+  const nextView = { ...f.view, worldRevision: nextRoutes.worldRevision };
+  const oldPress = f.invocation({ worldRevision: oldRoutes.worldRevision });
+  assert.equal(dispatchUICommand(nextView, f.command.id, undefined, oldPress).kind, 'blocked');
+  assert.equal(f.runs, 0);
+  assert.equal(dispatchUICommand(nextView, f.command.id, undefined, f.invocation({ worldRevision: nextRoutes.worldRevision })).kind, 'invoked');
+  assert.equal(f.runs, 1);
+});
+
+test('editing Escape is consumed before the replacement dialog can receive its default cancel', () => {
+  const order = [];
+  const event = { key: 'Escape', defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; order.push('prevent'); }, stopPropagation() { order.push('stop'); } };
+  assert.equal(handleSceneEditingEscape(event, true, () => {
+    assert.equal(event.defaultPrevented, true);
+    order.push('return-to-display');
+  }), true);
+  assert.deepEqual(order, ['prevent', 'stop', 'return-to-display']);
+  assert.equal(handleSceneEditingEscape({ ...event, defaultPrevented: false }, false, () => assert.fail('Closed editor must not own Escape')), false);
+  assert.equal(handleSceneEditingEscape({ ...event, key: 'Enter', defaultPrevented: false }, true, () => assert.fail('Another key must pass through')), false);
+});
+
+test('actual view placement exit clears controller mode and restores its display frame and control focus', () => {
+  let mode = 'move'; const writes = [], focus = [];
+  const monitor = { read: () => ({ display: { placementMode: mode } }), setPlacementMode(value) { mode = value; writes.push(value); } };
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => monitor, status: () => '' }, { restoreUiScale: false });
+  const host = { revision: 1, worldRevision: 1, element: { style: { setProperty() {} } }, currentRoute: { kind: 'watch', page: 'placement' },
+    back() { this.currentRoute = { kind: 'watch', page: 'display' }; views.routeChanged(this.currentRoute); },
+    replace(route) { this.currentRoute = route; views.routeChanged(route); }, focusControl(id) { focus.push(id); } };
+  views.build({ kind: 'home' }, host);
+  views.finishPlacement();
+  assert.equal(mode, null);
+  assert.deepEqual(host.currentRoute, { kind: 'watch', page: 'display' });
+  assert.deepEqual(focus, ['monitor.display.edit']);
+  mode = 'rotate'; views.routeChanged({ kind: 'watch', page: 'placement' }); assert.equal(mode, 'rotate');
+  views.routeChanged({ kind: 'preferences', page: 'display' }); assert.equal(mode, null);
+  mode = 'scale'; host.currentRoute = { kind: 'watch', page: 'placement' }; host.back(); assert.equal(mode, null);
+  assert.deepEqual(writes, [null, null, null]);
+});
+
+test('actual host exposes stack Back to shared views without replacing a custom Back callback', () => {
+  const stack = new ExplorationRouteStack();
+  const dialog = { open: false };
+  const body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  let customBack;
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), {
+    stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, controlGrid: { replaceChildren() {} },
+    editBar: { hidden: true }, entry: { setAttribute() {} },
+    options: { isImmersive: () => true, isEditing: () => false, buildView: route => ({
+      id: route.kind === 'environment' ? `environment.${route.page}` : route.kind,
+      title: '操作', breadcrumb: [], controls: [], status: [], back: customBack, close() {},
+      revision: stack.revision, worldRevision: stack.worldRevision,
+    }) },
+  });
+  const render = () => { host.renderRoute(); return host.readView(); };
+  stack.open({ kind: 'home' });
+  assert.equal(render().canGoBack, false);
+  assert.equal(host.backButton.hidden, true);
+  stack.push({ kind: 'environment', page: 'overview' });
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.backButton.hidden, false);
+  stack.push({ kind: 'environment', page: 'sound' });
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.readView().back, undefined, 'Stack Back must not be injected as a callback that recursively invokes host.back');
+  host.back(); assert.equal(host.currentRoute.page, 'overview'); assert.equal(host.readView().canGoBack, true);
+  host.back(); assert.equal(host.currentRoute.kind, 'home'); assert.equal(host.readView().canGoBack, false);
+  let callbacks = 0;
+  customBack = () => { ++callbacks; };
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.readView().back, customBack);
+  host.back(); assert.equal(callbacks, 1); assert.equal(host.currentRoute.kind, 'home');
+  customBack = undefined;
+  stack.open({ kind: 'device', sectionId: 'tap', entry: 'local' });
+  assert.equal(render().canGoBack, false);
+  assert.equal(host.backButton.hidden, true);
+});
+
+test('recovery opens the live reason target and never invokes choices or actions', () => {
+  let remedy = 'mode', writes = 0, reads = 0;
+  const source = { id: 'playback', activation: 'none', semantics: { kind: 'action' },
+    read: () => { ++reads; return { label: '再生', availability: { enabled: false, reason: { code: 'BLOCKED', message: '状態を変更してください。', recoveryCommandId: remedy } } }; },
+    invoke: () => { ++writes; } };
+  const choice = { id: 'mode', activation: 'none', semantics: { kind: 'choice', options: [{ value: 'screening', label: '上映' }] },
+    read: () => ({ label: '状態', value: 'service', availability: { enabled: true } }), invoke: () => { ++writes; } };
+  const action = { id: 'disconnect', activation: 'none', semantics: { kind: 'action' },
+    read: () => ({ label: '切断', availability: { enabled: true } }), invoke: () => { ++writes; } };
+  const view = { id: 'watch.screening', revision: 2, worldRevision: 3, title: '映像を見る', breadcrumb: [], status: [], controls: [source, choice, action], close() {} };
+  const focus = [], routes = [];
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { currentModel: view,
+    options: { recoveryRouteFor: id => id === 'mode' ? { kind: 'watch', page: 'screening' } : undefined },
+    showMessage() {}, focusControl: id => focus.push(id),
+    push(route) { routes.push(route); this.currentModel = { ...view, revision: 3, controls: [choice] }; },
+  });
+  const invocation = fields => ({ commandId: source.id, source: 'xr', gesture: 'xr-select', at: 1,
+    viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'mode' });
+  assert.deepEqual(focus, ['mode']); assert.equal(writes, 0);
+  remedy = 'disconnect';
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'disconnect' });
+  assert.equal(writes, 0, 'Opening an action remedy cannot disconnect, capture, play or mutate a setting');
+  const beforeStale = reads;
+  assert.equal(host.recover(source.id, invocation({ worldRevision: 0 })).kind, 'blocked');
+  assert.equal(reads, beforeStale, 'Stale recovery does not read an old domain closure');
+  remedy = 'mode'; host.currentModel = { ...view, controls: [source] };
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'mode' });
+  assert.deepEqual(routes, [{ kind: 'watch', page: 'screening' }]);
+  assert.equal(host.readView().controls[0], choice); assert.equal(writes, 0);
+});
+
+test('route retirement clears old sensitive fields before detaching old DOM and replacing the shared model', () => {
+  const stack = new ExplorationRouteStack(); stack.open({ kind: 'environment', page: 'sound' });
+  const input = { value: 'SYNTHETIC-DRAFT' }, output = { value: 'SYNTHETIC-CONFIRMATION' }, order = [];
+  const dialog = { open: false }, body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  const oldCommands = ['code', 'verification'].map(id => ({ id, activation: 'none', semantics: { kind: 'text', sensitive: true, readOnly: id === 'verification', autocomplete: 'off' },
+    read: () => ({ label: id, availability: { enabled: true } }), readSensitiveForUI: () => assert.fail('Retirement must not read private values'),
+    clearSensitive: () => { assert.equal(host.currentModel, oldView); order.push(`clear:${id}`); } }));
+  const oldView = { id: 'watch.source', revision: 0, worldRevision: stack.worldRevision, title: '映像', breadcrumb: [], status: [], controls: oldCommands, close() {} };
+  const nextView = { id: 'environment.sound', revision: stack.revision, worldRevision: stack.worldRevision, title: '音', breadcrumb: [], status: [], controls: [], close() {} };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: 'old', currentModel: oldView,
+    controls: new Map([['code', { input }], ['verification', { output }]]), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    controlGrid: { replaceChildren() { assert.equal(input.value, ''); assert.equal(output.value, ''); assert.equal(host.currentModel, oldView); order.push('detach'); } },
+    options: { isImmersive: () => true, isEditing: () => false, buildView: () => nextView },
+  });
+  host.renderRoute();
+  assert.deepEqual(order, ['clear:code', 'clear:verification', 'detach']);
+  assert.equal(host.readView().id, nextView.id);
+  assert.equal(host.controls.has('code'), false);
+  assert.equal(input.value, '', 'The same live field is cleared even when an XR keyboard moved it outside its old form');
+});
+
+test('sensitive draft survives an ordinary refresh but retires on same-structure route or world revision changes', () => {
+  const stack = new ExplorationRouteStack(); stack.open({ kind: 'watch', page: 'source' });
+  const input = { value: '' }, dialog = { open: false }, body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  let clears = 0;
+  const command = { id: 'code', activation: 'none', semantics: { kind: 'text', sensitive: true, autocomplete: 'off' },
+    read: () => ({ label: '接続コード', availability: { enabled: true } }), clearSensitive: () => { ++clears; } };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    controlGrid: { replaceChildren() {}, append() {} },
+    renderControl: () => ({ element: {}, native: {}, input, update() {} }),
+    options: { isImmersive: () => true, isEditing: () => false,
+      buildView: () => ({ id: 'watch.source', revision: stack.revision, worldRevision: stack.worldRevision, title: '映像', breadcrumb: [], status: [], controls: [command], close() {} }) },
+  });
+  host.renderRoute(); input.value = 'SYNTHETIC-EDIT';
+  host.renderRoute(); assert.equal(input.value, 'SYNTHETIC-EDIT'); assert.equal(clears, 0);
+  stack.replace({ kind: 'watch', page: 'source' }); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 1);
+  input.value = 'SYNTHETIC-EDIT'; stack.bindWorld(); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 2);
+});
+
+function qualityFixture(t, onApply) {
+  const originalFrame = globalThis.requestAnimationFrame, frames = [], feedback = [], applied = [];
+  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+  t.after(() => originalFrame === undefined ? delete globalThis.requestAnimationFrame : globalThis.requestAnimationFrame = originalFrame);
+  const app = Object.assign(Object.create(CoastApp.prototype), {
+    quality: 'light', qualityTarget: undefined, qualityRequest: 0, disposed: false,
+    uiHost: { refresh() { feedback.push({ applied: app.quality, requested: app.qualityTarget }); } },
+    applyQuality(value) { app.quality = value; applied.push(value); onApply?.(app, value); },
+  });
+  return { app, frames, feedback, applied, async frame() { for (const callback of frames.splice(0)) callback(0); await Promise.resolve(); } };
+}
+
+test('quality stays selectable while busy, displays the requested value and preserves the applied value until completion', async t => {
+  const f = qualityFixture(t);
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    quality: () => f.app.quality, qualityRequested: () => f.app.qualityTarget,
+    qualityPending: () => f.app.qualityTarget !== undefined, setQuality: value => f.app.requestQuality(value),
+  }, { restoreUiScale: false });
+  const command = views.registry.get('settings.quality');
+  const completion = command.invoke('high', {});
+  assert.equal(command.read().availability.enabled, true);
+  assert.equal(command.read().busy, true); assert.equal(command.read().value, 'high'); assert.ok(command.read().status);
+  assert.equal(f.app.quality, 'light'); assert.deepEqual(f.applied, []);
+  await f.frame(); await f.frame(); await completion;
+  assert.equal(command.read().busy, false); assert.equal(command.read().value, 'high');
+  assert.equal(f.app.quality, 'high'); assert.deepEqual(f.applied, ['high']);
+});
+
+test('returning to the applied quality cancels pending preparation and identical pending requests are harmless', async t => {
+  const f = qualityFixture(t);
+  const first = f.app.requestQuality('high'), generation = f.app.qualityRequest;
+  await f.app.requestQuality('high');
+  assert.equal(f.app.qualityRequest, generation); assert.equal(f.frames.length, 1);
+  await f.app.requestQuality('light');
+  assert.ok(f.app.qualityRequest > generation); assert.equal(f.app.qualityTarget, undefined);
+  await f.frame(); await f.frame(); await first;
+  assert.equal(f.app.quality, 'light'); assert.deepEqual(f.applied, []);
+  assert.equal(f.app.qualityTarget, undefined);
+  const superseded = f.app.requestQuality('high');
+  await f.app.requestQuality('light');
+  const latest = f.app.requestQuality('high');
+  await f.frame(); await f.frame(); await Promise.all([superseded, latest]);
+  assert.deepEqual(f.applied, ['high'], 'Only the final high request may apply after a high/light/high retarget');
+  assert.equal(f.app.quality, 'high'); assert.equal(f.app.qualityTarget, undefined);
+});
+
+test('an older quality finally cannot clear a newer request and only the latest preparation applies', async t => {
+  let next;
+  const f = qualityFixture(t, (app, value) => { if (value === 'high') next = app.requestQuality('light'); });
+  const first = f.app.requestQuality('high');
+  await f.frame(); await f.frame(); await first;
+  assert.equal(f.app.quality, 'high'); assert.equal(f.app.qualityTarget, 'light');
+  await f.frame(); await f.frame(); await next;
+  assert.deepEqual(f.applied, ['high', 'light']); assert.equal(f.app.qualityTarget, undefined);
+});
+
+test('quality preparation cannot apply or refresh after its app is retired', async t => {
+  const f = qualityFixture(t);
+  const completion = f.app.requestQuality('high'), feedback = f.feedback.length;
+  f.app.disposed = true; ++f.app.qualityRequest;
+  await f.frame(); await f.frame(); await completion;
+  assert.deepEqual(f.applied, []); assert.equal(f.feedback.length, feedback); assert.equal(f.app.quality, 'light');
+});
+
+function sceneFocusFixture(t) {
+  class EventPort {
+    listeners = new Map();
+    addEventListener(type, listener) {
+      this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+    }
+    removeEventListener(type, listener) {
+      this.listeners.set(type, (this.listeners.get(type) ?? []).filter(value => value !== listener));
+    }
+    dispatch(type, fields = {}) {
+      const event = { type, target: this, defaultPrevented: false, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+        preventDefault() { this.defaultPrevented = true; }, ...fields };
+      for (const listener of this.listeners.get(type) ?? []) listener(event);
+      return event;
+    }
+  }
+  let document;
+  class FocusElement extends EventPort {
+    constructor(kind, inDialog = false) { super(); this.kind = kind; this.inDialog = inDialog; }
+    isConnected = true;
+    attributes = new Map();
+    focusCalls = 0;
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getClientRects() { return [{}]; }
+    focus() { ++this.focusCalls; document.activeElement = this; }
+    closest(selector) {
+      if (selector === 'dialog') return this.inDialog ? this : null;
+      if (selector.startsWith('.coast-ui ')) return this.kind === 'button' ? this : null;
+      if (selector.startsWith('button, a, input')) return ['button', 'input'].includes(this.kind) ? this : null;
+      return null;
+    }
+  }
+  const window = new EventPort(), body = new FocusElement('body'), canvas = new FocusElement('canvas');
+  const entry = new FocusElement('button'), input = new FocusElement('input', true);
+  let focused = true, placementMode = null, cleanups = 0;
+  document = Object.assign(new EventPort(), { body, activeElement: body, pointerLockElement: null,
+    visibilityState: 'visible', hasFocus: () => focused, exitPointerLock() { this.pointerLockElement = null; } });
+  const globals = { window, document, Element: FocusElement, HTMLElement: FocusElement, navigator: { getGamepads: () => [] } };
+  const originals = Object.entries(globals).map(([name, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    return [name, original];
+  });
+  const camera = new PerspectiveCamera();
+  const controls = new CoastControls(camera, canvas, { onMovementChange() {}, onLockChange() {}, onLockError() {} });
+  t.after(() => {
+    controls.dispose();
+    for (const [name, original] of originals.reverse()) {
+      if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
+    }
+  });
+  const dialog = { open: false, close() { this.open = false; } }, editBar = { hidden: true };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack: new ExplorationRouteStack(),
+    controls: new Map(), entry, returnFocus: null, dialog, editBar, currentModel: undefined, extension: undefined,
+    structure: '', closing: false, options: { beforeOpen: () => controls.releaseInput(),
+      beforeClose() { ++cleanups; placementMode = null; controls.releaseInput(); }, isImmersive: () => false },
+    refreshHud() {}, renderRoute() {}, focusHeading() {},
+  });
+  const app = Object.assign(Object.create(CoastApp.prototype), { uiHost: host, monitor: undefined, seatTransition: undefined, loadingTravel: false });
+  const xr = Object.assign(Object.create(CoastXR.prototype), { worldGrab: { bind() {}, release() {} },
+    input: { pauseMovement() {} }, rig: new Group(), camera: new PerspectiveCamera(), menu: undefined,
+    active: null, scenePresses: new Map() });
+  return { window, document, body, canvas, entry, input, camera, controls, host, app, xr, dialog, editBar,
+    bind: () => xr.bind({ scene: new Scene(), camera, controls, ui: host }),
+    key: (code, target = document.activeElement) => window.dispatch('keydown', { code, target }),
+    up: (code, target = document.activeElement) => window.dispatch('keyup', { code, target }),
+    frame() { if (!app.sceneInputBlocked()) controls.update(.05); },
+    set focused(value) { focused = value; },
+    get placementMode() { return placementMode; }, set placementMode(value) { placementMode = value; },
+    get cleanups() { return cleanups; },
+  };
+}
+
+test('inactive close and closed XR relocation preserve focus while retiring sensitive state, edit mode and held input', t => {
+  const f = sceneFocusFixture(t), input = { value: 'SYNTHETIC-DRAFT' }, output = { value: 'SYNTHETIC-OUTPUT' };
+  let cleared = 0, disposed = 0, removed = 0;
+  f.host.returnFocus = f.entry;
+  f.host.currentModel = { controls: [{ id: 'code', semantics: { kind: 'text', sensitive: true }, clearSensitive() { ++cleared; } }] };
+  f.host.controls.set('code', { input, output });
+  f.host.extension = { dispose() { ++disposed; }, element: { remove() { ++removed; } } };
+  f.placementMode = 'move'; f.key('KeyW');
+  f.host.close();
+  assert.equal(f.document.activeElement, f.body);
+  assert.equal(f.entry.focusCalls, 0); assert.equal(f.host.active, false);
+  assert.equal(input.value, ''); assert.equal(output.value, ''); assert.equal(cleared, 1);
+  assert.equal(disposed, 1); assert.equal(removed, 1); assert.equal(f.host.extension, undefined);
+  assert.equal(f.placementMode, null); assert.equal(f.controls.keys.size, 0); assert.equal(f.cleanups, 1);
+  f.canvas.focus(); f.bind(); f.xr.relocate();
+  assert.equal(f.document.activeElement, f.canvas, 'A closed relocation must not use an old return-focus target');
+  assert.equal(f.entry.focusCalls, 0); assert.equal(f.cleanups, 3);
+});
+
+test('closing an actual workspace, native dialog or editing bar restores its origin and retains the missing-origin fallback', t => {
+  const f = sceneFocusFixture(t);
+  f.host.open({ kind: 'home' }, f.canvas); f.dialog.open = true; f.input.focus();
+  f.host.close();
+  assert.equal(f.document.activeElement, f.canvas); assert.equal(f.dialog.open, false); assert.equal(f.host.active, false);
+  f.dialog.open = true; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.canvas, 'A native dialog still owns focus retirement if the stack was already cleared');
+  f.editBar.hidden = false; f.placementMode = 'rotate'; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.canvas); assert.equal(f.editBar.hidden, true); assert.equal(f.placementMode, null);
+  f.host.open({ kind: 'home' }, f.canvas); f.canvas.isConnected = false; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.entry);
+  assert.equal(f.cleanups, 4);
+});
+
+test('startup XR binding leaves BODY ready for the first scene keys after delayed focus, and modal input remains exclusive', t => {
+  const f = sceneFocusFixture(t);
+  f.bind();
+  assert.equal(f.document.activeElement, f.body); assert.equal(f.document.pointerLockElement, null);
+  assert.equal(f.host.active, false); assert.equal(f.app.sceneInputBlocked(), false);
+  f.focused = false; f.window.dispatch('focus');
+  assert.equal(f.key('KeyF').defaultPrevented, false, 'An unfocused document cannot start a scene action');
+  f.focused = true;
+  assert.equal(f.key('KeyF').defaultPrevented, true); f.up('KeyF');
+  assert.equal(f.controls.currentMovement, 'flight'); f.key('KeyF'); f.up('KeyF');
+  assert.equal(f.key('Space').defaultPrevented, true); f.up('Space');
+  const jumpHeight = f.camera.position.y;
+  f.frame(); assert.ok(f.camera.position.y > jumpHeight, 'The first Space starts an actual jump');
+  for (let frame = 0; frame < 60; ++frame) f.frame();
+  assert.ok(Math.abs(f.camera.position.y - jumpHeight) < 1e-6);
+  const eyeHeight = f.camera.position.y;
+  assert.equal(f.key('KeyC').defaultPrevented, true); f.up('KeyC'); f.frame();
+  assert.ok(Math.abs(f.camera.position.y - eyeHeight + .5) < 1e-6);
+  f.key('KeyC'); f.up('KeyC'); f.frame();
+  assert.ok(Math.abs(f.camera.position.y - eyeHeight) < 1e-6);
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+    const before = f.camera.position.clone();
+    assert.equal(f.key(code).defaultPrevented, true); f.frame(); f.up(code);
+    assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2, code);
+  }
+  f.key('KeyW'); f.host.open({ kind: 'home' }, f.entry); f.input.focus();
+  assert.equal(f.controls.keys.size, 0, 'Opening the workspace releases a key held in the scene');
+  const before = f.camera.position.clone();
+  assert.equal(f.key('KeyW').defaultPrevented, false); f.frame();
+  assert.equal(f.app.sceneInputBlocked(), true); assert.equal(f.controls.keys.size, 0);
+  assert.deepEqual(f.camera.position, before);
+  f.host.close(); f.frame(); assert.deepEqual(f.camera.position, before, 'Closing cannot resume a held movement');
+  assert.equal(f.document.activeElement, f.entry);
+  assert.equal(f.key('KeyF').defaultPrevented, false); assert.equal(f.key('Space').defaultPrevented, false);
+  assert.equal(f.controls.jumpQueued, false, 'The existing closed-HUD restriction is not broadened');
+  f.up('KeyW'); f.key('KeyW'); f.frame(); f.up('KeyW');
+  assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2);
+});
+
+test('VR guidance appears once for an identical disabled reason and retains distinct preparation, failure and ready details', () => {
+  let current, reads = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined,
+    xrState() { ++reads; return current; }, toggleXR() { assert.fail('Reading VR guidance must not start a session'); },
+  }, { restoreUiScale: false });
+  const host = { element: { style: { setProperty() {} } }, revision: 1, worldRevision: 1, close() {} };
+  const cases = [
+    { label: 'VRへの対応を確認中', availability: { enabled: false, reason: { code: 'xr.checking', message: '対応を確認しています。' } },
+      busy: true, status: '対応を確認しています。', visible: ['対応を確認しています。'] },
+    { label: 'VRの描画を準備中', availability: { enabled: false, reason: { code: 'xr.preparing', message: '描画を準備しています。' } },
+      busy: true, status: '描画を準備しています。', visible: ['描画を準備しています。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.unavailable', message: 'この環境ではVRを利用できません。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: 'この環境ではVRを利用できません。', visible: ['この環境ではVRを利用できません。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.error', message: 'VRを開始できませんでした。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: '接続を確認して、もう一度試してください。', visible: ['接続を確認して、もう一度試してください。', 'VRを開始できませんでした。'] },
+    { label: 'VRを開始', availability: { enabled: true }, busy: false, status: 'ヘッドセットを接続して開始してください。',
+      visible: ['ヘッドセットを接続して開始してください。'] },
+    { label: '描画準備をやり直す', availability: { enabled: true }, busy: false, status: '描画を準備できませんでした。再試行できます。',
+      visible: ['描画を準備できませんでした。再試行できます。'] },
+    { label: 'VRを終了', availability: { enabled: true }, busy: false, status: 'VRで探索しています。', visible: ['VRで探索しています。'] },
+    { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.detail', message: '接続を確認してください。' } },
+      busy: false, status: '接続を確認してください。 詳細を開けます。', visible: ['接続を確認してください。 詳細を開けます。', '接続を確認してください。'] },
+  ];
+  for (const item of cases) for (const route of [{ kind: 'watch', page: 'source' }, { kind: 'preferences', page: 'xr' }]) {
+    current = item; reads = 0;
+    const model = views.build(route, host), command = model.controls.find(command => command.id === 'xr.session.entry');
+    assert.ok(command); assert.equal(reads, 0, 'The containing view must not independently read and repeat the command state');
+    assert.deepEqual(model.status, []);
+    const state = command.read();
+    assert.equal(reads, 1, 'Label, availability, pending state and detail come from one current snapshot');
+    assert.equal(state.label, item.label); assert.equal(state.busy, item.busy);
+    assert.equal(state.availability, item.availability, 'The structured reason and recovery reference remain intact');
+    assert.deepEqual([state.status, !state.availability.enabled && state.availability.reason.message].filter(Boolean), item.visible);
+    reads = 0;
+    const projection = projectImmersiveView({ ...model, controls: [command] }, 0, undefined, command.id);
+    assert.equal(reads, 1);
+    assert.deepEqual(projection.rows.filter(row => row.id.startsWith('detail-')).map(row => row.label), [item.label, ...item.visible]);
+    assert.equal(projection.targets.some(target => target.action.kind === 'recovery'),
+      !item.availability.enabled && Boolean(item.availability.reason.recoveryCommandId));
+  }
+});
+
+test('VR status presentation preserves fresh dispatch eligibility, synchronous activation and both catalog feature bindings', () => {
+  let current = { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.unavailable', message: 'VRを利用できません。' } },
+    busy: false, status: 'VRを利用できません。' }, reads = 0, starts = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined,
+    xrState() { ++reads; return current; }, toggleXR() { ++starts; return Promise.resolve(); },
+  }, { restoreUiScale: false });
+  const host = { element: { style: { setProperty() {} } }, revision: 2, worldRevision: 3, close() {} };
+  const catalog = views.registry.catalog(), ids = views.registry.registeredCommandIds();
+  const descriptor = catalog.find(entry => entry.id === 'xr.session.entry');
+  assert.deepEqual(descriptor.featureBindings, [{ featureId: 'xr.session.entry' }, { featureId: 'monitor.xr.entry' }]);
+  assert.equal(descriptor.invokes, true); assert.equal(descriptor.kind, 'action');
+  assert.ok(descriptor.routes.some(route => route.kind === 'preferences' && route.page === 'xr'));
+  for (const page of ['source', 'session']) assert.ok(descriptor.routes.some(route => route.kind === 'watch' && route.page === page));
+  const model = views.build({ kind: 'preferences', page: 'xr' }, host), command = views.registry.get('xr.session.entry');
+  const invocation = { commandId: command.id, source: 'dom', gesture: 'trusted-dom', at: 1,
+    viewId: model.id, viewRevision: model.revision, worldRevision: model.worldRevision };
+  assert.equal(dispatchUICommand(model, command.id, undefined, invocation).reason.code, 'xr.unavailable');
+  assert.equal(starts, 0); assert.equal(reads, 1);
+  current = { label: 'VRを開始', availability: { enabled: true }, busy: false, status: '接続したヘッドセットで開始できます。' };
+  reads = 0;
+  const result = dispatchUICommand(model, command.id, undefined, invocation);
+  assert.equal(result.kind, 'invoked'); assert.equal(starts, 1, 'The trusted input calls the backend before returning a completion');
+  assert.equal(reads, 1); assert.ok(result.completion instanceof Promise);
+  assert.equal(command.activation, 'transient-user');
+  assert.deepEqual(views.registry.catalog(), catalog); assert.deepEqual(views.registry.registeredCommandIds(), ids);
+});
+
+function hostDOMFixture(t) {
+  class ElementPort {
+    constructor(tagName) { this.tagName = tagName; }
+    children = [];
+    dataset = {};
+    attributes = new Map();
+    writes = [];
+    text = '';
+    concealed = false;
+    open = false;
+    isConnected = true;
+    scrollTop = 0;
+    style = { setProperty() {} };
+    listeners = new Map();
+    append(...children) { for (const child of children) { child.remove(); child.parentElement = this; this.children.push(child); } }
+    remove() {
+      if (this.parentElement) this.parentElement.children.splice(this.parentElement.children.indexOf(this), 1);
+      this.parentElement = undefined;
+    }
+    replaceChildren(...children) { for (const child of [...this.children]) child.remove(); this.append(...children); }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    addEventListener(type, listener) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
+    dispatch(type) { for (const listener of this.listeners.get(type) ?? []) listener({ target: this }); }
+    focus() { document.activeElement = this; this.dispatch('focus'); }
+    matches(selector) { return selector === ':disabled' && this.disabled === true; }
+    contains(element) { return this === element || this.children.some(child => child.contains(element)); }
+    querySelector(selector) { return descendants(this).find(element => element !== this && element.tagName === selector) ?? null; }
+    getClientRects() { return this.hidden ? [] : [{}]; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    get textContent() { return this.text; }
+    set textContent(value) { this.text = value; this.writes.push(['text', value]); }
+    get hidden() { return this.concealed; }
+    set hidden(value) { this.concealed = value; this.writes.push(['hidden', value]); }
+  }
+  class ButtonPort extends ElementPort {}
+  class InputPort extends ElementPort {}
+  class SelectPort extends ElementPort {
+    options = [];
+    value = '';
+    add(option) { this.options.push(option); }
+  }
+  class OptionPort { constructor(text, value) { this.textContent = text; this.value = value; } }
+  const document = { body: new ElementPort('body'), createElement: tag => tag === 'button' ? new ButtonPort(tag)
+    : tag === 'input' ? new InputPort(tag) : tag === 'select' ? new SelectPort(tag) : new ElementPort(tag) };
+  document.activeElement = document.body;
+  const originals = Object.entries({ document, Element: ElementPort, HTMLElement: ElementPort,
+    HTMLButtonElement: ButtonPort, HTMLInputElement: InputPort, HTMLSelectElement: SelectPort, Option: OptionPort }).map(([name, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    return [name, original];
+  });
+  t.after(() => { for (const [name, original] of originals.reverse()) {
+    if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
+  } });
+  const descendants = element => [element, ...element.children.flatMap(descendants)];
+  return { document, descendants, ButtonPort };
+}
+
+test('the actual VR control owns one polite message region, preserves descriptions and does not mutate repeated messages', t => {
+  const { descendants, ButtonPort } = hostDOMFixture(t);
+  let current, reads = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    xrState() { ++reads; return current; }, toggleXR() { assert.fail('Rendering a notification must not start VR'); },
+  }, { restoreUiScale: false });
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { options: {} });
+  const command = views.registry.get('xr.session.entry'), rendered = host.renderControl(command);
+  const elements = descendants(rendered.element), region = elements.find(element => element.getAttribute('role') === 'status');
+  const reason = elements.find(element => element.dataset.uiReason === command.id);
+  const status = elements.find(element => element.dataset.uiCommandStatus === command.id);
+  const recovery = elements.find(element => element.dataset.uiRecovery === command.id);
+  assert.equal(elements.filter(element => element.getAttribute('role') === 'status').length, 1);
+  assert.equal(region.tagName, 'div'); assert.equal(region.getAttribute('aria-live'), 'polite');
+  assert.equal(region.getAttribute('aria-atomic'), 'true'); assert.equal(region.hidden, false);
+  assert.equal(reason.parentElement, region); assert.equal(status.parentElement, region);
+  assert.equal(recovery.parentElement, rendered.element, 'The recovery action must stay outside the noninteractive notification');
+  assert.equal(descendants(region).some(element => element instanceof ButtonPort), false);
+  assert.equal(rendered.native.getAttribute('aria-describedby'), `${reason.id} ${status.id}`);
+  const cases = [
+    { state: { label: 'VRを確認中', availability: { enabled: false, reason: { code: 'xr.checking', message: '対応を確認しています。' } },
+      busy: true, status: '対応を確認しています。' }, visible: ['対応を確認しています。'], disabled: true },
+    { state: { label: 'VRを開始', availability: { enabled: true }, busy: false, status: '接続したヘッドセットで開始できます。' },
+      visible: ['接続したヘッドセットで開始できます。'], disabled: false },
+    { state: { label: 'VRの描画を準備中', availability: { enabled: false, reason: { code: 'xr.preparing', message: '描画を準備しています。' } },
+      busy: true, status: '描画を準備しています。' }, visible: ['描画を準備しています。'], disabled: true },
+    { state: { label: '描画準備をやり直す', availability: { enabled: true }, busy: false, status: '描画を準備できませんでした。再試行できます。' },
+      visible: ['描画を準備できませんでした。再試行できます。'], disabled: false },
+    { state: { label: 'VRを開始', availability: { enabled: false, reason: { code: 'xr.error', message: 'VRを開始できませんでした。', recoveryCommandId: 'nav.preferences.xr' } },
+      busy: false, status: '接続を確認して再試行してください。' },
+      visible: ['VRを開始できませんでした。', '接続を確認して再試行してください。'], disabled: true },
+  ];
+  for (const item of cases) {
+    current = item.state; reads = 0; rendered.update(command);
+    assert.equal(reads, 1); assert.equal(rendered.native.disabled, item.disabled);
+    assert.equal(rendered.native.getAttribute('aria-busy'), String(item.state.busy));
+    assert.deepEqual(region.children.filter(element => !element.hidden).map(element => element.textContent), item.visible);
+    const writes = reason.writes.length + status.writes.length;
+    rendered.update(command); rendered.update(command);
+    assert.equal(reason.writes.length + status.writes.length, writes, 'Animation refreshes must not rewrite the same live text or visibility');
+    assert.equal(region.hidden, false, 'The live region remains mounted when reason and status exchange responsibility');
+  }
+  for (const id of ['nav.preferences.xr', 'nav.watch']) {
+    const other = host.renderControl(views.registry.get(id));
+    assert.equal(descendants(other.element).some(element => element.getAttribute('role') === 'status' || element.getAttribute('aria-live')), false,
+      'Other controls must not become competing live announcers');
+  }
+});
+
+test('the actual host keeps one entry and one ordered dock while moving the shared workspace through editing and modal exits', t => {
+  const { document, descendants } = hostDOMFixture(t);
+  let mode = null, releases = 0;
+  const done = { id: 'monitor.placement.done', activation: 'none', semantics: { kind: 'action' },
+    read: () => ({ label: '配置を完了', availability: { enabled: true } }), invoke() {} };
+  const host = new ExplorationUIHost({ canvas: {},
+    worldLabel: () => '探索', movementLabel: () => '歩行', summary: () => '共有を視聴中',
+    appliedQuality: () => 'light', pendingQuality: () => undefined,
+    beforeOpen() { ++releases; mode = null; }, beforeClose() { ++releases; mode = null; },
+    onRoute(route) { if (route.kind !== 'watch' || route.page !== 'placement') mode = null; },
+    isEditing: () => mode !== null, isImmersive: () => false, lockView() {}, prepareBrowser() {},
+    buildView: route => ({ id: route.kind === 'watch' ? `watch.${route.page}` : route.kind,
+      title: '操作', revision: host.revision, worldRevision: host.worldRevision, breadcrumb: [], status: [],
+      controls: route.kind === 'watch' && route.page === 'placement' ? [done] : [], close: () => host.close() }),
+  });
+  document.body.append(host.element);
+  const initial = descendants(host.element), dock = initial.find(element => 'uiSceneDock' in element.dataset);
+  const hud = initial.find(element => 'uiHud' in element.dataset), bar = initial.find(element => 'uiEditBar' in element.dataset);
+  const entry = initial.find(element => 'uiEntry' in element.dataset), sharedBody = host.body;
+  assert.deepEqual(dock.children, [bar, hud]); assert.equal(bar.parentElement, hud.parentElement);
+  assert.ok('uiEditScroll' in bar.dataset); assert.equal(bar.hidden, true);
+  assert.equal(host.dialog.parentElement, host.element, 'The one native modal remains outside the scene dock');
+  const assertIdentities = () => {
+    const nodes = descendants(host.element);
+    for (const hook of ['uiSceneDock', 'uiHud', 'uiEditBar', 'uiEditScroll', 'uiEntry']) {
+      assert.equal(nodes.filter(element => hook in element.dataset).length, 1, hook);
+    }
+    assert.equal(nodes.find(element => 'uiEntry' in element.dataset), entry);
+    assert.deepEqual(dock.children, [bar, hud]); assert.equal(host.body, sharedBody);
+  };
+  host.open({ kind: 'watch', page: 'display' }, entry);
+  assert.equal(host.dialog.open, true); assert.equal(sharedBody.parentElement, host.dialog); assertIdentities();
+  for (const nextMode of ['move', 'rotate', 'scale']) {
+    mode = nextMode; host.push({ kind: 'watch', page: 'placement' });
+    assert.equal(mode, nextMode); assert.equal(host.dialog.open, false); assert.equal(bar.hidden, false);
+    assert.equal(sharedBody.parentElement, bar); assert.equal(document.activeElement, bar);
+    assert.equal(descendants(bar).filter(element => element.dataset.uiControl === done.id).length, 1);
+    assertIdentities();
+    host.push({ kind: 'home' });
+    assert.equal(mode, null); assert.equal(host.dialog.open, true); assert.equal(bar.hidden, true);
+    assert.equal(sharedBody.parentElement, host.dialog); assertIdentities();
+  }
+  mode = 'move'; host.push({ kind: 'watch', page: 'placement' }); host.close();
+  assert.equal(mode, null); assert.equal(host.active, false); assert.equal(bar.hidden, true);
+  assert.equal(document.activeElement, entry); assertIdentities();
+  assert.equal(releases, 2, 'Scene input ownership still releases on the original Open and Close boundaries');
+  host.dispose(); assert.equal(document.body.children.includes(host.element), false);
+});
+
+function residenceUIFixture(t) {
+  const dom = hostDOMFixture(t);
+  let westOn = false, blocked = false, selected;
+  const sectionLocation = { roomId: 'LD', markers: Array.from({ length: 6 }, (_, index) => [index, index, index, index]) };
+  const westLocation = { roomId: 'LD', markers: [[15.36, 4.72, 15.36, 4.72]] };
+  const views = new ExplorationViews({ worldId: 'residence', world: {}, sound: {}, monitor: () => undefined,
+    xrState: () => ({ label: 'VRを開始', availability: { enabled: true }, busy: false, status: '' }), toggleXR: () => Promise.resolve(),
+    monitorLoading: () => false, monitorFailed: () => false, reloadMonitor() {},
+    sections: [{ id: 'lighting-LD', title: 'リビング・ダイニング', category: 'lighting', location: sectionLocation, controls: [
+      { kind: 'button', id: 'on', label: '一括点灯', invoke() { westOn = true; } },
+      { kind: 'toggle', id: 'west', label: 'ペンダント灯（西）', location: westLocation, get: () => westOn, set: value => { westOn = value; },
+        availability: () => blocked ? { enabled: false, reason: { code: 'fixture.blocked', message: '現在は操作できません。' } } : { enabled: true } },
+    ] }, { id: 'curtain-LD', title: 'リビングのカーテン', category: 'curtains', location: sectionLocation,
+      controls: [{ kind: 'button', id: 'open', label: '開く', invoke() {} }] }],
+  }, { restoreUiScale: false });
+  const host = new ExplorationUIHost({ canvas: {}, buildView: (route, owner) => views.build(route, owner),
+    beforeOpen() {}, beforeClose() {}, isEditing: () => false, isImmersive: () => false,
+    worldLabel: () => '住戸', movementLabel: () => '歩行', summary: () => '', appliedQuality: () => 'light', pendingQuality: () => undefined,
+    lockView() {}, prepareBrowser() {}, onControlFocus: id => views.focusControl(id),
+  });
+  dom.document.body.append(host.element);
+  views.plan = { select(location, label) { selected = { location, label }; } };
+  const invoke = (id, value, fields = {}) => {
+    const view = host.readView();
+    return host.invoke(id, value, { commandId: id, source: 'dom', gesture: 'trusted-dom', at: 1,
+      viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  };
+  t.after(() => host.dispose());
+  return { ...dom, host, views, invoke, get selected() { return selected; }, get westOn() { return westOn; },
+    set blocked(value) { blocked = value; }, sectionLocation, westLocation };
+}
+
+test('equipment filters are outside the real device scrollport and Back restores both scroll positions, selection and focus', t => {
+  const f = residenceUIFixture(t), { host, descendants } = f;
+  host.open({ kind: 'equipment', page: 'devices', roomId: 'LD' });
+  assert.ok('uiEquipmentDirectory' in host.body.dataset);
+  const filters = descendants(host.element).find(element => 'uiEquipmentFilters' in element.dataset);
+  assert.equal(filters.contains(host.controls.get('residence.remote.room').native), true);
+  assert.equal(filters.contains(host.controls.get('residence.remote.category').native), true);
+  assert.equal(host.equipmentList.contains(filters), false);
+  assert.equal(host.equipmentList.contains(host.controls.get('nav.device.lighting-LD').native), true);
+  assert.equal(host.equipmentList.contains(host.controls.get('residence.remote.plan').native), true);
+  assert.equal(host.controls.get('residence.remote.room').native.value, 'LD');
+  f.invoke('residence.remote.category', 'curtains');
+  assert.equal(host.controls.get('residence.remote.category').native.value, 'curtains');
+  assert.equal(host.controls.has('nav.device.lighting-LD'), false);
+  assert.equal(host.equipmentList.contains(host.controls.get('nav.device.curtain-LD').native), true);
+  f.invoke('residence.remote.category', 'lighting');
+  const choice = host.controls.get('nav.device.lighting-LD').native;
+  choice.focus(); host.body.scrollTop = 19; host.equipmentList.scrollTop = 180;
+  f.invoke('nav.device.lighting-LD');
+  assert.equal(host.currentRoute.kind, 'device'); assert.equal(host.equipmentList, undefined);
+  assert.equal('uiEquipmentDirectory' in host.body.dataset, false);
+  host.back();
+  assert.equal(host.currentRoute.kind, 'equipment'); assert.equal(host.body.scrollTop, 19); assert.equal(host.equipmentList.scrollTop, 180);
+  assert.equal(f.document.activeElement, host.controls.get('nav.device.lighting-LD').native);
+  assert.equal(host.controls.get('residence.remote.room').native.value, 'LD');
+  assert.equal(host.controls.get('residence.remote.category').native.value, 'lighting');
+  host.push({ kind: 'preferences', page: 'xr' }); host.body.scrollTop = 73;
+  host.push({ kind: 'watch', page: 'source' }); host.back();
+  assert.equal(host.body.scrollTop, 73, 'Other views keep the existing body-scroll contract');
+  assert.equal(host.equipmentList, undefined); assert.equal('uiEquipmentDirectory' in host.body.dataset, false);
+});
+
+test('accepted device activation restores its real plan scope after another hover without moving focus; blocked and stale presses do not', t => {
+  const f = residenceUIFixture(t), { host } = f;
+  host.open({ kind: 'device', sectionId: 'lighting-LD', entry: 'remote' });
+  const west = host.controls.get('residence.control.lighting-LD.west').native;
+  const bulk = host.controls.get('residence.control.lighting-LD.on').native;
+  west.focus(); assert.equal(f.selected.location, f.westLocation);
+  bulk.dispatch('pointerenter'); assert.equal(f.selected.location, f.sectionLocation);
+  assert.equal(f.document.activeElement, west);
+  assert.equal(f.invoke('residence.control.lighting-LD.west').kind, 'invoked');
+  assert.equal(f.westOn, true); assert.equal(f.selected.location.markers.length, 1);
+  assert.equal(f.selected.location, f.westLocation); assert.equal(f.selected.label, 'ペンダント灯（西）');
+  assert.equal(f.document.activeElement, west);
+  bulk.dispatch('pointerenter'); f.blocked = true;
+  assert.equal(f.invoke('residence.control.lighting-LD.west').kind, 'blocked');
+  assert.equal(f.westOn, true); assert.equal(f.selected.location, f.sectionLocation);
+  f.blocked = false;
+  assert.equal(f.invoke('residence.control.lighting-LD.west', undefined, { viewRevision: -1 }).kind, 'blocked');
+  assert.equal(f.selected.location, f.sectionLocation); assert.equal(f.westOn, true);
+  assert.equal(f.invoke('residence.control.lighting-LD.west', undefined, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(f.westOn, false); assert.equal(f.selected.location, f.westLocation); assert.equal(f.document.activeElement, west);
+});

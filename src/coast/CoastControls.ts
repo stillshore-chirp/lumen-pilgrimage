@@ -1,4 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three';
+import type { UIAvailability, UICatalogEntry } from './ui/ExplorationCommands';
 import { COAST_BOUNDS, coastWaterLevel, groundHeight, smoothstep, SPAWN } from './terrain';
 
 export type CoastMovement = 'walk' | 'crouch' | 'wade' | 'swim' | 'dive' | 'flight';
@@ -10,6 +11,12 @@ interface PlanarInput {
   readonly right: number;
   readonly vertical: number;
 }
+
+export type ExplorationPosture = 'standing' | 'crouch';
+export interface PostureView { readonly headOffset: Readonly<{ x: number; y: number; z: number }> }
+export type PostureResult =
+  | { readonly changed: boolean; readonly posture: ExplorationPosture; readonly eyeHeightDelta: number }
+  | { readonly changed: false; readonly reason: Extract<UIAvailability, { enabled: false }>['reason'] };
 
 interface XRView {
   readonly yaw: number;
@@ -58,24 +65,14 @@ export interface CoastNavigation {
 
 export const EYE_HEIGHT = 1.65;
 const CROUCH_EYE_HEIGHT = 1.15;
-const WALK_SPEED = 6.4;
-const SWIM_SPEED = 4.1;
 const WADE_DEPTH = 0.08;
-const SWIM_DEPTH = 1.02;
-const DIVE_SPEED = 3.6;
-const DIVE_VERTICAL_SPEED = 3.0;
-const DIVE_ENTRY_DEPTH = 0.72;
-const DIVE_START_DEPTH = 1.55;
-const DIVE_EXIT_DEPTH = 1.15;
 const DIVE_FLOOR_CLEARANCE = 0.68;
 const DIVE_SURFACE_CLEARANCE = 0.16;
 const FLIGHT_SPEED = 20.5;
-const SPRINT_MULTIPLIER = 1.7;
 const LOOK_SPEED = 2.3;
 const MOUSE_SENSITIVITY = 0.0022;
 const PITCH_LIMIT = Math.PI / 2 - 0.035;
 const GRAVITY = 22;
-const JUMP_SPEED = 7.8;
 const FOOT_CLEARANCE = 0.025;
 const MAX_FALL_SPEED = 18;
 const MAX_DELTA = 0.05;
@@ -89,6 +86,32 @@ const MAX_FLIGHT_HEIGHT = 255;
 const GAMEPAD_DEADZONE = 0.16;
 const XR_WALK_SPEED = 2.7;
 const XR_FLIGHT_SPEED = 6;
+
+// Input identity lives beside the bindings and movement rules consumed below.
+// Catalog generation reads these definitions, never a controller or scene state.
+const coastInputDefinitions = {
+  walk: { id: 'exploration.walk', forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
+    forwardAxis: 1, rightAxis: 0, speed: 6.4 },
+  sprint: { id: 'exploration.sprint', left: 'ShiftLeft', right: 'ShiftRight', multiplier: 1.7 },
+  jump: { id: 'exploration.jump', key: 'Space', button: 0, speed: 7.8 },
+  swim: { id: 'exploration.swim', speed: 4.1, depth: 1.02 },
+  dive: { id: 'exploration.dive', key: 'KeyC', button: 1, speed: 3.6, verticalSpeed: 3.0,
+    entryDepth: 0.72, startDepth: 1.55, exitDepth: 1.15 },
+  flight: { id: 'exploration.flight.scene', featureId: 'exploration.flight', option: 'scene', key: 'KeyF', button: 3 },
+} as const;
+const { walk: walkInput, sprint: sprintInput, jump: jumpInput, swim: swimInput, dive: diveInput,
+  flight: flightInput } = coastInputDefinitions;
+
+/** Static scene-input metadata; these operations are not workspace commands. */
+export function describeCoastInputOperations(): UICatalogEntry[] {
+  return Object.entries(coastInputDefinitions).map(([name, definition]) => ({
+    id: definition.id, kind: 'scene-input', surface: 'scene-input',
+    featureBindings: ['featureId' in definition
+      ? { featureId: definition.featureId, option: definition.option } : { featureId: definition.id }],
+    adapter: 'CoastControls', source: `src/coast/CoastControls.ts#coastInputDefinitions.${name}`,
+    invokes: true, routes: [],
+  }));
+}
 
 const coastNavigation: CoastNavigation = {
   bounds: COAST_BOUNDS, spawn: SPAWN, groundHeight, waterLevel: coastWaterLevel,
@@ -155,6 +178,51 @@ export class CoastControls {
 
   get eyeHeight(): number {
     return this.posture === 'crouch' ? this.crouchEyeHeight : EYE_HEIGHT;
+  }
+
+  get viewPosture(): ExplorationPosture { return this.posture === 'walk' ? 'standing' : 'crouch'; }
+
+  readPostureAvailability(next: ExplorationPosture, view?: PostureView): UIAvailability {
+    const blocked = (code: string, message: string): UIAvailability => ({ enabled: false, reason: { code, message } });
+    if (this.disposed) return blocked('POSTURE_UNAVAILABLE', '探索を再開してから視点を変更してください。');
+    if (this.flying || this.divePhase !== null || !this.isGrounded) {
+      return blocked('POSTURE_GROUND_REQUIRED', '地面に着いてから視点の高さを変更できます。');
+    }
+    const { x, y, z } = this.camera.position;
+    const foot = y - this.eyeHeight;
+    if (this.waterLevel(x, z) - this.navigation.groundHeight(x, z) > WADE_DEPTH) {
+      return blocked('POSTURE_WATER_ACTIVE', '水から上がると視点の高さを変更できます。');
+    }
+    const eyeHeight = next === 'standing' ? EYE_HEIGHT : this.crouchEyeHeight;
+    const nextY = foot + eyeHeight;
+    if (nextY > this.ceilingY(x, z, foot)) return blocked('POSTURE_HEAD_BLOCKED', '頭上に障害物があります。広い場所へ移動してください。');
+    const offset = view?.headOffset;
+    if (offset && ![offset.x, offset.y, offset.z].every(Number.isFinite)) {
+      return blocked('XR_TRACKING_UNAVAILABLE', '頭の位置を追跡できる状態で、もう一度操作してください。');
+    }
+    // Keep support fixed, and inspect the actual head's full vertical path.
+    // Checking only the body or the final head would allow a table/soffit to be crossed.
+    if (offset) {
+      const steps = Math.max(1, Math.ceil(Math.abs(nextY - y) / WALK_SAMPLE_DISTANCE));
+      for (let step = 0; step <= steps; ++step) {
+        const headY = y + (nextY - y) * step / steps + offset.y;
+        if (this.headBlocked(x + offset.x, headY, z + offset.z)) {
+          return blocked('POSTURE_HEAD_BLOCKED', '頭の位置か移動先に障害物があります。離れてから操作してください。');
+        }
+      }
+    }
+    return { enabled: true };
+  }
+
+  requestPosture(next: ExplorationPosture, view?: PostureView): PostureResult {
+    const availability = this.readPostureAvailability(next, view);
+    if (!availability.enabled) return { changed: false, reason: availability.reason };
+    const previous = this.eyeHeight;
+    const posture = next === 'standing' ? 'walk' : 'crouch';
+    if (this.posture === posture) return { changed: false, posture: next, eyeHeightDelta: 0 };
+    this.setPosture(posture);
+    this.updateMovementMode();
+    return { changed: true, posture: this.viewPosture, eyeHeightDelta: this.eyeHeight - previous };
   }
 
   get isGrounded(): boolean {
@@ -246,7 +314,7 @@ export class CoastControls {
     const delta = this.frameDelta(dt);
     const input = this.readMovementInput(delta);
     if (delta === 0) return;
-    const pace = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? SPRINT_MULTIPLIER : 1;
+    const pace = this.keys.has(sprintInput.left) || this.keys.has(sprintInput.right) ? sprintInput.multiplier : 1;
     this.advance(input, pace, delta);
   }
 
@@ -278,7 +346,7 @@ export class CoastControls {
       const { x, y, z } = this.camera.position;
       const water = this.waterLevel(x, z);
       const ground = this.navigation.groundHeight(x, z);
-      if (water - ground >= DIVE_START_DEPTH && y <= water + EYE_HEIGHT - SWIM_DEPTH + FOOT_CLEARANCE
+      if (water - ground >= diveInput.startDepth && y <= water + EYE_HEIGHT - swimInput.depth + FOOT_CLEARANCE
         && this.diveFloorY(x, z, ground) <= water - DIVE_SURFACE_CLEARANCE) {
         this.divePhase = 'entering';
         this.verticalVelocity = 0;
@@ -314,21 +382,21 @@ export class CoastControls {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (!this.canUseSceneKeyboard(event)) return;
-    if (event.code === 'KeyC' && (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)) return;
+    if (event.code === diveInput.key && (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)) return;
 
     if (this.isControlKey(event.code)) {
       event.preventDefault();
-      if (event.code === 'Space' && !event.repeat && !this.keys.has('Space') && !this.flying) {
+      if (event.code === jumpInput.key && !event.repeat && !this.keys.has(jumpInput.key) && !this.flying) {
         this.jumpQueued = true;
       }
-      if (event.code === 'KeyC' && !event.repeat && !this.keys.has('KeyC') && !this.flying) {
+      if (event.code === diveInput.key && !event.repeat && !this.keys.has(diveInput.key) && !this.flying) {
         this.diveQueued = true;
         this.crouchQueued = !this.crouchQueued;
       }
       this.keys.add(event.code);
     }
 
-    if (event.code === 'KeyF' && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.code === flightInput.key && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       if (!event.repeat && !this.callbacks.onGrabKey?.()) this.toggleFlight();
     }
@@ -389,7 +457,7 @@ export class CoastControls {
       && target.closest('.coast-ui :is(button[type="button"], summary, input[type="range"])')
       && !target.closest('dialog')) {
       return !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey
-        && (this.isPlanarControlKey(event.code) || (event.code === 'KeyC' && this.movementMode === this.posture));
+        && (this.isPlanarControlKey(event.code) || (event.code === diveInput.key && this.movementMode === this.posture));
     }
     if (this.isInteractiveTarget(target)) return false;
     return this.hasSceneFocus(active);
@@ -407,12 +475,12 @@ export class CoastControls {
   }
 
   private isControlKey(code: string): boolean {
-    return this.isPlanarControlKey(code) || code === 'Space' || code === 'KeyC';
+    return this.isPlanarControlKey(code) || code === jumpInput.key || code === diveInput.key;
   }
 
   private isPlanarControlKey(code: string): boolean {
-    return code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD'
-      || code === 'ShiftLeft' || code === 'ShiftRight';
+    return code === walkInput.forward || code === walkInput.left || code === walkInput.backward || code === walkInput.right
+      || code === sprintInput.left || code === sprintInput.right;
   }
 
   private clearInput(): void {
@@ -423,9 +491,9 @@ export class CoastControls {
   }
 
   private readMovementInput(dt: number): { forward: number; right: number; vertical: number } {
-    let forward = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    let right = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-    let vertical = (this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyC') ? 1 : 0);
+    let forward = (this.keys.has(walkInput.forward) ? 1 : 0) - (this.keys.has(walkInput.backward) ? 1 : 0);
+    let right = (this.keys.has(walkInput.right) ? 1 : 0) - (this.keys.has(walkInput.left) ? 1 : 0);
+    let vertical = (this.keys.has(jumpInput.key) ? 1 : 0) - (this.keys.has(diveInput.key) ? 1 : 0);
 
     const gamepad = this.getStandardGamepad();
     if (!gamepad) {
@@ -435,16 +503,16 @@ export class CoastControls {
       return this.normalizePlanarInput(forward, right, vertical);
     }
 
-    const stickForward = this.applyDeadzone(-this.readAxis(gamepad.axes[1]));
-    const stickRight = this.applyDeadzone(this.readAxis(gamepad.axes[0]));
+    const stickForward = this.applyDeadzone(-this.readAxis(gamepad.axes[walkInput.forwardAxis]));
+    const stickRight = this.applyDeadzone(this.readAxis(gamepad.axes[walkInput.rightAxis]));
     forward += stickForward;
     right += stickRight;
 
-    const ascend = this.readButton(gamepad, 0);
-    const descend = this.readButton(gamepad, 1);
+    const ascend = this.readButton(gamepad, jumpInput.button);
+    const descend = this.readButton(gamepad, diveInput.button);
     vertical += Number(ascend) - Number(descend);
 
-    const toggle = this.readButton(gamepad, 3);
+    const toggle = this.readButton(gamepad, flightInput.button);
     if (toggle && !this.previousGamepadFlight) this.toggleFlight();
     if (ascend && !this.previousGamepadJump && !this.flying) this.jumpQueued = true;
     if (descend && !this.previousGamepadDive && !this.flying) this.diveQueued = true;
@@ -464,9 +532,9 @@ export class CoastControls {
 
   private syncGamepadButtons(): void {
     const gamepad = this.getStandardGamepad();
-    this.previousGamepadFlight = gamepad !== null && this.readButton(gamepad, 3);
-    this.previousGamepadJump = gamepad !== null && this.readButton(gamepad, 0);
-    this.previousGamepadDive = gamepad !== null && this.readButton(gamepad, 1);
+    this.previousGamepadFlight = gamepad !== null && this.readButton(gamepad, flightInput.button);
+    this.previousGamepadJump = gamepad !== null && this.readButton(gamepad, jumpInput.button);
+    this.previousGamepadDive = gamepad !== null && this.readButton(gamepad, diveInput.button);
   }
 
   private normalizePlanarInput(
@@ -495,20 +563,20 @@ export class CoastControls {
     const depth = this.waterLevel(position.x, position.z) - this.navigation.groundHeight(position.x, position.z);
     const onSupport = this.isGrounded;
     if (this.crouchQueued && onSupport && depth <= WADE_DEPTH) {
-      this.setPosture(this.posture === 'walk' ? 'crouch' : 'walk');
+      this.requestPosture(this.posture === 'walk' ? 'crouch' : 'standing', offset ? { headOffset: offset } : undefined);
     }
-    const jumping = this.jumpQueued && onSupport && depth < SWIM_DEPTH;
+    const jumping = this.jumpQueued && onSupport && depth < swimInput.depth;
     this.jumpQueued = false;
-    const fallSpeed = jumping ? JUMP_SPEED : this.verticalVelocity;
+    const fallSpeed = jumping ? jumpInput.speed : this.verticalVelocity;
     const nextVelocity = Math.max(-MAX_FALL_SPEED, fallSpeed - GRAVITY * dt);
     const verticalStep = Math.min(nextVelocity * dt, this.ceilingY(position.x, position.z) - position.y);
 
     let followedFloor = onSupport && !jumping
       ? this.supportHeight(position.x, position.z, foot + FOOT_CLEARANCE) : undefined;
     if (this.movement.lengthSq() > 0) {
-      const water = smoothstep(0.12, SWIM_DEPTH, depth);
-      const walkSpeed = this.navigation.walkSpeed ?? WALK_SPEED;
-      const normalSpeed = walkSpeed * pace * (1 - water) + SWIM_SPEED * water;
+      const water = smoothstep(0.12, swimInput.depth, depth);
+      const walkSpeed = this.navigation.walkSpeed ?? walkInput.speed;
+      const normalSpeed = walkSpeed * pace * (1 - water) + swimInput.speed * water;
       const speed = immersive ? Math.min(normalSpeed, XR_WALK_SPEED) : normalSpeed;
       this.movement.multiplyScalar(speed * dt);
       followedFloor = this.moveAlongSupport(this.movement.x, this.movement.z, foot, verticalStep, followedFloor, offset);
@@ -547,27 +615,27 @@ export class CoastControls {
     const ground = this.navigation.groundHeight(x, z);
     const floor = this.diveFloorY(x, z, ground);
     const ceiling = water - DIVE_SURFACE_CLEARANCE;
-    const step = DIVE_VERTICAL_SPEED * dt;
-    if (this.jumpQueued || verticalInput > 0 || water - ground < DIVE_EXIT_DEPTH || floor > ceiling) {
+    const step = diveInput.verticalSpeed * dt;
+    if (this.jumpQueued || verticalInput > 0 || water - ground < diveInput.exitDepth || floor > ceiling) {
       this.divePhase = 'surfacing';
-    } else if (this.divePhase === 'surfacing' && this.diveQueued && water - ground >= DIVE_START_DEPTH) {
+    } else if (this.divePhase === 'surfacing' && this.diveQueued && water - ground >= diveInput.startDepth) {
       this.divePhase = 'entering';
     }
     this.jumpQueued = false;
 
     if (this.divePhase === 'surfacing') {
-      const swimY = Math.max(ground, water - SWIM_DEPTH) + EYE_HEIGHT;
+      const swimY = Math.max(ground, water - swimInput.depth) + EYE_HEIGHT;
       position.y = this.limitHeadY(position, Math.min(swimY, Math.max(floor, position.y + step)), offset);
     } else {
       // Finish the initial dip even for a tap, then keep the chosen depth on release.
-      const entryY = Math.max(floor, water - DIVE_ENTRY_DEPTH);
+      const entryY = Math.max(floor, water - diveInput.entryDepth);
       const holdY = this.divePhase === 'entering' ? entryY : ceiling;
       const target = verticalInput < 0 ? floor : Math.min(holdY, position.y);
       position.y = this.limitHeadY(position, Math.max(floor, target, position.y - step), offset);
       if (position.y <= entryY) this.divePhase = 'submerged';
     }
 
-    this.movement.multiplyScalar(DIVE_SPEED * dt);
+    this.movement.multiplyScalar(diveInput.speed * dt);
     this.moveAlongDiveFloor(this.movement.x, this.movement.z, offset);
     if (this.divePhase === 'surfacing' && position.y >= this.supportHeight(position.x, position.z) + EYE_HEIGHT) {
       this.divePhase = null;
@@ -728,7 +796,7 @@ export class CoastControls {
 
   private supportHeight(x: number, z: number, footLimit = this.camera.position.y - this.eyeHeight + FOOT_CLEARANCE): number {
     const ground = this.navigation.supportAt?.(x, z, footLimit) ?? this.navigation.groundHeight(x, z);
-    return Math.max(ground, this.waterLevel(x, z) - SWIM_DEPTH);
+    return Math.max(ground, this.waterLevel(x, z) - swimInput.depth);
   }
 
   private flightFloorHeight(x: number, z: number): number {
@@ -755,7 +823,7 @@ export class CoastControls {
     if (this.flying) mode = 'flight';
     else if (this.divePhase !== null) mode = 'dive';
     else if (y <= water + EYE_HEIGHT + 0.03) {
-      if (depth >= SWIM_DEPTH) mode = 'swim';
+      if (depth >= swimInput.depth) mode = 'swim';
       else if (depth > WADE_DEPTH) mode = 'wade';
     }
     if (mode === this.movementMode) return;

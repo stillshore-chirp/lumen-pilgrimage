@@ -1,5 +1,6 @@
 import { isResidenceDoorOpening, RESIDENCE_DOORWAYS, RESIDENCE_FOYER_POCKET, type ResidenceDoorway, type ResidenceOpening,
   type ResidenceWall } from './residencePlan';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 
 const DOOR_REACH = 1.12;
 const DOOR_SECONDS = .55;
@@ -123,6 +124,17 @@ export function createResidenceDoors(
 
   return {
     openness,
+    describeInteractions(): readonly UICatalogEntry[] {
+      return [...doors.values()].map(({ doorway }) => {
+        const id = `door.${doorway.id}`;
+        return { id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
+          featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceDoors',
+          source: 'src/coast/world/residence/residenceDoors.ts#createResidenceDoors', routes: [],
+          sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'direct' },
+            reach: { metric: 'horizontal-opening', maxDistance: DOOR_REACH, conditions: [] },
+            selection: { scope: 'source-group', policy: 'nearest' } } };
+      });
+    },
     opennessFor(_wall: ResidenceWall, opening: ResidenceOpening): number {
       if (opening.kind === 'balcony-door') return balconyOpenness();
       return isResidenceDoorOpening(opening) ? openness(opening.id) : 1;

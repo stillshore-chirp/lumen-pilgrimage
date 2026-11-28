@@ -1,3 +1,4 @@
+import { closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -91,17 +92,13 @@ async function openCinema(t, captureScreenshots = Boolean(output)) {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript(observeCinema, captureScreenshots);
   await page.goto(`${origin}/?world=cinema&time=night`);
-  await page.getByRole('heading', { name: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
   await page.waitForFunction(() => document.hasFocus() && window.cinemaProbe.position);
   return { page, errors };
 }
 
 async function travel(page, label, place, world = 'cinema') {
-  await button(page, 'ファストトラベル').click();
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  await dialog.getByRole('button', { name: label }).click();
-  await page.waitForURL(address => address.searchParams.get('world') === world
-    && address.searchParams.get('place') === place && address.searchParams.get('time') === 'night');
+  await travelTo(page, { world, place, time: 'night', destinationLabel: label });
 }
 
 async function holdKey(page, key, reached) {
@@ -170,7 +167,7 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await screenshot(page, 'accessible');
   await page.keyboard.press('c');
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 29.82);
-  await button(page, 'マウス操作を開始').click();
+  await button(page, '見回す').click();
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   const rotation = Math.atan2(-12.715, 31.75);
   await page.locator('canvas.coast-view').evaluate((canvas, movementX) => {
@@ -192,28 +189,35 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await page.waitForFunction(() => !document.querySelector('.coast')?.classList.contains('coast-locked'));
   assert.equal(new URL(page.url()).searchParams.get('world'), 'cinema', 'releasing pointer lock keeps the current world');
   await travel(page, '入り江の浜', 'inlet', 'coast');
-  await page.getByRole('heading', { name: '自然景観探索' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
   await travel(page, '中段中央（R09）', 'center');
-  await page.getByRole('heading', { name: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
   assert.deepEqual(errors, []);
 });
 
 test('cinema can jump, fly over seat backs and land below the auditorium ceiling', { timeout }, async t => {
   const { page, errors } = await openCinema(t);
-  const flight = button(page, '自由飛行');
+  const flight = uiControl(workspace(page), 'exploration.flight');
+  await page.locator('canvas.coast-view').focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.cinemaProbe.position[1] > 4.8);
   await page.waitForFunction(() => Math.abs(window.cinemaProbe.position[1] - 4.4) < .01);
 
+  await openView(page, 'preferences.controls');
   await flight.click();
   assert.equal(await flight.getAttribute('aria-pressed'), 'true');
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await holdKey(page, 'Space', () => window.cinemaProbe.position[1] > 21.74);
   const top = await page.evaluate(() => window.cinemaProbe.position);
   assert.ok(top[1] < 21.76);
 
   await holdKey(page, 's', () => window.cinemaProbe.position[2] > 34.05);
   await page.keyboard.press('f');
+  await openView(page, 'preferences.controls');
   assert.equal(await flight.getAttribute('aria-pressed'), 'false');
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(() => window.cinemaProbe.position[1] < 6);
   await page.getByText('歩行', { exact: true }).waitFor();
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 33.98);
@@ -224,39 +228,41 @@ test('house light scenes, preview projection and quality change together through
   const { page, errors } = await openCinema(t, true);
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.live === 0);
   await screenshot(page, 'arrival');
-  await button(page, '仮想モニター').click();
-  await button(page, '投影を止める').click();
+  await openView(page, 'watch.display');
+  await uiControl(workspace(page), 'monitor.display.visibility').click();
   await button(page, 'スクリーンに映す').waitFor();
-  await button(page, '仮想モニター').click();
-  const dialog = page.getByRole('dialog', { name: '上映設定' });
-  await button(page, '上映設定').click();
-  await button(dialog, '上映').click();
+  await closeWorkspace(page);
+  const dialog = workspace(page);
+  await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('screening');
   assert.equal(await button(dialog, '試映を再生').isEnabled(), true);
   await button(dialog, '閉じる').click();
   await travel(page, '後方側席（R20）', 'rear');
   await page.waitForFunction(() => Math.abs(window.cinemaProbe.position?.[1] - 8.540) < .01
     && window.cinemaProbe.lamps?.every(level => level === 0) && window.cinemaProbe.live === 0);
   for (const quality of ['軽量', '高品質']) {
-    if (quality === '高品質') await button(page, quality).click();
+    if (quality === '高品質') await setQuality(page, 'high');
     const room = await sampleRearSeatLighting(page, quality === '軽量' ? 'light' : 'high');
     assert.ok(room.ceiling < 1 && room.seats < 1, `${quality}: the upper room receives no unpowered fill`);
     assert.ok(room.exitSign > 40 && room.tread > 20, `${quality}: the exit sign and tread are visible`);
   }
 
-  await button(page, '上映設定').click();
+  await openView(page, 'watch.screening');
   await button(dialog, '試映を再生').click();
   await page.waitForFunction(() => window.cinemaProbe.live === 1);
-  await button(page, '環境音をオフ').waitFor();
-  await button(page, '環境音をオフ').click();
-  await button(page, '環境音をオン').waitFor();
-  await button(page, '環境音をオン').click();
-  await button(page, '環境音をオフ').waitFor();
+  await openView(page, 'environment.overview');
+  await expectSoundState(page, 'environment', true);
+  await toggleSound(page, 'environment', { close: false });
+  await expectSoundState(page, 'environment', false);
+  await toggleSound(page, 'environment', { close: false });
+  await expectSoundState(page, 'environment', true);
+  await closeWorkspace(page);
   await screenshot(page, 'screening');
-  await button(page, '上映設定').click();
-  await button(dialog, '非常点検').click();
+  await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('emergency');
   await page.waitForFunction(() => window.cinemaProbe.live === 0 && window.cinemaProbe.lamps?.[2] > .8);
   assert.equal(await button(dialog, '試映を再生').isDisabled(), true);
-  await button(dialog, '清掃').click();
+  await uiControl(dialog, 'cinema.mode').selectOption('service');
   await button(dialog, '閉じる').click();
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[1] > 1 && window.cinemaProbe.live === 0);
   await screenshot(page, 'service');
@@ -280,49 +286,52 @@ async function auditoriumBrightness(page) {
 test('world lighting changes house lights while projection and safety lighting retain their modes', { timeout }, async t => {
   const { page, errors } = await openCinema(t);
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.live === 0);
-  const lighting = page.getByRole('group', { name: 'ワールド照明' });
+  const lighting = workspace(page);
   const arrival = await auditoriumBrightness(page);
   await screenshot(page, 'arrival-world-light-on');
-  await button(lighting, '一括消灯').click();
+  await setWorldLighting(page, 'off');
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0);
   const dark = await auditoriumBrightness(page);
   assert.ok(arrival - dark > 6, `Auditorium lighting: ${arrival} → ${dark}`);
   t.diagnostic(`Auditorium light ${dark.toFixed(1)} → ${arrival.toFixed(1)}`);
   await screenshot(page, 'arrival-world-light-off');
-  await button(lighting, '既定').click();
+  await setWorldLighting(page, 'auto');
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8);
 
-  const dialog = page.getByRole('dialog', { name: '上映設定' });
-  await button(page, '上映設定').click();
-  await button(dialog, '上映').click();
+  const dialog = workspace(page);
+  await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('screening');
   await button(dialog, '試映を再生').click();
   await page.waitForFunction(() => window.cinemaProbe.live === 1);
-  await dialog.waitFor({ state: 'hidden' });
-  await button(lighting, '一括点灯').click();
+  await closeWorkspace(page);
+  await setWorldLighting(page, 'on');
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.live === 1);
-  await button(lighting, '一括消灯').click();
+  await setWorldLighting(page, 'off');
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.live === 1);
-  await button(page, '上映設定').click();
-  await button(dialog, '非常点検').click();
+  await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('emergency');
   await page.waitForFunction(() => window.cinemaProbe.live === 0 && window.cinemaProbe.lamps?.[2] > .8);
   assert.equal(await button(dialog, '試映を再生').isDisabled(), true);
   await button(dialog, '閉じる').click();
-  const status = lighting.getByRole('status');
+  await openView(page, 'environment.lighting');
+  const status = lighting.locator('[data-ui-reason="settings.lighting.on"]');
   await status.filter({ hasText: '非常点検中は照明の一括操作を利用できません。' }).waitFor();
   for (const name of ['一括点灯', '一括消灯', '既定']) {
     assert.equal(await button(lighting, name).isDisabled(), true);
   }
   await button(lighting, '一括点灯').dispatchEvent('click');
-  assert.equal(await button(lighting, '一括消灯').getAttribute('aria-pressed'), 'true');
+  assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.off"]').textContent(), '選択中');
+  await closeWorkspace(page);
   await screenshot(page, 'emergency-world-light-locked');
-  await button(page, '上映設定').click();
-  await button(dialog, '清掃').click();
+  await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('service');
   await button(dialog, '閉じる').click();
+  await openView(page, 'environment.lighting');
   await status.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.lamps?.[1] > 1
     && window.cinemaProbe.live === 0);
-  assert.equal(await button(lighting, '一括消灯').getAttribute('aria-pressed'), 'true');
-  await button(lighting, '一括点灯').click();
+  assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.off"]').textContent(), '選択中');
+  await setWorldLighting(page, 'on');
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.lamps?.[1] > 1);
   assert.deepEqual(errors, []);
 });
