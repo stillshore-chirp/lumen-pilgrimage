@@ -428,7 +428,9 @@ export class CoastAudio {
   private readonly buffers: Partial<Record<AudioAsset, AudioBuffer>> = {};
   private readonly assetLoads: Partial<Record<AudioAsset, Promise<AudioBuffer>>> = {};
   private readonly assetRequest = new AbortController();
+  private pendingPreparation: Promise<void> | undefined;
   private pendingStart: Promise<void> | undefined;
+  private rejectPendingResume: ((error: unknown) => void) | undefined;
   private started = false;
   private disposed = false;
   private mix = DEFAULT_EXPLORATION_MIX;
@@ -443,30 +445,87 @@ export class CoastAudio {
     return this.started && this.context?.state === 'running';
   }
 
+  /** Prepare the context before exploration becomes interactive, without starting playback. */
+  prepare(): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error('CoastAudio has been disposed'));
+
+    try {
+      const context = this.getContext();
+      // Context readiness is independent of a restored start waiting for a gesture
+      // or local assets. Waiting for that start here would stall exploration boot.
+      if (this.pendingStart || this.started) return Promise.resolve();
+      if (this.pendingPreparation) return this.pendingPreparation;
+      // Autoplay policy can permit a newly constructed context to run. Keep an unused
+      // prepared context suspended; no graph, fetch, source or resume is started here.
+      const suspended = context.state === 'running' ? context.suspend() : Promise.resolve();
+      const pending = suspended.then(() => {
+        this.assertContext(context);
+      }).catch(error => {
+        // A user's start may have superseded this suspension while it was pending.
+        if (this.context === context && !this.pendingStart && !this.started) this.retireContext(context);
+        throw error;
+      }).finally(() => {
+        if (this.pendingPreparation === pending) this.pendingPreparation = undefined;
+      });
+      this.pendingPreparation = pending;
+      return pending;
+    } catch (error) {
+      if (this.context && !this.pendingStart && !this.started) this.retireContext(this.context);
+      return Promise.reject(error);
+    }
+  }
+
   start(): Promise<void> {
     if (this.disposed) return Promise.reject(new Error('CoastAudio has been disposed'));
 
     try {
-      this.context ??= new AudioContext({ latencyHint: 'interactive' });
-      const context = this.context;
+      const context = this.getContext();
+      const preparation = this.pendingPreparation;
       // A gesture can unlock an earlier start that is still waiting on resume.
-      const resume = context.state === 'running' ? Promise.resolve() : context.resume();
-      if (this.pendingStart) return Promise.all([resume, this.pendingStart]).then(() => undefined);
-      this.ensureGraph(context);
-      const start = this.started ? resume : Promise.all([
-        resume,
-        ...(Object.keys(ASSETS) as AudioAsset[]).map(asset => {
-          const load = this.loadAsset(asset, context);
-          return asset in BIRD_CALLS ? load.catch(() => undefined) : load;
+      // Do not await preparation before making this activation-sensitive call.
+      const resume = context.state === 'running' && !preparation ? Promise.resolve() : context.resume();
+      if (this.pendingStart) {
+        const pending = this.pendingStart;
+        const reject = this.rejectPendingResume;
+        void resume.catch(error => {
+          if (this.pendingStart === pending && this.context === context) reject?.(error);
+        });
+        return pending;
+      }
+      const resumed = new Promise<void>((resolve, reject) => {
+        this.rejectPendingResume = reject;
+        void resume.then(resolve, reject);
+      });
+      const ready = this.started ? resumed : Promise.all([
+        resumed,
+        // A failed preparation can still be recovered by the current user action.
+        Promise.resolve(preparation).catch(() => undefined).then(() => {
+          this.assertContext(context);
+          this.ensureGraph(context);
+          return Promise.all((Object.keys(ASSETS) as AudioAsset[]).map(asset => {
+            const load = this.loadAsset(asset, context);
+            return asset in BIRD_CALLS ? load.catch(() => undefined) : load;
+          }));
         }),
       ]).then(() => {
-        if (this.disposed || this.context !== context) throw new Error('CoastAudio is no longer active');
+        this.assertContext(context);
         this.beginLayers(context);
         this.started = true;
       });
-      this.pendingStart = start.finally(() => { this.pendingStart = undefined; });
+      const pending = ready.then(() => {
+        this.assertContext(context);
+      }).catch(error => {
+        if (this.context === context && !this.started) this.retireContext(context);
+        throw error;
+      }).finally(() => {
+        if (this.pendingStart !== pending) return;
+        this.pendingStart = undefined;
+        this.rejectPendingResume = undefined;
+      });
+      this.pendingStart = pending;
       return this.pendingStart;
     } catch (error) {
+      if (this.context && !this.started) this.retireContext(this.context);
       return Promise.reject(error);
     }
   }
@@ -729,7 +788,41 @@ export class CoastAudio {
     if (this.disposed) return;
     this.disposed = true;
     this.assetRequest.abort();
+    this.rejectPendingResume?.(new Error('CoastAudio has been disposed'));
+    this.pendingStart = undefined;
+    this.pendingPreparation = undefined;
+    this.rejectPendingResume = undefined;
+    const context = this.context;
+    this.context = undefined;
+    this.releaseGraph();
+    if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+  }
+
+  private assertContext(context: AudioContext): void {
+    if (this.disposed || this.context !== context || context.state === 'closed') {
+      throw new Error('CoastAudio is no longer active');
+    }
+  }
+
+  private getContext(): AudioContext {
+    if (this.context?.state === 'closed') this.retireContext(this.context);
+    return this.context ??= new AudioContext({ latencyHint: 'interactive' });
+  }
+
+  private retireContext(context: AudioContext): void {
+    if (this.context !== context) return;
+    this.rejectPendingResume?.(new Error('CoastAudio context is no longer active'));
+    this.context = undefined;
+    this.pendingStart = undefined;
+    this.pendingPreparation = undefined;
+    this.rejectPendingResume = undefined;
+    this.releaseGraph();
+    if (context.state !== 'closed') void context.close().catch(() => undefined);
+  }
+
+  private releaseGraph(): void {
     if (this.scheduleTimer !== undefined) clearTimeout(this.scheduleTimer);
+    this.scheduleTimer = undefined;
     for (const voice of this.voices) {
       voice.shore?.breaker.dispose();
       voice.recording?.dispose();
@@ -744,15 +837,21 @@ export class CoastAudio {
       }
     }
     this.birdVoices.clear();
+    this.lastBirdPhrase.clear();
     this.foley?.dispose();
+    this.foley = undefined;
     this.voices.length = 0;
     this.shoreVoices.length = 0;
     this.shorePatches = [];
+    this.nextPropagationUpdate = 0;
+    this.nextShoreSelection = 0;
+    this.lastShoreSelection = undefined;
     for (const node of this.graphNodes) node.disconnect();
     this.graphNodes.length = 0;
-    const context = this.context;
-    this.context = undefined;
-    if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+    this.master = undefined;
+    this.medium = undefined;
+    this.rockTail = undefined;
+    this.started = false;
   }
 
   private ensureGraph(context: AudioContext): void {
