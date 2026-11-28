@@ -1,3 +1,4 @@
+import { closeWorkspace, expectSoundState, openPurpose, openView, requireView, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -315,26 +316,30 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     ].map(file =>
       page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/coast-materials/${file}`))));
     const [, loadedAssets] = await Promise.all([page.goto(url, { waitUntil: 'commit' }), sceneryAssets]);
-    const light = page.getByRole('button', { name: '軽量' });
-    const high = page.getByRole('button', { name: '高品質' });
-    const flight = page.getByRole('button', { name: '自由飛行' });
+    const quality = uiControl(workspace(page), 'settings.quality');
+    const flight = uiControl(workspace(page), 'exploration.flight');
     const canvas = page.locator('canvas.coast-view');
     await page.waitForFunction(width => document.querySelector('canvas.coast-view')?.width === width, lightWidth);
     for (const response of loadedAssets) {
       assert.ok(response.ok(), `Scenery asset request failed: ${response.url()}`);
       assert.equal(await response.finished(), null);
     }
-    assert.equal(await light.getAttribute('aria-pressed'), 'true');
+    await openView(page, 'preferences.display');
+    assert.equal(await quality.inputValue(), 'light');
+    await closeWorkspace(page);
     assert.equal(await page.evaluate(() => window.coastProbe.context), null);
     const fonts = await page.evaluate(() =>
-      ['.coast-title h1', '.coast-mode', '.coast-panel button', '.coast-panel kbd']
-        .map(selector => getComputedStyle(document.querySelector(selector)).fontSize));
-    assert.deepEqual(fonts, ['38px', '24px', '24px', '22px']);
+      ['.exploration-world', '[data-ui-movement]', '[data-ui-entry]']
+        .map(selector => Number.parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)));
+    assert.ok(fonts.every(size => size >= 16), 'HUD text preserves the secondary text minimum');
+    assert.ok(fonts[2] >= 20, 'The primary operation entry remains readable');
+    // Purpose-view typography, target size and 4K/reflow are exercised by exploration-ui.browser.test.mjs.
     await capture(page, 'lagoon-light');
 
-    const audioToggle = page.locator('.coast-audio');
+    await openView(page, 'environment.sound');
+    const audioToggle = uiControl(workspace(page), 'settings.sound.environment');
     const audioRetry = page.getByRole('button', { name: '音声を再開' });
-    assert.equal(await audioToggle.textContent(), '環境音をオン');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     let failWaveOnce = true;
     let releaseWaveFailure;
     const blockedWaveFailure = new Promise(resolve => { releaseWaveFailure = resolve; });
@@ -348,27 +353,26 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       await route.continue();
     });
     await audioToggle.click();
-    assert.equal(await audioToggle.textContent(), '環境音をオフ');
-    assert.equal(await page.locator('.coast-audio-message').textContent(), '音声を準備しています。');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '音声を準備しています。');
     await audioToggle.click();
-    assert.equal(await audioToggle.textContent(), '環境音をオン');
-    const soundDetails = page.locator('.coast-sound-details > summary');
-    await soundDetails.click();
-    await page.getByRole('button', { name: '歩行音をオフ' }).click();
-    assert.equal(await audioRetry.isVisible(), false);
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
+    await openView(page, 'environment.sound');
+    await toggleSound(page, 'footsteps', { close: false, from: true });
+    assert.equal(await audioRetry.isEnabled(), false);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lumen-pilgrimage:sound')).environmentOn), false);
 
     await audioToggle.click();
-    await page.getByRole('button', { name: '歩行音をオン' }).click();
-    await soundDetails.click();
+    await toggleSound(page, 'footsteps', { close: false, from: false });
+    await openView(page, 'environment.sound');
     releaseWaveFailure();
-    await page.waitForFunction(() => document.querySelector('.coast-audio-message')?.textContent?.includes(
+    await page.waitForFunction(() => document.querySelector('[data-ui-status]')?.textContent?.includes(
       '音声を開始できませんでした'));
-    assert.equal(await audioToggle.textContent(), '環境音をオフ');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(await audioToggle.isEnabled(), true);
     await audioRetry.click();
-    await audioRetry.waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('.coast-audio-message').textContent(), '');
+    await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
+    assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
     const graph = () => ({
       contexts: window.coastProbe.contexts,
@@ -405,8 +409,10 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       Math.abs(node.positionZ.value - z[i]) > 0.4), initialZ);
     await sampleRendering(page, 'light');
 
-    await high.click();
-    assert.equal(await high.getAttribute('aria-pressed'), 'true');
+    await setQuality(page, 'high');
+    await openView(page, 'preferences.display');
+    assert.equal(await quality.inputValue(), 'high');
+    await closeWorkspace(page);
     assert.equal(await canvas.evaluate(node => node.width), viewport.width);
     const afterGraph = await page.evaluate(graph);
     assert.deepEqual({ ...afterGraph, panners: afterGraph.panners.map(voice => voice.slice(0, 3)) },
@@ -417,40 +423,41 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.ok(Math.hypot(start.x - afterSwitch.x, start.y - afterSwitch.y, start.z - afterSwitch.z) < 0.05);
     await capture(page, 'lagoon-high');
     await sampleRendering(page, 'high');
-    await light.click();
+    await setQuality(page, 'light');
 
     const volume = page.getByRole('slider', { name: '全体音量' });
-    await page.getByRole('button', { name: '環境音をオフ' }).click();
-    await page.getByRole('button', { name: '環境音をオン' }).waitFor();
-    assert.equal(await page.locator('.coast-audio-message').textContent(), '');
+    await toggleSound(page, 'environment', { close: false, from: true });
+    await expectSoundState(page, 'environment', false);
+    assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
-    await page.getByRole('button', { name: '環境音をオン' }).click();
-    await page.getByRole('button', { name: '環境音をオフ' }).waitFor();
-    assert.equal(await page.locator('.coast-audio-message').textContent(), '');
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
+    assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
     await volume.press('Home');
     assert.equal(await volume.inputValue(), '0');
-    assert.equal(await audioToggle.textContent(), '環境音をオフ');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
     await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
     await volume.press('End');
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
-    await page.getByRole('button', { name: '環境音をオフ' }).click();
+    await toggleSound(page, 'environment', { close: false, from: true });
     await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
     assert.equal(await volume.inputValue(), '300');
-    await page.getByRole('button', { name: '環境音をオン' }).click();
-    await page.getByRole('button', { name: '環境音をオフ' }).waitFor();
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
     assert.equal(await volume.inputValue(), '300');
     await page.evaluate(() => window.coastProbe.context.suspend());
-    await audioRetry.waitFor();
-    assert.equal(await audioToggle.textContent(), '環境音をオフ');
-    assert.equal(await page.locator('.coast-audio-message').textContent(), '');
+    await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === false);
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await audioRetry.click();
-    await audioRetry.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
     await page.waitForFunction(() => window.coastProbe.context.state === 'running');
     assert.equal(await page.evaluate(() => window.coastProbe.decoded), beforeSwitch.decoded);
 
-    await page.getByRole('button', { name: 'マウス操作を開始' }).click();
+    await closeWorkspace(page);
+    await page.getByRole('button', { name: '見回す' }).click();
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     await page.keyboard.press('Space');
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 0.45, start.y);
@@ -461,8 +468,8 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       const listener = window.coastProbe.context.listener;
       return Math.hypot(listener.positionX.value - x, listener.positionZ.value - z) > 0.8;
     }, start);
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '浅瀬');
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '遊泳');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '浅瀬');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳');
     const contacts = await page.evaluate(() => window.coastProbe.endFootstepWindow());
     const wadingSteps = contacts.steps.filter(step => step.duration === 0.31).length;
     assert.ok(wadingSteps > 0, 'grounded wading plays its shallow-water sample');
@@ -475,7 +482,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.ok(swimming.y > 0.4 && swimming.z < start.z - 10);
     await capture(page, 'lagoon-swim');
     await page.keyboard.down('c');
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '潜水'
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '潜水'
       && window.coastProbe.context.listener.positionY.value < -1.05);
     await page.keyboard.up('c');
     const submerged = await page.evaluate(audioPosition);
@@ -485,14 +492,14 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.keyboard.up('w');
     assert.ok(await page.evaluate(() => window.coastProbe.context.listener.positionY.value < -0.8));
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '遊泳'
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳'
       && window.coastProbe.context.listener.positionY.value > 0.57);
 
     await page.evaluate(setPad, { pressed: [1] });
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '潜水'
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '潜水'
       && window.coastProbe.context.listener.positionY.value < -0.53);
     await page.evaluate(setPad, { pressed: [0] });
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '遊泳'
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳'
       && window.coastProbe.context.listener.positionY.value > 0.57);
     await page.evaluate(setPad, { connected: false });
     const waterAfterDiving = await page.evaluate(audioPosition);
@@ -501,12 +508,12 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 4, waterAfterDiving.y);
     await page.keyboard.up('Space');
     await page.keyboard.press('f');
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '遊泳');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳');
     const afterSplash = await page.evaluate(audioPosition);
     assert.ok(Math.hypot(afterSplash.x - waterAfterDiving.x, afterSplash.z - waterAfterDiving.z) < 0.1);
 
     await page.keyboard.down('s');
-    await page.waitForFunction(() => document.querySelector('.coast-mode')?.textContent === '歩行');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '歩行');
     await page.keyboard.up('s');
     await canvas.evaluate(node => node.dispatchEvent(new MouseEvent('mousemove', { movementX: 220 })));
     await page.waitForFunction(fx => Math.abs(window.coastProbe.context.listener.forwardX.value - fx) > 0.15, start.fx);
@@ -514,7 +521,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.ok(walked.y >= 1.55, 'returning to the beach restores walking height');
 
     await page.keyboard.press('f');
-    await page.waitForFunction(() => document.querySelector('.coast-flight')?.getAttribute('aria-pressed') === 'true');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '自由飛行');
     await page.keyboard.down('Space');
     const flightHeight = walked.y + (screenshotDirectory ? 9 : 3);
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y, flightHeight);
@@ -526,9 +533,9 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     } finally {
       await page.keyboard.up('c');
     }
-    assert.equal(await page.locator('.coast-mode').textContent(), '自由飛行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
     await page.evaluate(() => document.exitPointerLock());
-    await flight.waitFor();
+    await page.locator('[data-ui-entry]').waitFor();
     await capture(page, 'lagoon-flight');
 
     const flown = await page.evaluate(audioPosition);
@@ -539,16 +546,20 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
         && Math.abs(listener.forwardX.value - fx) > 0.12 && listener.positionY.value < y - 0.5;
     }, flown);
     await page.evaluate(setPad, { pressed: [3] });
-    await page.waitForFunction(() => document.querySelector('.coast-flight')?.getAttribute('aria-pressed') === 'false');
+    await page.waitForFunction(() => Boolean(document.querySelector('[data-ui-movement]')?.textContent) && document.querySelector('[data-ui-movement]').textContent !== '自由飛行');
     await page.evaluate(setPad, { connected: false });
 
-    await high.click();
+    await setQuality(page, 'high');
     await page.reload({ waitUntil: 'commit' });
     await page.waitForFunction(width => document.querySelector('canvas.coast-view')?.width === width, lightWidth);
-    assert.equal(await light.getAttribute('aria-pressed'), 'true');
+    await openView(page, 'preferences.display');
+    assert.equal(await quality.inputValue(), 'light');
+    await openView(page, 'preferences.controls');
     assert.equal(await flight.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), '環境音をオフ');
+    await openView(page, 'environment.sound');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(await volume.inputValue(), '300');
+    await closeWorkspace(page);
     assert.deepEqual([...externalRequests], []);
     assert.deepEqual(errors, []);
   } finally {
@@ -558,57 +569,62 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
 
 test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async () => {
   const page = await newPage();
-  const volume = page.getByRole('slider', { name: '全体音量' });
-  const steps = page.getByRole('slider', { name: '歩行音' });
-  const birds = page.getByRole('slider', { name: '鳥の声' });
-  const details = page.locator('.coast-sound-details > summary');
-  const travel = page.getByRole('button', { name: 'ファストトラベル' });
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
+  const shell = workspace(page);
+  const volume = uiControl(shell, 'settings.sound.master');
+  const steps = uiControl(shell, 'settings.sound.level.footsteps');
+  const birds = uiControl(shell, 'settings.sound.level.birds');
 
   function sliderLayout() {
-    const selectors = ['#coast-fov', '#coast-volume', '#coast-sound-footsteps', '#coast-sound-birds'];
-    return selectors.map(selector => {
-      const { x, width } = document.querySelector(selector).getBoundingClientRect();
+    return ['settings.sound.master', 'settings.sound.level.footsteps', 'settings.sound.level.birds'].map(id => {
+      const { x, width } = document.querySelector(`[data-ui-control="${id}"]`).getBoundingClientRect();
       return { x, width };
     });
   }
-
   async function goTo(label, world) {
-    await travel.click();
-    await dialog.getByRole('button', { name: label, exact: true }).click();
-    await page.waitForURL(address => address.searchParams.get('world') === world, { waitUntil: 'commit' });
+    const places = { overlook: 'main-deck', residence: 'living-window', cinema: 'center', coast: 'inlet' };
+    await travelTo(page, { world, place: places[world], destinationLabel: label });
   }
 
   await page.addInitScript(installBrowserProbes);
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(url, { waitUntil: 'commit' });
+    await openView(page, 'environment.overview');
     assert.equal(await volume.inputValue(), '100');
-    assert.equal(await page.locator('.coast-sound-details #coast-sound-footsteps').count(), 1);
-    assert.equal(await page.locator('.coast-sound-details .coast-footsteps-audio').isVisible(), false);
+    assert.equal(await uiControl(shell, 'settings.sound.footsteps').count(), 0);
     assert.equal(await steps.isVisible(), false);
     assert.equal(await birds.isVisible(), false);
-    await details.click();
+    await openView(page, 'environment.sound');
+    assert.equal(await steps.count(), 1, 'The detailed view exposes one authoritative footsteps slider');
     assert.equal(await steps.inputValue(), '100');
     const desktop = await page.evaluate(sliderLayout);
-    assert.ok(desktop.every(track => track.x === desktop[0].x && track.width === 288), JSON.stringify(desktop));
-    const actions = await page.evaluate(() => ['.coast-fov-reset', '.coast-audio', '.coast-footsteps-audio']
-      .map(selector => document.querySelector(selector).getBoundingClientRect().right));
-    assert.ok(actions.every(right => right === actions[0]), JSON.stringify(actions));
+    assert.ok(desktop.every(track => track.width > 0 && Math.abs(track.width - desktop[0].width) <= 1), JSON.stringify(desktop));
+    assert.equal(new Set(desktop.map(track => Math.round(track.x))).size, 2, 'Desktop controls align within the two design columns');
+    const actions = await uiControl(shell, 'settings.sound.environment').evaluate(node => {
+      const buttons = [node, document.querySelector('[data-ui-control="settings.sound.footsteps"]')];
+      return buttons.map(button => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height }));
+    });
+    assert.ok(actions.every(action => Math.abs(action.width - desktop[0].width) <= 1 && action.height >= 44));
     await capture(page, 'coast-sound-settings-desktop');
 
     for (const size of [{ width: 375, height: 740 }, { width: 667, height: 375 }]) {
       await page.setViewportSize(size);
       const compact = await page.evaluate(sliderLayout);
       assert.ok(compact.every(track => track.x === compact[0].x && track.width === compact[0].width));
-      assert.ok(compact[0].width > 0 && compact[0].width <= 288);
-      assert.ok(compact[0].width < 288);
-      assert.equal(await page.locator('.coast-settings').evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
+      assert.ok(compact[0].width > 0 && compact[0].width <= size.width - 24);
+      assert.equal(await shell.evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
       if (size.width > size.height) {
-        const masterVisible = await page.locator('.coast-audio').evaluate(button => {
-          const bounds = button.getBoundingClientRect();
-          const dock = button.closest('.coast-dock').getBoundingClientRect();
-          return bounds.top >= dock.top && bounds.bottom <= dock.bottom;
+        await birds.scrollIntoViewIfNeeded();
+        for (const utility of ['[data-ui-back]', '[data-ui-close]']) assert.ok(await shell.locator(utility).evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          return bounds.top >= 0 && bounds.bottom <= innerHeight
+            && node.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+        }), 'The task utilities remain reachable while the sound list scrolls');
+        await volume.scrollIntoViewIfNeeded();
+        const masterVisible = await volume.evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          const body = node.closest('[data-ui-view]').getBoundingClientRect();
+          return bounds.top >= body.top && bounds.bottom <= body.bottom;
         });
         assert.equal(masterVisible, true);
       }
@@ -621,43 +637,44 @@ test('sound settings align and follow fast travel without starting audio on a fr
     await birds.press('Home');
     assert.equal(await volume.getAttribute('aria-valuetext'), '300%');
     assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
-    await details.click();
-    await page.getByRole('button', { name: '環境音をオン' }).click();
-    await page.getByRole('button', { name: '環境音をオフ' }).waitFor();
-    await details.click();
-    await page.getByRole('button', { name: '歩行音をオフ' }).click();
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
+    await toggleSound(page, 'footsteps', { close: false, from: true });
     await goTo('中央展望デッキ', 'overlook');
 
-    // Same-origin navigation retains settings and can restore sound without another click.
-    await page.getByRole('button', { name: '環境音をオフ' }).waitFor();
-    await page.getByRole('button', { name: '音声を再開' }).waitFor({ state: 'hidden' });
+    // Observe automatic restoration before another trusted navigation click.
+    await page.waitForFunction(() => window.coastProbe.context?.state === 'running');
     assert.equal(await page.evaluate(() => window.coastProbe.context.state), 'running');
+    await openView(page, 'environment.overview');
+    assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'true');
     assert.equal(await steps.isVisible(), false);
     assert.equal(await volume.inputValue(), '300');
-    await details.click();
+    await openView(page, 'environment.sound');
+    assert.equal(await uiControl(shell, 'settings.sound.resume').isDisabled(), true);
     assert.equal(await steps.inputValue(), '99');
-    assert.equal(await page.getByRole('button', { name: '歩行音をオン' }).isVisible(), true);
+    assert.equal(await uiControl(shell, 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
     assert.equal(await birds.inputValue(), '0');
     assert.equal(await page.getByRole('slider', { name: '交通音' }).isVisible(), true);
     assert.equal(await page.getByRole('slider', { name: '水音' }).count(), 0);
-    await page.getByRole('button', { name: '環境音をオフ' }).click();
+    await toggleSound(page, 'environment', { close: false, from: true });
 
     for (const [label, world] of [
       ['リビング南窓', 'residence'], ['中段中央（R09）', 'cinema'], ['入り江の浜', 'coast'],
     ]) {
       await goTo(label, world);
+      await openView(page, 'environment.overview');
       await volume.waitFor();
       assert.equal(await steps.isVisible(), false);
-      await details.click();
+      await openView(page, 'environment.sound');
       assert.equal(await volume.inputValue(), '300');
       assert.equal(await steps.inputValue(), '99');
-      assert.equal(await page.getByRole('button', { name: '環境音をオン' }).isVisible(), true);
-      assert.equal(await page.getByRole('button', { name: '歩行音をオン' }).isVisible(), true);
+      assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
+      assert.equal(await uiControl(shell, 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
       assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
     }
-    await page.getByRole('button', { name: '歩行音をオン' }).click();
-    await page.getByRole('button', { name: '歩行音をオフ' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '環境音をオン' }).isVisible(), true);
+    await toggleSound(page, 'footsteps', { close: false, from: false });
+    await expectSoundState(page, 'footsteps', true);
+    assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
     await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
   } finally {
     await page.close();
@@ -675,8 +692,7 @@ for (const [world, place, start, end] of [
     t.after(() => page.close());
     await page.addInitScript(installBrowserProbes, { measureFootsteps: true });
     await page.goto(`${url}?world=${world}&place=${place}`, { waitUntil: 'commit' });
-    const button = name => page.getByRole('button', { name, exact: true });
-    const steps = page.getByRole('slider', { name: '歩行音' });
+    const steps = uiControl(workspace(page), 'settings.sound.level.footsteps');
     const silence = () => window.coastProbe.peak() < 0.00002;
 
     async function settleOutput() {
@@ -692,14 +708,15 @@ for (const [world, place, start, end] of [
       return page.evaluate(() => window.coastProbe.endFootstepWindow());
     }
 
-    await page.locator('.coast-sound-details > summary').click();
-    await button('歩行音をオン').click();
-    await button('音声を再開').waitFor({ state: 'hidden' });
+    await toggleSound(page, 'footsteps', { close: false, from: false });
+    await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
     await page.waitForFunction(([x, z]) => {
       const listener = window.coastProbe.context.listener;
       return Math.hypot(listener.positionX.value - x, listener.positionZ.value - z) < 0.18;
     }, start);
-    assert.equal(await button('環境音をオン').isVisible(), true);
+    assert.equal(await uiControl(workspace(page), 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     if (world === 'cinema') {
       await page.keyboard.press('c');
       await page.getByText('歩行', { exact: true }).waitFor();
@@ -713,20 +730,27 @@ for (const [world, place, start, end] of [
     assert.equal(stationary.steps.length, 0);
     assert.ok(stationary.peak < 0.00002);
 
+    await openView(page, 'environment.sound');
     await steps.fill('0');
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     await settleOutput();
     const zeroVolume = await sample(() => walkTo(page, ...start));
-    await button('歩行音をオフ').click();
+    await toggleSound(page, 'footsteps', { close: false, from: true });
     await steps.fill('100');
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     await settleOutput();
     const switchedOff = await sample(() => walkTo(page, ...end));
     assert.ok(zeroVolume.peak < 0.00002 && switchedOff.peak < 0.00002, JSON.stringify({ zeroVolume, switchedOff }));
 
-    await button('環境音をオン').click();
+    await toggleSound(page, 'environment', { close: false, from: false });
     await page.waitForFunction(() => window.coastProbe.peak() > 0.0001);
-    assert.equal(await button('歩行音をオン').isVisible(), true);
-    await button('環境音をオフ').click();
-    await button('歩行音をオン').click();
+    assert.equal(await uiControl(workspace(page), 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
+    await toggleSound(page, 'environment', { close: false, from: true });
+    await toggleSound(page, 'footsteps', { close: false, from: false });
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     await settleOutput();
 
     if (world === 'overlook') {
@@ -753,12 +777,12 @@ for (const [world, place, start, end] of [
 
     const ground = await page.evaluate(audioPosition);
     await page.evaluate(setPad, { pressed: [3] });
-    await page.waitForFunction(() => document.querySelector('.coast-flight').getAttribute('aria-pressed') === 'true');
+    await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '自由飛行');
     await page.evaluate(setPad, { pressed: [0] });
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 0.25, ground.y);
     await page.evaluate(setPad, { connected: false });
     const airborne = await sample(() => walkTo(page, ...start));
-    assert.equal(await page.locator('.coast-flight').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
     assert.equal(airborne.steps.length, 0);
     t.diagnostic(JSON.stringify({
       footfalls: fullVolume.steps.length, peak: fullVolume.peak, stationary: stationary.peak,
@@ -779,20 +803,24 @@ test('saved sound waits for a genuine gesture under an autoplay block and ignore
     try {
       await page.goto(url, { waitUntil: 'commit' });
       await page.waitForFunction(() => window.coastProbe.resumeGestures.length === 1);
-      const disable = page.getByRole('button', { name: '環境音をオフ' });
-      const retry = page.getByRole('button', { name: '音声を再開' });
+      // Navigation is deliberately untrusted here so opening the observation view does not satisfy autoplay.
+      await page.locator('[data-ui-entry]').dispatchEvent('click');
+      await uiControl(workspace(page), 'nav.environment').dispatchEvent('click');
+      await uiControl(workspace(page), 'nav.environment.sound').dispatchEvent('click');
+      const disable = uiControl(workspace(page), 'settings.sound.environment');
+      const retry = uiControl(workspace(page), 'settings.sound.resume');
+      await retry.waitFor();
       assert.equal(await disable.isEnabled(), true);
-      assert.equal(await retry.isVisible(), true);
+      assert.equal(await retry.isEnabled(), true);
       assert.equal(await page.getByRole('slider', { name: '全体音量' }).inputValue(), '175');
       await page.evaluate(() => window.dispatchEvent(new MouseEvent('click')));
       assert.deepEqual(await page.evaluate(() => window.coastProbe.resumeGestures), [false]);
 
       await page.keyboard.press('w');
-      await retry.waitFor({ state: 'hidden' });
-      assert.equal(await disable.isVisible(), true);
+      await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
+      assert.equal(await disable.getAttribute('aria-pressed'), 'true');
       assert.deepEqual(await page.evaluate(() => window.coastProbe.resumeGestures), [false, true]);
       assert.equal(await page.evaluate(() => window.coastProbe.contexts), 1);
-      await page.locator('.coast-sound-details > summary').click();
       assert.equal(await page.getByRole('slider', { name: '水音' }).inputValue(), '20');
       assert.equal(await page.getByRole('slider', { name: '鳥の声' }).inputValue(), '100');
       assert.equal(await page.getByRole('slider', { name: '虫の声' }).inputValue(), '100');
@@ -802,10 +830,10 @@ test('saved sound waits for a genuine gesture under an autoplay block and ignore
         await window.coastProbe.blockResumeAgain();
         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
       });
-      await retry.waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === false);
       assert.deepEqual(await page.evaluate(() => window.coastProbe.resumeGestures), [false, true, false]);
       await page.keyboard.press('w');
-      await retry.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
       assert.deepEqual(await page.evaluate(() => window.coastProbe.resumeGestures), [false, true, false, true]);
       assert.equal(await page.evaluate(() => window.coastProbe.contexts), 1);
     } finally {
@@ -821,8 +849,8 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
     const water = page.getByRole('slider', { name: '水音' });
     const retry = page.getByRole('button', { name: '音声を再開' });
 
-    function restore(change) {
-      return page.evaluate(change => {
+    async function restore(change) {
+      await page.evaluate(change => {
         const key = 'lumen-pilgrimage:sound';
         const previous = JSON.parse(localStorage.getItem(key));
         localStorage.setItem(key, JSON.stringify({
@@ -830,20 +858,21 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
         }));
         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
       }, change);
+      if (change.master !== undefined) await page.waitForFunction(value =>
+        document.querySelector('[data-ui-control="settings.sound.master"]')?.value === String(value * 100), change.master);
     }
 
     await page.addInitScript(installBrowserProbes);
     try {
       await page.goto(url, { waitUntil: 'commit' });
-      await page.getByRole('button', { name: '環境音をオン' }).click();
-      await retry.waitFor({ state: 'hidden' });
+      await toggleSound(page, 'environment', { close: false, from: false });
+      await page.waitForFunction(() => document.querySelector('[data-ui-control="settings.sound.resume"]')?.disabled === true);
       await page.waitForFunction(signalLevel, undefined, { polling: 100 });
-      await page.locator('.coast-sound-details > summary').click();
       await restore({ master: 0, footstepsOn: false, levels: { footsteps: 0.37 } });
       assert.equal(await master.inputValue(), '0');
       assert.equal(await master.getAttribute('aria-valuetext'), '0%');
       assert.equal(await footsteps.inputValue(), '37');
-      assert.equal(await page.getByRole('button', { name: '歩行音をオン' }).isVisible(), true);
+      assert.equal(await uiControl(workspace(page), 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
       await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
 
       await restore({ master: 1.43, levels: { water: 0, birds: 0, traffic: 0.54 } });
@@ -861,7 +890,7 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
       }), [1.43, 1, 0.37, 0.54]);
 
       await restore({ environmentOn: false });
-      await page.getByRole('button', { name: '環境音をオン' }).waitFor();
+      await expectSoundState(page, 'environment', false);
       await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
       assert.equal(await page.evaluate(() => window.coastProbe.contexts), 1);
 
@@ -873,7 +902,7 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
       });
       assert.equal(await master.inputValue(), '143');
       assert.equal(await footsteps.inputValue(), '37');
-      assert.equal(await retry.isVisible(), false);
+      assert.equal(await retry.isEnabled(), false);
     } finally {
       await page.close();
     }
@@ -904,7 +933,7 @@ test('both worlds accept the first movement key when the browser finishes focusi
       await page.waitForFunction(([x, z, y]) => {
         const [currentX, currentZ, currentY] = window.startupCameraPosition;
         return currentX === x && currentZ === z && Math.abs(currentY - y + 0.5) < 0.001
-          && document.querySelector('.coast-mode')?.textContent === 'しゃがみ';
+          && document.querySelector('[data-ui-movement]')?.textContent === 'しゃがみ';
       }, spawn);
       await page.keyboard.press('c');
       await page.waitForFunction(([, , y]) => Math.abs(window.startupCameraPosition[2] - y) < 0.001, spawn);
@@ -923,8 +952,8 @@ test('both worlds accept the first movement key when the browser finishes focusi
       }
     }
 
-    await page.getByRole('button', { name: '仮想モニター', exact: true }).click();
-    const code = page.getByRole('textbox', { name: '接続コード' });
+    await openView(page, 'watch.source');
+    const code = uiControl(workspace(page), 'monitor.connect.code');
     await code.focus();
     const beforeTyping = await page.evaluate(() => window.startupCameraPosition);
     await page.keyboard.down('w');
@@ -943,121 +972,121 @@ test('both worlds accept the first movement key when the browser finishes focusi
 
 test('fast travel resets movement, connects the coast and overlook, and preserves rendered time of day', { timeout }, async () => {
   const page = await newPage();
-  const travel = page.getByRole('button', { name: 'ファストトラベル' });
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  const day = page.getByRole('button', { name: '昼', exact: true });
-  const night = page.getByRole('button', { name: '夜', exact: true });
-  const flight = page.getByRole('button', { name: '自由飛行' });
+  const travel = page.locator('[data-ui-entry]');
+  const dialog = workspace(page);
+  const time = uiControl(dialog, 'settings.time');
+  const flight = uiControl(dialog, 'exploration.flight');
   const canvas = page.locator('canvas.coast-view');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript(installBrowserProbes);
   await page.addInitScript(observeCameraWithoutAudio);
 
   async function arrive(label, world, place, time) {
-    await travel.click();
-    await dialog.getByRole('button', { name: label, exact: true }).click();
-    await page.waitForURL(address => address.searchParams.get('world') === world
-      && address.searchParams.get('place') === place && address.searchParams.get('time') === time,
-    { waitUntil: 'commit' });
-    await dialog.waitFor({ state: 'hidden' });
+    await travelTo(page, { world, place, time, destinationLabel: label });
     await canvas.waitFor();
   }
 
   async function walkWithFocus(key, focused) {
+    await focused.focus();
     const start = await page.evaluate(audioPosition);
+    await page.keyboard.down(key);
+    try {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const blocked = await page.evaluate(audioPosition);
+      assert.deepEqual([blocked.x, blocked.z], [start.x, start.z], 'Focused task controls exclude scene movement');
+    } finally { await page.keyboard.up(key); }
+    assert.equal(await focused.evaluate(node => document.activeElement === node && document.pointerLockElement === null), true);
+    await closeWorkspace(page);
+    await canvas.focus();
     await page.keyboard.down(key);
     try {
       await page.waitForFunction(({ x, z }) => {
         const listener = window.coastProbe.context.listener;
         return Math.hypot(listener.positionX.value - x, listener.positionZ.value - z) > 0.2;
       }, start);
-    } finally {
-      await page.keyboard.up(key);
-    }
-    assert.equal(await focused.evaluate(node => document.activeElement === node
-      && document.pointerLockElement === null), true);
+    } finally { await page.keyboard.up(key); }
+    assert.equal(await canvas.evaluate(node => document.activeElement === node && document.pointerLockElement === null), true);
   }
 
   async function walkAcrossBench(keys, across, past) {
+    await canvas.focus();
     try {
       for (const key of keys) await page.keyboard.down(key);
-      for (const bounds of [across, past]) {
-        await page.waitForFunction(([left, right, near, far]) => {
-          const [x, z] = window.startupCameraPosition ?? [];
-          return x > left && x < right && z > near && z < far;
-        }, bounds);
-      }
-    } finally {
-      for (const key of keys) await page.keyboard.up(key);
-    }
-    assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
+      for (const bounds of [across, past]) await page.waitForFunction(([left, right, near, far]) => {
+        const [x, z] = window.startupCameraPosition ?? [];
+        return x > left && x < right && z > near && z < far;
+      }, bounds);
+    } finally { for (const key of keys) await page.keyboard.up(key); }
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
   }
 
   try {
     await page.goto(url, { waitUntil: 'commit' });
     const coastDay = await skyBrightness(canvas);
-    assert.equal(await day.getAttribute('aria-pressed'), 'true');
-    await page.getByRole('button', { name: '環境音をオン' }).click();
-    const environment = page.getByRole('button', { name: '環境音をオフ' });
-    await environment.waitFor();
+    await openView(page, 'environment.overview');
+    assert.equal(await time.inputValue(), 'day');
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
+    const environment = uiControl(dialog, 'settings.sound.environment');
+    await page.waitForFunction(() => window.coastProbe.context?.state === 'running');
     await walkWithFocus('w', environment);
 
-    const high = page.getByRole('button', { name: '高品質' });
-    const light = page.getByRole('button', { name: '軽量' });
-    await high.click();
-    assert.equal(await high.getAttribute('aria-pressed'), 'true');
-    await walkWithFocus('s', high);
-    await light.press('Space');
-    assert.equal(await light.getAttribute('aria-pressed'), 'true');
+    await setQuality(page, 'high');
+    await openView(page, 'preferences.display');
+    const quality = uiControl(dialog, 'settings.quality');
+    assert.equal(await quality.inputValue(), 'high');
+    await walkWithFocus('s', quality);
+    await openView(page, 'preferences.display');
+    await quality.press('Home');
+    await quality.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'light');
+    assert.equal(await quality.inputValue(), 'light');
 
-    const guide = page.locator('summary').filter({ hasText: '操作方法' });
-    const guideDescription = page.locator('.coast-guide-description');
-    await guide.press('Space');
-    await guideDescription.waitFor({ state: 'visible' });
-    await walkWithFocus('w', guide);
-    await guide.press('Space');
-    await guideDescription.waitFor({ state: 'hidden' });
+    await openView(page, 'preferences.controls');
+    const guideDescription = uiControl(dialog, 'help.exploration');
+    assert.equal(await guideDescription.isVisible(), true);
+    assert.ok((await guideDescription.textContent())?.trim());
+    await walkWithFocus('w', uiControl(dialog, 'nav.preferences.controls'));
+    await openView(page, 'preferences.display');
+    assert.equal(await guideDescription.count(), 0, 'Help is not retained in another active view');
 
-    const fov = page.getByRole('slider', { name: '視野角' });
-    await fov.focus();
+    const fov = uiControl(dialog, 'settings.fov');
     await walkWithFocus('s', fov);
+    await openView(page, 'preferences.display');
     assert.equal(await fov.inputValue(), '60');
-
-    await night.click();
-    await walkWithFocus('d', night);
+    await openView(page, 'environment.overview');
+    await time.selectOption('night');
+    await walkWithFocus('d', time);
     const coastNight = await skyBrightness(canvas);
     assert.ok(coastNight > 5 && coastDay - coastNight > 65, `${coastDay} → ${coastNight}`);
     await capture(page, 'lagoon-night');
 
-    await page.getByRole('button', { name: 'マウス操作を開始' }).click();
+    await page.getByRole('button', { name: '見回す' }).click();
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await page.keyboard.press('t');
-    await dialog.waitFor();
+    await requireView(page, 'travel');
     await page.waitForFunction(() => document.pointerLockElement === null);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
 
-    await travel.click();
-    await dialog.waitFor();
+    await openPurpose(page, 'travel');
     const paused = await page.evaluate(audioPosition);
     await page.keyboard.down('w');
     try {
-      await dialog.getByRole('button', { name: '閉じる' }).press('Space');
+      await dialog.locator('[data-ui-close]').press('Space');
       await dialog.waitFor({ state: 'hidden' });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const resumed = await page.evaluate(audioPosition);
       assert.deepEqual([resumed.x, resumed.z], [paused.x, paused.z]);
-    } finally {
-      await page.keyboard.up('w');
-    }
+    } finally { await page.keyboard.up('w'); }
     await walkWithFocus('a', travel);
 
+    await openView(page, 'preferences.controls');
     await flight.click();
     assert.equal(await flight.getAttribute('aria-pressed'), 'true');
+    await closeWorkspace(page);
     for (const [label, id, x, z] of [
       ['密林の休憩所', 'forest', -28.05, 108.65],
       ['稜線', 'ridge', -109.9, 973.7],
@@ -1069,44 +1098,43 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
         const { positionX, positionZ } = window.coastProbe.context.listener;
         return Math.hypot(positionX.value - expectedX, positionZ.value - expectedZ) < 0.10;
       }, [x, z]);
+      assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
+      await openView(page, 'preferences.controls');
       assert.equal(await flight.getAttribute('aria-pressed'), 'false');
-      assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
-      if (id === 'forest') {
-        // Back from the landing through the middle of the rest area's 2.5 m bench.
-        await walkAcrossBench(['s'], [-27.85, -27.2, 110.75, 111.26], [-27.8, -26.7, 111.65, 113]);
-      }
+      await closeWorkspace(page);
+      if (id === 'forest') await walkAcrossBench(['s'], [-27.85, -27.2, 110.75, 111.26], [-27.8, -26.7, 111.65, 113]);
     }
 
     await arrive('中央展望デッキ', 'overlook', 'main-deck', 'night');
-    await page.getByRole('heading', { name: '丘陵展望台', exact: true }).waitFor();
-    assert.equal(await night.getAttribute('aria-pressed'), 'true');
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await openView(page, 'environment.overview');
+    assert.equal(await time.inputValue(), 'night');
+    await closeWorkspace(page);
     const townNight = await skyBrightness(canvas);
     await capture(page, 'overlook-night');
     await page.waitForFunction(() => {
       const [x, z] = window.startupCameraPosition ?? [];
       return Math.hypot(x + 7, z + 20.9) < 0.10;
     });
-    // From the main deck landing, W+D crosses the long front bench at (-0.3, -21.8).
     await walkAcrossBench(['w', 'd'], [-0.72, 0.15, -22.24, -21.48], [2.04, 3.2, -22.55, -21.75]);
     await arrive('西テラス', 'overlook', 'west-terrace', 'night');
     await arrive('東テラス', 'overlook', 'east-terrace', 'night');
-    await travel.click();
-    assert.equal(await dialog.getByRole('button', { name: /東テラス/ }).getAttribute('aria-current'), 'true');
+    await openPurpose(page, 'travel');
+    assert.equal(await dialog.locator('[data-ui-command-status="travel.overlook.east-terrace"]').textContent(), '直近の移動先');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
-    await day.click();
+    await setTime(page, 'day');
     const townDay = await skyBrightness(canvas);
     assert.ok(townNight > 6 && townNight < 28, `Overlook night sky: ${townNight}`);
     assert.ok(townDay > 129, `Overlook daylight sky: ${townDay}`);
     await capture(page, 'overlook-east-day');
 
     await arrive('入り江の浜', 'coast', 'inlet', 'day');
-    await page.getByRole('heading', { name: '自然景観探索' }).waitFor();
-    assert.equal(await day.getAttribute('aria-pressed'), 'true');
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+    await openView(page, 'environment.overview');
+    assert.equal(await time.inputValue(), 'day');
     assert.deepEqual(errors, []);
-  } finally {
-    await page.close();
-  }
+  } finally { await page.close(); }
 });
 
 test('world lighting changes lantern and deck illumination independently of time of day', { timeout: 90_000 }, async t => {
@@ -1116,12 +1144,10 @@ test('world lighting changes lantern and deck illumination independently of time
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   const canvas = page.locator('canvas.coast-view');
-  const lighting = page.getByRole('group', { name: 'ワールド照明' });
-  const on = lighting.getByRole('button', { name: '一括点灯' });
-  const off = lighting.getByRole('button', { name: '一括消灯' });
-  const automatic = lighting.getByRole('button', { name: '既定' });
-  const night = page.getByRole('button', { name: '夜', exact: true });
-  const day = page.getByRole('button', { name: '昼', exact: true });
+  const lighting = workspace(page);
+  const on = uiControl(lighting, 'settings.lighting.on');
+  const off = uiControl(lighting, 'settings.lighting.off');
+  const automatic = uiControl(lighting, 'settings.lighting.auto');
   const landscape = '.coast-ui { visibility: hidden; }';
 
   for (const [world, place, fixture, pool] of [
@@ -1129,16 +1155,20 @@ test('world lighting changes lantern and deck illumination independently of time
     ['overlook', 'main-deck', [0.47, 0.645, 0.08, 0.04], [0.46, 0.82, 0.16, 0.12]],
   ]) {
     await page.goto(`${url}?world=${world}&place=${place}&time=night`, { waitUntil: 'commit' });
+    await openView(page, 'environment.lighting');
     await automatic.waitFor();
-    assert.equal(await automatic.getAttribute('aria-pressed'), 'true');
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.auto"]').textContent(), '選択中');
+    await closeWorkspace(page);
     await page.waitForFunction(() => document.fonts.status === 'loaded');
     const skyAtNight = await skyBrightness(canvas);
     const originalUrl = page.url();
+    await openView(page, 'environment.lighting');
     await off.press('Space');
+    await closeWorkspace(page);
     const darkFixture = await canvasBrightness(canvas, fixture);
     const darkPool = await canvasBrightness(canvas, pool);
     await capture(page, `${world}-light-off`, landscape);
-    await on.click();
+    await setWorldLighting(page, 'on');
     const litFixture = await canvasBrightness(canvas, fixture);
     const litPool = await canvasBrightness(canvas, pool);
     await capture(page, `${world}-light-on`, landscape);
@@ -1146,25 +1176,31 @@ test('world lighting changes lantern and deck illumination independently of time
     assert.ok(litPool - darkPool > 4, `${world} surface: ${darkPool} → ${litPool}`);
     t.diagnostic(`${world} fixture ${darkFixture.toFixed(1)} → ${litFixture.toFixed(1)}, surface ${darkPool.toFixed(1)} → ${litPool.toFixed(1)}`);
     assert.equal(page.url(), originalUrl);
-    assert.equal(await night.getAttribute('aria-pressed'), 'true');
-    assert.equal(await on.getAttribute('aria-pressed'), 'true');
+    await openView(page, 'environment.overview');
+    assert.equal(await uiControl(lighting, 'settings.time').inputValue(), 'night');
+    await openView(page, 'environment.lighting');
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.on"]').textContent(), '選択中');
+    await closeWorkspace(page);
     assert.ok(Math.abs(await skyBrightness(canvas) - skyAtNight) < 5);
     if (world === 'overlook') {
       const city = [0.20, 0.35, 0.55, 0.12];
-      await page.getByRole('button', { name: '高品質', exact: true }).click();
+      await setQuality(page, 'high');
       const brightPaving = await canvasBrightness(canvas, pool);
       const cityWithLights = await canvasBrightness(canvas, city);
-      await off.click();
+      await setWorldLighting(page, 'off');
       const dimPaving = await canvasBrightness(canvas, pool);
       assert.ok(brightPaving - dimPaving > 4, `High-quality deck surface: ${dimPaving} → ${brightPaving}`);
       assert.ok(Math.abs(await canvasBrightness(canvas, city) - cityWithLights) < 4, 'Deck switch keeps the city lights');
-      await on.click();
+      await setWorldLighting(page, 'on');
     }
-    await day.click();
-    assert.equal(await on.getAttribute('aria-pressed'), 'true');
-    assert.equal(await day.getAttribute('aria-pressed'), 'true');
-    await automatic.click();
-    assert.equal(await automatic.getAttribute('aria-pressed'), 'true');
+    await setTime(page, 'day');
+    await openView(page, 'environment.lighting');
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.on"]').textContent(), '選択中');
+    await openView(page, 'environment.overview');
+    assert.equal(await uiControl(lighting, 'settings.time').inputValue(), 'day');
+    await setWorldLighting(page, 'auto', { close: false });
+    assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.auto"]').textContent(), '選択中');
+    await closeWorkspace(page);
   }
   assert.deepEqual(errors, []);
 });
@@ -1172,11 +1208,12 @@ test('world lighting changes lantern and deck illumination independently of time
 test('first-person field of view changes the projection, persists across worlds, and resets to each world default',
   { timeout }, async () => {
     const page = await newPage();
-    const slider = page.getByRole('slider', { name: '視野角' });
-    const reset = page.getByRole('button', { name: '既定に戻す' });
+    const slider = uiControl(workspace(page), 'settings.fov');
+    const reset = uiControl(workspace(page), 'settings.fov.reset');
     await page.addInitScript(installProjectionProbe);
 
     async function expectFieldOfView(degrees) {
+      await openView(page, 'preferences.display');
       const { width, height } = page.viewportSize();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.waitForFunction(({ degrees, aspect }) => {
@@ -1184,8 +1221,8 @@ test('first-person field of view changes the projection, persists across worlds,
         return projected && Math.abs(projected.fov - degrees) < 0.01 && Math.abs(projected.aspect - aspect) < 0.01;
       }, { degrees, aspect: width / height });
       assert.equal(await slider.inputValue(), String(degrees));
-      assert.equal(await slider.getAttribute('aria-valuetext'), `${degrees}度`);
-      assert.equal(await page.locator('.coast-fov-value').textContent(), `${degrees}°`);
+      assert.match(await slider.getAttribute('aria-valuetext'), new RegExp(`^${degrees}(?:度|°)$`));
+      assert.match(await slider.locator('..').locator('output').textContent(), new RegExp(`^${degrees}(?:度|°)$`));
     }
 
     try {
@@ -1197,12 +1234,10 @@ test('first-person field of view changes the projection, persists across worlds,
       await expectFieldOfView(94);
       await page.setViewportSize({ width: viewport.width - 80, height: viewport.height + 50 });
       await expectFieldOfView(94);
-      await page.getByRole('button', { name: '高品質' }).click();
+      await setQuality(page, 'high');
       await expectFieldOfView(94);
 
-      await page.getByRole('button', { name: 'ファストトラベル' }).click();
-      await page.getByRole('dialog').getByRole('button', { name: '中央展望デッキ', exact: true }).click();
-      await page.waitForURL(address => address.searchParams.get('world') === 'overlook', { waitUntil: 'commit' });
+      await travelTo(page, { world: 'overlook', place: 'main-deck', destinationLabel: '中央展望デッキ' });
       await expectFieldOfView(94);
       await reset.click();
       await expectFieldOfView(54);
@@ -1226,14 +1261,13 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(installBrowserProbes);
-  const button = name => page.getByRole('button', { name, exact: true });
 
   try {
     await page.goto(`${url}?world=overlook&place=east-terrace&time=night`, { waitUntil: 'commit' });
-    await button('環境音をオン').waitFor();
+    await page.locator('[data-ui-entry]').waitFor();
     assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
-    await button('環境音をオン').click();
-    await button('環境音をオフ').waitFor();
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
     await page.waitForFunction(() => window.coastProbe.decoded === 3
       && window.coastProbe.panners.filter(panner => panner.panningModel === 'HRTF').length >= 6
       && window.coastProbe.peak() > 0.001 && window.coastProbe.peak() < 0.24);
@@ -1258,16 +1292,18 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
     });
     await page.waitForFunction(() => window.coastProbe.insectPeak() > 0.001);
 
-    await button('環境音をオフ').click();
-    await button('環境音をオン').waitFor();
+    await toggleSound(page, 'environment', { close: false, from: true });
+    await page.locator('[data-ui-entry]').waitFor();
     await page.waitForFunction(() => window.coastProbe.peak() < 0.0001);
-    await button('環境音をオン').click();
-    await button('環境音をオフ').waitFor();
-    await button('昼').click();
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
+    await setTime(page, 'day');
     await page.waitForFunction(() => window.coastProbe.peak() > 0.001);
     await page.waitForFunction(() => window.coastProbe.insectGain() < 0.005
       && window.coastProbe.insectPeak() < 0.0001);
 
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     const lower = (await page.evaluate(audioPosition)).y;
     await walkTo(page, 25.85, -4);
     await walkTo(page, 25.85, 4.2);
@@ -1287,11 +1323,8 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
     await walkTo(page, 25.85, -4);
     assert.ok(Math.abs((await page.evaluate(audioPosition)).y - lower) < 0.12);
 
-    await button('夜').click();
-    await button('ファストトラベル').click();
-    await page.getByRole('dialog').getByRole('button', { name: '2階展望デッキ', exact: true }).click();
-    await page.waitForURL(address => address.searchParams.get('place') === 'upper-deck'
-      && address.searchParams.get('time') === 'night');
+    await setTime(page, 'night');
+    await travelTo(page, { world: 'overlook', place: 'upper-deck', time: 'night', destinationLabel: '2階展望デッキ' });
     await page.waitForFunction(expectedHeight => {
       const listener = window.coastProbe.context.listener;
       return Math.hypot(listener.positionX.value - 17.4, listener.positionZ.value - 13.35) < 0.10
@@ -1317,21 +1350,23 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
   await page.addInitScript(installBrowserProbes);
   try {
     await page.goto(`${url}?world=coast&place=inlet&time=day`, { waitUntil: 'commit' });
-    await page.getByRole('button', { name: '環境音をオン', exact: true }).click();
-    await page.getByRole('button', { name: '環境音をオフ', exact: true }).waitFor();
+    await toggleSound(page, 'environment', { close: false, from: false });
+    await expectSoundState(page, 'environment', true);
     await page.waitForFunction(() => window.coastProbe.context.listener.positionZ.value > 70);
 
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
     // Follow the existing east walk to the rise above the inlet's shore ledge.
     for (const [x, z] of [[4, 89], [22, 90], [39, 87], [49, 75], [57, 61]]) {
       await walkTo(page, x, z, 0.7);
     }
     await walkTo(page, 61.87, 50.8);
-    assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
     assert.ok(Math.abs((await page.evaluate(audioPosition)).y - 12.04) < 0.20);
 
     const canvas = page.locator('canvas.coast-view');
-    await page.getByRole('button', { name: '高品質', exact: true }).click();
-    await page.getByRole('button', { name: 'マウス操作を開始', exact: true }).click();
+    await setQuality(page, 'high');
+    await page.getByRole('button', { name: '見回す', exact: true }).click();
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await canvas.dispatchEvent('mousemove', { movementX: -666, movementY: 192 });
     await page.waitForFunction(() => {
@@ -1343,14 +1378,15 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
     await capture(page, 'inlet-shore-ledge-day', landscape);
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => document.pointerLockElement === null);
-    await page.getByRole('button', { name: '夜', exact: true }).click();
+    await setTime(page, 'night');
     await page.waitForURL(address => address.searchParams.get('time') === 'night');
     await capture(page, 'inlet-shore-ledge-night', landscape);
 
-    await page.getByRole('button', { name: '昼', exact: true }).click();
+    await setTime(page, 'day');
     await page.waitForURL(address => address.searchParams.get('time') === 'day');
+    await page.locator('canvas.coast-view').focus();
     await walkTo(page, 61.556, 47.037);
-    assert.equal(await page.locator('.coast-mode').textContent(), '歩行');
+    assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
     await capture(page, 'inlet-shore-ledge-day-side', landscape);
     assert.deepEqual(errors, []);
   } finally {
@@ -1362,11 +1398,11 @@ test('retired expedition URLs open exploration without exposing the old entry', 
   const page = await newPage();
   try {
     await page.goto(`${url}?scene=expedition`, { waitUntil: 'commit' });
-    await page.getByRole('heading', { name: '自然景観探索', exact: true }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
 
     await page.goto(`${url}?scene=expedition&world=overlook`, { waitUntil: 'commit' });
-    await page.getByRole('heading', { name: '丘陵展望台', exact: true }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
   } finally {
     await page.close();

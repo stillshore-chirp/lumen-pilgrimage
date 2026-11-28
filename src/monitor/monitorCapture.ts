@@ -26,8 +26,8 @@ interface AudioSelection {
 }
 
 const outputLabels: Record<MonitorOutput, string> = {
-  pc: 'PC側のみ',
-  viewer: 'VR側のみ',
+  pc: '配信元のみ',
+  viewer: '視聴先のみ',
   both: '両方',
 };
 
@@ -133,7 +133,7 @@ export class MonitorCapture {
       if (current && browserTab && this.supportsSuppressingTabPlayback) {
         return {
           audio: { available: true, output: current },
-          explanation: `現在の出力先は「${outputLabels[current]}」です。「VR側のみ」に切り替えるには、音声付きのタブを選び直してください。`,
+          explanation: `現在の出力先は「${outputLabels[current]}」です。「視聴先のみ」に切り替えるには、音声付きのタブを選び直してください。`,
           requiresReselection: true,
         };
       }
@@ -141,7 +141,7 @@ export class MonitorCapture {
         audio: { available: true, output: 'both' },
         explanation: browserTab && this.supportsSuppressingTabPlayback
           ? 'PC側の再生停止を確認できないため「両方」で共有しています。'
-          : '「VR側のみ」は対応ブラウザで音声付きのタブを共有するときに使えます。現在は「両方」で共有しています。',
+          : '「視聴先のみ」は対応ブラウザで音声付きのタブを共有するときに使えます。現在は「両方」で共有しています。',
       };
     }
     if (suppressed && output !== 'viewer') {
@@ -151,7 +151,7 @@ export class MonitorCapture {
           : { available: true, output: 'viewer' },
         explanation: output === 'pc'
           ? '視聴側への音声送信を停止しました。PC側の再生を戻すには、共有対象を選び直してください。'
-          : '現在の出力先は「VR側のみ」です。「両方」に切り替えるには、音声付きの共有対象を選び直してください。',
+          : '現在の出力先は「視聴先のみ」です。「両方」に切り替えるには、音声付きの共有対象を選び直してください。',
         requiresReselection: true,
       };
     }

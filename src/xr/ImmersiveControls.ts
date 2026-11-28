@@ -55,9 +55,10 @@ export class ImmersiveControls {
   private moveReady = false;
   private verticalReady = false;
   private stickReady = false;
+  private focusSource?: XRInputSource;
 
   reset(): void {
-    this.left = this.right = undefined;
+    this.left = this.right = this.focusSource = undefined;
     this.buttons = RELEASED;
     this.moveReady = this.verticalReady = this.stickReady = false;
   }
@@ -101,11 +102,14 @@ export class ImmersiveControls {
       : 0;
     if (!menuOpen && !menu && radius <= STICK_DEADZONE) this.moveReady = true;
 
-    const rightX = axis(right, 2), rightY = axis(right, 3);
+    const focusPad = menuOpen ? right ?? left : right;
+    const sameFocus = focusPad !== undefined && focusPad.source === this.focusSource;
+    const rightX = axis(focusPad, 2), rightY = axis(focusPad, 3);
     const stick = menuOpen ? rightY : rightX;
-    const isAction = sameRight && this.stickReady && Math.abs(stick) >= STICK_ACTION
+    const isAction = sameFocus && this.stickReady && Math.abs(stick) >= STICK_ACTION
       && Math.abs(stick) >= Math.abs(menuOpen ? rightX : rightY);
-    if (!sameRight || isAction || menu) this.stickReady = false;
+    if (!sameFocus || isAction || menu) this.stickReady = false;
+    this.focusSource = focusPad?.source;
     if (Math.max(Math.abs(rightX), Math.abs(rightY)) <= STICK_NEUTRAL) this.stickReady = true;
     const step = isAction ? Math.sign(stick) : 0;
 

@@ -1,5 +1,9 @@
 import type { UIRoute } from './ExplorationCommands';
 
+// Hosts are replaced during an in-document world transition. Their input
+// identities must remain distinct even when the next view has the same id.
+let worldSequence = 0;
+
 export interface UIRouteFrame {
   readonly route: UIRoute;
   readonly focusId?: string;
@@ -10,7 +14,7 @@ export interface UIRouteFrame {
 export class ExplorationRouteStack {
   private frames: UIRouteFrame[] = [];
   private viewRevision = 0;
-  private boundWorldRevision = 1;
+  private boundWorldRevision = ++worldSequence;
 
   get current(): UIRouteFrame | undefined { return this.frames.at(-1); }
   get revision(): number { return this.viewRevision; }
@@ -51,7 +55,7 @@ export class ExplorationRouteStack {
   }
 
   bindWorld(): void {
-    ++this.boundWorldRevision;
+    this.boundWorldRevision = ++worldSequence;
     ++this.viewRevision;
   }
 

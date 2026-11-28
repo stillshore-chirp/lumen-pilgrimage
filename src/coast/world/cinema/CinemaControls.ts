@@ -58,8 +58,8 @@ export function cinemaOperationAvailability(state: CinemaOperationContext, opera
   if (state.loading) return unavailable('cinema.material-loading', '上映素材を読み込んでいます。完了を待つか、素材を閉じてください。', 'cinema.files.close');
   if (operation === 'files-open') return { enabled: true };
   if (operation === 'main-toggle' && state.mainPlaying) return { enabled: true };
-  if (state.mode === 'emergency') return unavailable('cinema.emergency-inspection', '非常点検中は上映できません。上映モードを切り替えてください。', 'cinema.mode.arrival');
-  if (state.mode === 'service') return unavailable('cinema.service-mode', '清掃中は映写と上映音を停止しています。上映モードへ切り替えてください。', 'cinema.mode.screening');
+  if (state.mode === 'emergency') return unavailable('cinema.emergency-inspection', '非常点検中は上映できません。上映モードを切り替えてください。', 'cinema.mode');
+  if (state.mode === 'service') return unavailable('cinema.service-mode', '清掃中は映写と上映音を停止しています。上映モードへ切り替えてください。', 'cinema.mode');
   if (state.sharedProjection) return unavailable('cinema.shared-projection', '共有画面を投影中です。投影を止めてから本編や試映を再生してください。', 'monitor.display.visibility');
   if (operation === 'sample-toggle') return state.mainPlaying
     ? unavailable('cinema.main-playing', '本編を再生中です。本編を一時停止してから試映してください。', 'cinema.playback') : { enabled: true };

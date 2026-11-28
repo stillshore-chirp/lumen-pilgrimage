@@ -1,17 +1,28 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (context.parentURL?.includes('/src/coast/ui/') && specifier.startsWith('./') && !specifier.endsWith('.ts')) {
-      return nextResolve(`${specifier}.ts`, context);
+    if (context.parentURL?.includes('/src/') && specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier)) {
+      const path = new URL(`${specifier}.ts`, context.parentURL);
+      if (existsSync(path)) return nextResolve(path.href, context);
     }
     return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
+    return nextLoad(url, context);
   },
 });
 const { dispatchUICommand } = await import('../src/coast/ui/ExplorationDispatch.ts');
 const { ExplorationRouteStack } = await import('../src/coast/ui/ExplorationRouteStack.ts');
+const { ExplorationRegistry } = await import('../src/coast/ui/ExplorationRegistry.ts');
+const { ExplorationViews, createExplorationOperationCatalog } = await import('../src/coast/ui/ExplorationViews.ts');
+const { ExplorationUIHost, handleSceneEditingEscape } = await import('../src/coast/ui/ExplorationUIHost.ts');
+const { createExplorationRuntimeBindings } = await import('../src/coast/ui/ExplorationRuntimeBindings.ts');
+const { EXPLORATION_WORLDS } = await import('../src/coast/coastDestinations.ts');
 hooks.deregister();
 
 function fixture(semantics = { kind: 'action' }) {
@@ -78,6 +89,89 @@ test('choice availability and missing gesture return their current recovery reas
   assert.equal(action.runs, 0);
 });
 
+test('production catalog registers navigation, destinations and media without reading state or private UI fields', t => {
+  let reads = 0;
+  const forbidden = () => { ++reads; throw new Error('Live state must not be read by catalog registration'); };
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: forbidden });
+  t.after(() => originalStorage ? Object.defineProperty(globalThis, 'localStorage', originalStorage) : delete globalThis.localStorage);
+  const domain = new Proxy({}, { get: forbidden });
+  const context = {
+    worldId: 'coast', world: domain, sound: domain, sections: [],
+    time: forbidden, setTime: forbidden, quality: forbidden, qualityPending: forbidden, setQuality: forbidden,
+    fieldOfView: forbidden, setFieldOfView: forbidden, canFly: forbidden, flying: forbidden, toggleFlight: forbidden,
+    posture: forbidden, postureAvailability: forbidden, setPosture: forbidden, travel: forbidden, lastPlace: forbidden,
+    monitor: forbidden, monitorLoading: forbidden, monitorFailed: forbidden, reloadMonitor: forbidden,
+    immersive: forbidden, xrState: forbidden, toggleXR: forbidden, status: forbidden,
+  };
+  for (const world of EXPLORATION_WORLDS) {
+    const result = createExplorationOperationCatalog({ ...context, worldId: world.id,
+      ...(world.id === 'cinema' ? { cinema: domain } : {}), ...(world.id === 'lake' ? { lake: domain, koto: domain } : {}) }, { monitor: domain });
+    const byId = new Map(result.entries.map(entry => [entry.id, entry]));
+    for (const id of result.registeredCommandIds) assert.ok(byId.has(id), `Registered command ${id} must have safe metadata`);
+    for (const destinationWorld of EXPLORATION_WORLDS) for (const place of destinationWorld.places) {
+      const id = `travel.${destinationWorld.id}.${place.id}`;
+      assert.ok(result.registeredCommandIds.includes(id));
+      assert.ok(byId.get(id).routes.some(route => route.kind === 'travel' && route.worldId === destinationWorld.id));
+    }
+    for (const id of ['nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    assert.deepEqual(byId.get('settings.uiScale').options.map(option => option.value), ['100', '125', '150', '200']);
+    assert.deepEqual(byId.get('exploration.posture').options.map(option => option.value), ['standing', 'crouch']);
+    assert.equal(byId.get('monitor.connect.code').sensitive, true);
+    assert.equal(byId.get('monitor.connection.verification').invokes, false);
+    assert.ok(byId.get('monitor.connect.local').routes.some(route => route.kind === 'browser-preparation' && route.task === 'capture'));
+    assert.ok(byId.get('monitor.display.target').routes.some(route => route.kind === 'watch' && route.page === 'display'));
+    JSON.stringify(result);
+  }
+  assert.equal(reads, 0);
+});
+
+test('local scene operations add a local route only for the section they actually open', () => {
+  const forbidden = () => { throw new Error('Domain state read'); };
+  const section = { id: 'tap', title: '水栓', category: 'appliances', location: { roomId: 'K', markers: [] },
+    controls: [{ id: 'start', kind: 'button', label: '開始', invoke: forbidden }] };
+  const operation = (id, effect, routes) => ({ id, kind: 'scene-input', surface: 'scene-input', invokes: true,
+    featureBindings: [{ featureId: id }], adapter: 'fixture', source: 'fixture#target', routes,
+    sceneInteraction: { targetId: id, trigger: 'interact', effect,
+      reach: { metric: 'horizontal-point', maxDistance: .86, conditions: [] } } });
+  const context = { worldId: 'residence', world: {}, sound: {}, sections: [section] };
+  const result = createExplorationOperationCatalog(context, { sceneOperations: [
+    operation('fixture.door', { kind: 'direct' }, []),
+    operation('fixture.tap', { kind: 'opens-section', sectionId: section.id }, [{ kind: 'device', sectionId: section.id, entry: 'local' }]),
+  ] });
+  const byId = new Map(result.entries.map(entry => [entry.id, entry]));
+  assert.deepEqual(byId.get('fixture.door').routes, []);
+  assert.equal(result.registeredCommandIds.includes('fixture.door'), false);
+  assert.ok(byId.get('residence.control.tap.start').routes.some(route => route.kind === 'device' && route.entry === 'local' && route.sectionId === 'tap'));
+  assert.equal(byId.get('residence.remote.room').options[0].value, '');
+});
+
+test('catalog whitelist does not evaluate command readers, semantic getters or extra descriptor and route getters', () => {
+  let reads = 0;
+  const forbidden = () => { ++reads; throw new Error('Private data read'); };
+  const command = { id: 'safe', activation: 'none', read: forbidden, readSensitiveForUI: forbidden };
+  Object.defineProperty(command, 'semantics', { get: forbidden });
+  const descriptor = { id: 'safe', kind: 'output', surface: 'readout', featureBindings: [], adapter: 'fixture', source: 'fixture#safe', invokes: false };
+  Object.defineProperty(descriptor, 'privateValue', { enumerable: true, get: forbidden });
+  const route = { kind: 'home' };
+  Object.defineProperty(route, 'privateValue', { enumerable: true, get: forbidden });
+  const registry = new ExplorationRegistry(); registry.define(command, descriptor, [route]);
+  assert.deepEqual(registry.catalog()[0].routes, [{ kind: 'home' }]);
+  assert.equal(JSON.stringify(registry.catalog()).includes('privateValue'), false);
+  assert.equal(reads, 0);
+});
+
+test('native runtime binding metadata and callbacks share identities without invoking during description', async () => {
+  const calls = [];
+  const bindings = createExplorationRuntimeBindings({ start: async value => { calls.push(['start', value]); }, look: () => calls.push(['look']),
+    grab: () => { calls.push(['grab']); return true; }, interact: value => { calls.push(['interact', value]); return true; },
+    history: () => calls.push(['history']), viewport: () => calls.push(['viewport']) });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(bindings.operations.map(item => item.id), ['entry.exploration', 'exploration.look', 'exploration.grab', 'exploration.interact', 'travel.history', 'display.viewport']);
+  await bindings.start('previous'); bindings.look(); assert.equal(bindings.grab(), true); assert.equal(bindings.interact('viewer'), true); bindings.history(); bindings.viewport();
+  assert.deepEqual(calls, [['start', 'previous'], ['look'], ['grab'], ['interact', 'viewer'], ['history'], ['viewport']]);
+});
+
 test('route Back restores UI context while Close and world bind invalidate captured presses', () => {
   const routes = new ExplorationRouteStack();
   routes.open({ kind: 'equipment', page: 'devices', roomId: '01' });
@@ -94,4 +188,159 @@ test('route Back restores UI context while Close and world bind invalidate captu
   routes.close();
   assert.equal(routes.current, undefined);
   assert.equal(routes.canGoBack, false);
+});
+
+test('a replacement world host rejects a captured press from an identically named old view', () => {
+  const oldRoutes = new ExplorationRouteStack(), nextRoutes = new ExplorationRouteStack();
+  oldRoutes.open({ kind: 'home' }); nextRoutes.open({ kind: 'home' });
+  assert.equal(oldRoutes.revision, nextRoutes.revision);
+  const f = fixture();
+  const nextView = { ...f.view, worldRevision: nextRoutes.worldRevision };
+  const oldPress = f.invocation({ worldRevision: oldRoutes.worldRevision });
+  assert.equal(dispatchUICommand(nextView, f.command.id, undefined, oldPress).kind, 'blocked');
+  assert.equal(f.runs, 0);
+  assert.equal(dispatchUICommand(nextView, f.command.id, undefined, f.invocation({ worldRevision: nextRoutes.worldRevision })).kind, 'invoked');
+  assert.equal(f.runs, 1);
+});
+
+test('editing Escape is consumed before the replacement dialog can receive its default cancel', () => {
+  const order = [];
+  const event = { key: 'Escape', defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; order.push('prevent'); }, stopPropagation() { order.push('stop'); } };
+  assert.equal(handleSceneEditingEscape(event, true, () => {
+    assert.equal(event.defaultPrevented, true);
+    order.push('return-to-display');
+  }), true);
+  assert.deepEqual(order, ['prevent', 'stop', 'return-to-display']);
+  assert.equal(handleSceneEditingEscape({ ...event, defaultPrevented: false }, false, () => assert.fail('Closed editor must not own Escape')), false);
+  assert.equal(handleSceneEditingEscape({ ...event, key: 'Enter', defaultPrevented: false }, true, () => assert.fail('Another key must pass through')), false);
+});
+
+test('actual view placement exit clears controller mode and restores its display frame and control focus', () => {
+  let mode = 'move'; const writes = [], focus = [];
+  const monitor = { read: () => ({ display: { placementMode: mode } }), setPlacementMode(value) { mode = value; writes.push(value); } };
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => monitor, status: () => '' }, { restoreUiScale: false });
+  const host = { revision: 1, worldRevision: 1, element: { style: { setProperty() {} } }, currentRoute: { kind: 'watch', page: 'placement' },
+    back() { this.currentRoute = { kind: 'watch', page: 'display' }; views.routeChanged(this.currentRoute); },
+    replace(route) { this.currentRoute = route; views.routeChanged(route); }, focusControl(id) { focus.push(id); } };
+  views.build({ kind: 'home' }, host);
+  views.finishPlacement();
+  assert.equal(mode, null);
+  assert.deepEqual(host.currentRoute, { kind: 'watch', page: 'display' });
+  assert.deepEqual(focus, ['monitor.display.edit']);
+  mode = 'rotate'; views.routeChanged({ kind: 'watch', page: 'placement' }); assert.equal(mode, 'rotate');
+  views.routeChanged({ kind: 'preferences', page: 'display' }); assert.equal(mode, null);
+  mode = 'scale'; host.currentRoute = { kind: 'watch', page: 'placement' }; host.back(); assert.equal(mode, null);
+  assert.deepEqual(writes, [null, null, null]);
+});
+
+test('actual host exposes stack Back to shared views without replacing a custom Back callback', () => {
+  const stack = new ExplorationRouteStack();
+  const dialog = { open: false };
+  const body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  let customBack;
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), {
+    stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, controlGrid: { replaceChildren() {} },
+    editBar: { hidden: true }, entry: { setAttribute() {} },
+    options: { isImmersive: () => true, isEditing: () => false, buildView: route => ({
+      id: route.kind === 'environment' ? `environment.${route.page}` : route.kind,
+      title: '操作', breadcrumb: [], controls: [], status: [], back: customBack, close() {},
+      revision: stack.revision, worldRevision: stack.worldRevision,
+    }) },
+  });
+  const render = () => { host.renderRoute(); return host.readView(); };
+  stack.open({ kind: 'home' });
+  assert.equal(render().canGoBack, false);
+  assert.equal(host.backButton.hidden, true);
+  stack.push({ kind: 'environment', page: 'overview' });
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.backButton.hidden, false);
+  stack.push({ kind: 'environment', page: 'sound' });
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.readView().back, undefined, 'Stack Back must not be injected as a callback that recursively invokes host.back');
+  host.back(); assert.equal(host.currentRoute.page, 'overview'); assert.equal(host.readView().canGoBack, true);
+  host.back(); assert.equal(host.currentRoute.kind, 'home'); assert.equal(host.readView().canGoBack, false);
+  let callbacks = 0;
+  customBack = () => { ++callbacks; };
+  assert.equal(render().canGoBack, true);
+  assert.equal(host.readView().back, customBack);
+  host.back(); assert.equal(callbacks, 1); assert.equal(host.currentRoute.kind, 'home');
+  customBack = undefined;
+  stack.open({ kind: 'device', sectionId: 'tap', entry: 'local' });
+  assert.equal(render().canGoBack, false);
+  assert.equal(host.backButton.hidden, true);
+});
+
+test('recovery opens the live reason target and never invokes choices or actions', () => {
+  let remedy = 'mode', writes = 0, reads = 0;
+  const source = { id: 'playback', activation: 'none', semantics: { kind: 'action' },
+    read: () => { ++reads; return { label: '再生', availability: { enabled: false, reason: { code: 'BLOCKED', message: '状態を変更してください。', recoveryCommandId: remedy } } }; },
+    invoke: () => { ++writes; } };
+  const choice = { id: 'mode', activation: 'none', semantics: { kind: 'choice', options: [{ value: 'screening', label: '上映' }] },
+    read: () => ({ label: '状態', value: 'service', availability: { enabled: true } }), invoke: () => { ++writes; } };
+  const action = { id: 'disconnect', activation: 'none', semantics: { kind: 'action' },
+    read: () => ({ label: '切断', availability: { enabled: true } }), invoke: () => { ++writes; } };
+  const view = { id: 'watch.screening', revision: 2, worldRevision: 3, title: '映像を見る', breadcrumb: [], status: [], controls: [source, choice, action], close() {} };
+  const focus = [], routes = [];
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { currentModel: view,
+    options: { recoveryRouteFor: id => id === 'mode' ? { kind: 'watch', page: 'screening' } : undefined },
+    showMessage() {}, focusControl: id => focus.push(id),
+    push(route) { routes.push(route); this.currentModel = { ...view, revision: 3, controls: [choice] }; },
+  });
+  const invocation = fields => ({ commandId: source.id, source: 'xr', gesture: 'xr-select', at: 1,
+    viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'mode' });
+  assert.deepEqual(focus, ['mode']); assert.equal(writes, 0);
+  remedy = 'disconnect';
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'disconnect' });
+  assert.equal(writes, 0, 'Opening an action remedy cannot disconnect, capture, play or mutate a setting');
+  const beforeStale = reads;
+  assert.equal(host.recover(source.id, invocation({ worldRevision: 0 })).kind, 'blocked');
+  assert.equal(reads, beforeStale, 'Stale recovery does not read an old domain closure');
+  remedy = 'mode'; host.currentModel = { ...view, controls: [source] };
+  assert.deepEqual(host.recover(source.id, invocation()), { kind: 'opened', commandId: 'mode' });
+  assert.deepEqual(routes, [{ kind: 'watch', page: 'screening' }]);
+  assert.equal(host.readView().controls[0], choice); assert.equal(writes, 0);
+});
+
+test('route retirement clears old sensitive fields before detaching old DOM and replacing the shared model', () => {
+  const stack = new ExplorationRouteStack(); stack.open({ kind: 'environment', page: 'sound' });
+  const input = { value: 'SYNTHETIC-DRAFT' }, output = { value: 'SYNTHETIC-CONFIRMATION' }, order = [];
+  const dialog = { open: false }, body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  const oldCommands = ['code', 'verification'].map(id => ({ id, activation: 'none', semantics: { kind: 'text', sensitive: true, readOnly: id === 'verification', autocomplete: 'off' },
+    read: () => ({ label: id, availability: { enabled: true } }), readSensitiveForUI: () => assert.fail('Retirement must not read private values'),
+    clearSensitive: () => { assert.equal(host.currentModel, oldView); order.push(`clear:${id}`); } }));
+  const oldView = { id: 'watch.source', revision: 0, worldRevision: stack.worldRevision, title: '映像', breadcrumb: [], status: [], controls: oldCommands, close() {} };
+  const nextView = { id: 'environment.sound', revision: stack.revision, worldRevision: stack.worldRevision, title: '音', breadcrumb: [], status: [], controls: [], close() {} };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: 'old', currentModel: oldView,
+    controls: new Map([['code', { input }], ['verification', { output }]]), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    controlGrid: { replaceChildren() { assert.equal(input.value, ''); assert.equal(output.value, ''); assert.equal(host.currentModel, oldView); order.push('detach'); } },
+    options: { isImmersive: () => true, isEditing: () => false, buildView: () => nextView },
+  });
+  host.renderRoute();
+  assert.deepEqual(order, ['clear:code', 'clear:verification', 'detach']);
+  assert.equal(host.readView().id, nextView.id);
+  assert.equal(host.controls.has('code'), false);
+  assert.equal(input.value, '', 'The same live field is cleared even when an XR keyboard moved it outside its old form');
+});
+
+test('sensitive draft survives an ordinary refresh but retires on same-structure route or world revision changes', () => {
+  const stack = new ExplorationRouteStack(); stack.open({ kind: 'watch', page: 'source' });
+  const input = { value: '' }, dialog = { open: false }, body = { dataset: {}, parentElement: dialog, scrollTop: 0 };
+  let clears = 0;
+  const command = { id: 'code', activation: 'none', semantics: { kind: 'text', sensitive: true, autocomplete: 'off' },
+    read: () => ({ label: '接続コード', availability: { enabled: true } }), clearSensitive: () => { ++clears; } };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    controlGrid: { replaceChildren() {}, append() {} },
+    renderControl: () => ({ element: {}, native: {}, input, update() {} }),
+    options: { isImmersive: () => true, isEditing: () => false,
+      buildView: () => ({ id: 'watch.source', revision: stack.revision, worldRevision: stack.worldRevision, title: '映像', breadcrumb: [], status: [], controls: [command], close() {} }) },
+  });
+  host.renderRoute(); input.value = 'SYNTHETIC-EDIT';
+  host.renderRoute(); assert.equal(input.value, 'SYNTHETIC-EDIT'); assert.equal(clears, 0);
+  stack.replace({ kind: 'watch', page: 'source' }); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 1);
+  input.value = 'SYNTHETIC-EDIT'; stack.bindWorld(); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 2);
 });

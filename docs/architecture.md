@@ -7,7 +7,8 @@
 | 責務 | 主な担当 | 主な受け渡し |
 | --- | --- | --- |
 | 起動とアプリの進行 | [explorationRoute.ts](../src/coast/explorationRoute.ts) が URL から入口・初期状態を読み取り、移動先と時間帯の URL を計算します。[main.ts](../src/main.ts) は入口を切り替えます。[CoastApp](../src/coast/CoastApp.ts) はワールドの読込処理を持ち、描画、カメラ、入力、画面、フレーム更新と移動の副作用を接続します。 | URL の `world`・`place`・`time` の判断を、現在のワールドと移動状態へ反映します。 |
-| ワールド固有の環境 | [CoastWorld](../src/coast/CoastWorld.ts)、[OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts)、[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)、[CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts) が地形や建物、配置、描画と環境音を組み立てます。 | 各ワールドの地形・配置定義を描画、歩行判定、移動先の計算で共有します。詳細は [ワールド案内](worlds.md) とこの文書の各設計節に記録します。 |
+| ワールド固有の環境 | [CoastWorld](../src/coast/CoastWorld.ts)、[OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts)、[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)、[CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)、[AtriumWorld](../src/coast/world/atrium/AtriumWorld.ts)、[LakeWorld](../src/coast/world/lake/LakeWorld.ts) が地形や建物、配置、描画と環境音を組み立てます。 | 各ワールドの地形・配置定義を描画、歩行判定、移動先の計算で共有します。詳細は [ワールド案内](worlds.md) とこの文書の各設計節に記録します。 |
+| 共通の操作画面 | [ExplorationUIHost](../src/coast/ui/ExplorationUIHost.ts) が1つの操作画面とフォーカスを所有し、[ExplorationViews](../src/coast/ui/ExplorationViews.ts) が目的別の画面を構成します。[共通command定義](../src/coast/ui/ExplorationCommands.ts) と [dispatch](../src/coast/ui/ExplorationDispatch.ts) を通常画面・WebXRで共有します。 | 操作の現在値・可否・理由は各controllerから読み、表示先ごとに投影します。経路、選択、スクロール位置はUIが所有します。 |
 | 移動と共通状態 | [CoastControls の CoastPose / CoastNavigation](../src/coast/CoastControls.ts) が入力、現在の姿勢、接地を扱います。 | 姿勢、ワールドの支持面、時間帯をフレーム更新へ渡し、描画と音響が同じ位置・昼夜に追従します。 |
 | 仮想モニター | [配信ページ](../src/monitor/monitorSender.ts)、[シグナリング](../server/virtual-monitor-signaling.mjs)、[セッション](../src/monitor/monitorSession.ts) が接続とメディアの受け渡しを担います。 | 視聴側は受け取った映像をワールド内の表示先へ渡し、音を専用のモニター音響へ渡します。シグナリングと直接通信の契約は [仮想モニター仕様](monitor.md) を参照してください。 |
 
@@ -20,6 +21,9 @@ flowchart LR
   main -->|monitor=sender| sender["配信ページ"]
   assets["静的配布物<br/>dist/ の HTML・JS・public 素材"] --> worlds["6つのワールド<br/>coast / overlook / residence / cinema / atrium / lake"]
   app --> worlds
+  app --> ui["目的別の共通view・command"]
+  ui --> dom["通常画面の単一dialog・配置編集欄"]
+  ui --> xr["WebXRの操作パネル"]
   worlds --> scene["各ワールドの描画・環境音"]
 
   subgraph viteOnly["Vite の開発・プレビューのみ"]
@@ -35,9 +39,32 @@ flowchart LR
 ## 起動と状態遷移
 
 - [explorationRoute.ts](../src/coast/explorationRoute.ts) の `parseStartupRoute` が起動入口を選び、`readInitialExplorationState` が読み込み後の初期到着点と時間帯を解釈する。同モジュールの `decideTravel` と `urlForTime` は移動先・時間帯を反映した URL を計算する。[main.ts](../src/main.ts) は `#app`、ワールドの遅延読み込み、起動中・エラー時の表示、配信ページへの振り分けを担当します。`?world=overlook` は丘陵展望台、`?world=residence` は都心の70階住戸、`?world=cinema` は映画館シアター（大）を読み込みます。 [OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts) · [ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts) · [CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)
-- `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、UI、フレームループ、操作を接続します。ファストトラベルでは [CoastTravelPanel](../src/coast/CoastTravelPanel.ts) から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) が定義する着地点と到着時の向きを使います。`CoastApp` は移動時の再読み込みや履歴更新、カメラ・ダイアログ・座席の遷移を適用します。
-- [CoastXR](../src/coast/CoastXR.ts) は、ワールドを交換しても同じ没入型セッションとXR rigを維持する。ワールド側の到着姿勢と支持面へXRの床と向きを合わせ、ヘッドセットから得た視点を景観更新と音響に渡す。デスクトップの画角は保存設定を使い、没入型の両眼投影はヘッドセットに従う。 [XRセッション](../src/xr/ImmersiveSession.ts) · [ワールドの操作契約](worlds.md#フレームと入力)
-- [CoastSoundControls](../src/coast/CoastSoundControls.ts) が環境音、歩行音、全体と種類別の音量を各ワールドの音響へ渡します。全体音量は [MonitorView](../src/monitor/monitorView.ts) にも渡し、接続した共有音に反映します。 [音の設定の保存形式](worlds.md#設定の保存)
+- `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、共通UI、フレームループと入力を接続します。[ExplorationViews](../src/coast/ui/ExplorationViews.ts) の「移動する」から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) の着地点と到着時の向きを使います。別ワールドへの移動は常に同じdocumentで行います。読込・準備が済んでから履歴を更新し、新しいAppへ同じレンダラー・XR・視聴controllerを引き渡し、前のワールドを破棄します。失敗時は表示中のワールドを保ち、履歴操作による失敗はその表示に対応する履歴へ戻します。
+- `main.ts` は非同期の `CoastApp.start()` を待ち、起動失敗を共通のエラー表示へつなぎます。準備APIを持つ音響では、操作を有効にする前に `prepare()` を待ちます。[CoastAudio](../src/coast/CoastAudio.ts) の準備はContext生成だけを行い、音声の再開や素材・graphの開始はしません。保存したオン設定の復元はその後に行い、自動再生が保留された場合は利用者の操作で再試行します。
+- [CoastXR](../src/coast/CoastXR.ts) はワールドを交換しても同じ没入型セッションとXR rigを維持します。到着姿勢と支持面へXRの床と向きを合わせ、追跡中の視点を景観更新と音響へ渡します。通常画面の視野角は保存設定、没入型の両眼投影はヘッドセットに従います。[XRセッション](../src/xr/ImmersiveSession.ts) · [入力契約](worlds.md#フレームと入力)
+- [ExplorationSoundController](../src/coast/ExplorationSoundController.ts) が環境音、歩行音、全体・種類別の音量と保存・再開を所有します。希望するオン設定、準備中、実際の再生状態を分け、同じ状態からUIを描きます。全体音量は [MonitorView](../src/monitor/monitorView.ts) にも渡します。BFCache復帰時は保存値を読み直し、既存の音響資源を使って再開を試みます。[保存形式](worlds.md#設定の保存)
+
+## 共通UIと入力の所有
+
+ホームの5目的は「移動する」「映像を見る」「音・環境を整える」「設備を使う」「表示・操作」です。[RouteStack](../src/coast/ui/ExplorationRouteStack.ts) が経路、操作IDによるフォーカス、スクロール位置を保持し、Hostが単一のdialogを開閉します。「戻る」は前のframe、「閉じる」は起点の操作または探索画面へ戻します。全体入口はホーム、視聴中の明示入口は現在の視聴操作、設備の入口は同じ住戸で保持している部屋・種類を開きます。UIを閉じても接続、音、設備の運転は終了しません。
+
+[Registry](../src/coast/ui/ExplorationRegistry.ts) に実commandを登録し、通常画面のHTMLと [ImmersiveProjection](../src/xr/ImmersiveProjection.ts) が同じview・getter・可否から表示を作ります。値・pending・不可理由はdomainのcontrollerが正本です。DOMの表示文字、`disabled`、選択欄からdomain状態を逆算しません。選択や数値の操作は実行直前にも可否を読み直し、古いview/worldの入力を拒否します。worldの識別はHostを作り直しても再利用しません。
+
+権限を必要とする音声・VR・画面取得の開始は、実際の入力handler内で同期呼出しを始めます。共通dispatchの入力記録をブラウザー権限の代理にはしません。遅延読込は準備だけを行い、準備後の新しい明示操作から開始します。接続コードはlive入力欄から明示送信時だけ渡し、入力中に接続を始めません。コード、確認番号、素材名を含み得るエラー詳細はUI専用readerで表示し、汎用snapshot・台帳・ログへ含めません。
+
+通常の操作画面中は、キーボード・ゲームパッド・XRの探索移動とシーン掴みを停止します。モニター配置はdialogを閉じて画面下の編集欄へ移り、映像面の操作だけを許可します。編集状態の正本は視聴controllerの配置modeです。完了・Escape・Back・別経路への移動でmodeを解除し、Escapeは戻ったdialogの既定cancelへ同時に適用しません。Close、ワールド交換、XRへの移行でも入力や掴みを解放します。
+
+住戸の遠隔操作は部屋一覧から設備へ進み、実平面図と器具anchorを共有します。近接E・XRの近接決定は、戸やスイッチならその場で1回作用し、家電・水栓なら同じ設備viewをlocal入口で開きます。local入口には部屋一覧へ戻る操作を加えず、閉じて探索へ戻します。遠隔の部屋選択を上書きしません。[ResidenceControlTypes](../src/coast/ResidenceControlTypes.ts) · [住戸の近接選択](../src/coast/world/residence/ResidenceWorld.ts)
+
+[ResidenceControlPanel](../src/coast/ResidenceControlPanel.ts)、[CinemaPanel](../src/coast/world/cinema/CinemaPanel.ts)、[LakeEnvironmentPanel](../src/coast/LakeEnvironmentPanel.ts) は型・定数・transportの互換再exportだけを残し、独立したdialogやXRメニューを構築しません。旧 `CoastTravelPanel` と `CoastSoundControls` も探索Appの入口・状態所有には使いません。上映の可否は [CinemaControls](../src/coast/world/cinema/CinemaControls.ts)、設備の可否は同じdomain操作closureへ接続します。
+
+### 表示寸法と検査用台帳
+
+[coast.css](../src/coast/coast.css) は日本語system font、共通の[不透明面と色](../src/coast/ui/explorationTokens.css)、可視focus、reflowを定義します。ブラウザーの標準文字サイズ16px・製品UI倍率100%なら本文20 CSS px、補助16 CSS px、標準操作欄は高さ48 CSS px以上です。通常画面のUI倍率は100・125・150・200%です。物理4K画素数、CSS viewport、DPR、ブラウザーのzoomと製品UI倍率は別に扱います。通常画面のFOVとUI倍率はXRに作用しないため、XRでは理由付き不可にします。XRは同じ意味構造を空間内のパネルへ投影します。[操作設計](interaction-design.md) · [検証条件](verification.md)
+
+フレームからのUI tickは100ms間隔とし、操作・domain通知時も再表示します。閉じた操作画面のcontrol DOMは同期しません。描画品質は適用済みの値と準備中の目標を分けます。低遅延の判定、初回・warm、非同期完了、XRのdrawと物理表示は[検証ガイド](verification.md)の別の観測として扱います。
+
+[操作台帳](interaction-catalog.json) は実View登録、音のchannel、住戸のsection/control、上映・共有の実定義、scene・起動・履歴のbindingから生成します。[生成・照合tool](../scripts/exploration-catalog.mjs) は登録されたcommand ID、view候補、機微readonly、直接scene作用と設備画面を開く作用を区別し、公開metadataだけを収集します。getter、可否判定、private reader、invokeは収集時に呼びません。`npm run generate:interaction-catalog` で生成し、`npm run validate:interaction-catalog` で入力hashと閉包を照合します。台帳の一致は操作・見た目・XR geometry・応答時間の合格を代替しません。
 
 ## GPU画像の所有とワールド終了
 
@@ -47,7 +74,7 @@ flowchart LR
 
 [CPU寿命回帰](../scripts/coast-texture-lifetime.test.mjs) はcompile前後、独立した2world、借用画像とuniform clone、終了の反復を確認する。実GPUの滞留は同一documentでワールドを有限回往復し、warm後のrenderer画像数とWebGLの生成・削除差を併記して確認する。CPUのdisposeイベントだけでGPU数の安定を認定しない。[TextureとSourceの説明](learning/modeling-materials.md#textureと画像sourceの寿命を分ける)
 
-Appと音量UIの [イベント購読解除](../src/coast/CoastSoundControls.ts) に使うprivate AbortControllerは、終了理由へ `null` を明示する。これらのsignalの利用者はDOM listener、遅延完了時の `aborted` 判定とモニターの短い音量移行の中止であり、終了時に新しい例外stackを保持する必要がない。fetch、認証や他のキャンセル理由・音声開始エラーは変更しない。[入力の回帰](../scripts/coast-controls.test.mjs) と [共有音の回帰](../scripts/monitor-audio.test.mjs) は購読解除、反復終了、遅れた音声開始の完了・失敗と、中止時のミュート/配信寿命を確認する。
+Appと共通Hostは終了時に入力listenerを解除し、controllerの購読とUI専用入力を破棄します。Appのprivate AbortControllerは終了理由へ `null` を渡し、遅延完了時の `aborted` 判定とモニターの短い音量移行の中止にも使います。終了と画面のCloseは別の寿命です。[入力の回帰](../scripts/coast-controls.test.mjs) と [共有音の回帰](../scripts/monitor-audio.test.mjs) は購読解除、反復終了、遅れた音声開始の完了・失敗と中止時の寿命を確認します。
 
 ## 仮想モニターの設計
 
@@ -55,7 +82,8 @@ Appと音量UIの [イベント購読解除](../src/coast/CoastSoundControls.ts)
 
 - `?monitor=sender` は [配信ページ](../src/monitor/monitorSender.ts) を起動する。共有ボタンの操作から `getDisplayMedia()` を呼び、ブラウザが選択と許可を管理する。macOSとWindowsは同じ [画面取得](../src/monitor/monitorCapture.ts) とトラック契約を使う。保護コンテンツは共有元の制限に従う。[W3C Screen Capture](https://www.w3.org/TR/screen-capture/) · [ChromiumのmacOSウィンドウ音声対応](https://chromium.googlesource.com/chromium/src/+/c27d9c73c94555e3ec51dcec1317aedd539537fb)
 - [シグナリング](../server/virtual-monitor-signaling.mjs) はViteの開発・プレビューで同一オリジンのPOSTを受ける。配信元が視聴先を許可してからセッションを接続し、一時情報はプロセス内に保持して接続終了時に破棄する。録画・保存は行わない。接続の役割、期限、メディア経路は [仮想モニター仕様](monitor.md) にまとめています。
-- [視聴パネル](../src/monitor/monitorView.ts) を初めて開くと、一枚の [映像面](../src/monitor/monitorObject.ts) を景観に追加できる。映像面の位置・向き・大きさはワールド座標に保持する。映像の縦横比に合わせて同じ平面を描き、映像を失ったらそこに状態を表示する。配置編集時はFPSのマウスロックを解除し、ドラッグを映像面に渡す。
+- [視聴controller](../src/monitor/monitorView.ts) は接続、表示先、配置mode、音声と計測を所有し、独立したDOM panelを作りません。[共通media command](../src/monitor/monitorCommands.ts) を目的別viewへ組み込みます。一枚の [映像面](../src/monitor/monitorObject.ts) は位置・向き・大きさをワールド座標に保持し、元の縦横比で描きます。映像を失うと面に状態を表示します。配置編集ではマウスロックと探索移動を止め、ドラッグを映像面へ渡します。
+- Closeは表示経路だけを閉じ、共有の切断、track停止、File解放とは分けます。ワールド交換では同じ視聴controllerと受信メディアを新sceneへrebindし、音響の下流providerを交換します。映画館で選んだローカルFileと再開位置は同じdocumentに保持し、退出時に古い映画館のdecoder・音響Contextを破棄します。再訪時は利用者の再生操作から再生成します。「上映素材を閉じる」は保持した素材も解放します。[媒体・資源の寿命](monitor.md)
 - 住戸のテレビは同じ映像テクスチャを壁の固定画面に描く。表示先と音の出力方式は別に選べる。5.1ch出力では、受信したチャンネルを音声の数に応じて割り当て、住戸内のスピーカーの位置から頭部伝達関数で定位させる。 [テレビとスピーカーの配置](../src/coast/world/residence/residenceTheater.ts) · [ITU-R BS.775-4](https://www.itu.int/rec/R-REC-BS.775-4-202212-I/en) · [Web Audioのチャンネル順序](https://www.w3.org/TR/webaudio/#ChannelOrdering)
 - [モニターのVR入力](../src/monitor/monitorXR.ts) は探索と同じXR rigを使う。コントローラーのグリップと手の関節座標によるピンチを扱う。追跡を失うと掴みを解除し、その時点の姿勢に固定する。 [W3C WebXR Hand Input](https://www.w3.org/TR/webxr-hand-input-1/)
 - [モニター音声](../src/monitor/monitorAudio.ts) は受信音声専用のWeb Audioコンテキストを持つ。音量と受信音声のオン・オフを滑らかに変更し、頭部固定ステレオとHRTFによる定位・距離減衰・指向性を切り替える。映像要素はミュートし、Web Audioに再生を集約する。描画品質の変更は配信接続と利用者の音量を変えない。ワールドが音の伝搬を提供する場合は、その品質契約で経路数などを選ぶ。
@@ -64,7 +92,7 @@ Appと音量UIの [イベント購読解除](../src/coast/CoastSoundControls.ts)
 
 - [CoastWorld](../src/coast/CoastWorld.ts) と [CoastControls](../src/coast/CoastControls.ts) は、[地形、散策路、沢の水位](../src/coast/terrain.ts) を共有する。道の縦断勾配を滑らかにつなぎ、周囲の地面に応じて横断勾配を付ける。西の岩棚、東の潮棚、林内の分岐と沢は、地形と [岩・シダの配置](../src/coast/world/coastLandmarks.ts) を合わせて組む。素材は [景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md) を参照。
 - 地上の登坂判定に引っかかったときは横方向の移動を試す。急な下りとジャンプは重力で接地させる。遊泳と潜水は海・沢・湖の水位を参照し、潜水時に水底への進入を止める。水底が浅くなると浮上し、岸で接地する。水中の視界は深さで減衰し、水面の裏側と水底に届く光を描く。
-- 地上で `C` を押すと、カメラの眼高が立位としゃがみで切り替わる。足元の位置、衝突判定、水平速度は共通で、足音の接地判定とWebXR開始時の床位置は現在の眼高を参照する。
+- 地上の `C` と共通UIの「探索視点の高さ」は、足元の支持面を保って仮想の眼高を切り替えます。空間不足・非接地・飛行・遊泳などの可否はControlsが判定します。XRでは仮想眼高の差分をrigへ加え、元の頭部追跡を変えません。座席への着地は目的地の眼高を使い、reference resetは移動先変更と区別します。[視点と入力](worlds.md#共通座標ナビゲーション契約)
 - 密林の高所から峠、湖の周回路、稜線へつながる。[朱の参道](../src/coast/world/coastInariTrail.ts) は湖の周回路から分かれ、地形の二つの歩行路に沿って石段と鳥居を置く。山の鞍部と樹冠の高さを調整し、南東から楼門や前庭、石段の入口に日が入る。小社からの下り道は稜線への道に合流する。路肩の地形、ベンチと屋外休憩所の座標、視界を空ける範囲を地形定義に持つ。[休憩所](../src/coast/world/coastRestAreas.ts) は地形に合わせて木製ベンチと低い石の縁を置く。
 - [2階展望デッキ](../src/coast/world/overlook/overlookUpperDeck.ts) は東側の階段と踊り場をパビリオンの屋外デッキにつなぐ。階段の滑らかな歩行面と各踊り場の高さを共有し、手すりの位置で歩行を止める。ファストトラベルで選んだ着地点にも同じ高さを適用する。1階はテラスの縁、建物、望遠鏡に沿って歩行を制限する。夜は石の縁と段鼻の灯りが足元を照らす。展望台の高品質設定では、石材の凹凸と床に接する部分の影、手すりに反射する夜空の光、斜面の植生と露岩を描き分ける。夜の街路には道路面と周囲への光の広がりを加える。各ワールドのベンチは通り抜けられる。
 
@@ -78,7 +106,7 @@ Appと音量UIの [イベント購読解除](../src/coast/CoastSoundControls.ts)
 - 展望台の局所接地は、表示地形が返すFloat32三角形補間を斜面の植物・岩と鳥/虫の音源へ渡す。個体の基部だけを支持検査し、補正は個体全体のY移動に限定する。音源支持と道路伝搬の地形入力を分け、都市や住戸の高さAPIを暗黙に置換しない。 [接地の契約](worlds.md#表示地形と局所接地)
 - [空と大気](../src/coast/world/coastAtmosphere.ts) は太陽光の色、空の散乱、距離霞を計算する。昼と夜の切替を空、環境光、距離霞、各ワールドの描画に反映する。入り江と山道の海・湖は、両品質で同じ空と光源を反射に使う。[湖面](../src/coast/world/coastUplandLake.ts) は地形の浅瀬を参照する。高品質では海岸と湖の水面付近で、反射用カメラを間隔を空けて描画する。丘陵展望台では、夜間に街灯と窓、デッキの照明が点く。
 - [入り江の星空](../src/coast/world/coastMilkyWay.ts) は天の川の星の密集と暗黒帯を手続き生成する。空の方角に固定して星と銀河の帯を描き、地平線近くと月の周囲では弱める。軽量と高品質で同じ星の配置を使う。[天の川の暗黒帯の解説](https://science.nasa.gov/solar-system/skywatching/night-sky-network/augusts-night-sky-notes-the-great-rift/)
-- 起動時は「軽量」。[照明](../src/coast/world/coastLighting.ts) は広域の影と林の間接光を共有する。高品質では視点近くを追従する影、地表の凹凸、近くの植生の詳細と内部解像度を追加する。軽量の広域影は視点が別の場所へ移るまで再利用する。
+- 通常の起動時は「軽量」、PCVR用の `vr=pc` は「高品質」。[照明](../src/coast/world/coastLighting.ts) は広域の影と林の間接光を共有する。高品質では視点近くを追従する影、地表の凹凸、近くの植生の詳細と内部解像度を追加する。軽量の広域影は視点が別の場所へ移るまで再利用する。
 - [海面](../src/coast/world/coastOcean.ts) は海底の深さを使い、浅瀬で波が盛り上がる位置と崩れた泡を計算する。[波の周期](../src/coast/world/coastSwell.ts) を [CoastAudio](../src/coast/CoastAudio.ts) と共有し、砕波音の位置と強さを寄せ引きに合わせる。
 - 入江の滝は岩に沿った流路と着水地点を地形から求める。飛沫の虹は観察者から水滴へ向かう方向を対日点から測り、外側の赤約42°から内側の紫約40°の帯を描く。日が当たる飛沫だけに出て、地形が太陽を遮る箇所は抑える。 [滝の描画](../src/coast/world/coastWaterfall.ts) · [飛沫の虹](../src/coast/world/coastSprayRainbow.ts) · [WMOの主虹](https://cloudatlas.wmo.int/en/primary-rainbow.html)
 

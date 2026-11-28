@@ -1,3 +1,4 @@
+import { closeWorkspace, exitXR, openView, openXRHome, selectXRTarget, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -204,7 +205,7 @@ function action(page, name) {
 
 async function goToLake(page, options = '') {
   await page.goto(`${origin}/?world=lake${options}`, { waitUntil: 'commit' });
-  await page.getByRole('heading', { name: '湖畔の広間', exact: true }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor();
   await page.waitForFunction(() => Boolean(window.lakeProbe.camera));
 }
 
@@ -237,7 +238,7 @@ async function sampleBrightness(page, buffer, region) {
 }
 
 async function withPointerLock(page, inspect) {
-  await action(page, 'マウス操作を開始').click();
+  await action(page, '見回す').click();
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   try {
     await inspect();
@@ -299,11 +300,10 @@ async function captureHallViews(page) {
 }
 
 async function travel(page, world, name) {
-  await action(page, 'ファストトラベル').click();
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  await dialog.getByRole('region', { name: world, exact: true })
-    .getByRole('button', { name: new RegExp(name) }).click();
-  await dialog.waitFor({ state: 'hidden' });
+  const worlds = { '湖畔の広間': 'lake', '丘陵展望台': 'overlook' };
+  const places = { '広間の中央': 'hall', '西の窓辺': 'west-window', '東の窓辺': 'east-window', '中央展望デッキ': 'main-deck' };
+  assert.ok(worlds[world] && places[name], 'The regression travels to a known world and place');
+  await travelTo(page, { world: worlds[world], place: places[name], destinationLabel: name });
 }
 
 function assertLightFollowsPaper({ paper, light }) {
@@ -329,18 +329,18 @@ test('lake hall starts at its photo comparison view and switches the sky to nigh
   if (screenshots) {
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 8_000)));
     await capture(page, 'lake-hall-day-later');
-    await action(page, '高品質').click();
+    await setQuality(page, 'high');
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await capture(page, 'lake-hall-day-high');
-    await action(page, '軽量').click();
+    await setQuality(page, 'light');
     await captureHallViews(page);
   }
-  await action(page, '夜').click();
+  await setTime(page, 'night');
   await page.waitForURL(url => url.searchParams.get('time') === 'night');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const night = await sampleBrightness(page, await capture(page, 'lake-hall-night'), skyRegion);
   assert.ok(day > 70 && night < day * 0.70, `sky light changed from ${day.toFixed(1)} to ${night.toFixed(1)}`);
-  await action(page, '高品質').click();
+  await setQuality(page, 'high');
   assert.equal(await action(page, '高品質').getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   if (screenshots) await capture(page, 'lake-hall-night-high');
@@ -352,7 +352,7 @@ test('the night andon illuminates its paper and nearby tatami and follows the wo
   await goToLake(page, '&time=night');
   await page.waitForLoadState('networkidle');
   const lit = await capture(page, 'lake-andon-lit');
-  await action(page, '一括消灯').click();
+  await setWorldLighting(page, 'off');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const dark = await capture(page, 'lake-andon-unlit');
   const shade = [0.678, 0.828, 0.014, 0.029];
@@ -431,13 +431,13 @@ test('F carries the aimed night andon between the floor and tabletop', { timeout
   const afterWalk = await page.evaluate(() => window.andonDraw.light);
   assert.ok(Math.hypot(...afterWalk.map((value, i) => value - placed.light[i])) < 0.015);
 
-  await action(page, '昼').click();
+  await setTime(page, 'day');
   await page.evaluate(() => {
     window.andonDraw = null;
     return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   assert.equal(await page.evaluate(() => window.andonDraw), null, 'the paper and light are absent during the day');
-  await action(page, '夜').click();
+  await setTime(page, 'night');
   await page.waitForFunction(() => window.andonDraw?.light);
   const restored = await page.evaluate(() => window.andonDraw);
   assert.ok(Math.hypot(...restored.light.map((value, i) => value - placed.light[i])) < 0.015);
@@ -538,12 +538,12 @@ test('the indoor window bays and back wall bound walking, with time retained acr
       });
     }
 
-    await action(page, '夜').click();
+    await setTime(page, 'night');
     await travel(page, '丘陵展望台', '中央展望デッキ');
-    await page.getByRole('heading', { name: '丘陵展望台', exact: true }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
     assert.match(page.url(), /time=night/);
     await travel(page, '湖畔の広間', '広間の中央');
-    await page.getByRole('heading', { name: '湖畔の広間', exact: true }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor();
     assert.match(page.url(), /time=night/);
     assert.deepEqual(errors, []);
   });
@@ -624,7 +624,7 @@ test('a simulated XR viewer crosses the table footprint at standing height', { t
   const { page, errors } = await newPage(t);
   await page.addInitScript(installSimulatedXR);
   await goToLake(page);
-  await action(page, 'VRを開始').click();
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
   await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, -1] }));
   try {
@@ -640,7 +640,7 @@ test('a simulated XR viewer crosses the table footprint at standing height', { t
     return (eyePoses[0].y + eyePoses[320].y) / 2;
   });
   assert.ok(Math.abs(height - 1.65) < 0.05);
-  await action(page, 'VRを終了').click();
+  await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
 });
@@ -674,7 +674,7 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
     await change({ side: 'left', button: 4, pressed: false });
   };
 
-  await action(page, 'VRを開始').click();
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
   const head = { x, z: z + 1.57 - LAKE_SPAWN.z, pitch: Math.atan2(original.paper[1] - 1.65, 1.57) };
   await change({ head });
@@ -690,11 +690,12 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   await change({});
   assertLightAt(await read(), original.light, 'the index trigger leaves the andon on the floor');
   await toggleMenu();
-  await page.waitForFunction(() => window.xrFixture.menuTitle === 'ファストトラベル');
+  await page.waitForFunction(() => window.xrFixture.ui?.open && window.xrFixture.ui.viewId === 'home');
   await change({ side: 'right', squeeze: true });
   assertLightAt(await read(), original.light, 'the open menu blocks a grip');
   await change({ side: 'right', squeeze: false });
   await toggleMenu();
+  await page.waitForFunction(() => !window.xrFixture.ui.open);
 
   await change({ side: 'right', squeeze: true });
   await page.waitForFunction(() => window.xrFixture.hint?.includes('行灯を置く'));
@@ -743,13 +744,13 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   assertLightAt(await read(), dropped, 'regaining tracking does not re-grab with the grip still pressed');
   await change({ side: 'left', squeeze: false });
 
-  await action(page, '昼').click();
+  await setTime(page, 'day');
   await page.waitForURL(url => url.searchParams.get('time') === 'day');
   await page.evaluate(() => { window.andonDraw = null; });
   await change({ side: 'left', targetRaySpace: aimPose(leftReach, dropped, walkedX), squeeze: true });
   assert.equal(await page.evaluate(() => window.andonDraw), null, 'a daytime grip cannot bring the andon into view');
   await change({ side: 'left', squeeze: false });
-  await action(page, '夜').click();
+  await setTime(page, 'night');
   await page.waitForFunction(() => window.andonDraw?.light);
   assertLightAt(await read(), dropped, 'the andon returns at the same floor position at night');
 
@@ -779,7 +780,7 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   await change({ side: 'left', gripSpace: gripPose(floorGrip, walkedX), squeeze: false });
   assertLightAt(await read(), [floorGrip[0], floorLightY, floorGrip[2]], 'the andon can return to the floor from the tabletop');
 
-  await action(page, 'VRを終了').click();
+  await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
 });
@@ -793,11 +794,10 @@ test('a disconnected floating monitor in front of the andon takes the simulated 
   await walk(page, 'w', () => window.lakeProbe.camera.z < 4.34);
   await walk(page, 'd', () => window.lakeProbe.camera.x > 2.07);
   const camera = await page.evaluate(() => window.lakeProbe.camera);
-  const panel = action(page, '仮想モニター');
-  await panel.click();
-  await action(page, 'モニターを表示').click();
-  await panel.click();
-  await action(page, 'VRを開始').click();
+  await openView(page, 'watch.display');
+  await uiControl(workspace(page), 'monitor.display.visibility').click();
+  await closeWorkspace(page);
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
   const change = value => page.evaluate(input => window.xrFixture.mutate(input), value);
   await change({ head: { z: -2.22, pitch: -0.55 } });
@@ -819,7 +819,7 @@ test('a disconnected floating monitor in front of the andon takes the simulated 
   assert.ok(distance(dragged.monitor, movedMonitor) < 0.035, 'the rendered monitor follows the squeezing hand');
   assert.ok(distance(dragged.light, start.light) < 0.035, 'the lamp behind the monitor stays on the floor');
   await change({ side: 'right', squeeze: false });
-  await action(page, 'VRを終了').click();
+  await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
 });
@@ -829,13 +829,13 @@ test('lake ambience reaches the output and follows the simulated XR listener', {
   await page.addInitScript(installSimulatedXR);
   await page.addInitScript(observeOutput);
   await goToLake(page, '&place=west-window');
-  await action(page, '環境音をオン').click();
+  await toggleSound(page);
   await page.waitForFunction(() => window.lakeAudioProbe.peak() > 0.00005);
-  await page.locator('.coast-sound-details > summary').click();
+  await openView(page, 'environment.sound');
   assert.ok(await page.getByRole('slider', { name: '水音', exact: true }).isVisible());
   assert.ok(await page.getByRole('slider', { name: '鳥の声', exact: true }).isVisible());
-  await page.locator('.coast-sound-details > summary').click();
-  await action(page, 'VRを開始').click();
+  await closeWorkspace(page);
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.xrDraws > 0
     && Boolean(window.xrFixture.eyePoses[0]) && Boolean(window.xrFixture.eyePoses[320]));
   const start = await page.evaluate(() => {
@@ -847,11 +847,11 @@ test('lake ambience reaches the output and follows the simulated XR listener', {
   await page.evaluate(() => window.xrFixture.mutate({ head: { yaw: 0.65 }, frames: 6 }));
   await page.waitForFunction(() => Math.abs(window.lakeAudioProbe.context.listener.forwardX.value) > 0.30);
   const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
-  await action(page, 'VRを終了').click();
+  await exitXR(page);
   await page.waitForFunction(previous => window.xrFixture.ends === 1
     && window.xrFixture.desktopDraws > previous, desktopDraws);
   assert.equal(await page.evaluate(() => window.xrFixture.strayDraws), 0);
-  await action(page, '環境音をオフ').click();
+  await toggleSound(page);
   await page.waitForFunction(() => window.lakeAudioProbe.peak() < 0.00002);
   assert.deepEqual(errors, []);
 });
@@ -906,23 +906,23 @@ test('lake environment settings update the scene, persist, and fit a short lands
   const { page, errors } = await newPage(t);
   await page.addInitScript(observeLakeEnvironment);
   await goToLake(page);
-  const trigger = action(page, '環境設定');
-  const dialog = page.getByRole('dialog', { name: '湖畔の環境設定' });
-  const futon = dialog.getByRole('button', { name: '布団', exact: true });
-  const lanterns = dialog.getByRole('button', { name: '湖の灯籠', exact: true });
-  const moon = dialog.getByRole('button', { name: '月の表示', exact: true });
-  const azimuth = name => dialog.getByRole('slider', { name: `${name}の方位` });
-  const elevation = name => dialog.getByRole('slider', { name: `${name}の高度` });
+  const dialog = workspace(page);
+  const futon = uiControl(dialog, 'lake.setting.futon');
+  const lanterns = uiControl(dialog, 'lake.setting.lanterns');
+  const moon = uiControl(dialog, 'lake.setting.moonVisible');
+  const azimuth = name => uiControl(dialog, `lake.setting.${name === '太陽' ? 'sun' : 'moon'}Azimuth`);
+  const elevation = name => uiControl(dialog, `lake.setting.${name === '太陽' ? 'sun' : 'moon'}Elevation`);
 
   await page.waitForFunction(() => window.lakeEnvironment.direction);
   const startingDay = await page.evaluate(() => window.lakeEnvironment.direction);
-  await trigger.click();
+  await openView(page, 'environment.objects');
   assert.equal(await futon.getAttribute('aria-pressed'), 'false');
   assert.equal(await lanterns.getAttribute('aria-pressed'), 'false');
-  assert.equal(await moon.getAttribute('aria-pressed'), 'true');
   await futon.click();
   await lanterns.click();
   await page.waitForFunction(() => window.lakeEnvironment.futon > 0 && window.lakeEnvironment.count >= 180);
+  await openView(page, 'environment.sky');
+  assert.equal(await moon.getAttribute('aria-pressed'), 'true');
   await azimuth('太陽').fill('30');
   await elevation('太陽').fill('32');
   await page.waitForFunction(() => Math.abs(window.lakeEnvironment.direction?.[1] - Math.sin(32 * Math.PI / 180)) < 0.002);
@@ -931,10 +931,10 @@ test('lake environment settings update the scene, persist, and fit a short lands
   await elevation('月').fill('25');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.textContent === '環境設定');
+  await page.waitForFunction(() => document.activeElement?.matches('[data-ui-entry]'));
   if (screenshots) await capture(page, 'lake-environment-day');
 
-  await action(page, '夜').click();
+  await setTime(page, 'night');
   await page.waitForFunction(() => window.lakeEnvironment.moon === 0
     && Math.abs(window.lakeEnvironment.direction?.[1] - Math.sin(25 * Math.PI / 180)) < 0.002);
   if (screenshots) await capture(page, 'lake-environment-lantern-night');
@@ -942,9 +942,10 @@ test('lake environment settings update the scene, persist, and fit a short lands
   await page.setViewportSize({ width: 667, height: 375 });
   await goToLake(page, '&time=night');
   await page.waitForFunction(() => window.lakeEnvironment.futon > 0 && window.lakeEnvironment.lanterns > 0);
-  await trigger.click();
+  await openView(page, 'environment.objects');
   assert.equal(await futon.getAttribute('aria-pressed'), 'true');
   assert.equal(await lanterns.getAttribute('aria-pressed'), 'true');
+  await openView(page, 'environment.sky');
   assert.equal(await moon.getAttribute('aria-pressed'), 'false');
   assert.equal(Number(await azimuth('月').inputValue()), 20);
   await page.evaluate(() => {
@@ -953,6 +954,7 @@ test('lake environment settings update the scene, persist, and fit a short lands
     localStorage.setItem(key, JSON.stringify({ ...saved, moonAzimuth: 40 }));
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
   });
+  await page.waitForFunction(() => document.querySelector('[data-ui-control="lake.setting.moonAzimuth"]')?.value === '40');
   assert.equal(Number(await azimuth('月').inputValue()), 40);
   await page.evaluate(() => {
     const key = 'lumen-pilgrimage:lake-settings';
@@ -961,17 +963,18 @@ test('lake environment settings update the scene, persist, and fit a short lands
   });
   await moon.click();
   assert.equal(Number(await azimuth('太陽').inputValue()), 90);
-  const close = dialog.getByRole('button', { name: '閉じる', exact: true });
+  const close = dialog.locator('[data-ui-close]');
   const box = await close.boundingBox();
   assert.ok(box && box.y >= 0 && box.y + box.height <= 375 && box.x + box.width <= 667);
-  await dialog.getByRole('button', { name: '太陽と月を既定に戻す' }).click();
+  await uiControl(dialog, 'lake.sky.reset').click();
   assert.equal(await moon.getAttribute('aria-pressed'), 'true');
+  await openView(page, 'environment.objects');
   assert.equal(await futon.getAttribute('aria-pressed'), 'true');
   await futon.click();
   await lanterns.click();
-  await close.click();
+  await closeWorkspace(page);
   await page.evaluate(() => { window.lakeEnvironment.futon = window.lakeEnvironment.lanterns = 0; });
-  await action(page, '昼').click();
+  await setTime(page, 'day');
   await page.waitForFunction(start => window.lakeEnvironment.direction?.every((value, index) =>
     Math.abs(value - start[index]) < 0.002), startingDay);
   assert.equal(await page.evaluate(() => window.lakeEnvironment.futon + window.lakeEnvironment.lanterns), 0);
@@ -1009,44 +1012,31 @@ test('the twelve ceiling speakers play and stop koto from desktop and simulated 
     };
   });
   await goToLake(page);
-  const dialog = page.getByRole('dialog', { name: '湖畔の環境設定' });
-  const koto = dialog.getByRole('button', { name: '琴の演奏', exact: true });
-  await action(page, '環境設定').click();
+  const dialog = workspace(page);
+  const koto = uiControl(dialog, 'lake.koto');
+  await openView(page, 'environment.objects');
   assert.equal(await koto.getAttribute('aria-pressed'), 'false');
   await koto.click();
-  await dialog.getByRole('status').waitFor();
+  await dialog.locator('[data-ui-command-status="lake.koto"]').waitFor();
   assert.equal(await koto.getAttribute('aria-pressed'), 'false');
   await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
 
-  await action(page, 'VRを開始').click();
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
-  const change = input => page.evaluate(value => window.xrFixture.mutate(value), input);
-  const choose = async (label, title) => {
-    for (let row = 0; row < 12; row += 1) {
-      if (await page.evaluate(() => window.xrFixture.selection) === label) {
-        await change({ select: true });
-        if (title) await page.waitForFunction(expected => window.xrFixture.menuTitle === expected, title);
-        return;
-      }
-      await change({ side: 'right', axes: [0, 1] });
-      await change({ side: 'right', axes: [0, 0] });
-    }
-    assert.fail(`No immersive menu item named ${label}`);
-  };
-  await change({ side: 'left', button: 4, pressed: true });
-  await change({ side: 'left', button: 4, pressed: false });
-  await page.waitForFunction(() => window.xrFixture.menuTitle === 'ファストトラベル');
-  await choose('設定', '設定');
-  await choose('湖畔の環境設定', '湖畔の環境設定');
-  await choose('琴を再生する（再試行）');
-  await page.waitForFunction(() => window.xrFixture.selection === '琴を停止する' && window.lakeAudioProbe.peak() > 0.001);
-  await choose('琴を停止する');
-  await page.waitForFunction(() => window.xrFixture.selection === '琴を再生する' && window.lakeAudioProbe.peak() < 0.00002);
-  await action(page, 'VRを終了').click();
+  await openXRHome(page);
+  await selectXRTarget(page, 'nav.environment');
+  await selectXRTarget(page, 'nav.environment.objects');
+  await selectXRTarget(page, 'lake.koto');
+  await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'lake.koto' && target.selected === true)
+    && window.lakeAudioProbe.peak() > 0.001);
+  await selectXRTarget(page, 'lake.koto');
+  await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'lake.koto' && target.selected === false)
+    && window.lakeAudioProbe.peak() < 0.00002);
+  await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
 
-  await action(page, '環境設定').click();
-  await dialog.getByRole('status').waitFor({ state: 'hidden' });
+  await openView(page, 'environment.objects');
+  await dialog.locator('[data-ui-command-status="lake.koto"]').waitFor({ state: 'hidden' });
   await koto.click();
   await page.waitForFunction(() => window.lakeAudioProbe.peak() > 0.001);
   assert.equal(await koto.getAttribute('aria-pressed'), 'true');

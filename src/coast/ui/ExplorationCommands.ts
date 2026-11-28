@@ -1,4 +1,5 @@
 export type UIValue = string | number | boolean;
+// recoveryCommandId identifies a control to open, never an implicit value or action.
 export type UIAvailability =
   | { readonly enabled: true }
   | { readonly enabled: false; readonly reason: { readonly code: string; readonly message: string; readonly recoveryCommandId?: string } };
@@ -74,6 +75,8 @@ export interface UIViewModel {
   readonly breadcrumb: readonly string[];
   readonly controls: readonly UICommand[];
   readonly status: readonly string[];
+  /** Host projects route-stack and custom Back availability without an action. */
+  readonly canGoBack?: boolean;
   readonly back?: () => void;
   readonly close: () => void;
 }
@@ -87,7 +90,13 @@ export type UIDispatchResult =
 export interface UIHostPort {
   readonly currentView: Pick<UIViewModel, 'id' | 'revision' | 'worldRevision'> | undefined;
   invoke(commandId: string, value: UIValue | undefined, invocation: UIInvocation): UIDispatchResult;
+  /** Open the current reason's remedy for a new explicit action; never invoke it. */
+  recover?(sourceCommandId: string, invocation: UIInvocation): UIRecoveryResult;
 }
+
+export type UIRecoveryResult =
+  | { readonly kind: 'opened'; readonly commandId: string }
+  | { readonly kind: 'blocked'; readonly reason: { readonly code: string; readonly message: string; readonly recoveryCommandId?: string } };
 
 export interface UIFeatureBinding {
   readonly featureId: string;

@@ -1,0 +1,475 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import {
+  backWorkspace, closeWorkspace, currentView, openHome, openPurpose, openView,
+  requireView, uiControl, workspace,
+} from './exploration-ui-helpers.mjs';
+
+const timeout = 90_000;
+const evidenceDirectory = process.env.EXPLORATION_UI_SCREENSHOTS;
+let context;
+let server;
+let origin;
+let ownedDirectory;
+let zoomWorker;
+
+before(async () => {
+  ownedDirectory = await mkdtemp(join(tmpdir(), 'lumen-exploration-ui-'));
+  const extension = join(ownedDirectory, 'zoom-extension');
+  await mkdir(extension);
+  // A test-only extension uses no content script, host/tabs permission, storage or network.
+  await writeFile(join(extension, 'manifest.json'), JSON.stringify({
+    manifest_version: 3, name: 'Owned tab zoom regression fixture', version: '1.0',
+    background: { service_worker: 'worker.js' },
+  }));
+  await writeFile(join(extension, 'worker.js'), 'chrome.runtime.onMessage.addListener(() => false);\n');
+  server = await preview({ logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  // Playwright documents extension side-loading for its bundled Chromium persistent context.
+  // Branded Chrome/Edge do not support those side-loading flags.
+  context = await chromium.launchPersistentContext(join(ownedDirectory, 'profile'), {
+    channel: 'chromium', viewport: null,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--enable-unsafe-swiftshader'],
+  });
+  [zoomWorker] = context.serviceWorkers();
+  if (!zoomWorker) zoomWorker = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+  if (evidenceDirectory) await mkdir(evidenceDirectory, { recursive: true });
+});
+
+after(async () => {
+  try { await context?.close(); }
+  finally {
+    try { await server?.close(); }
+    finally { if (ownedDirectory) await rm(ownedDirectory, { recursive: true, force: true }); }
+  }
+});
+
+function installInputProbe() {
+  const probe = { camera: null, viewRotation: null, pad: { axes: [0, 0, 0, 0], pressed: [] } };
+  window.explorationUIProbe = probe;
+  const gl = WebGL2RenderingContext.prototype;
+  const location = gl.getUniformLocation;
+  const vector = gl.uniform3f;
+  const matrix = gl.uniformMatrix4fv;
+  const cameraUniforms = new WeakSet();
+  const viewUniforms = new WeakSet();
+  gl.getUniformLocation = function (program, name) {
+    const value = location.call(this, program, name);
+    if (value && name === 'cameraPosition') cameraUniforms.add(value);
+    if (value && name === 'viewMatrix') viewUniforms.add(value);
+    return value;
+  };
+  gl.uniform3f = function (uniform, x, y, z) {
+    if (cameraUniforms.has(uniform)) probe.camera = [x, y, z];
+    return vector.call(this, uniform, x, y, z);
+  };
+  gl.uniformMatrix4fv = function (uniform, transpose, value, ...rest) {
+    if (viewUniforms.has(uniform)) probe.viewRotation = Array.from(value).slice(0, 12);
+    return matrix.call(this, uniform, transpose, value, ...rest);
+  };
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{
+    id: 'Regression standard controller', index: 0, connected: true, mapping: 'standard',
+    timestamp: performance.now(), axes: probe.pad.axes,
+    buttons: Array.from({ length: 17 }, (_, index) => ({ pressed: probe.pad.pressed.includes(index),
+      touched: probe.pad.pressed.includes(index), value: probe.pad.pressed.includes(index) ? 1 : 0 })),
+  }] });
+}
+
+async function newPage(t, { world = 'coast', viewport = { width: 1280, height: 800 }, deviceScaleFactor } = {}) {
+  const ownedContext = deviceScaleFactor === undefined ? undefined
+    : await context.browser().newContext({ viewport, deviceScaleFactor });
+  const page = await (ownedContext ?? context).newPage();
+  t.after(async () => {
+    await page.close();
+    await ownedContext?.close();
+  });
+  page.setDefaultTimeout(15_000);
+  if (viewport) await page.setViewportSize(viewport);
+  const errors = [];
+  page.on('pageerror', () => errors.push('page error'));
+  await page.addInitScript(installInputProbe);
+  await page.goto(`${origin}/?world=${world}&time=night`, { waitUntil: 'commit' });
+  await page.locator('[data-ui-entry]').waitFor();
+  await page.waitForFunction(() => Boolean(window.explorationUIProbe.camera && window.explorationUIProbe.viewRotation));
+  const scripts = await page.locator('script[src]').evaluateAll(nodes => nodes.map(node => new URL(node.src).pathname));
+  assert.ok(scripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the built product entry');
+  assert.ok(scripts.every(path => !path.includes('@vite/client')), 'Do not substitute development modules');
+  return { page, errors };
+}
+
+async function frames(page, count = 4) {
+  await page.evaluate(count => new Promise(resolve => {
+    let remaining = count;
+    const next = () => { if (--remaining <= 0) resolve(); else requestAnimationFrame(next); };
+    requestAnimationFrame(next);
+  }), count);
+}
+
+async function metrics(page) {
+  return page.evaluate(() => ({
+    inner: [innerWidth, innerHeight], client: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    outer: [outerWidth, outerHeight], screen: [screen.width, screen.height], dpr: devicePixelRatio,
+    visualViewport: visualViewport && { width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale,
+      offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop },
+  }));
+}
+
+function pngBounds(bytes) {
+  assert.ok(bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'Capture is a native PNG');
+  assert.equal(bytes.toString('ascii', 12, 16), 'IHDR');
+  const size = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  assert.ok(size.width > 0 && size.height > 0, 'The PNG has a measured surface extent');
+  return size;
+}
+
+async function capture(page, name, details, { physicalSurface = false } = {}) {
+  if (!evidenceDirectory && !physicalSurface) return;
+  const dom = await metrics(page);
+  let bytes;
+  let captureDetails;
+  if (physicalSurface) {
+    const session = await page.context().newCDPSession(page);
+    try {
+      const layout = await session.send('Page.getLayoutMetrics');
+      const parameters = { format: 'png', fromSurface: true, captureBeyondViewport: false };
+      // CDP clip rectangles use DIP; DOM rects use CSS pixels after page zoom.
+      // Capturing the surface without a clip avoids passing CSS dimensions as DIP.
+      const result = await session.send('Page.captureScreenshot', parameters);
+      bytes = Buffer.from(result.data, 'base64');
+      const png = pngBounds(bytes);
+      const visual = layout.cssVisualViewport;
+      const cssToPhysical = dom.dpr * visual.scale;
+      const expected = { width: Math.round(visual.clientWidth * cssToPhysical), height: Math.round(visual.clientHeight * cssToPhysical) };
+      const controls = await workspace(page).locator('[data-ui-back], [data-ui-close]').evaluateAll(nodes =>
+        nodes.filter(node => node.getClientRects().length).map(node => {
+          const box = node.getBoundingClientRect();
+          return { id: node.hasAttribute('data-ui-close') ? 'close' : 'back',
+            css: { x: box.x, y: box.y, width: box.width, height: box.height } };
+        }));
+      const physical = box => ({ x: (box.x - visual.offsetX) * cssToPhysical, y: (box.y - visual.offsetY) * cssToPhysical,
+        width: box.width * cssToPhysical, height: box.height * cssToPhysical });
+      const physicalControls = controls.map(control => ({ ...control, physical: physical(control.css) }));
+      const physicalWorkspace = details.layout?.box && physical(details.layout.box);
+      captureDetails = { api: 'CDP.Page.captureScreenshot', parameters, clipOmitted: true,
+        viewportEmulation: page.viewportSize(), dom, cssLayoutViewport: layout.cssLayoutViewport,
+        cssVisualViewport: visual, cssContentSize: layout.cssContentSize,
+        legacyDeviceViewportDiagnostic: { layout: layout.layoutViewport, visual: layout.visualViewport },
+        png, expectedPhysicalExtent: expected, cssToPhysical, physicalWorkspace, controls: physicalControls };
+      assert.ok(Math.abs(png.width - expected.width) <= 1 && Math.abs(png.height - expected.height) <= 1,
+        'The PNG covers the measured browser surface rather than a CSS-sized crop');
+      for (const id of ['close', 'back']) assert.ok(physicalControls.some(control => control.id === id),
+        'The captured task has measured Close and Back targets');
+      for (const box of [physicalWorkspace, ...physicalControls.map(control => control.physical)]) {
+        assert.ok(box && box.width > 0 && box.height > 0 && box.x >= -1 && box.y >= -1
+          && box.x + box.width <= png.width + 1 && box.y + box.height <= png.height + 1,
+        'The workspace and its utilities fit inside the captured physical PNG');
+      }
+    } finally { await session.detach(); }
+  } else {
+    bytes = await page.screenshot({ scale: 'device' });
+    captureDetails = { api: 'Playwright.page.screenshot', scale: 'device', requestedClip: null,
+      viewportEmulation: page.viewportSize(), dom, png: pngBounds(bytes) };
+  }
+  if (evidenceDirectory) {
+    await writeFile(join(evidenceDirectory, `${name}.png`), bytes);
+    await writeFile(join(evidenceDirectory, `${name}.json`), JSON.stringify({ ...details, capture: captureDetails }, null, 2) + '\n');
+  }
+}
+
+async function assertLayout(page) {
+  const shell = workspace(page);
+  const layout = await shell.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const controls = [...element.querySelectorAll('button, input, select, textarea')]
+      .filter(node => node.getClientRects().length && !node.closest('[inert]'));
+    return {
+      box: { x: box.x, y: box.y, width: box.width, height: box.height },
+      horizontalOverflow: element.scrollWidth > element.clientWidth,
+      fonts: controls.map(node => Number.parseFloat(getComputedStyle(node).fontSize)),
+      targets: controls.map(node => ({ id: node.dataset.uiControl ?? node.dataset.uiBack ?? node.dataset.uiClose ?? node.tagName,
+        width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })),
+    };
+  });
+  const { inner } = await metrics(page);
+  assert.ok(layout.box.x >= 0 && layout.box.y >= 0);
+  assert.ok(layout.box.x + layout.box.width <= inner[0] + 1);
+  assert.ok(layout.box.y + layout.box.height <= inner[1] + 1);
+  assert.equal(layout.horizontalOverflow, false, 'The workspace has no horizontal scrolling');
+  assert.ok(layout.fonts.length > 0 && layout.fonts.every(size => size >= 20), 'Primary interactive text retains the design size');
+  assert.ok(layout.targets.every(target => target.width >= 44 && target.height >= 44), 'Controls retain usable targets');
+  for (const utility of ['[data-ui-back]', '[data-ui-close]']) {
+    const control = shell.locator(utility);
+    if (!(await control.isVisible())) continue;
+    assert.ok(await control.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return box.x >= 0 && box.y >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        && element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }), 'Back and Close stay reachable above scrolling content');
+  }
+  return layout;
+}
+
+test('the shared workspace follows purposes, Back and Close with native names and restored focus', { timeout }, async t => {
+  const { page, errors } = await newPage(t, { world: 'residence' });
+  for (const purpose of ['travel', 'watch', 'environment', 'equipment', 'preferences']) {
+    await openPurpose(page, purpose);
+    const view = await currentView(page);
+    assert.ok(view.startsWith(purpose), 'The purpose opens its own task');
+    await backWorkspace(page, 'home');
+    await closeWorkspace(page);
+    assert.equal(await page.locator('[data-ui-entry]').evaluate(node => document.activeElement === node), true);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('the open workspace owns keyboard and gamepad input while native Tab stays inside', { timeout }, async t => {
+  const { page, errors } = await newPage(t);
+  await openHome(page);
+  const shell = workspace(page);
+  const before = await page.evaluate(() => window.explorationUIProbe.camera);
+  const beforeRotation = await page.evaluate(() => window.explorationUIProbe.viewRotation);
+  for (const key of ['w', 'a', 's', 'd', 't', 'e', 'f', 'c']) await page.keyboard.press(key);
+  await page.evaluate(() => { window.explorationUIProbe.pad.axes = [1, -1, 1, 0]; });
+  await frames(page, 8);
+  await page.evaluate(() => { window.explorationUIProbe.pad.axes = [0, 0, 0, 0]; });
+  assert.deepEqual(await page.evaluate(() => window.explorationUIProbe.camera), before);
+  assert.deepEqual(await page.evaluate(() => window.explorationUIProbe.viewRotation), beforeRotation);
+  assert.equal(await currentView(page), 'home');
+  const focusables = shell.locator('button:visible:not(:disabled), input:visible:not(:disabled), select:visible:not(:disabled), [tabindex="0"]:visible');
+  const first = focusables.first();
+  const last = focusables.last();
+  await first.focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await last.evaluate(node => node === document.activeElement), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await first.evaluate(node => node === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await shell.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('[data-ui-entry]').evaluate(node => document.activeElement === node), true);
+  await page.locator('canvas.coast-view').focus();
+  await page.keyboard.down('w');
+  try { await page.waitForFunction(previous => window.explorationUIProbe.camera.some((value, index) => Math.abs(value - previous[index]) > .05), before); }
+  finally { await page.keyboard.up('w'); }
+  assert.deepEqual(errors, []);
+});
+
+test('Back restores its frame while the global entry opens Home and sound values remain available', { timeout }, async t => {
+  const { page, errors } = await newPage(t);
+  const shell = await openPurpose(page, 'environment');
+  const sound = uiControl(shell, 'nav.environment.sound');
+  await sound.focus();
+  const scroll = await shell.locator('[data-ui-view]').evaluate(node => node.scrollTop);
+  await sound.click();
+  await requireView(page, 'environment.sound');
+  const footsteps = uiControl(shell, 'settings.sound.level.footsteps');
+  await footsteps.focus();
+  await footsteps.press('End');
+  await footsteps.press('ArrowLeft');
+  const value = await footsteps.inputValue();
+  await backWorkspace(page, 'environment.overview');
+  assert.equal(await sound.evaluate(node => node === document.activeElement), true);
+  assert.ok(Math.abs(await shell.locator('[data-ui-view]').evaluate(node => node.scrollTop) - scroll) <= 1);
+  await page.keyboard.press('Escape');
+  await shell.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('[data-ui-entry]').evaluate(node => node === document.activeElement), true);
+  await page.locator('[data-ui-entry]').click();
+  await requireView(page, 'home');
+  await openView(page, 'environment.sound');
+  assert.equal(await footsteps.inputValue(), value);
+  await footsteps.press('End');
+  await closeWorkspace(page);
+  assert.deepEqual(errors, []);
+});
+
+test('purpose views reflow at 4K CSS size and narrow low-height layouts without hiding utilities', { timeout }, async t => {
+  const { page, errors } = await newPage(t, { world: 'residence' });
+  for (const size of [{ width: 3840, height: 2160 }, { width: 1920, height: 1080 },
+    { width: 960, height: 540 }, { width: 667, height: 375 }, { width: 320, height: 300 }]) {
+    await page.setViewportSize(size);
+    for (const purpose of ['travel', 'watch', 'environment', 'equipment', 'preferences']) {
+      await openPurpose(page, purpose);
+      const layout = await assertLayout(page);
+      await capture(page, `ui-reflow-${size.width}x${size.height}-${purpose}`, {
+        condition: 'CSS viewport reflow; not actual browser zoom or physical monitor measurement',
+        metrics: await metrics(page), layout,
+      });
+      await closeWorkspace(page);
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('unavailable tasks expose a visible reason and reject synthetic invocation', { timeout }, async t => {
+  const { page, errors } = await newPage(t);
+  const home = await openHome(page);
+  const equipment = uiControl(home, 'nav.equipment');
+  assert.equal(await equipment.isDisabled(), true);
+  const reason = home.locator('[data-ui-reason="nav.equipment"]');
+  assert.equal(await reason.isVisible(), true);
+  assert.ok((await reason.textContent())?.trim());
+  const relationship = await equipment.evaluate(node => {
+    const references = node.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean) ?? [];
+    return references.some(id => {
+      const reason = document.getElementById(id);
+      return reason?.dataset.uiReason === node.dataset.uiControl && reason.textContent.trim();
+    });
+  });
+  assert.equal(Boolean(relationship), true, 'The unavailable reason belongs to its native control');
+  await equipment.dispatchEvent('click');
+  assert.equal(await currentView(page), 'home');
+  await closeWorkspace(page);
+  assert.deepEqual(errors, []);
+});
+
+test('product UI scaling reflows independently of the browser viewport and projection', { timeout }, async t => {
+  const { page, errors } = await newPage(t, { viewport: { width: 960, height: 540 } });
+  const shell = await openView(page, 'preferences.display');
+  const scale = uiControl(shell, 'settings.uiScale');
+  const fov = uiControl(shell, 'settings.fov');
+  await scale.selectOption('100');
+  const initial = await metrics(page);
+  const initialFont = await shell.getByRole('heading').first().evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
+  const initialFov = await fov.inputValue();
+  try {
+    for (const percent of ['150', '200']) {
+      await scale.selectOption(percent);
+      assert.equal(await scale.inputValue(), percent);
+      const font = await shell.getByRole('heading').first().evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize));
+      assert.ok(font >= initialFont * Number(percent) / 100 - 1, 'The product scales text rather than a screenshot');
+      const measured = await metrics(page);
+      assert.deepEqual(measured.inner, initial.inner);
+      assert.equal(measured.dpr, initial.dpr);
+      assert.equal(await fov.inputValue(), initialFov, 'UI scale does not change scene projection');
+      const layout = await assertLayout(page);
+      await capture(page, `ui-product-scale-${percent}`, { condition: 'product UI scale', percent, metrics: measured, layout });
+    }
+  } finally { await scale.selectOption('100'); }
+  await closeWorkspace(page);
+  assert.deepEqual(errors, []);
+});
+
+test('DPR emulation preserves controls in a 4K-equivalent rendering surface', { timeout }, async t => {
+  const { page, errors } = await newPage(t, {
+    world: 'residence', viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
+  });
+  await openPurpose(page, 'equipment');
+  const measured = await metrics(page);
+  assert.equal(measured.dpr, 2);
+  assert.deepEqual(measured.inner, [1920, 1080]);
+  const layout = await assertLayout(page);
+  await capture(page, 'ui-4k-equivalent-dpr2', {
+    condition: '1920x1080 CSS viewport at emulated DPR2; not physical 4K or actual browser zoom', metrics: measured, layout,
+  });
+  await closeWorkspace(page);
+  assert.deepEqual(errors, []);
+});
+
+test('equipment plan content is isolated across task changes and repeated equipment visits', { timeout }, async t => {
+  const { page, errors } = await newPage(t, { world: 'residence', viewport: { width: 1920, height: 1080 } });
+  const expectedControl = { equipment: 'residence.remote.room', watch: 'nav.watch.display',
+    environment: 'settings.time', preferences: 'settings.quality' };
+  for (const [index, purpose] of ['equipment', 'watch', 'environment', 'preferences', 'equipment'].entries()) {
+    const shell = await openPurpose(page, purpose);
+    await uiControl(shell, expectedControl[purpose]).waitFor();
+    const expectedPlans = purpose === 'equipment' ? 1 : 0;
+    assert.equal(await page.locator('[data-residence-plan]').count(), expectedPlans,
+      'Only the equipment task owns one plan extension');
+    assert.equal(await shell.locator('[data-residence-plan]').count(), expectedPlans);
+    if (expectedPlans) {
+      assert.ok(await shell.locator('[data-residence-plan] [role="button"]').count() > 0,
+        'The equipment extension contains the real room selection plan');
+    } else {
+      assert.equal(await shell.locator('[data-ui-control^="residence.remote."]').count(), 0);
+      assert.equal(await shell.locator('[data-ui-control^="residence.control."]').count(), 0);
+    }
+    assert.equal(await page.locator('#exploration-ui-dialog').count(), 1);
+    const layout = await assertLayout(page);
+    await capture(page, `ui-plan-lifecycle-${index}-${purpose}`, {
+      condition: 'route-specific content and single plan lifecycle', purpose, expectedPlans, metrics: await metrics(page), layout,
+    });
+    await closeWorkspace(page);
+    assert.equal(await page.locator('[data-residence-plan]').count(), 0, 'Closing the task removes its plan extension');
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('automatic tab zoom changes the browser layout and returns to the same task', { timeout }, async t => {
+  const { page, errors } = await newPage(t, { viewport: null });
+  await page.bringToFront();
+  const changeZoom = factor => zoomWorker.evaluate(async factor => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab?.id) throw new Error('Owned active tab unavailable');
+    await chrome.tabs.setZoomSettings(tab.id, { mode: 'automatic', scope: 'per-tab' });
+    await chrome.tabs.setZoom(tab.id, factor);
+    return { factor: await chrome.tabs.getZoom(tab.id), settings: await chrome.tabs.getZoomSettings(tab.id) };
+  }, factor);
+  try {
+    assert.equal((await changeZoom(1)).factor, 1);
+    await openPurpose(page, 'environment');
+    const task = await currentView(page);
+    const initial = await metrics(page);
+    const zoom = await changeZoom(2);
+    assert.equal(zoom.factor, 2);
+    assert.equal(zoom.settings.mode, 'automatic');
+    assert.equal(zoom.settings.scope, 'per-tab');
+    await page.waitForFunction(width => innerWidth < width * .6, initial.inner[0]);
+    const enlarged = await metrics(page);
+    assert.ok(enlarged.dpr > initial.dpr * 1.9, 'Browser page zoom changes DPR without device emulation');
+    assert.ok(Math.abs((enlarged.visualViewport?.scale ?? 1) - (initial.visualViewport?.scale ?? 1)) < .01,
+      'The condition changes page zoom rather than applying pinch-only magnification');
+    await requireView(page, task);
+    const layout = await assertLayout(page);
+    await page.keyboard.press('Tab');
+    assert.equal(await workspace(page).evaluate(node => node.contains(document.activeElement)), true);
+    await capture(page, 'ui-actual-tab-zoom-200', { condition: 'actual automatic browser tab zoom', zoom, initial, enlarged, layout }, { physicalSurface: true });
+    assert.equal((await changeZoom(1)).factor, 1);
+    await page.waitForFunction(width => Math.abs(innerWidth - width) <= 2, initial.inner[0]);
+    await requireView(page, task);
+    assert.ok(Math.abs((await metrics(page)).dpr - initial.dpr) < .02);
+
+    // This is CSS viewport reflow after resetting actual tab zoom, a separate condition.
+    await page.setViewportSize({ width: 320, height: 300 });
+    await requireView(page, 'environment.overview');
+    await workspace(page).getByRole('heading', { name: '音・環境を整える', exact: true }).focus();
+    const firstBodyControl = uiControl(workspace(page), 'settings.sound.environment');
+    for (let step = 0; step < 20 && !(await firstBodyControl.evaluate(node => node === document.activeElement)); step += 1) {
+      await page.keyboard.press('Tab');
+    }
+    const focus = await firstBodyControl.evaluate(node => {
+      const style = getComputedStyle(node), box = node.getBoundingClientRect();
+      const body = node.closest('[data-ui-view]'), region = body.getBoundingClientRect();
+      const outline = Number.parseFloat(style.outlineWidth) + Math.max(0, Number.parseFloat(style.outlineOffset));
+      return { active: document.activeElement === node, visible: node.matches(':focus-visible'), outline,
+        outlineStyle: style.outlineStyle, scrollTop: body.scrollTop,
+        entirelyVisible: box.left - outline >= Math.max(region.left + body.clientLeft, 0)
+          && box.right + outline <= Math.min(region.left + body.clientLeft + body.clientWidth, innerWidth)
+          && box.top - outline >= Math.max(region.top + body.clientTop, 0)
+          && box.bottom + outline <= Math.min(region.top + body.clientTop + body.clientHeight, innerHeight),
+        hit: node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
+    });
+    assert.ok(focus.active && focus.visible && focus.outline > 0 && focus.outlineStyle !== 'none',
+      'Tab reaches a real control with its visible keyboard focus outline');
+    assert.ok(focus.entirelyVisible && focus.hit, 'The entire control and focus outline appear inside the short scrolling body');
+    await capture(page, 'ui-long-title-320x300-keyboard-focus', {
+      condition: '320x300 CSS viewport reflow at actual tab zoom 100%; long environment title', focus,
+      metrics: await metrics(page), layout: await assertLayout(page),
+    }, { physicalSurface: true });
+    const back = workspace(page).locator('[data-ui-back]');
+    for (let step = 0; step < 30 && !(await back.evaluate(node => node === document.activeElement)); step += 1) await page.keyboard.press('Tab');
+    assert.equal(await back.evaluate(node => node === document.activeElement), true, 'Tab can return from the body to Back');
+    await page.keyboard.press('Enter');
+    await requireView(page, 'home');
+    const close = workspace(page).locator('[data-ui-close]');
+    for (let step = 0; step < 20 && !(await close.evaluate(node => node === document.activeElement)); step += 1) await page.keyboard.press('Tab');
+    assert.equal(await close.evaluate(node => node === document.activeElement), true, 'Tab can reach Close after Back');
+    await page.keyboard.press('Enter');
+    await workspace(page).waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('[data-ui-entry]').evaluate(node => node === document.activeElement), true);
+  } finally { await changeZoom(1); }
+  assert.deepEqual(errors, []);
+});

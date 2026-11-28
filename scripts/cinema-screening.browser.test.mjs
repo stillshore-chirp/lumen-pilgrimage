@@ -1,3 +1,5 @@
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { exitXR, openView, startXR, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,8 +47,15 @@ after(async () => {
 });
 
 function instrumentScreening() {
-  const probe = { live: 0, lamps: null, videoFrames: 0, videoTimestamp: null, outputs: [], earGains: null };
+  const probe = { live: 0, lamps: null, videoFrames: 0, videoTimestamp: null, outputs: [], earGains: null,
+    peerObservationAvailable: typeof RTCPeerConnection === 'function', peerConnections: 0 };
   window.cinemaScreeningTest = probe;
+  if (probe.peerObservationAvailable) {
+    const NativePeerConnection = RTCPeerConnection;
+    window.RTCPeerConnection = class extends NativePeerConnection {
+      constructor(...args) { super(...args); ++probe.peerConnections; }
+    };
+  }
 
   const gl = WebGL2RenderingContext.prototype;
   const locate = gl.getUniformLocation;
@@ -110,72 +119,6 @@ function instrumentScreening() {
   }));
 }
 
-function installSimulatedXR() {
-  const fixture = { requests: 0, ends: 0, frames: 0, yaw: 0 };
-  window.xrFixture = fixture;
-  const raf = window.requestAnimationFrame.bind(window);
-  const cancelRaf = window.cancelAnimationFrame.bind(window);
-  const projectionMatrix = new Float32Array([
-    1.3, 0, 0, 0, 0, 1.73, 0, 0, 0, 0, -1.001, -1, 0, 0, -.2, 0,
-  ]);
-  let presenting = false;
-
-  WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
-  Object.defineProperty(window, 'XRWebGLBinding', { value: undefined, configurable: true });
-  window.XRWebGLLayer = class {
-    framebuffer = null;
-    framebufferWidth = 640;
-    framebufferHeight = 480;
-    getViewport({ eye }) {
-      return { x: eye === 'left' ? 0 : 320, y: 0, width: 320, height: 480 };
-    }
-  };
-
-  function viewerPose() {
-    const center = new DOMMatrix().translate(0, 1.65, 0).rotate(0, fixture.yaw, 0);
-    const views = ['left', 'right'].map((eye, index) => ({
-      eye,
-      projectionMatrix,
-      transform: { matrix: center.translate(index === 0 ? -.032 : .032, 0, 0).toFloat32Array() },
-    }));
-    return { transform: { matrix: center.toFloat32Array() }, views };
-  }
-
-  class Session extends EventTarget {
-    inputSources = [];
-    visibilityState = 'visible';
-    async requestReferenceSpace() { return new EventTarget(); }
-    updateRenderState() {}
-    requestAnimationFrame(callback) {
-      return raf(time => {
-        presenting = true;
-        try {
-          callback(time, { session: this, getViewerPose: viewerPose, getPose: () => null });
-          fixture.frames += 1;
-        } finally {
-          presenting = false;
-        }
-      });
-    }
-    cancelAnimationFrame(id) { cancelRaf(id); }
-    async end() {
-      fixture.ends += 1;
-      presenting = false;
-      this.dispatchEvent(new Event('end'));
-    }
-  }
-
-  const xr = new EventTarget();
-  xr.isSessionSupported = async mode => mode === 'immersive-vr';
-  xr.requestSession = async mode => {
-    if (mode !== 'immersive-vr') throw new DOMException('', 'NotSupportedError');
-    fixture.requests += 1;
-    return fixture.session = new Session();
-  };
-  Object.defineProperty(navigator, 'xr', { value: xr, configurable: true });
-  window.xrFixture.isPresenting = () => presenting;
-}
-
 function button(scope, name) {
   return scope.getByRole('button', { name, exact: true });
 }
@@ -190,24 +133,25 @@ async function openCinema(t, xr = false) {
   await page.addInitScript(instrumentScreening);
   if (xr) await page.addInitScript(installSimulatedXR);
   await page.goto(`${origin}/?world=cinema&time=night`);
-  await page.getByRole('heading', { name: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
   await page.waitForFunction(() => window.cinemaScreeningTest && window.cinemaScreeningTest.lamps);
   return { page, errors };
 }
 
 async function loadProgram(page, files, waitUntilReady = true) {
-  const dialog = page.getByRole('dialog', { name: '上映設定' });
-  if (!(await dialog.isVisible())) await button(page, '上映設定').click();
-  await button(dialog, '上映').click();
-  const input = dialog.getByLabel('上映素材', { exact: true });
-  await input.setInputFiles(files);
+  const dialog = await openView(page, 'watch.screening');
+  await uiControl(dialog, 'cinema.mode').selectOption('screening');
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'), uiControl(dialog, 'cinema.files.open').click(),
+  ]);
+  await chooser.setFiles(files);
   if (waitUntilReady) await page.waitForFunction(() => {
-    const slider = document.querySelector('input[aria-label="上映位置"]');
-    const message = document.querySelector('#cinema-screening-status')?.textContent ?? '';
+    const slider = document.querySelector('[data-ui-control="cinema.seek"]');
+    const message = document.querySelector('#exploration-ui-dialog')?.textContent ?? '';
     return slider && !slider.disabled && Number(slider.max) > 0
       && message.includes('上映素材を読み込みました');
   });
-  return { dialog, slider: page.getByRole('slider', { name: '上映位置', exact: true }) };
+  return { dialog, slider: uiControl(dialog, 'cinema.seek') };
 }
 
 async function setPosition(slider, sample) {
@@ -219,7 +163,8 @@ async function setPosition(slider, sample) {
 }
 
 async function ensureDialogOpen(page, dialog) {
-  if (!(await dialog.isVisible())) await button(page, '上映設定').click();
+  await openView(page, 'watch.screening');
+  assert.equal(await dialog.isVisible(), true);
 }
 
 async function ensureDialogClosed(dialog) {
@@ -227,10 +172,7 @@ async function ensureDialogClosed(dialog) {
 }
 
 async function travel(page, label, world, place) {
-  await button(page, 'ファストトラベル').click();
-  const dialog = page.getByRole('dialog', { name: 'ファストトラベル' });
-  await button(dialog, label).click();
-  await page.waitForURL(url => url.searchParams.get('world') === world && url.searchParams.get('place') === place);
+  await travelTo(page, { world, place, destinationLabel: label });
 }
 
 async function audioFrequency(page, frequency = 997, firstOutput = 0) {
@@ -241,8 +183,7 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   timeout, skip: fixtureSkip,
 }, async t => {
   const { page, errors } = await openCinema(t, true);
-  await button(page, '上映設定').click();
-  const previewDialog = page.getByRole('dialog', { name: '上映設定' });
+  const previewDialog = await openView(page, 'watch.screening');
   await button(previewDialog, '試映を再生').click();
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1
     && window.cinemaScreeningTest.readFrequency(403) > -70);
@@ -260,7 +201,7 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   const audioOutputOffset = await page.evaluate(() => window.cinemaScreeningTest.outputs.length);
   await button(dialog, '本編を再生').click();
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1);
-  await page.waitForFunction(seconds => Number(document.querySelector('input[aria-label="上映位置"]').value) > seconds + .08,
+  await page.waitForFunction(seconds => Number(document.querySelector('[data-ui-control="cinema.seek"]').value) > seconds + .08,
     seekSeconds);
   await page.waitForFunction(frames => window.cinemaScreeningTest.videoFrames > frames,
     framesBeforePlay);
@@ -268,12 +209,14 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
     audioOutputOffset);
   await page.waitForFunction(offset => window.cinemaScreeningTest.readFrequency(997, offset) > -70,
     audioOutputOffset);
-  assert.equal(await page.locator('[data-monitor-video]').count(), 0,
-    'the feature film uses its own media source, without a monitor capture');
+  assert.equal(await page.evaluate(() => window.cinemaScreeningTest.peerObservationAvailable), true,
+    'The native peer-connection observation is available');
+  assert.equal(await page.evaluate(() => window.cinemaScreeningTest.peerConnections), 0,
+    'The decoded feature film uses its own media source without creating a monitor connection');
 
   await ensureDialogClosed(dialog);
   const beforeXR = await page.evaluate(() => window.cinemaScreeningTest.videoTimestamp);
-  await button(page, 'VRを開始').click();
+  await startXR(page);
   await page.waitForFunction(() => window.xrFixture.frames > 4);
   await page.waitForFunction(timestamp => window.cinemaScreeningTest.videoTimestamp > timestamp + 80_000,
     beforeXR);
@@ -282,13 +225,13 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.ok(await audioFrequency(page, 997, audioOutputOffset) > -70,
     'the feature film remains audible during simulated XR');
   const straightGains = await page.evaluate(() => {
-    window.xrFixture.yaw = 80;
+    window.xrFixture.head.yaw = 80 * Math.PI / 180;
     return window.cinemaScreeningTest.earGains;
   });
   assert.ok(straightGains?.every(Number.isFinite));
   await page.waitForFunction(gains => window.cinemaScreeningTest.earGains?.some(
     (gain, index) => Math.abs(gain - gains[index]) > .05), straightGains);
-  await button(page, 'VRを終了').click();
+  await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
 
   await ensureDialogOpen(page, dialog);
@@ -304,12 +247,12 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.equal(await page.evaluate(() => window.cinemaScreeningTest.videoTimestamp), pausedVideoTimestamp,
     'manual pause freezes the latest decoded video frame');
   await button(dialog, '本編を再生').click();
-  await page.waitForFunction(seconds => Number(document.querySelector('input[aria-label="上映位置"]').value) > seconds + .08,
+  await page.waitForFunction(seconds => Number(document.querySelector('[data-ui-control="cinema.seek"]').value) > seconds + .08,
     manuallyPaused);
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1);
   await ensureDialogOpen(page, dialog);
   const toneBeforeEmergency = await audioFrequency(page, 997, audioOutputOffset);
-  await button(dialog, '非常点検').click();
+  await uiControl(dialog, 'cinema.mode').selectOption('emergency');
   const emergencyAt = Number(await slider.inputValue());
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 0);
   await page.waitForTimeout(450);
@@ -317,9 +260,9 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.ok(await audioFrequency(page, 997, audioOutputOffset) < toneBeforeEmergency - 8,
     'emergency inspection stops the distinctive object tone');
 
-  await button(dialog, '上映').click();
+  await uiControl(dialog, 'cinema.mode').selectOption('screening');
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1);
-  await page.waitForFunction(seconds => Number(document.querySelector('input[aria-label="上映位置"]').value) > seconds + .08,
+  await page.waitForFunction(seconds => Number(document.querySelector('[data-ui-control="cinema.seek"]').value) > seconds + .08,
     emergencyAt);
   await page.waitForFunction(offset => window.cinemaScreeningTest.readFrequency(997, offset) > -70,
     audioOutputOffset);
@@ -327,9 +270,9 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   await button(dialog, '本編を一時停止').click();
   const explicitPauseAt = Number(await slider.inputValue());
   await ensureDialogOpen(page, dialog);
-  await button(dialog, '非常点検').click();
+  await uiControl(dialog, 'cinema.mode').selectOption('emergency');
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 0);
-  await button(dialog, '上映').click();
+  await uiControl(dialog, 'cinema.mode').selectOption('screening');
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1);
   await page.waitForTimeout(450);
   assert.equal(Number(await slider.inputValue()), explicitPauseAt,
@@ -341,21 +284,21 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.equal(Number(await slider.inputValue()), explicitPauseAt, 'a seat change retains the playback cursor');
   await ensureDialogClosed(dialog);
   await travel(page, '入り江の浜', 'coast', 'inlet');
-  await page.getByRole('heading', { name: '自然景観探索' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
   await travel(page, '中段中央（R09）', 'cinema', 'center');
-  await page.getByRole('heading', { name: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
   await ensureDialogOpen(page, dialog);
   assert.equal(Number(await slider.inputValue()), explicitPauseAt, 'world travel restores the selected files and cursor');
   const restoredOutputOffset = await page.evaluate(() => window.cinemaScreeningTest.outputs.length);
   await button(dialog, '本編を再生').click();
-  await page.waitForFunction(seconds => Number(document.querySelector('input[aria-label="上映位置"]').value) > seconds + .08,
+  await page.waitForFunction(seconds => Number(document.querySelector('[data-ui-control="cinema.seek"]').value) > seconds + .08,
     explicitPauseAt);
   await page.waitForFunction(offset => window.cinemaScreeningTest.readFrequency(997, offset) > -70,
     restoredOutputOffset);
 
   await button(dialog, '上映素材を閉じる').click();
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 0);
-  await page.waitForFunction(() => document.querySelector('#cinema-screening-status')?.textContent.includes('未準備'));
+  await page.waitForFunction(() => document.querySelector('[data-ui-status]')?.textContent.includes('未準備'));
   assert.equal(await slider.isDisabled(), true, 'closing the screening releases the playback controls');
   await ensureDialogClosed(dialog);
   assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
@@ -367,12 +310,13 @@ test('invalid manifests report an accessible error and do not start projection',
 }, async t => {
   const { page, errors } = await openCinema(t);
   const { dialog } = await loadProgram(page, [fixture.invalidProgramPath], false);
-  const status = dialog.getByRole('status');
-  await page.waitForFunction(() => {
-    const message = document.querySelector('#cinema-screening-status')?.textContent?.trim() ?? '';
-    return message !== '' && !message.includes('読み込んでいます');
-  });
+  const status = dialog.locator('[data-ui-status]');
+  assert.equal(await status.getAttribute('role'), 'status', 'Screening failures remain an accessible status');
+  await status.filter({ hasText: '上映素材を開けませんでした。素材の形式と組合せを確認してください。' }).waitFor();
   assert.notEqual((await status.textContent()).trim(), '', 'the invalid manifest produces a visible status');
+  const detail = uiControl(dialog, 'cinema.error.detail');
+  await detail.waitFor();
+  assert.ok((await detail.textContent())?.trim(), 'The file error remains available only in its task readout');
   assert.equal(await button(dialog, '本編を再生').isEnabled(), false, 'invalid media cannot start');
   assert.equal(await page.evaluate(() => window.cinemaScreeningTest.live), 0);
   assert.deepEqual(errors, []);

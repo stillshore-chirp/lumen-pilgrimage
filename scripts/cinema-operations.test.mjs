@@ -49,6 +49,43 @@ test('cinema safe metadata binds mode choices to all nine operation leaves and c
   }
 });
 
+test('service and emergency recover to the actual registered mode choice without choosing a value', async () => {
+  const { registerHooks } = await import('node:module');
+  const src = new URL('../src/', import.meta.url).href;
+  const hook = registerHooks({ resolve(specifier, context, nextResolve) {
+    if (specifier.endsWith('.css')) return { url: 'data:text/javascript,export {};', shortCircuit: true };
+    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
+    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
+  } });
+  try {
+    const { createExplorationOperationCatalog } = await import('../src/coast/ui/ExplorationViews.ts');
+    let calls = 0;
+    const forbidden = () => { calls++; throw new Error('recovery target lookup read or invoked domain state'); };
+    const port = new Proxy({}, { get: forbidden });
+    const contextFunctions = ['time', 'setTime', 'quality', 'qualityPending', 'setQuality', 'fieldOfView', 'setFieldOfView',
+      'canFly', 'flying', 'toggleFlight', 'posture', 'postureAvailability', 'setPosture', 'travel', 'lastPlace',
+      'monitor', 'monitorLoading', 'monitorFailed', 'reloadMonitor', 'immersive', 'xrState', 'toggleXR', 'status'];
+    const context = { ...Object.fromEntries(contextFunctions.map(name => [name, forbidden])),
+      worldId: 'cinema', world: port, sound: port, sections: [], cinema: port };
+    const { entries, registeredCommandIds } = createExplorationOperationCatalog(context);
+    const registered = new Set(registeredCommandIds);
+    for (const mode of ['service', 'emergency']) for (const operation of ['sample-toggle', 'main-toggle', 'seek']) {
+      const result = availability(operation, { mode });
+      assert.equal(result.enabled, false);
+      const id = result.reason.recoveryCommandId;
+      assert.equal(id, 'cinema.mode');
+      assert.ok(registered.has(id), 'disabled recovery must resolve to an actual command');
+      const choice = entries.find(entry => entry.id === id);
+      assert.equal(choice?.kind, 'choice');
+      assert.ok(choice.routes.length > 0, 'mode choice has an existing editor destination');
+      assert.deepEqual(choice.options.map(option => option.value), ['arrival', 'screening', 'service', 'emergency']);
+    }
+    assert.equal(registered.has('cinema.mode.arrival'), false);
+    assert.equal(registered.has('cinema.mode.screening'), false);
+    assert.equal(calls, 0, 'lookup must not read or invoke a mode value');
+  } finally { hook.deregister(); }
+});
+
 test('CinemaWorld exposes safe live state and owns pending, projection, close and retained-file lifetimes', async () => {
   const { registerHooks } = await import('node:module');
   const { Group, Object3D, PerspectiveCamera } = await import('three');

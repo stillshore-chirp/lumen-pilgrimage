@@ -164,6 +164,8 @@ export class MonitorAudio {
 
   getMode(): MonitorAudioMode { return this.mode; }
 
+  getVolume(): number { return this.volume; }
+
   getStatus(): MonitorAudioStatus {
     if (this.disposed || typeof AudioContext !== 'function') return 'unavailable';
     if (this.streamUnavailable) return 'stream-unavailable';

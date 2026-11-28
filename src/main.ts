@@ -18,16 +18,14 @@ try {
     const { mountMonitorSender } = await import('./monitor/monitorSender');
     mountMonitorSender(mount);
   } else {
+    const loading = document.createElement('main');
+    loading.className = 'coast-error';
+    loading.setAttribute('role', 'status');
+    loading.textContent = `${name ?? '入り江と山道'}を読み込んでいます。`;
+    mount.replaceChildren(loading);
     const { CoastApp, loadExplorationScene } = await import('./coast/CoastApp');
-    if (name) {
-      const loading = document.createElement('main');
-      loading.className = 'coast-error';
-      loading.setAttribute('role', 'status');
-      loading.textContent = `${name}を読み込んでいます。`;
-      mount.replaceChildren(loading);
-    }
     const scene = await loadExplorationScene(route.worldId);
-    new CoastApp(mount, scene).start();
+    await new CoastApp(mount, scene).start();
   }
 } catch {
   console.error('Exploration scene could not start.');

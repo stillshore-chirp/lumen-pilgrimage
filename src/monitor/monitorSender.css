@@ -1,168 +1,62 @@
+@import '../coast/ui/explorationTokens.css';
+
 .monitor-sender {
-  --sender-surface: #112829;
-  --sender-border: #53716b;
-  --sender-text: #f6fbf7;
-  --sender-muted: #c1d7d0;
-  --sender-accent: #c8eddf;
+  --sender-surface: var(--ui-surface);
+  --sender-border: var(--ui-border);
+  --sender-text: var(--ui-text);
+  --sender-muted: var(--ui-muted);
+  --sender-accent: var(--ui-accent);
+  --sender-background: var(--ui-background);
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
   color-scheme: dark;
-  background: #081b1c;
+  background: var(--sender-background);
   color: var(--sender-text);
-  line-height: 1.6;
-  padding: clamp(16px, 4vw, 56px);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', Meiryo, sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.55;
+  padding: clamp(1rem, 3vw, 3rem);
 }
-
-.monitor-sender__content {
-  max-width: 42rem;
-  margin-inline: auto;
+.monitor-sender *, .monitor-sender *::before, .monitor-sender *::after { box-sizing: border-box; }
+.monitor-sender__content { max-width: 52rem; margin-inline: auto; }
+.monitor-sender__header { display: grid; gap: .75rem; margin-bottom: 1.5rem; }
+.monitor-sender :is(h1, h2, p) { margin: 0; overflow-wrap: anywhere; }
+.monitor-sender h1 { font-size: 1.75rem; line-height: 1.35; }
+.monitor-sender h2 { margin-bottom: .75rem; font-size: 1.5rem; line-height: 1.35; }
+.monitor-sender p { color: var(--sender-muted); max-width: 44em; }
+.monitor-sender .monitor-sender__eyebrow { color: var(--sender-accent); font-weight: 650; }
+.monitor-sender__header button { justify-self: start; }
+.monitor-sender__steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; padding: 0; margin: 0 0 1.5rem; list-style: none; }
+.monitor-sender__steps li { padding: .75rem; border-bottom: 3px solid var(--sender-border); color: var(--sender-muted); font-size: 1rem; overflow-wrap: anywhere; }
+.monitor-sender__steps [aria-current] { color: var(--sender-text); border-color: var(--sender-accent); font-weight: 700; }
+.monitor-sender__panel { padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--sender-border); border-radius: .875rem; background: var(--sender-surface); }
+.monitor-sender .monitor-sender__status { padding: .75rem 1rem; border-left: 3px solid var(--sender-border); background: var(--sender-background); color: var(--sender-text); }
+.monitor-sender .monitor-sender__status[data-active='true'] { border-color: var(--sender-accent); }
+.monitor-sender label { display: block; margin-bottom: .5rem; font-weight: 650; }
+.monitor-sender :is(select, button, summary) { min-height: 3rem; max-width: 100%; padding: .625rem .875rem; border: 1px solid var(--sender-border); border-radius: .5rem; background: var(--sender-background); color: var(--sender-text); font: inherit; overflow-wrap: anywhere; }
+.monitor-sender select { width: min(100%, 24rem); margin-bottom: .75rem; }
+.monitor-sender :is([data-monitor-capture-audio], [data-monitor-effective-output]) { margin-top: .75rem; color: var(--sender-text); }
+.monitor-sender__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.monitor-sender :is(button:not(:disabled), summary) { cursor: pointer; }
+.monitor-sender :is(button:not(:disabled):hover, summary:hover) { border-color: var(--sender-accent); }
+.monitor-sender :is(button:disabled, select:disabled) { opacity: .65; }
+.monitor-sender [data-share-button], .monitor-sender [data-approve] { border-color: var(--sender-accent); background: var(--sender-accent); color: #123731; font-weight: 700; }
+.monitor-sender :is(a, button, select, summary):focus-visible { outline: 3px solid var(--sender-accent); outline-offset: 3px; }
+.monitor-sender :is(section, details) { margin-top: 1.5rem; border-top: 1px solid var(--sender-border); padding-top: 1.25rem; }
+.monitor-sender code { display: inline-block; max-width: 100%; margin: .75rem 0; color: var(--sender-accent); font-size: 1.75rem; font-variant-numeric: tabular-nums; letter-spacing: .05em; overflow-wrap: anywhere; user-select: all; }
+.monitor-sender .monitor-sender__hint { margin-top: 1rem; font-size: 1rem; }
+.monitor-sender__diagnostics summary { font-weight: 650; }
+.monitor-sender__diagnostics p { margin-top: .75rem; }
+.monitor-sender [data-monitor-measure-video] { margin-top: .75rem; }
+.monitor-sender [data-monitor-video-statistics] { font-variant-numeric: tabular-nums; }
+.monitor-sender [hidden] { display: none !important; }
+@media (max-width: 42rem) {
+  .monitor-sender__steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitor-sender__actions > button { flex: 1 1 13rem; }
 }
-
-.monitor-sender__header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
-  margin-bottom: 20px;
-}
-
-.monitor-sender h1,
-.monitor-sender h2,
-.monitor-sender p {
-  margin: 0;
-}
-
-.monitor-sender h1 {
-  font-size: clamp(1.35rem, 4vw, 1.85rem);
-  font-weight: 650;
-  line-height: 1.35;
-}
-
-.monitor-sender h2 {
-  margin-bottom: 4px;
-  font-size: 1rem;
-}
-
-.monitor-sender p {
-  color: var(--sender-muted);
-}
-
-.monitor-sender a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--sender-accent);
-  text-underline-offset: 0.2em;
-}
-
-.monitor-sender__panel {
-  padding: clamp(16px, 4vw, 24px);
-  border: 1px solid var(--sender-border);
-  border-radius: 14px;
-  background: var(--sender-surface);
-}
-
-.monitor-sender .monitor-sender__status {
-  margin-bottom: 16px;
-  padding: 10px 12px;
-  border-left: 3px solid #8ca59e;
-  background: #081b1c;
-  color: var(--sender-text);
-}
-
-.monitor-sender .monitor-sender__status[data-active="true"] {
-  border-color: var(--sender-accent);
-}
-
-.monitor-sender label {
-  display: block;
-  margin-bottom: 4px;
-  font-weight: 600;
-}
-
-.monitor-sender select,
-.monitor-sender button {
-  box-sizing: border-box;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 6px 12px;
-  border: 1px solid var(--sender-border);
-  border-radius: 8px;
-  background: #081b1c;
-  color: var(--sender-text);
-  font: inherit;
-}
-
-.monitor-sender select {
-  margin-bottom: 8px;
-}
-
-.monitor-sender [data-monitor-capture-audio] {
-  margin-top: 8px;
-  color: var(--sender-text);
-}
-
-.monitor-sender__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.monitor-sender button:not(:disabled) {
-  cursor: pointer;
-}
-
-.monitor-sender button:not(:disabled):hover {
-  border-color: var(--sender-accent);
-}
-
-.monitor-sender button:disabled,
-.monitor-sender select:disabled {
-  opacity: 0.65;
-}
-
-.monitor-sender [data-share-button],
-.monitor-sender [data-approve] {
-  border-color: var(--sender-accent);
-  background: var(--sender-accent);
-  color: #123731;
-  font-weight: 650;
-}
-
-.monitor-sender [data-share-button]:hover:not(:disabled),
-.monitor-sender [data-approve]:hover:not(:disabled) {
-  background: #e7fff7;
-}
-
-.monitor-sender :is(a, button, select):focus-visible {
-  outline: 2px solid var(--sender-accent);
-  outline-offset: 3px;
-}
-
-.monitor-sender section {
-  margin-top: 20px;
-  border-top: 1px solid var(--sender-border);
-  padding-top: 16px;
-}
-
-.monitor-sender code {
-  display: inline-block;
-  margin: 4px 0;
-  color: var(--sender-accent);
-  font-size: clamp(1.15rem, 5vw, 1.65rem);
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.monitor-sender [data-monitor-measure-video] {
-  margin-top: 12px;
-}
-
-.monitor-sender [data-monitor-video-statistics] {
-  margin-top: 8px;
-  font-variant-numeric: tabular-nums;
+@media (max-width: 24rem) {
+  .monitor-sender { padding: .75rem; }
+  .monitor-sender__panel { padding: .75rem; }
+  .monitor-sender__steps { gap: .5rem; }
 }

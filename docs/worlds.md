@@ -17,23 +17,31 @@
 
 [起動ルートの判断](../src/coast/explorationRoute.ts)は `monitor` と `world` を読みます。`monitor=sender` はワールド選択より先に配信ページを開くルートになります。`world` は表にあるIDの完全一致でワールドを選びます。省略時と未登録値は海岸を選びます。[main.ts](../src/main.ts)は選ばれたルートに応じて配信ページを読み込むか、[CoastApp](../src/coast/CoastApp.ts)のワールド読込処理を呼びます。読み込みに失敗した場合は起動エラー画面を表示します。過去の `scene=expedition` はワールド選択に使われず、現行の探索を開きます。
 
-[explorationRoute.ts](../src/coast/explorationRoute.ts)の`readInitialExplorationState`は読み込み後の `place` と `time` を解釈し、[着地点一覧](../src/coast/coastDestinations.ts)がワールドごとの有効な移動先と座標を定義します。[CoastApp](../src/coast/CoastApp.ts)は解釈した初期状態を読み込み済みワールドへ適用し、有効な着地点がない場合はそのワールドの `navigation.spawn` を初期位置にします。各ワールドで使えるIDとラベルも一覧にまとめているので、新しい到着点は同じ一覧へ追加し、対応するナビゲーションの `spawn` とブラウザーテストも照合してください。
+[explorationRoute.ts](../src/coast/explorationRoute.ts)の`readInitialExplorationState`は読み込み後の `place` と `time` を解釈し、[着地点一覧](../src/coast/coastDestinations.ts)がワールドごとの有効な移動先と座標を定義します。[CoastApp](../src/coast/CoastApp.ts)は解釈した初期状態を読み込み済みワールドへ適用し、有効な着地点がない場合は、そのワールドの着地点一覧の先頭を使います。各ワールドで使えるIDとラベルも一覧にまとめているので、新しい到着点は同じ一覧へ追加し、対応するナビゲーションの `spawn` とブラウザーテストも照合してください。
 
 時間帯は `time=night` のとき夜です。その他の値は昼として扱い、住戸だけは `time` 自体がない場合に夜から始まります。`?world=overlook&place=upper-deck` は展望台の2階、`?world=residence&place=foyer&time=day` は昼の玄関、`?world=cinema` は中段中央を開きます。利用方法は[探索ガイド](exploration.md)を参照してください。
 
-昼夜ボタンを押すと、現在のワールドと音響へ反映し、`urlForTime` が計算した URL を `history.replaceState` で適用します。ワールド間移動では `decideTravel` が `world`、`place`、現在の `time` を含む URL を計算し、`vr=pc` など既存のクエリも保持します。PCVR用の `vr=pc`、没入型VR中、[仮想モニターの接続・承認が進行中](monitor.md#接続切断失敗時の状態)、または映画館のローカル本編ファイルを保持している間は、移動先を読み込んでから同じページのシーンと履歴を更新します。それ以外のワールド間ファストトラベルはページを読み直します。同じページの履歴を戻る・進むときに読み込みが失敗すると、表示中のワールドの履歴項目へ戻ります。失敗した移動先は履歴から再試行できます。同一ワールド内では `CoastApp` がカメラと移動モードを着地点に戻して URL を置き換えます。ファストトラベルを開く時点でキー入力と予約操作を消し、ゲームパッドのボタン状態を同期し、キャンバスのポインターロックを解除します。着地処理でも入力を消し、飛行・潜水・垂直速度をリセットしてから、目的地の支持面と眼高へカメラを置きます。座席着地は指定眼高を使います。映画館では昼夜のUIを隠し、ワールド側の `setTimeOfDay` も空処理です。移動元の時刻はURLに保持されるため、映画館から別ワールドへ移るとその時刻を渡します。
+「操作」→「音・環境を整える」の「時間帯」を変えると、現在のワールドと音響へ反映し、`urlForTime` が計算したURLを `history.replaceState` で適用します。「移動する」では `decideTravel` が `world`、`place`、現在の `time` を含むURLを計算し、`vr=pc` など既存のクエリも保持します。
+
+別ワールドへの移動は常に同じdocument内の `changeWorld` で行います。移動先の読込と準備が済んでからシーンと履歴を更新します。共有・承認待ちのcontroller、受信映像・音声、選んだ描画品質を新しいAppへ引き渡します。同じタブで選んだ上映Fileと再開位置も保持し、映画館へ戻った後の明示再生に使います。各ワールドの描画資源と環境音は退出時に破棄し、映画館のdecoderや音響Contextも再訪時に必要な操作から作り直します。[媒体の寿命](monitor.md#接続切断失敗時の状態)
+
+履歴を戻る・進むときに読み込みが失敗した場合は、表示中のワールドの履歴項目へ戻ります。失敗した移動先は履歴から再試行できます。同一ワールド内ではカメラと移動モードを着地点に戻してURLを置き換えます。映画館の場内は館内設定で照明を変え、`setTimeOfDay` は空処理です。「時間帯」の値はURLに保持され、次のワールドへ渡ります。
+
+操作画面を開くとキー入力と予約操作を消し、ゲームパッドのボタン状態を同期し、ポインターロックと掴みを解除します。着地でも入力、飛行・潜水・垂直速度をリセットし、目的地の支持面と眼高へ置きます。座席着地は指定眼高を使います。共有の切断とUIのCloseは別の操作です。[利用者向けの入口と戻り方](exploration.md#操作画面の使い方)
 
 ### 夜の入り江から展望台へ移動する
 
 1. [READMEの起動手順](../README.md#起動と操作)に従い、`npm ci` と `npm run dev` を実行して表示されたローカルURLを開きます。
-2. URL の末尾を `?world=coast&place=inlet&time=night` にして、ファストトラベルから「中央展望デッキ」を選びます。
-3. 到着後のURLは `?world=overlook&place=main-deck&time=night` となり、展望台の夜景が表示され、夜ボタンが選択状態になります。既存の[ブラウザーテスト](../scripts/coast-browser.test.mjs)も同じ着地・時刻保持を確認します。
+2. URL の末尾を `?world=coast&place=inlet&time=night` にして、「操作」→「移動する」→「丘陵展望台」→「中央展望デッキ」を選びます。
+3. 到着後のURLは `?world=overlook&place=main-deck&time=night` となり、展望台の夜景が表示され、「音・環境を整える」の「時間帯」は「夜」になります。既存の[ブラウザーテスト](../scripts/coast-browser.test.mjs)も同じ着地・時刻保持を確認します。
 
 ### 設定の保存
 
-視野角と音の設定は同一オリジンの `localStorage` に保存します。視野角キーは `lumen-pilgrimage:fov` です。範囲は40°〜95°、通常の既定値は60°、展望台は54°、商業アトリウムは42°、湖畔の広間は52°です。既定に戻すと保存値を削除します。
+通常画面の視野角、UI倍率と音の設定は同一オリジンの `localStorage` に保存します。視野角キーは `lumen-pilgrimage:fov` です。範囲は40°〜95°、通常の既定値は60°、展望台は54°、商業アトリウムは42°、湖畔の広間は52°です。既定に戻すと保存値を削除します。通常画面専用の値なので、XR中はヘッドセットの視野に作用せず理由付き不可になります。
 
-音の設定キーは `lumen-pilgrimage:sound` です。全体音量、環境音と歩行音のオン・オフ、種類別の音量を保存します。未指定のオン・オフは初回の操作まで保留し、音量は既定の100%を使います。保存値は読み込み時に項目ごとに検証します。BFCacheから復帰したページでも、保存値を読み直して表示と音響に反映します。ストレージを利用できないときは現在のページ内で設定できます。時間帯はURL、その他の操作状態はページ内で管理します。 [視野角の実装](../src/coast/CoastApp.ts) · [音の設定の実装](../src/coast/explorationSound.ts) · [探索ガイド](exploration.md)
+UI倍率キーは `lumen-pilgrimage:ui-scale` です。100・125・150・200%から選び、DOMの文字・余白・操作欄を拡大します。物理4K、CSS viewport、DPR、ブラウザーzoomと区別し、XRのCanvas寸法や文字の角度には適用しません。[利用者向け表示設定](exploration.md#視野角と描画)
+
+音の設定キーは `lumen-pilgrimage:sound` です。全体音量、環境音と歩行音のオン・オフ、種類別の音量を保存します。未指定のオン・オフは初回の操作まで保留し、音量は既定の100%を使います。保存値は読み込み時に項目ごとに検証します。BFCacheから復帰したページでも、保存値を読み直して表示と音響に反映します。ストレージを利用できないときは現在のページ内で設定できます。時間帯はURL、住戸の選択や設備の操作状態は現在のUI・ワールドinstanceで管理します。部屋・種類の選択はCloseとlocal設備の開閉をまたいで保ち、ワールドを作り直す際は新しいinstanceになります。 [視野角の実装](../src/coast/CoastApp.ts) · [音の設定の実装](../src/coast/explorationSound.ts) · [探索ガイド](exploration.md)
 
 起動時の描画品質は通常「軽量」です。PCVR用の `vr=pc` では「高品質」から始まり、選んだ品質は同じページでのワールド移動とVR終了後にも引き継ぎます。 [Windows PCVRの起動手順](verification.md#windows-pcvr)
 
@@ -75,13 +83,17 @@ XRでスティック等により身体位置を動かす際は、追跡された
 
 ### フレームと入力
 
-[CoastApp のフレーム処理](../src/coast/CoastApp.ts)は、最大0.05秒に制限した経過時間を使い、操作可能なときに移動を更新し、座席遷移、XRの移動と視点、仮想モニター、ワールド更新、UI同期、音響更新の順に処理します。最後に任意の `world.prepareRender` を呼んでからシーンを描画します。環境音・歩行音はボタン操作またはオン設定の復元で開始します。自動再生が保留された場合は、最初の有効なクリックやキー入力で再開を試みます。シーン側の動的表現は `update(elapsed, viewer)`、高コストな描画準備は `prepareRender(renderer, camera)`、時間帯と描画品質は `setTimeOfDay`／`setQuality` を入口に揃えます。ページが通常終了する `pagehide` 時にワールド、音響、操作、レンダラーを破棄します。ページがBFCacheに保持される場合はXRセッションを終了し、ページ状態を残します。仮想モニターの接続とメディアの扱いは[仮想モニター仕様](monitor.md#接続切断失敗時の状態)に従います。
+[CoastApp のフレーム処理](../src/coast/CoastApp.ts)は、最大0.05秒に制限した経過時間を使います。音声の実行状態と100ms刻みのUI tickを更新し、通常画面の移動、座席遷移、XRの移動と視点、モニター、ワールドの順に更新します。その視点を環境音へ渡し、任意の `world.prepareRender` を呼んでから描画します。操作やdomain通知でもUIを更新しますが、閉じた操作画面のcontrol DOMは同期しません。
 
-- **デスクトップ:** 文書が表示中でフォーカスを持ち、入力先がキャンバス・本文・ポインターロック中のキャンバスであれば、WASDなどのキー入力を読みます。操作パネル内のボタン・折りたたみ見出し・範囲スライダーも、ダイアログ外では平面移動キーを受け付けます。その他のボタン、リンク、フォーム、編集欄はキーボード移動を止めます。Cによるしゃがみ・潜水入力は通常の移動モード条件に従います。マウス視点はキャンバスのポインターロック中に限ります。T はファストトラベル、E はそのワールドが選んだ近接操作です。
-- **標準ゲームパッド:** 最初に見つかった接続済みの `standard` mapping を読み、左右スティックで移動と視点を操作します。入力のデッドゾーンは0.16です。Xbox配置のA/B/Yはジャンプまたは上昇、潜水または下降、飛行切替に使います。ゲームパッドの軸はキーボード入力に加算されます。
-- **WebXR:** [ImmersiveSession](../src/xr/ImmersiveSession.ts) がセッションを管理し、[CoastXR](../src/coast/CoastXR.ts) が全ワールド共通の移動基準と追跡中の視点を管理します。Touch の `xr-standard` 入力は左右の `XRInputSource` から読み、`CoastControls` の支持面・水位・壁・天井判定に渡します。頭の向きを基準に移動し、旋回は頭の位置を中心に30°ずつ行います。スティック移動では追跡視点のオフセットも衝突判定に含めます。ヘッドセットそのものを動かした分は追跡どおりに表示します。ワールド更新と空間音響のリスナーには同じ追跡視点を渡します。メニューでは通常の移動を止めます。グリップとピンチでのモニター配置は、モニターの表示中に扱います。 [操作表](exploration.md#meta-quest-3-で探索する) · [WebXRの模擬ブラウザー試験](../scripts/monitor-browser.test.mjs)
+環境音・歩行音は明示操作またはオン設定の復元で開始します。自動再生が保留された場合は、有効なクリックやキー入力で再開を試みます。準備APIがある音響は起動準備でContextだけを用意し、実際の再開とgraph・素材の開始を分けます。シーンの動的表現は `update(elapsed, viewer)`、描画準備は `prepareRender(renderer, camera)`、時間帯と品質は `setTimeOfDay`／`setQuality` を入口にします。
 
-デスクトップでは、仮想モニターの配置編集中に `blocksSceneInput` が有効になります。パネル表示中も文書にフォーカスがあり、配置編集をしていなければゲームパッドで移動できます。没入型VR中はXR入力に切り替わります。モニターを掴んでいる間、アプリのダイアログ中、座席の暗転中、ワールドの読み込み中は、VRの移動と近接操作を停止します。 [入力停止条件](../src/monitor/monitorView.ts) · [フレームゲート](../src/coast/CoastApp.ts)
+- **デスクトップ:** 文書が表示中でフォーカスを持ち、探索画面・本文・HUDなどに入力が戻っているときにWASDを読みます。入力欄と操作画面、配置編集、座席遷移、ワールド読込中は探索移動を止めます。マウス視点はキャンバスのポインターロック中に限ります。Tは「移動する」、Eはワールドが選ぶ近接操作です。Fは掴み・解放を優先し、対象がない場合に対応ワールドの飛行を切り替えます。
+- **標準ゲームパッド:** 最初に見つかった接続済みの `standard` mappingを読み、左右スティックで移動・視点を操作します。デッドゾーンは0.16です。Xbox配置のA/B/Yはジャンプまたは上昇、潜水または下降、飛行切替です。軸はキーボード入力へ加算し、共通UIが入力を所有する間は移動を止めます。
+- **WebXR:** [ImmersiveSession](../src/xr/ImmersiveSession.ts) がセッション、[CoastXR](../src/coast/CoastXR.ts) が移動基準と追跡視点を所有します。`xr-standard` の左右入力をControlsの支持面・水位・壁・天井判定へ渡します。頭の向きを基準に移動し、頭の位置を中心に30°ずつ旋回します。スティック移動では追跡視点のoffsetも衝突判定へ含め、物理的な頭部追跡は維持します。ワールドと音響には同じ視点を渡します。共通の操作画面中は移動・シーン掴みを止め、左右のrayとselectを操作パネルへ渡します。[操作表](exploration.md#meta-quest-3-で探索する) · [模擬入力試験](../scripts/monitor-browser.test.mjs)
+
+モニター配置は単一controllerのmodeを正本にします。通常画面ではdialogを閉じ、シーンと画面下の配置編集欄へ入力を渡して探索移動を止めます。Escape、完了、Backや別経路への移動でmodeを解除し、同じEscapeが戻ったdialogも閉じないようにします。XR中も操作パネルとシーンの入力を排他にします。モニターの掴み、座席の暗転、ワールドの読込など、各処理の停止条件を維持します。[視聴controller](../src/monitor/monitorView.ts) · [共通Host](../src/coast/ui/ExplorationUIHost.ts)
+
+通常終了の `pagehide` はワールド、音響、入力、レンダラーを破棄します。BFCacheへ保存される場合はXRを終了してページを残し、復帰時に音・湖畔の保存設定とURLを読み直します。[接続とメディアの終了条件](monitor.md#接続切断失敗時の状態)
 
 ### 近接インタラクション
 
@@ -91,8 +103,8 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 シーンごとの `label(position, facing)` が操作可能な対象を選び、画面ボタンまたはEキーで `invoke()` を呼び出します。ボタン表示は毎フレーム更新されます。距離・向き・建具の状態判定は各ワールドの実装が持ちます。
 
-- 住戸は引戸、室内ドア、障子、カーテン、照明、家電を距離と向きで選びます。設備を選ぶと住戸の操作パネルを開けます。[住戸の操作選択](../src/coast/world/residence/ResidenceWorld.ts) · [住戸ナビゲーションとドア](../src/coast/world/residence/residenceNavigation.ts) · [ドア状態](../src/coast/world/residence/residenceDoors.ts)
-- 映画館の出口扉と表示灯は館内の景観として残り、閉じた境界を保ちます。館外へ移動するときはファストトラベルから目的地を選びます。[映画館の出口・照明](../src/coast/world/cinema/cinemaFixtures.ts) · [映画館ナビゲーション](../src/coast/world/cinema/cinemaNavigation.ts)
+- 住戸は引戸、室内ドア、障子、カーテン、照明、家電を距離と向きで選びます。家電・水栓は共通の設備viewをlocal入口で開き、Closeだけで探索へ戻ります。扉・照明・カーテンなどの直接作用は、その場で一度実行します。遠隔の部屋選択は維持します。[住戸の操作選択](../src/coast/world/residence/ResidenceWorld.ts) · [住戸ナビゲーションとドア](../src/coast/world/residence/residenceNavigation.ts) · [ドア状態](../src/coast/world/residence/residenceDoors.ts)
+- 映画館の出口扉と表示灯は館内の景観として残り、閉じた境界を保ちます。館外へ移動するときは「操作」→「移動する」で目的地を選びます。[映画館の出口・照明](../src/coast/world/cinema/cinemaFixtures.ts) · [映画館ナビゲーション](../src/coast/world/cinema/cinemaNavigation.ts)
 
 ## ワールド別の設計・変更経路
 
@@ -149,7 +161,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [residencePlan.ts](../src/coast/world/residence/residencePlan.ts)の壁・開口・各室の平面を基準に、[residenceShell.ts](../src/coast/world/residence/residenceShell.ts)の建具と[residenceNavigation.ts](../src/coast/world/residence/residenceNavigation.ts)の歩行判定を作ります。[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)が都市、住戸躯体、家具、カーテン、照明、反射、近接操作を統合します。室内家具は通り抜けられます。壁・建具・手すり・バルコニー引戸は歩行、飛行、ジャンプ中の移動を止めます。室ごとの天井、開口の上端、バルコニーの上階スラブ下面で上昇を止めます。歩行速度は2.4 m/sです。
 
-主な着地点はリビング南窓、ホームシアター、玄関、主寝室、茶室、書斎です。寸法と納まりの現行正本は[70階住戸の設計資料](residence/residence-70f-design.md)と[70階住戸の平面・展開図PDF](residence/residence-70f-drawings.pdf)です。[50階住戸PDF](residence/residence-50f-drawings.pdf)は過去案の比較資料です。現行の受け入れ条件は70階住戸の設計資料を基準にします。設備・操作の案内は[探索ガイド](exploration.md)を参照してください。
+主な着地点はリビング南窓、ホームシアター、玄関、主寝室、茶室、書斎です。寸法と納まりの現行正本は[70階住戸の設計資料](residence/residence-70f-design.md)と[70階住戸の平面・展開図PDF](residence/residence-70f-drawings.pdf)です。[50階住戸PDF](residence/residence-50f-drawings.pdf)は過去案の比較資料です。現行の受け入れ条件は70階住戸の設計資料を基準にします。設備は「操作」→「設備を使う」で部屋・種類から選び、近接操作はEまたはXRの近接決定から開きます。localとremoteは同じcontrolを使います。[利用手順](exploration.md#都心の70階住戸) · [実section/control型](../src/coast/ResidenceControlTypes.ts)
 
 壁・戸・家具の変更では、図面、描画寸法、衝突判定、着地点、音響開口の状態を同じ平面で確認します。[住戸の移動・間取りテスト](../scripts/residence-navigation.test.mjs)、[住戸ブラウザーテスト](../scripts/residence-browser.test.mjs)、[住戸音響テスト](../scripts/residence-audio.test.mjs)が主な入口です。視線・街区寸法の詳細は設計資料を正本とします。
 
@@ -161,7 +173,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 側壁・後壁・天井のスピーカーと支持材への接近は、[筐体と取付の共通形状](cinema/cinema-speaker-mounts.md)を接触判定の基準にします。上部の[還気口・コファーの殻とダクト](cinema/cinema-ventilation.md)も描画と同じ体積で判定します。放射面の中心と向きは音響定義に合わせ、室全体の移動範囲を機器の高さで切り詰めません。飛行時の接触には、共通Controlsが頭部中心のYとクリアランスを渡す3D経路判定（[共通飛行の更新 #286](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/286)）が必要です。2引数の呼出しだけでは機器との接触を判定できません。静止中の1:1頭部追跡は通常移動の停止と区別し、その頭部から見える内側・上・裏面も検証します。対象版の統合と実動の確認範囲は[検証記録](cinema/cinema-reevaluation-verification.md)に記します。
 
-出口の扉と表示灯は館内の造作です。館外への移動はファストトラベルで行います。
+出口の扉と表示灯は館内の造作です。館外への移動は「操作」→「移動する」で行います。
 
 着地点は中段中央、前方中央、後方側席、車いす席です。中段中央（R09）の床高は3.25 mで、座位からの幕幅は水平約48°、幕中央への仰角は約9°です。後方側席（R20）の床高は7.39 mで、幕中央への仰角は約1.4°です。横通路の床高は前から0、2.80、5.655、7.39 mです。R08・R15の車いすスペースと左右の扉までは、横通路を通じて同じ高さの床でつながります。同一ワールド内の座席移動は[cinemaSeatTransition.ts](../src/coast/world/cinema/cinemaSeatTransition.ts)で画面を覆う遷移をはさみます。現行の寸法・配置は[基本設計PDF](cinema/cinema-floor-plan.pdf)、照明と音響の設計は[設計PDF](cinema/cinema-light-sound-design.pdf)を参照してください。
 
@@ -193,16 +205,18 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [広間](../src/coast/world/lake/lakeHall.ts)、[岩盆と石の環](../src/coast/world/lake/lakeBasin.ts)、[空と移流する雲](../src/coast/world/lake/lakeSky.ts)、[水面と水底](../src/coast/world/lake/lakeWater.ts)、[鳥と魚](../src/coast/world/lake/lakeWildlife.ts)を別々に編集できます。水面は通常画面で空と外の地形を縮小鏡映し、ヘッドセットの描画では各視点から方向を求めて反射を近似します。
 
-湖畔専用の設定は `lumen-pilgrimage:lake-settings` に保存します。布団と灯籠は既定で収納し、月は既定で表示します。太陽と月の方位・高度は時間帯ごとに保持し、対応する空、照明と水面反射へ適用します。月を隠すと円盤と反射が消え、夜の基礎照明は継続します。 [設定の実装](../src/coast/world/lake/lakeSettings.ts)
+湖畔専用の操作は「音・環境を整える」→「太陽と月」「湖畔の設置物と演奏」から開きます。設定は `lumen-pilgrimage:lake-settings` に保存します。布団と灯籠は既定で収納し、月は既定で表示します。太陽と月の方位・高度は時間帯ごとに保持し、対応する空、照明と水面反射へ適用します。月を隠すと円盤と反射が消え、夜の基礎照明は継続します。 [設定の実装](../src/coast/world/lake/lakeSettings.ts)
 
 [音響](../src/coast/world/lake/lakeAudio.ts)は水と鳥の距離、固定ガラスの遮蔽と両端の換気ルーバーを参照します。床の位置から畳と板の足音を選びます。形や寸法の根拠と確認条件は [湖畔の広間の設計](lake/lake-hall-design.md) にまとめています。
 
 ## 共通の変更経路
 
-- 起動先、到着ID、時間帯の引き継ぎは [explorationRoute.ts](../src/coast/explorationRoute.ts)、[main.ts](../src/main.ts)、[CoastApp.ts](../src/coast/CoastApp.ts)、[coastDestinations.ts](../src/coast/coastDestinations.ts)、[CoastTravelPanel.ts](../src/coast/CoastTravelPanel.ts)を追います。別ワールドへ座標を直渡しせず、移動先IDと時刻をURLへ渡します。[海岸・展望台のブラウザーテスト](../scripts/coast-browser.test.mjs)にURLと描画時刻の既存例があります。
-- [ルート判断と着地点検索の単体テスト](../scripts/exploration-route.test.mjs)は未知のワールドを海岸へ戻す判断と、未登録・他ワールドの `place` が着地点に解決されないことを確認します。このテストは純粋な選択と検索を対象とし、無効な `place` でブラウザー起動した際に `CoastApp` が `navigation.spawn` へ着地する画面挙動は確認しません。既存の[ブラウザーテスト](../scripts/coast-browser.test.mjs)は `scene=expedition` の旧URLと通常のURL・時刻保持を確認します。
-- 移動入力、フォーカス、移動の解除は [CoastControls.ts](../src/coast/CoastControls.ts)、[CoastApp.ts](../src/coast/CoastApp.ts)、[CoastTravelPanel.ts](../src/coast/CoastTravelPanel.ts)を追います。モニター表示・VRとの競合条件は[monitorView.ts](../src/monitor/monitorView.ts)と[monitorXR.ts](../src/monitor/monitorXR.ts)も確認します。[操作単体テスト](../scripts/coast-controls.test.mjs)と[WebXR模擬入力テスト](../scripts/monitor-xr.test.mjs)があります。
+- 起動先、到着ID、時間帯の引き継ぎは [explorationRoute.ts](../src/coast/explorationRoute.ts)、[main.ts](../src/main.ts)、[CoastApp.ts](../src/coast/CoastApp.ts)、[coastDestinations.ts](../src/coast/coastDestinations.ts)、[ExplorationViews.ts](../src/coast/ui/ExplorationViews.ts)を追います。別ワールドへ座標を直渡しせず、移動先IDと時刻をURLへ渡します。[海岸・展望台のブラウザーテスト](../scripts/coast-browser.test.mjs)にURLと描画時刻の既存例があります。
+- [ルート判断と着地点検索の単体テスト](../scripts/exploration-route.test.mjs)は未知のワールドを海岸へ戻す判断と、未登録・他ワールドの `place` が着地点に解決されないことを確認します。このテストは純粋な選択と検索を対象とし、無効な `place` でブラウザー起動した際に `CoastApp` が既定着地点へ移る画面挙動は確認しません。既存の[ブラウザーテスト](../scripts/coast-browser.test.mjs)は `scene=expedition` の旧URLと通常のURL・時刻保持を確認します。
+- 移動入力、フォーカス、移動の解除は [CoastControls.ts](../src/coast/CoastControls.ts)、[CoastApp.ts](../src/coast/CoastApp.ts)、[ExplorationUIHost.ts](../src/coast/ui/ExplorationUIHost.ts)と[共通dispatch](../src/coast/ui/ExplorationDispatch.ts)を追います。モニター表示・VRとの競合条件は[monitorView.ts](../src/monitor/monitorView.ts)と[monitorXR.ts](../src/monitor/monitorXR.ts)も確認します。[操作単体テスト](../scripts/coast-controls.test.mjs)と[WebXR模擬入力テスト](../scripts/monitor-xr.test.mjs)があります。
 - 時刻、照明、音響、フレーム更新の接続は [CoastApp.ts](../src/coast/CoastApp.ts)から各 `*World.ts`、[CoastAudio.ts](../src/coast/CoastAudio.ts)へ追います。地形・住戸・映画館の編集先と専用テストは、以下の各ワールド節にまとめています。
+
+実commandとview候補、scene専用入力、機微readonlyの対応は[操作台帳](interaction-catalog.json)から追えます。これは現在のsource定義と登録IDの閉包です。操作の成功、初見での理解、4K判読性、物理HMD・音質・性能の確認結果は[検証手順](verification.md)で分けて扱います。
 
 ### 単体テスト
 

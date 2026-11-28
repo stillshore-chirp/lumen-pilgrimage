@@ -5,6 +5,7 @@ import {
   SRGBColorSpace, TextureLoader, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import type { DesktopGrabTarget } from '../../DesktopGrab';
+import type { UICatalogEntry } from '../../ui/ExplorationCommands';
 import { setGrabWorldPosition } from '../../floorGrabPosition';
 import { beginLakeHallAssembly } from './lakeHallGeometry';
 import { LAKE_TABLE } from './lakeLayout';
@@ -15,6 +16,19 @@ const shadeBottom = .051;
 const shadeTop = .402;
 const flameY = .205;
 const yaw = -.14;
+const lakeAndonGrabDefinition = { id: 'lake.andon', label: '行灯', reach: 2.25 } as const;
+
+/** Describe the declared grab target without building it or reading its state. */
+export function describeLakeAndonGrabOperations(): UICatalogEntry[] {
+  const { id, reach } = lakeAndonGrabDefinition;
+  const operationId = `${id}.grab`;
+  return [{ id: operationId, kind: 'scene-input', surface: 'scene-input', invokes: true,
+    featureBindings: [{ featureId: operationId }], adapter: 'LakeAndon',
+    source: 'src/coast/world/lake/lakeAndon.ts#lakeAndonGrabDefinition', routes: [],
+    sceneInteraction: { targetId: id, trigger: 'grab', effect: { kind: 'direct' },
+      reach: { metric: 'ray-distance', maxDistance: reach, conditions: [] },
+      selection: { scope: 'source-group', policy: 'nearest' } } }];
+}
 
 function makePaperMaps() {
   const size = 128;
@@ -177,9 +191,8 @@ export function buildLakeAndon(parent: Group, arrangementBounds: Box3, getFutonB
 
   return {
     grabTarget: {
-      label: '行灯',
+      ...lakeAndonGrabDefinition,
       object: root,
-      reach: 2.25,
       xrGripAnchor: bend.getPoint(0.5),
       available: () => root.visible,
       hitDistance(ray) {
