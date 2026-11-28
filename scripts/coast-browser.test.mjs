@@ -90,13 +90,24 @@ async function sampleRendering(page, quality) {
 function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps = false } = {}) {
   const probe = {
     context: null, analyser: null, panners: [], pannerTargets: new WeakMap(), delays: [], pad: null,
-    decoded: 0, contexts: 0, resumeGestures: [],
+    decoded: 0, contexts: 0, resumeGestures: [], graphNodes: 0, graphConnections: 0, sourceStarts: 0, audioFetches: 0,
   };
   window.coastProbe = probe;
   probe.peak = () => {
     const signal = new Float32Array(probe.analyser.fftSize);
     probe.analyser.getFloatTimeDomainData(signal);
     return Math.max(...signal.map(Math.abs));
+  };
+  const fetch = window.fetch;
+  window.fetch = function (input, ...args) {
+    const address = input instanceof Request ? input.url : String(input);
+    if (new URL(address, location.href).pathname.startsWith('/coast-audio/')) probe.audioFetches++;
+    return fetch.call(this, input, ...args);
+  };
+  const nativeSourceStart = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    probe.sourceStarts++;
+    return nativeSourceStart.apply(this, args);
   };
   if (measureFootsteps) {
     const start = AudioBufferSourceNode.prototype.start;
@@ -168,12 +179,17 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
       this.testSuspended = false;
       this.releaseResume?.();
     }
+    createGain() { probe.graphNodes++; return super.createGain(); }
+    createBiquadFilter() { probe.graphNodes++; return super.createBiquadFilter(); }
+    createBufferSource() { probe.graphNodes++; return super.createBufferSource(); }
     createPanner() {
+      probe.graphNodes++;
       const panner = super.createPanner();
       probe.panners.push(panner);
       return panner;
     }
     createDelay(...args) {
+      probe.graphNodes++;
       const delay = super.createDelay(...args);
       probe.delays.push(delay);
       return delay;
@@ -185,6 +201,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
     }
   };
   AudioNode.prototype.connect = function (destination, ...args) {
+    if (this.context === probe.context) probe.graphConnections++;
     if (destination === probe.context?.destination) {
       connect.call(this, probe.analyser);
     }
@@ -194,6 +211,20 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
   Object.defineProperty(navigator, 'getGamepads', {
     value: () => [probe.pad, null, null, null],
   });
+}
+
+async function expectUnusedPreparedAudio(page) {
+  await page.waitForFunction(() => window.coastProbe.context?.state === 'suspended');
+  const unused = await page.evaluate(() => {
+    const probe = window.coastProbe;
+    return { contexts: probe.contexts, state: probe.context.state, peak: probe.peak(),
+      graphNodes: probe.graphNodes, graphConnections: probe.graphConnections,
+      sourceStarts: probe.sourceStarts, decoded: probe.decoded, audioFetches: probe.audioFetches,
+      resumeCalls: probe.resumeGestures.length };
+  });
+  assert.deepEqual(unused, { contexts: 1, state: 'suspended', peak: 0, graphNodes: 0,
+    graphConnections: 0, sourceStarts: 0, decoded: 0, audioFetches: 0, resumeCalls: 0 },
+  'Unused audio preparation stays suspended and silent without beginning its graph, assets, sources or resume');
 }
 
 function installProjectionProbe() {
@@ -327,7 +358,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await openView(page, 'preferences.display');
     assert.equal(await quality.inputValue(), 'light');
     await closeWorkspace(page);
-    assert.equal(await page.evaluate(() => window.coastProbe.context), null);
+    await expectUnusedPreparedAudio(page);
     const fonts = await page.evaluate(() =>
       ['.exploration-world', '[data-ui-movement]', '[data-ui-entry]']
         .map(selector => Number.parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)));
@@ -338,7 +369,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
 
     await openView(page, 'environment.sound');
     const audioToggle = uiControl(workspace(page), 'settings.sound.environment');
-    const audioRetry = page.getByRole('button', { name: '音声を再開' });
+    const audioRetry = uiControl(workspace(page), 'settings.sound.resume');
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
     let failWaveOnce = true;
     let releaseWaveFailure;
@@ -636,7 +667,7 @@ test('sound settings align and follow fast travel without starting audio on a fr
     await steps.press('ArrowLeft');
     await birds.press('Home');
     assert.equal(await volume.getAttribute('aria-valuetext'), '300%');
-    assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
+    await expectUnusedPreparedAudio(page);
     await toggleSound(page, 'environment', { close: false, from: false });
     await expectSoundState(page, 'environment', true);
     await toggleSound(page, 'footsteps', { close: false, from: true });
@@ -670,7 +701,8 @@ test('sound settings align and follow fast travel without starting audio on a fr
       assert.equal(await steps.inputValue(), '99');
       assert.equal(await uiControl(shell, 'settings.sound.environment').getAttribute('aria-pressed'), 'false');
       assert.equal(await uiControl(shell, 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
-      assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
+      if (world === 'coast') await expectUnusedPreparedAudio(page);
+      else assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
     }
     await toggleSound(page, 'footsteps', { close: false, from: false });
     await expectSoundState(page, 'footsteps', true);
@@ -847,7 +879,7 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
     const master = page.getByRole('slider', { name: '全体音量' });
     const footsteps = page.getByRole('slider', { name: '歩行音' });
     const water = page.getByRole('slider', { name: '水音' });
-    const retry = page.getByRole('button', { name: '音声を再開' });
+    const retry = uiControl(workspace(page), 'settings.sound.resume');
 
     async function restore(change) {
       await page.evaluate(change => {
@@ -988,16 +1020,23 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await canvas.waitFor();
   }
 
-  async function walkWithFocus(key, focused) {
+  async function walkWithFocus(key, focused, modal = true) {
+    assert.equal(await dialog.isVisible(), modal, 'Movement ownership follows the actual workspace state');
     await focused.focus();
     const start = await page.evaluate(audioPosition);
     await page.keyboard.down(key);
     try {
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const blocked = await page.evaluate(audioPosition);
-      assert.deepEqual([blocked.x, blocked.z], [start.x, start.z], 'Focused task controls exclude scene movement');
+      if (modal) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const blocked = await page.evaluate(audioPosition);
+        assert.deepEqual([blocked.x, blocked.z], [start.x, start.z], 'Focused task controls exclude scene movement');
+      } else await page.waitForFunction(({ x, z }) => {
+        const listener = window.coastProbe.context.listener;
+        return Math.hypot(listener.positionX.value - x, listener.positionZ.value - z) > .2;
+      }, start);
     } finally { await page.keyboard.up(key); }
     assert.equal(await focused.evaluate(node => document.activeElement === node && document.pointerLockElement === null), true);
+    if (!modal) return;
     await closeWorkspace(page);
     await canvas.focus();
     await page.keyboard.down(key);
@@ -1080,7 +1119,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
       const resumed = await page.evaluate(audioPosition);
       assert.deepEqual([resumed.x, resumed.z], [paused.x, paused.z]);
     } finally { await page.keyboard.up('w'); }
-    await walkWithFocus('a', travel);
+    await walkWithFocus('a', travel, false);
 
     await openView(page, 'preferences.controls');
     await flight.click();

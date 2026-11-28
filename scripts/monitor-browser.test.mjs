@@ -1,3 +1,4 @@
+import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -40,114 +41,7 @@ test('the independent XR color probe preserves measured and unavailable results'
   await runXRColorProbeBrowserTests(t, { browser, url, screenshotDirectory });
 });
 
-function installSyntheticCapture() {
-  // Only the browser picker is substituted. The canvas and oscillator produce native media tracks.
-  const fixture = { mode: 'audio-video', streams: [] };
-  window.captureFixture = fixture;
-  const nativeConstraints = navigator.mediaDevices.getSupportedConstraints.bind(navigator.mediaDevices);
-  Object.defineProperty(navigator.mediaDevices, 'getSupportedConstraints', {
-    value: () => ({ ...nativeConstraints(), displaySurface: true, suppressLocalAudioPlayback: true }),
-  });
-  Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', {
-    value: async options => {
-      if (fixture.mode === 'denied') throw new DOMException('', 'NotAllowedError');
-      const mode = fixture.mode;
-      fixture.activeGesture = navigator.userActivation.isActive;
 
-      const canvas = document.createElement('canvas');
-      canvas.width = fixture.width ?? (mode === 'video-only' ? 180 : 320);
-      canvas.height = fixture.height ?? (mode === 'video-only' ? 320 : 180);
-      const context = canvas.getContext('2d');
-      let frame = 0;
-      const draw = () => {
-        if (fixture.cinemaFrame) {
-          const left = fixture.cinemaFrame === 'warm-left';
-          const dark = fixture.cinemaFrame === 'black';
-          context.fillStyle = dark ? '#000' : left ? '#e9ad73' : '#344d77';
-          context.fillRect(0, 0, canvas.width / 2, canvas.height);
-          context.fillStyle = dark ? '#000' : left ? '#344d77' : '#e9ad73';
-          context.fillRect(canvas.width / 2, 0, canvas.width / 2, canvas.height);
-          return;
-        }
-        context.fillStyle = '#ff00d8';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.fillStyle = '#00e68c';
-        context.fillRect((fixture.frameRate ? performance.now() * 0.12 : frame++ * 8) % canvas.width, 12, 18, 22);
-      };
-      draw();
-      const stream = canvas.captureStream(fixture.frameRate ?? 15);
-      const videoTrack = stream.getVideoTracks()[0];
-      if (mode === 'tab-audio-video') {
-        const settings = videoTrack.getSettings();
-        Object.defineProperty(videoTrack, 'getSettings', { value: () => ({ ...settings, displaySurface: 'browser' }) });
-      }
-      if (fixture.frameRate) {
-        let next = performance.now();
-        const period = 1000 / fixture.frameRate;
-        const paintTimes = [];
-        fixture.paintTimes = paintTimes;
-        const paint = now => {
-          if (videoTrack.readyState === 'ended') return;
-          if (now >= next - .5) {
-            draw();
-            paintTimes.push(now);
-            if (paintTimes.length > 512) paintTimes.shift();
-            next += period;
-            if (now - next > period) next = now + period;
-          }
-          requestAnimationFrame(paint);
-        };
-        requestAnimationFrame(paint);
-      } else {
-        const timer = setInterval(() => {
-          if (videoTrack.readyState === 'ended') clearInterval(timer);
-          else draw();
-        }, 55);
-      }
-      fixture.streams.push(stream);
-      fixture.options = options;
-
-      if (mode === 'audio-video' || mode === 'tab-audio-video') {
-        const audio = new AudioContext();
-        const gain = audio.createGain();
-        gain.gain.value = 0.2;
-        const oscillator = audio.createOscillator();
-        oscillator.frequency.value = 720;
-        const output = audio.createMediaStreamDestination();
-        oscillator.connect(gain).connect(output);
-        oscillator.start();
-        await audio.resume();
-        const track = output.stream.getAudioTracks()[0];
-        if (mode === 'tab-audio-video') {
-          const settings = track.getSettings();
-          const suppressed = options.audio.suppressLocalAudioPlayback === true;
-          Object.defineProperty(track, 'getSettings', { value: () => ({ ...settings, suppressLocalAudioPlayback: suppressed }) });
-        }
-        stream.addTrack(track);
-        const cleanup = setInterval(() => {
-          if (track.readyState !== 'ended') return;
-          clearInterval(cleanup);
-          oscillator.stop();
-          void audio.close();
-        }, 100);
-      }
-      if (mode === 'held') await new Promise(resolve => { fixture.resolveCapture = resolve; });
-      return stream;
-    },
-  });
-}
-
-function observePeers() {
-  const NativePeer = window.RTCPeerConnection;
-  const peers = [];
-  window.monitorPeers = peers;
-  window.RTCPeerConnection = class extends NativePeer {
-    constructor(...args) {
-      super(...args);
-      peers.push(this);
-    }
-  };
-}
 
 function observeAudio() {
   const NativeContext = window.AudioContext;
@@ -363,58 +257,23 @@ function button(page, name) {
   return page.getByRole('button', { name, exact: true });
 }
 
-async function requestPairing(sender, viewer) {
-  const previousSenderPeers = await sender.evaluate(() => window.monitorPeers.length);
-  const previousViewerPeers = await viewer.evaluate(() => window.monitorPeers.length);
-  await button(sender, '共有する画面を選ぶ').click();
-  await sender.waitForFunction(() => Boolean(document.querySelector('[data-monitor-pair-code]')?.textContent));
-  const pairCode = await sender.evaluate(() => document.querySelector('[data-monitor-pair-code]')?.textContent);
-  assert.ok(pairCode?.trim(), 'a fresh pairing code is available');
-
-  await openView(viewer, 'watch.source');
-  const input = uiControl(workspace(viewer), 'monitor.connect.code');
-  await input.waitFor();
-  // Keep temporary pairing credentials out of assertion output and action logs.
-  await input.evaluate((node, value) => {
-    node.value = value.trim();
-    node.dispatchEvent(new Event('input', { bubbles: true }));
-  }, pairCode);
-  await workspace(viewer).locator('[data-ui-submit="monitor.connect.code"]').click();
-  await button(sender, 'この視聴先を許可').waitFor();
-
-  await viewer.waitForFunction(() => Boolean(document.querySelector('[data-ui-control="monitor.connection.verification"]')?.textContent));
-  const verification = await sender.evaluate(() => document.querySelector('[data-monitor-verification]')?.textContent?.trim());
-  const confirmed = await viewer.evaluate(value =>
-    document.querySelector('[data-ui-control="monitor.connection.verification"]')?.textContent?.trim() === value, verification);
-  assert.ok(verification && confirmed,
-    'the sender and viewer display the same verification number');
-  assert.equal(await sender.evaluate(() => window.monitorPeers.length), previousSenderPeers);
-  assert.equal(await viewer.evaluate(() => window.monitorPeers.length), previousViewerPeers);
-  assert.equal(await viewer.locator(videoSelector).evaluate(video => video.srcObject), null);
+async function xrStatus(page) {
+  const control = uiControl(page, 'xr.session.entry');
+  const messages = control.locator('..').locator('[role="status"][aria-live="polite"]');
+  await messages.waitFor({ state: 'visible' });
+  assert.equal(await messages.count(), 1, 'The actual VR control row exposes one polite live status');
+  assert.equal(await messages.getAttribute('aria-atomic'), 'true');
+  assert.deepEqual(await control.evaluate(node => {
+    const ids = (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    const region = node.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]');
+    return { descriptions: ids.length, distinct: new Set(ids).size === ids.length,
+      associated: ids.every(id => region.contains(document.getElementById(id))) };
+  }), { descriptions: 2, distinct: true, associated: true },
+  'Both native descriptions remain associated with the single user-visible VR status region');
+  return messages;
 }
 
-async function waitForVideo(viewer, expectedAudioTracks, dimensions = [320, 180]) {
-  await viewer.waitForFunction(({ selector, expectedAudioTracks }) => {
-    const video = document.querySelector(selector);
-    return video?.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.currentTime > 0.15
-      && video.getVideoPlaybackQuality().totalVideoFrames > 1
-      && video.srcObject?.getAudioTracks().length === expectedAudioTracks;
-  }, { selector: videoSelector, expectedAudioTracks });
-  const playback = await viewer.locator(videoSelector).evaluate(video => ({
-    width: video.videoWidth,
-    height: video.videoHeight,
-    muted: video.muted,
-    playsInline: video.playsInline,
-    frames: video.getVideoPlaybackQuality().totalVideoFrames,
-  }));
-  if (dimensions) {
-    assert.equal(playback.width, dimensions[0]);
-    assert.equal(playback.height, dimensions[1]);
-  }
-  assert.equal(playback.muted, true);
-  assert.equal(playback.playsInline, true);
-  assert.ok(playback.frames > 1, 'Chrome decoded successive native WebRTC video frames');
-}
+
 
 async function assertWorldLightingKeepsPlayback(viewer) {
   const lighting = await openView(viewer, 'environment.lighting');
@@ -441,10 +300,26 @@ async function assertWorldLightingKeepsPlayback(viewer) {
 }
 
 async function screenPixels(viewer, file) {
-  const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
-  // Measure only what the scene renders. Controls can overlap the projected monitor.
-  const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
-  return viewer.evaluate(async encoded => {
+  const restoreView = await workspace(viewer).isVisible() ? await currentView(viewer) : undefined;
+  const media = await viewer.evaluateHandle(selector => {
+    const video = document.querySelector(selector);
+    return { video, stream: video.srcObject, tracks: video.srcObject?.getTracks() ?? [], peers: window.monitorPeers.slice() };
+  }, videoSelector);
+  try {
+    if (restoreView) await closeWorkspace(viewer);
+    const path = screenshotDirectory && file ? join(screenshotDirectory, `${file}.png`) : undefined;
+    // The public Close returns to unobstructed scenery. A nonmodal placement bar
+    // stays active; only its ordinary overlay is omitted from the scene sample.
+    const screenshot = await viewer.screenshot({ path, style: '.coast-ui { visibility: hidden !important }' });
+    assert.equal(await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return video === before.video && video.srcObject === before.stream
+        && window.monitorPeers.length === before.peers.length
+        && before.peers.every((peer, index) => window.monitorPeers[index] === peer)
+        && (!before.stream || before.tracks.length === before.stream.getTracks().length
+          && before.tracks.every(track => before.stream.getTracks().includes(track) && track.readyState === 'live'));
+    }, videoSelector), true, 'Closing only the viewing task preserves its video, peer, stream and live tracks');
+    return await viewer.evaluate(async encoded => {
     const binary = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([binary], { type: 'image/png' }));
     const { width, height } = bitmap;
@@ -473,6 +348,10 @@ async function screenPixels(viewer, file) {
     }
     return { count, width: right - left, height: bottom - top, x: (left + right) / 2, y: (top + bottom) / 2 };
   }, screenshot.toString('base64'));
+  } finally {
+    await media.dispose();
+    if (restoreView) await openView(viewer, restoreView);
+  }
 }
 
 async function drag(viewer, point, dx, dy) {
@@ -905,7 +784,8 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     const audible = () => window.monitorSound.read().some(context => context.hasStream && context.peak > .001 && context.state === 'running');
     await viewer.waitForFunction(audible);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    await openView(viewer, 'watch.source');
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
     await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await openView(viewer, 'watch.sound');
@@ -1561,7 +1441,8 @@ test('picker denial, rejected pairing, video-only restart and viewer disconnect 
     const portrait = await screenPixels(viewer);
     assert.ok(portrait.count > 1_000 && Math.abs(portrait.width / portrait.height - 9 / 16) < 0.1,
       'portrait video fits the monitor without stretching');
-    await openView(viewer, 'watch.source');
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
     await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await sender.waitForFunction(() => window.captureFixture.streams[1].getTracks().every(track => track.readyState === 'ended'));
@@ -1646,9 +1527,10 @@ test('a secure browser without immersive support labels VR as unavailable and ke
     });
     await page.goto(url.href);
     await openView(page, 'preferences.xr');
-    const vr = uiControl(page, 'xr.session.entry').and(button(page, 'VR非対応'));
+    const vr = uiControl(page, 'xr.session.entry');
     await vr.waitFor();
     assert.equal(await vr.isDisabled(), true);
+    assert.equal(await vr.textContent(), 'VRを開始');
     assert.match(await workspace(page).locator('[data-ui-reason="xr.session.entry"]').textContent(), /没入型VRを利用できません/);
     await closeWorkspace(page);
     await button(page, '見回す').click();
@@ -1670,7 +1552,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     await toggleSound(page, 'environment', { close: false, from: false });
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
     await requestXR(page);
-    await page.locator('[data-ui-command-status="xr.session.entry"]').filter({ hasText: 'VRを開始できませんでした' }).waitFor();
+    await (await xrStatus(page)).filter({ hasText: 'VRを開始できませんでした' }).waitFor();
     assert.equal(await page.locator(videoSelector).count(), 0);
     await requestXR(page);
     await page.waitForFunction(() => Boolean(window.xrFixture.eyePoses[320]) && window.xrFixture.frames > 4);
@@ -1814,6 +1696,8 @@ test('XR quality adjusts both layer types and survives travel and desktop return
       await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'settings.quality:light' && target.selected));
       await selectXRTarget(page, 'settings.quality:high');
       await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'settings.quality:high' && target.selected));
+      await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'high'
+        && !document.querySelector('.coast-ui')?.dataset.uiPendingQuality);
       assert.deepEqual(await foveation(), { value: .25, scale: 1 }, layer);
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
       if (layer === 'projection') {
@@ -1879,10 +1763,10 @@ test('the residence prepares the first interior view before starting projection 
       await page.addInitScript(observeShaderPreparation, true);
       await page.goto(new URL(`?world=residence&place=living-window&time=${time}`, url).href);
       await openView(page, 'preferences.xr');
-      const entry = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
+      const entry = uiControl(page, 'xr.session.entry');
       await page.waitForFunction(() => window.shaderPreparation.polls > 0);
       assert.equal(await entry.isDisabled(), true);
-      assert.equal(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), 'VRの描画を準備しています。');
+      assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
       await setQuality(page, 'high');
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -1934,7 +1818,7 @@ test('the residence prepares the first projection XR turn without parallel shade
     await page.addInitScript(observeShaderPreparation, false);
     await page.goto(new URL('?world=residence&place=living-window&time=night', url).href);
     await openView(page, 'preferences.xr');
-      const entry = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
+      const entry = uiControl(page, 'xr.session.entry');
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
     // The fallback may finish before the visitor opens this task; click waits for its real preparation gate.
     await entry.click();
@@ -1965,7 +1849,7 @@ async function exposeResidencePreparationReset(page) {
     const source = await response.text();
     const prepare = 'this.world.prepareRender?.(';
     assert.equal(source.split(prepare).length - 1, 1, 'The preparation reset fixture needs one render hook');
-    const hook = 'window.resetResidenceShaderPreparation??=(()=>{this.residenceShaders.reset();this.syncXRStatus()}),';
+    const hook = 'window.resetResidenceShaderPreparation??=(()=>{this.residenceShaders.reset();this.uiHost.refresh()}),';
     await route.fulfill({ response, body: source.replace(prepare, hook + prepare) });
   });
 }
@@ -1980,7 +1864,7 @@ test('residence shader timeout and completion errors require preparation retry b
       await page.goto(new URL('?world=residence&place=living-window&time=night', url).href);
       await openView(page, 'preferences.xr');
       await button(page, '描画準備をやり直す').waitFor();
-      assert.match(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), /描画を準備できませんでした/);
+      assert.match(await (await xrStatus(page)).textContent(), /描画を準備できませんでした/);
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
       await setQuality(page, 'high');
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -2014,7 +1898,7 @@ test('residence preparation gates a denied XR retry while preserving the active 
     await page.goto(new URL('?world=residence&place=living-window&time=day', url).href);
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
     await requestXR(page);
-    await page.locator('[data-ui-command-status="xr.session.entry"]').filter({ hasText: /機器の接続と許可/ }).waitFor();
+    await (await xrStatus(page)).filter({ hasText: /機器の接続と許可/ }).waitFor();
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
 
     const waiting = await page.evaluate(() => {
@@ -2022,13 +1906,13 @@ test('residence preparation gates a denied XR retry while preserving the active 
       window.resetResidenceShaderPreparation();
       const entry = document.querySelector('[data-ui-control="xr.session.entry"]');
       return { disabled: entry.disabled, label: entry.textContent,
-        status: document.querySelector('[data-ui-command-status="xr.session.entry"]').textContent };
+        status: entry.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]').textContent };
     });
-    assert.deepEqual(waiting, { disabled: true, label: 'VRを開始', status: 'VRの描画を準備しています。' });
+    assert.deepEqual(waiting, { disabled: true, label: 'VRの描画を準備中', status: 'VRの描画を準備しています。' });
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
     await page.evaluate(() => { window.shaderPreparation.allow = true; });
     await page.waitForFunction(() => !document.querySelector('[data-ui-control="xr.session.entry"]').disabled);
-    assert.match(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), /機器の接続と許可/,
+    assert.match(await (await xrStatus(page)).textContent(), /機器の接続と許可/,
       'The session-start failure remains distinct from preparation failure');
     await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
@@ -2269,7 +2153,8 @@ test('a transient signaling poll failure leaves one established WebRTC session r
     await waitForVideo(viewer, 1);
     assert.deepEqual(await viewer.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['closed', 'connected']);
     assert.deepEqual(await sender.evaluate(() => window.monitorPeers.map(peer => peer.connectionState)), ['closed', 'connected']);
-    await openView(viewer, 'watch.source');
+    await openPurpose(viewer, 'watch');
+    await requireView(viewer, 'watch.session');
     await uiControl(viewer, 'monitor.disconnect').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     await sender.waitForFunction(() => window.captureFixture.streams[1].getTracks().every(track => track.readyState === 'ended'));
@@ -2362,7 +2247,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     await openView(page, 'preferences.xr');
     const recheck = uiControl(page, 'xr.session.entry').and(button(page, 'VRの接続を再確認'));
     const startVR = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
-    const vrStatus = page.locator('[data-ui-command-status="xr.session.entry"]');
+    const vrStatus = (await xrStatus(page));
     const canvas = page.locator('.coast-view');
     await recheck.waitFor();
     assert.match(await vrStatus.textContent(), /Meta Horizon Link.*OpenXR/);
@@ -2469,12 +2354,12 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await page.waitForFunction(() => window.shaderPreparation.polls > 0);
     await openView(page, 'preferences.xr');
     assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
-    assert.equal(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), 'VRの描画を準備しています。');
+    assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
 
     await page.evaluate(() => { window.shaderPreparation.throwCompletion = true; });
     await button(page, '描画準備をやり直す').waitFor();
-    assert.match(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), /描画を準備できませんでした/);
+    assert.match(await (await xrStatus(page)).textContent(), /描画を準備できませんでした/);
     await page.evaluate(() => {
       window.shaderPreparation.throwCompletion = false;
       window.shaderPreparation.allow = true;
@@ -2484,7 +2369,7 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0,
       'Reconnection and preparation retry must not start XR');
     await requestXR(page);
-    await page.locator('[data-ui-command-status="xr.session.entry"]').filter({ hasText: /VRを開始できませんでした.*Meta Horizon Link/ }).waitFor();
+    await (await xrStatus(page)).filter({ hasText: /VRを開始できませんでした.*Meta Horizon Link/ }).waitFor();
     await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
     assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), .25);
@@ -2499,7 +2384,7 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     await openView(page, 'preferences.xr');
     assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
-    assert.equal(await page.locator('[data-ui-command-status="xr.session.entry"]').textContent(), 'VRの描画を準備しています。');
+    assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
     assert.deepEqual(await page.evaluate(() => window.xrFixture.activations), [true, true]);
   } finally {
     await page.close();
@@ -2560,7 +2445,7 @@ async function measurePipelinePage(page) {
     const details = page.locator('details').filter({ has: page.locator('[data-monitor-measure-video]') });
     if (!(await details.evaluate(node => node.open))) await details.locator('summary').click();
   } else {
-    await openView(page, 'watch.source');
+    await openPurpose(page, 'watch');
     await requireView(page, 'watch.session');
   }
   const selectors = sender

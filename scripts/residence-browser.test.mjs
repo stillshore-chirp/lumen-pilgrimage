@@ -448,7 +448,7 @@ async function exposeResidenceScene(page) {
     const prepare = 'this.world.prepareRender?.(';
     assert.ok(source.includes(prepare), 'The residence test hook requires exploration render preparation');
     const hook = 'window.residenceProbe.scene=this.world.scene,'
-      + 'window.residenceProbe.controls=this.residenceControls,'
+      + 'window.residenceProbe.controls=this.views.context.sections,'
       + (evidence?.spatialCase ? '' : 'window.residenceProbe.relocate??=(pose=>this.controls.relocate(pose)),');
     const body = source.replace(prepare, hook + prepare);
     if (evidence) evidence.observationBundle = { path, sha256: sha256(body),
@@ -987,11 +987,11 @@ test('the residence menu opens individual controls and keeps remote and wall con
   await roomChoice.selectOption('LD');
   await requireView(page, 'equipment.devices');
   await uiControl(directory, 'residence.remote.category').selectOption('lighting');
-  assert.equal(await directory.locator('[data-residence-plan][data-residence-section]').count(), 0);
+  assert.equal(await directory.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 0);
   await capture(page, 'residence-remote-directory');
   await livingChoice.press('Enter');
   await requireView(page, 'device:lighting-LD:remote');
-  assert.equal(await livingLights.locator('[data-residence-plan][data-residence-section]').count(), 1);
+  assert.equal(await livingLights.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 1);
   assert.equal(await west.getAttribute('aria-pressed'), 'true');
   assert.equal(await east.getAttribute('aria-pressed'), 'true');
   await west.click();
@@ -1177,7 +1177,7 @@ test('the residence remote directory keeps its bounds when changing equipment ca
   assert.ok(await listViewport().evaluate(element => element.scrollTop > 0));
   await page.keyboard.press('Enter');
   const device = residenceDialog(page, applianceName);
-  assert.equal(await device.locator('[data-residence-plan][data-residence-section]').count(), 1);
+  assert.equal(await device.locator('figure[data-residence-section]:has([data-residence-plan])').count(), 1);
   await device.locator('[data-ui-back]').press('Enter');
   assert.ok(await lastAppliance.evaluate(element => element === document.activeElement));
   assert.deepEqual(await directory.boundingBox(), bounds);
@@ -1233,7 +1233,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   assert.equal(await directory.locator('[data-ui-control^="nav.device."]').count(), 2);
   await button(directory, 'キッチンの水栓').press('Enter');
   const device = residenceDialog(page, 'キッチンの水栓');
-  assert.equal(await device.locator('[data-residence-plan][data-residence-section]').getAttribute('data-residence-room'), 'K');
+  assert.equal(await device.locator('figure[data-residence-section]:has([data-residence-plan])').getAttribute('data-residence-room'), 'K');
   const marker = device.locator('.residence-plan-markers circle');
   assert.equal(await marker.count(), 1);
   const point = await marker.evaluate(element => ({ east: Number(element.dataset.planEast), north: Number(element.dataset.planNorth) }));
@@ -1513,6 +1513,8 @@ test('closing the fusuma reduces street treble and adjoining-room reverb at a fi
     teaReverb: window.residenceProbe.roomSends[5].gain.value,
   }));
   const opened = await measure();
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await close.click();
   await page.waitForFunction(() => window.residenceProbe.roomSends[5].gain.value < .003);
   await page.waitForFunction(opened => window.residenceProbe.lowpassCutoffs()
@@ -1676,6 +1678,9 @@ test('nearby appliances open individual controls and start localized audio', { t
   await button(page, '電子レンジを操作').waitFor();
   await toggleSound(page, 'environment', { close: false, from: false });
   await expectSoundState(page, 'environment', true);
+  await page.waitForFunction(() => window.residenceProbe.loopStarts > 0);
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   const initialLoops = await page.evaluate(() => window.residenceProbe.loopStarts);
   const atStart = await camera(page);
   await page.keyboard.press('e');
@@ -1839,7 +1844,8 @@ test('the foyer pocket door closes locally while the gallery, living room and ki
   await capture(page, 'foyer-door-open', landscape);
   await relocate(foyer);
   await toggleSound(page, 'environment', { close: false, from: false });
-  await page.evaluate(() => document.activeElement.blur());
+  await closeWorkspace(page);
+  await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(() => window.foyerTrafficGains().some(gain => gain > .0002));
   await moreMovementFrames(page);
   const openGains = await page.evaluate(() => window.foyerTrafficGains());

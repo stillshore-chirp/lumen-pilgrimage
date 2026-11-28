@@ -322,7 +322,9 @@ test('lake hall starts at its photo comparison view and switches the sky to nigh
   await goToLake(page);
   const position = await page.evaluate(() => window.lakeProbe.camera);
   assert.ok(Math.hypot(position.x, position.y - 1.65, position.z - 7) < 0.04);
-  assert.equal(await page.locator('#coast-fov').inputValue(), '52');
+  await openView(page, 'preferences.display');
+  assert.equal(await uiControl(page, 'settings.fov').inputValue(), '52');
+  await closeWorkspace(page);
   await page.waitForLoadState('networkidle');
   const skyRegion = [0.30, 0.195, 0.40, 0.085];
   const day = await sampleBrightness(page, await capture(page, 'lake-hall-day'), skyRegion);
@@ -341,7 +343,10 @@ test('lake hall starts at its photo comparison view and switches the sky to nigh
   const night = await sampleBrightness(page, await capture(page, 'lake-hall-night'), skyRegion);
   assert.ok(day > 70 && night < day * 0.70, `sky light changed from ${day.toFixed(1)} to ${night.toFixed(1)}`);
   await setQuality(page, 'high');
-  assert.equal(await action(page, '高品質').getAttribute('aria-pressed'), 'true');
+  await openView(page, 'preferences.display');
+  assert.equal(await uiControl(page, 'settings.quality').inputValue(), 'high');
+  assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
+  await closeWorkspace(page);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   if (screenshots) await capture(page, 'lake-hall-night-high');
   assert.deepEqual(errors, []);
@@ -554,10 +559,15 @@ test('lake window edge viewpoints can be reached on foot', { timeout, skip: !scr
   await goToLake(page);
   await page.waitForLoadState('networkidle');
   await page.waitForFunction(() => Boolean(window.lakeProbe.windowView));
-  assert.equal(await action(page, '昼').getAttribute('aria-pressed'), 'true');
-  assert.equal(await action(page, '軽量').getAttribute('aria-pressed'), 'true');
-  const verticalFovDegrees = Number(await page.locator('#coast-fov').inputValue());
+  await openView(page, 'environment.overview');
+  assert.equal(await uiControl(page, 'settings.time').inputValue(), 'day');
+  await closeWorkspace(page);
+  await openView(page, 'preferences.display');
+  assert.equal(await uiControl(page, 'settings.quality').inputValue(), 'light');
+  assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'light');
+  const verticalFovDegrees = Number(await uiControl(page, 'settings.fov').inputValue());
   assert.equal(verticalFovDegrees, LAKE_VIEW_FOV);
+  await closeWorkspace(page);
   const frames = [];
   const record = async name => {
     const view = await page.evaluate(() => window.lakeProbe.windowView);
@@ -673,6 +683,13 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
     await change({ side: 'left', button: 4, pressed: true });
     await change({ side: 'left', button: 4, pressed: false });
   };
+  const setXRTime = async time => {
+    await openXRHome(page);
+    await selectXRTarget(page, 'nav.environment');
+    await selectXRTarget(page, 'settings.time');
+    await selectXRTarget(page, `settings.time:${time}`);
+    await selectXRTarget(page, 'ui.close');
+  };
 
   await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
@@ -744,13 +761,13 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   assertLightAt(await read(), dropped, 'regaining tracking does not re-grab with the grip still pressed');
   await change({ side: 'left', squeeze: false });
 
-  await setTime(page, 'day');
+  await setXRTime('day');
   await page.waitForURL(url => url.searchParams.get('time') === 'day');
   await page.evaluate(() => { window.andonDraw = null; });
   await change({ side: 'left', targetRaySpace: aimPose(leftReach, dropped, walkedX), squeeze: true });
   assert.equal(await page.evaluate(() => window.andonDraw), null, 'a daytime grip cannot bring the andon into view');
   await change({ side: 'left', squeeze: false });
-  await setTime(page, 'night');
+  await setXRTime('night');
   await page.waitForFunction(() => window.andonDraw?.light);
   assertLightAt(await read(), dropped, 'the andon returns at the same floor position at night');
 

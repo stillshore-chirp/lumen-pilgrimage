@@ -218,7 +218,7 @@ test('atrium starts seated, toggles posture, travels between levels, and walks o
     const { page, errors } = await newPage(t);
     await page.goto(`${origin}/?world=atrium`, { waitUntil: 'commit' });
     await waitForAtrium(page);
-    assert.equal(await page.locator('h1').textContent(), '商業アトリウム');
+    assert.equal(await page.locator('.exploration-world').textContent(), '商業アトリウム');
     const spawn = await camera(page);
     assert.ok(Math.abs(spawn.x + 2.7) < 0.02);
     assert.ok(Math.abs(spawn.y - 1.20) < 0.02, `default seated eye height: ${spawn.y}`);
