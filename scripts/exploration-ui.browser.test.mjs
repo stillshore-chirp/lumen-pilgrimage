@@ -682,18 +682,40 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       assert.ok(geometry.entry.width >= 44 && geometry.entry.height >= 44);
       return geometry;
     };
+    let focusObservation = 0;
     const focusedControlVisible = async control => {
-      assert.equal(await control.evaluate(node => node === document.activeElement), true);
-      assert.equal(await control.evaluate(node => {
+      const observed = await control.evaluate(node => {
         const viewport = node.closest('[data-ui-edit-scroll]');
         const box = node.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
         const style = getComputedStyle(node);
         const outline = Math.max(0, Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset));
-        return box.top - outline >= bounds.top - .5 && box.bottom + outline <= bounds.bottom + .5
-          && box.left - outline >= bounds.left - .5 && box.right + outline <= bounds.right + .5
-          && box.top >= 0 && box.bottom <= innerHeight
-          && node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-      }), true, 'Keyboard scrolling fully reveals the active control and its focus outline inside the edit scrollport');
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        const rect = value => ({ x: value.x, y: value.y, width: value.width, height: value.height,
+          right: value.right, bottom: value.bottom });
+        const checks = {
+          outlineY: box.top - outline >= bounds.top - .5 && box.bottom + outline <= bounds.bottom + .5,
+          outlineX: box.left - outline >= bounds.left - .5 && box.right + outline <= bounds.right + .5,
+          viewport: box.top >= 0 && box.bottom <= innerHeight,
+          hit: node.contains(hit),
+        };
+        return { id: node.dataset.uiControl, focused: node === document.activeElement,
+          mode: document.querySelector('[data-ui-control="monitor.placement.mode"]')?.value,
+          productScale: getComputedStyle(node.closest('.coast-ui')).getPropertyValue('--ui-scale').trim(),
+          control: rect(box), scrollport: rect(bounds), viewport: [innerWidth, innerHeight], dpr: devicePixelRatio,
+          scroll: { top: viewport.scrollTop, left: viewport.scrollLeft, width: viewport.clientWidth,
+            height: viewport.clientHeight, extentWidth: viewport.scrollWidth, extentHeight: viewport.scrollHeight },
+          style: { fontSize: style.fontSize, lineHeight: style.lineHeight, outlineWidth: style.outlineWidth,
+            outlineOffset: style.outlineOffset, paddingInline: style.paddingInline, paddingBlock: style.paddingBlock,
+            minBlockSize: style.minBlockSize }, outline, checks,
+          hitTarget: { tag: hit?.tagName, control: hit?.closest('[data-ui-control]')?.dataset.uiControl,
+            entry: Boolean(hit?.closest('[data-ui-entry]')), canvas: hit?.matches('canvas.coast-view') === true } };
+      });
+      const name = `ui-placement-focus-${++focusObservation}`;
+      if (evidenceDirectory) await writeFile(join(evidenceDirectory, `${name}.json`), JSON.stringify(observed, null, 2) + '\n');
+      if (!observed.focused || !Object.values(observed.checks).every(Boolean)) await capture(page, `${name}-failure`, observed);
+      assert.equal(observed.focused, true);
+      assert.equal(Object.values(observed.checks).every(Boolean), true,
+        'Keyboard scrolling fully reveals the active control and its focus outline inside the edit scrollport');
       await placementGeometry();
     };
     const noHeldMovement = async () => {
@@ -780,6 +802,41 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
             await closeWorkspace(page);
           }
         }
+      }
+      await page.setViewportSize({ width: 320, height: 300 });
+      await setProductScale('200');
+      for (const mode of ['rotate', 'scale']) {
+        await beginPlacement();
+        const select = uiControl(bar, 'monitor.placement.mode');
+        const action = await prepareNativeSelectKey(page, select, mode);
+        try { await action.invoke(); }
+        finally { await action.dispose(); }
+        assert.equal(await select.inputValue(), mode);
+        const order = await bar.locator('button, select, input').evaluateAll(nodes => nodes
+          .filter(node => !node.disabled && node.tabIndex >= 0 && !node.closest('[inert]')
+            && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+          .map(node => node.dataset.uiControl));
+        assert.ok(order.length > 2 && order.length < 40);
+        assert.equal(order[0], 'monitor.placement.mode');
+        assert.equal(order.at(-1), 'monitor.placement.done');
+        await bar.focus();
+        await page.keyboard.press('Tab');
+        await focusedControlVisible(select);
+        await page.keyboard.press('Tab');
+        await focusedControlVisible(uiControl(bar, order[1]));
+        for (let index = 2; index < order.length; index++) await page.keyboard.press('Tab');
+        const done = uiControl(bar, 'monitor.placement.done');
+        await focusedControlVisible(done);
+        await capture(page, `ui-placement-320x300-scale200-${mode}`, {
+          condition: 'connected low-height UI200; native mode choice and real first/action/Done focus', mode,
+          metrics: await metrics(page), geometry: await placementGeometry(),
+        });
+        await page.keyboard.press('Enter');
+        await requireView(page, 'watch.display');
+        assert.equal(await edit.getAttribute('aria-pressed'), 'false');
+        assert.equal(await edit.evaluate(node => node === document.activeElement), true);
+        await liveMedia();
+        await closeWorkspace(page);
       }
       await page.setViewportSize({ width: 1280, height: 720 });
       await setProductScale('100');

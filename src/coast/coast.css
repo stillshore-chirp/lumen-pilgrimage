@@ -106,3 +106,10 @@
   .exploration-workspace-body[data-ui-equipment-directory]:has(>[data-ui-status]:not([hidden]))>.exploration-controls { grid-row:2; }
   .exploration-equipment-filters>.exploration-control { gap:calc(.125 * var(--ui-unit)); }
 }
+@media(max-height:36rem) and (max-width:50rem) {
+  .exploration-edit-bar button {
+    line-height:1.2;
+    padding-block:calc(.125 * var(--ui-unit));
+    padding-inline:calc(.5 * var(--ui-unit));
+  }
+}
