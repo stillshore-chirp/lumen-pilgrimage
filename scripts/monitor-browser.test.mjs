@@ -1766,7 +1766,7 @@ test('the residence prepares the first interior view before starting projection 
       const entry = uiControl(page, 'xr.session.entry');
       await page.waitForFunction(() => window.shaderPreparation.polls > 0);
       assert.equal(await entry.isDisabled(), true);
-      assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
+      assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
       await setQuality(page, 'high');
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -1864,7 +1864,7 @@ test('residence shader timeout and completion errors require preparation retry b
       await page.goto(new URL('?world=residence&place=living-window&time=night', url).href);
       await openView(page, 'preferences.xr');
       await button(page, '描画準備をやり直す').waitFor();
-      assert.match(await (await xrStatus(page)).textContent(), /描画を準備できませんでした/);
+      assert.match(await (await xrStatus(page)).innerText(), /描画を準備できませんでした/);
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
       await setQuality(page, 'high');
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -1906,13 +1906,13 @@ test('residence preparation gates a denied XR retry while preserving the active 
       window.resetResidenceShaderPreparation();
       const entry = document.querySelector('[data-ui-control="xr.session.entry"]');
       return { disabled: entry.disabled, label: entry.textContent,
-        status: entry.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]').textContent };
+        status: entry.closest('.exploration-control').querySelector('[role="status"][aria-live="polite"]').innerText };
     });
     assert.deepEqual(waiting, { disabled: true, label: 'VRの描画を準備中', status: 'VRの描画を準備しています。' });
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
     await page.evaluate(() => { window.shaderPreparation.allow = true; });
     await page.waitForFunction(() => !document.querySelector('[data-ui-control="xr.session.entry"]').disabled);
-    assert.match(await (await xrStatus(page)).textContent(), /機器の接続と許可/,
+    assert.match(await (await xrStatus(page)).innerText(), /機器の接続と許可/,
       'The session-start failure remains distinct from preparation failure');
     await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
@@ -2250,7 +2250,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     const vrStatus = (await xrStatus(page));
     const canvas = page.locator('.coast-view');
     await recheck.waitFor();
-    assert.match(await vrStatus.textContent(), /Meta Horizon Link.*OpenXR/);
+    assert.match(await vrStatus.innerText(), /Meta Horizon Link.*OpenXR/);
     assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
     await page.waitForFunction(() => window.xrFixture.desktopDraws > 0);
     const highSize = await canvas.evaluate(view => {
@@ -2271,7 +2271,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     await recheck.click();
     await openView(page, 'preferences.xr');
     await startVR.waitFor();
-    assert.match(await vrStatus.textContent(), /Windows の Chrome でこのページの「VRを開始」/);
+    assert.match(await vrStatus.innerText(), /Windows の Chrome でこのページの「VRを開始」/);
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0, 'rechecking never enters VR');
 
     await page.evaluate(() => { window.xrFixture.denyNext = true; });
@@ -2354,12 +2354,12 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await page.waitForFunction(() => window.shaderPreparation.polls > 0);
     await openView(page, 'preferences.xr');
     assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
-    assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
+    assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
 
     await page.evaluate(() => { window.shaderPreparation.throwCompletion = true; });
     await button(page, '描画準備をやり直す').waitFor();
-    assert.match(await (await xrStatus(page)).textContent(), /描画を準備できませんでした/);
+    assert.match(await (await xrStatus(page)).innerText(), /描画を準備できませんでした/);
     await page.evaluate(() => {
       window.shaderPreparation.throwCompletion = false;
       window.shaderPreparation.allow = true;
@@ -2384,7 +2384,7 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     await openView(page, 'preferences.xr');
     assert.equal(await uiControl(page, 'xr.session.entry').isDisabled(), true);
-    assert.equal(await (await xrStatus(page)).textContent(), 'VRの描画を準備しています。');
+    assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
     assert.deepEqual(await page.evaluate(() => window.xrFixture.activations), [true, true]);
   } finally {
     await page.close();
