@@ -5,7 +5,7 @@ import { CinemaAmbience } from './cinemaAmbience';
 import { createCinemaAuditorium } from './cinemaAuditorium';
 import { cinemaDemo } from './cinemaDemo';
 import { createCinemaLighting, type CinemaLightingMode } from './cinemaLighting';
-import type { CinemaControls } from './CinemaPanel';
+import { cinemaOperationAvailability, type CinemaControls, type CinemaOperation, type CinemaScreeningPublicState } from './CinemaControls';
 import { openCinemaMovieVideo } from './cinemaMovieVideo';
 import { createCinemaPlayback } from './cinemaPlayback';
 import { createCinemaPreview } from './cinemaPreview';
@@ -42,6 +42,10 @@ export function loadCinemaScene(): ExplorationScene {
   let request = 0;
   let loading = false;
   let fileError = '';
+  let failure: 'material-open' | 'playback-start' | null = null;
+  let disposed = false;
+  const observers = new Set<() => void>();
+  let publishedState = '';
   let elapsed = 0;
   let mode: CinemaLightingMode = 'arrival';
   let quality: CoastQuality = 'light';
@@ -49,6 +53,52 @@ export function loadCinemaScene(): ExplorationScene {
   let sharedAspect: number | undefined;
   const projectionPaused = () => mode === 'service' || mode === 'emergency';
   const blocked = () => Boolean(sharedTexture) || projectionPaused();
+
+  function operationContext() {
+    const asset = selection?.asset;
+    return {
+      mode, samplePlaying: Boolean(preview?.playing || simplePreview.playing), mainPlaying: local?.playing ?? false,
+      loading, materialAvailable: Boolean(asset), duration: asset ? asset.durationSamples / CINEMA_SAMPLE_RATE : 0,
+      sharedProjection: Boolean(sharedTexture), hasError: Boolean(fileError || local?.error),
+    };
+  }
+
+  function availability(operation: CinemaOperation) {
+    return disposed ? { enabled: false as const, reason: {
+      code: 'cinema.scene-retired', message: 'この映画館の操作は終了しています。映画館へ移動してください。',
+      recoveryCommandId: 'travel.cinema.center',
+    } } : cinemaOperationAvailability(operationContext(), operation);
+  }
+
+  function readScreening(): CinemaScreeningPublicState {
+    const state = operationContext();
+    let status: CinemaScreeningPublicState['status'];
+    if (loading) status = { code: 'cinema.material-loading', message: '上映素材を読み込んでいます。' };
+    else if (state.mode === 'emergency' || state.mode === 'service' || state.sharedProjection) {
+      const permission = availability('seek');
+      status = permission.enabled ? { code: 'cinema.ready', message: '上映できます。' } : permission.reason;
+    } else if (failure || local?.error) status = {
+      code: failure === 'material-open' ? 'cinema.material-open-failed' : 'cinema.playback-failed',
+      message: failure === 'material-open' ? '上映素材を開けませんでした。素材の形式と組合せを確認してください。'
+        : '上映を再生できませんでした。素材と再生状態を確認してください。',
+    };
+    else if (!state.materialAvailable) status = { code: 'cinema.material-not-loaded', message: '上映素材が未準備です。JSONと映像・音声の素材を選択してください。' };
+    else status = state.mainPlaying ? { code: 'cinema.playing', message: '本編を再生中です。' }
+      : { code: 'cinema.ready', message: '上映素材を読み込みました。本編を再生できます。' };
+    return {
+      loading, available: state.materialAvailable, playing: state.mainPlaying, duration: state.duration,
+      position: local?.position ?? selection?.seconds ?? 0, format: screeningFormat(selection?.asset), blocked: blocked(), status,
+    };
+  }
+
+  function notify(): void {
+    if (disposed) return;
+    const state = readScreening();
+    const signature = `${mode}:${Boolean(preview?.playing || simplePreview.playing)}:${state.loading}:${state.available}:${state.playing}:${Math.floor(state.position)}:${state.duration}:${state.blocked}:${state.status.code}`;
+    if (signature === publishedState) return;
+    publishedState = signature;
+    for (const observer of observers) observer();
+  }
 
   function screeningContext(): AudioContext {
     return context ??= new AudioContext({ latencyHint: 'interactive', sampleRate: CINEMA_SAMPLE_RATE });
@@ -80,6 +130,7 @@ export function loadCinemaScene(): ExplorationScene {
     }
     local?.setBlocked(blocked());
     applyProjection();
+    notify();
   }
 
   async function loadPlayer(asset: CinemaScreeningAsset, seconds: number, token: number): Promise<CinemaScreeningPlayer | undefined> {
@@ -103,6 +154,13 @@ export function loadCinemaScene(): ExplorationScene {
     get mode() { return mode; },
     get samplePlaying() { return Boolean(preview?.playing || simplePreview.playing); },
     get canStartSample() { return !blocked() && !local?.playing && !loading; },
+    readScreening, availability,
+    readErrorDetailForUI: () => fileError || local?.error || '',
+    subscribe(changed) {
+      if (disposed) return () => {};
+      observers.add(changed);
+      return () => { observers.delete(changed); };
+    },
     get localScreening() {
       const asset = selection?.asset;
       return {
@@ -113,14 +171,16 @@ export function loadCinemaScene(): ExplorationScene {
       };
     },
     setMode(next) {
-      if (next === mode) return;
+      if (disposed || next === mode) return;
       mode = next;
       if (projectionPaused()) stopPreview();
       local?.setBlocked(blocked());
       lighting.setMode(mode);
       applyProjection();
+      notify();
     },
     toggleSample() {
+      if (!availability('sample-toggle').enabled) return;
       if (this.samplePlaying) {
         stopPreview();
       } else if (this.canStartSample) {
@@ -137,11 +197,15 @@ export function loadCinemaScene(): ExplorationScene {
         }
       }
       applyProjection();
+      notify();
     },
     async openScreening(files) {
+      if (!availability('files-open').enabled) return;
       const token = ++request;
       loading = true;
       fileError = '';
+      failure = null;
+      notify();
       try {
         const asset = await openCinemaScreening(files);
         if (token !== request) return;
@@ -153,15 +217,20 @@ export function loadCinemaScene(): ExplorationScene {
         bookmark = selection = { asset, seconds: 0 };
         applyProjection();
       } catch (error) {
-        if (token === request) fileError = error instanceof Error ? error.message : '上映素材を開けませんでした。';
+        if (token === request) {
+          failure = 'material-open';
+          fileError = error instanceof Error ? error.message : '上映素材を開けませんでした。';
+        }
       } finally {
-        if (token === request) loading = false;
+        if (token === request) { loading = false; notify(); }
       }
     },
     async toggleScreening() {
-      if (local?.playing) { local.pause(); return; }
+      if (!availability('main-toggle').enabled) return;
+      if (local?.playing) { local.pause(); notify(); return; }
       if (!selection || blocked() || loading) return;
       fileError = '';
+      failure = null;
       stopPreview();
       const token = request;
       try {
@@ -169,6 +238,7 @@ export function loadCinemaScene(): ExplorationScene {
         // A returning visitor can reopen the decoder after unlocking audio on this gesture.
         if (!local) {
           loading = true;
+          notify();
           if (activeContext.state !== 'running') void activeContext.resume().catch(() => undefined);
           const player = await loadPlayer(selection.asset, selection.seconds, token);
           if (!player) return;
@@ -177,25 +247,32 @@ export function loadCinemaScene(): ExplorationScene {
         await local.play(activeContext);
         if (token === request) applyProjection();
       } catch (error) {
-        if (token === request) fileError = error instanceof Error ? error.message : '上映を再開できませんでした。';
+        if (token === request) {
+          failure = 'playback-start';
+          fileError = error instanceof Error ? error.message : '上映を再開できませんでした。';
+        }
       } finally {
-        if (token === request) loading = false;
+        if (token === request) { loading = false; notify(); }
       }
     },
     seekScreening(seconds) {
-      if (!selection || loading || !Number.isFinite(seconds)) return;
+      if (!availability('seek').enabled || !selection || loading || !Number.isFinite(seconds)) return;
       selection.seconds = Math.min(selection.asset.durationSamples / CINEMA_SAMPLE_RATE, Math.max(0, seconds));
       local?.seek(selection.seconds);
+      notify();
     },
     closeScreening() {
+      if (!availability('files-close').enabled) return;
       ++request;
       loading = false;
       fileError = '';
+      failure = null;
       local?.dispose();
       local = undefined;
       if (bookmark === selection) bookmark = undefined;
       selection = undefined;
       applyProjection();
+      notify();
     },
   };
 
@@ -241,10 +318,13 @@ export function loadCinemaScene(): ExplorationScene {
         local?.update(camera, audio.screeningGain(false));
         if (selection && local) selection.seconds = local.position;
         lighting.update(now, camera);
+        notify();
         return [];
       },
       prepareRender: lighting.prepareRender,
       dispose() {
+        disposed = true;
+        observers.clear();
         ++request;
         stopPreview();
         local?.dispose();
