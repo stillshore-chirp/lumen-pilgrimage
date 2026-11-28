@@ -213,6 +213,8 @@ export class ExplorationUIHost implements UIHostPort {
 
   close(): void {
     if (this.closing) return;
+    // Relocation also closes an inactive host, which must not claim focus.
+    const restoreFocus = this.active || this.dialog.open || !this.editBar.hidden;
     this.closing = true;
     this.stack.close();
     this.clearSensitive();
@@ -224,7 +226,7 @@ export class ExplorationUIHost implements UIHostPort {
     this.removeExtension();
     this.structure = '';
     this.refreshHud();
-    if (!this.options.isImmersive()) {
+    if (restoreFocus && !this.options.isImmersive()) {
       const target = this.returnFocus?.isConnected && this.returnFocus.getClientRects().length
         ? this.returnFocus : this.entry;
       target.focus({ preventScroll: true });

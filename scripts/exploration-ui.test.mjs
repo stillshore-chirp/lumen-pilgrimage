@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
+import { Group, PerspectiveCamera, Scene } from 'three';
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -24,6 +25,8 @@ const { ExplorationUIHost, handleSceneEditingEscape } = await import('../src/coa
 const { createExplorationRuntimeBindings } = await import('../src/coast/ui/ExplorationRuntimeBindings.ts');
 const { EXPLORATION_WORLDS } = await import('../src/coast/coastDestinations.ts');
 const { CoastApp } = await import('../src/coast/CoastApp.ts');
+const { CoastControls } = await import('../src/coast/CoastControls.ts');
+const { CoastXR } = await import('../src/coast/CoastXR.ts');
 hooks.deregister();
 
 function fixture(semantics = { kind: 'action' }) {
@@ -408,4 +411,149 @@ test('quality preparation cannot apply or refresh after its app is retired', asy
   f.app.disposed = true; ++f.app.qualityRequest;
   await f.frame(); await f.frame(); await completion;
   assert.deepEqual(f.applied, []); assert.equal(f.feedback.length, feedback); assert.equal(f.app.quality, 'light');
+});
+
+function sceneFocusFixture(t) {
+  class EventPort {
+    listeners = new Map();
+    addEventListener(type, listener) {
+      this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+    }
+    removeEventListener(type, listener) {
+      this.listeners.set(type, (this.listeners.get(type) ?? []).filter(value => value !== listener));
+    }
+    dispatch(type, fields = {}) {
+      const event = { type, target: this, defaultPrevented: false, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+        preventDefault() { this.defaultPrevented = true; }, ...fields };
+      for (const listener of this.listeners.get(type) ?? []) listener(event);
+      return event;
+    }
+  }
+  let document;
+  class FocusElement extends EventPort {
+    constructor(kind, inDialog = false) { super(); this.kind = kind; this.inDialog = inDialog; }
+    isConnected = true;
+    attributes = new Map();
+    focusCalls = 0;
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getClientRects() { return [{}]; }
+    focus() { ++this.focusCalls; document.activeElement = this; }
+    closest(selector) {
+      if (selector === 'dialog') return this.inDialog ? this : null;
+      if (selector.startsWith('.coast-ui ')) return this.kind === 'button' ? this : null;
+      if (selector.startsWith('button, a, input')) return ['button', 'input'].includes(this.kind) ? this : null;
+      return null;
+    }
+  }
+  const window = new EventPort(), body = new FocusElement('body'), canvas = new FocusElement('canvas');
+  const entry = new FocusElement('button'), input = new FocusElement('input', true);
+  let focused = true, placementMode = null, cleanups = 0;
+  document = Object.assign(new EventPort(), { body, activeElement: body, pointerLockElement: null,
+    visibilityState: 'visible', hasFocus: () => focused, exitPointerLock() { this.pointerLockElement = null; } });
+  const globals = { window, document, Element: FocusElement, HTMLElement: FocusElement, navigator: { getGamepads: () => [] } };
+  const originals = Object.entries(globals).map(([name, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    return [name, original];
+  });
+  const camera = new PerspectiveCamera();
+  const controls = new CoastControls(camera, canvas, { onMovementChange() {}, onLockChange() {}, onLockError() {} });
+  t.after(() => {
+    controls.dispose();
+    for (const [name, original] of originals.reverse()) {
+      if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
+    }
+  });
+  const dialog = { open: false, close() { this.open = false; } }, editBar = { hidden: true };
+  const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack: new ExplorationRouteStack(),
+    controls: new Map(), entry, returnFocus: null, dialog, editBar, currentModel: undefined, extension: undefined,
+    structure: '', closing: false, options: { beforeOpen: () => controls.releaseInput(),
+      beforeClose() { ++cleanups; placementMode = null; controls.releaseInput(); }, isImmersive: () => false },
+    refreshHud() {}, renderRoute() {}, focusHeading() {},
+  });
+  const app = Object.assign(Object.create(CoastApp.prototype), { uiHost: host, monitor: undefined, seatTransition: undefined, loadingTravel: false });
+  const xr = Object.assign(Object.create(CoastXR.prototype), { worldGrab: { bind() {}, release() {} },
+    input: { pauseMovement() {} }, rig: new Group(), camera: new PerspectiveCamera(), menu: undefined,
+    active: null, scenePresses: new Map() });
+  return { window, document, body, canvas, entry, input, camera, controls, host, app, xr, dialog, editBar,
+    bind: () => xr.bind({ scene: new Scene(), camera, controls, ui: host }),
+    key: (code, target = document.activeElement) => window.dispatch('keydown', { code, target }),
+    up: (code, target = document.activeElement) => window.dispatch('keyup', { code, target }),
+    frame() { if (!app.sceneInputBlocked()) controls.update(.05); },
+    set focused(value) { focused = value; },
+    get placementMode() { return placementMode; }, set placementMode(value) { placementMode = value; },
+    get cleanups() { return cleanups; },
+  };
+}
+
+test('inactive close and closed XR relocation preserve focus while retiring sensitive state, edit mode and held input', t => {
+  const f = sceneFocusFixture(t), input = { value: 'SYNTHETIC-DRAFT' }, output = { value: 'SYNTHETIC-OUTPUT' };
+  let cleared = 0, disposed = 0, removed = 0;
+  f.host.returnFocus = f.entry;
+  f.host.currentModel = { controls: [{ id: 'code', semantics: { kind: 'text', sensitive: true }, clearSensitive() { ++cleared; } }] };
+  f.host.controls.set('code', { input, output });
+  f.host.extension = { dispose() { ++disposed; }, element: { remove() { ++removed; } } };
+  f.placementMode = 'move'; f.key('KeyW');
+  f.host.close();
+  assert.equal(f.document.activeElement, f.body);
+  assert.equal(f.entry.focusCalls, 0); assert.equal(f.host.active, false);
+  assert.equal(input.value, ''); assert.equal(output.value, ''); assert.equal(cleared, 1);
+  assert.equal(disposed, 1); assert.equal(removed, 1); assert.equal(f.host.extension, undefined);
+  assert.equal(f.placementMode, null); assert.equal(f.controls.keys.size, 0); assert.equal(f.cleanups, 1);
+  f.canvas.focus(); f.bind(); f.xr.relocate();
+  assert.equal(f.document.activeElement, f.canvas, 'A closed relocation must not use an old return-focus target');
+  assert.equal(f.entry.focusCalls, 0); assert.equal(f.cleanups, 3);
+});
+
+test('closing an actual workspace, native dialog or editing bar restores its origin and retains the missing-origin fallback', t => {
+  const f = sceneFocusFixture(t);
+  f.host.open({ kind: 'home' }, f.canvas); f.dialog.open = true; f.input.focus();
+  f.host.close();
+  assert.equal(f.document.activeElement, f.canvas); assert.equal(f.dialog.open, false); assert.equal(f.host.active, false);
+  f.dialog.open = true; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.canvas, 'A native dialog still owns focus retirement if the stack was already cleared');
+  f.editBar.hidden = false; f.placementMode = 'rotate'; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.canvas); assert.equal(f.editBar.hidden, true); assert.equal(f.placementMode, null);
+  f.host.open({ kind: 'home' }, f.canvas); f.canvas.isConnected = false; f.input.focus(); f.host.close();
+  assert.equal(f.document.activeElement, f.entry);
+  assert.equal(f.cleanups, 4);
+});
+
+test('startup XR binding leaves BODY ready for the first scene keys after delayed focus, and modal input remains exclusive', t => {
+  const f = sceneFocusFixture(t);
+  f.bind();
+  assert.equal(f.document.activeElement, f.body); assert.equal(f.document.pointerLockElement, null);
+  assert.equal(f.host.active, false); assert.equal(f.app.sceneInputBlocked(), false);
+  f.focused = false; f.window.dispatch('focus');
+  assert.equal(f.key('KeyF').defaultPrevented, false, 'An unfocused document cannot start a scene action');
+  f.focused = true;
+  assert.equal(f.key('KeyF').defaultPrevented, true); f.up('KeyF');
+  assert.equal(f.controls.currentMovement, 'flight'); f.key('KeyF'); f.up('KeyF');
+  assert.equal(f.key('Space').defaultPrevented, true); f.up('Space');
+  const jumpHeight = f.camera.position.y;
+  f.frame(); assert.ok(f.camera.position.y > jumpHeight, 'The first Space starts an actual jump');
+  for (let frame = 0; frame < 60; ++frame) f.frame();
+  assert.ok(Math.abs(f.camera.position.y - jumpHeight) < 1e-6);
+  const eyeHeight = f.camera.position.y;
+  assert.equal(f.key('KeyC').defaultPrevented, true); f.up('KeyC'); f.frame();
+  assert.ok(Math.abs(f.camera.position.y - eyeHeight + .5) < 1e-6);
+  f.key('KeyC'); f.up('KeyC'); f.frame();
+  assert.ok(Math.abs(f.camera.position.y - eyeHeight) < 1e-6);
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+    const before = f.camera.position.clone();
+    assert.equal(f.key(code).defaultPrevented, true); f.frame(); f.up(code);
+    assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2, code);
+  }
+  f.key('KeyW'); f.host.open({ kind: 'home' }, f.entry); f.input.focus();
+  assert.equal(f.controls.keys.size, 0, 'Opening the workspace releases a key held in the scene');
+  const before = f.camera.position.clone();
+  assert.equal(f.key('KeyW').defaultPrevented, false); f.frame();
+  assert.equal(f.app.sceneInputBlocked(), true); assert.equal(f.controls.keys.size, 0);
+  assert.deepEqual(f.camera.position, before);
+  f.host.close(); f.frame(); assert.deepEqual(f.camera.position, before, 'Closing cannot resume a held movement');
+  assert.equal(f.document.activeElement, f.entry);
+  assert.equal(f.key('KeyF').defaultPrevented, false); assert.equal(f.key('Space').defaultPrevented, false);
+  assert.equal(f.controls.jumpQueued, false, 'The existing closed-HUD restriction is not broadened');
+  f.up('KeyW'); f.key('KeyW'); f.frame(); f.up('KeyW');
+  assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2);
 });
