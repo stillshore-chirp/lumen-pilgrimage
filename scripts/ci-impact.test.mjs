@@ -625,3 +625,21 @@ test('catalog module imports retain transitive code without consuming unused sce
   assert.ok(selected(audio).includes('koto'));
   assert.ok(!selected(audio).includes('coast'));
 });
+
+
+test('constructor-free UI method tests consume app code without loading declared world audio', async t => {
+  const root = await fixture(t, {
+    'scripts/exploration-ui.test.mjs': "import '../src/coast/CoastApp.ts';",
+    'src/coast/CoastApp.ts': "import './ui/QualityFixture'; export class CoastApp {} export const unused = '/lake-audio/koto-performance.wav';",
+    'src/coast/ui/QualityFixture.ts': 'export const value = 1;',
+    'public/lake-audio/koto-performance.wav': 'fixture',
+  });
+  const code = await planAffected({ root, changedPaths: ['src/coast/ui/QualityFixture.ts'] });
+  assert.deepEqual(code.fallbackReasons, []);
+  assert.ok(selected(code).includes('coast'));
+  const audio = await planAffected({ root, changedPaths: ['public/lake-audio/koto-performance.wav'] });
+  assert.deepEqual(audio.fallbackReasons, []);
+  assert.ok(!selected(audio).includes('coast'));
+  assert.ok(selected(audio).includes('koto'));
+  assert.ok(browser(audio).includes('coast-browser'), 'The normal browser asset consumer must remain');
+});

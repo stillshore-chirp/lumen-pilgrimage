@@ -320,7 +320,7 @@ function closure(roots, graph, browserWorld) {
   const seen = new Set();
   const visited = new Set();
   const visit = (path, sourceOnly = false) => {
-    const key = `${sourceOnly ? 'catalog-source' : 'runtime'}:${path}`;
+    const key = `${sourceOnly ? 'source-module' : 'runtime'}:${path}`;
     if (visited.has(key)) return;
     visited.add(key);
     seen.add(path);
@@ -328,12 +328,14 @@ function closure(roots, graph, browserWorld) {
       if (browserWorld && !runtime) continue;
       const targetOwner = owner(target);
       if (browserWorld && dispatchModules.has(path) && targetOwner && !['shared', browserWorld].includes(targetOwner)) continue;
-      // The invariant catalog imports source modules but stubs CSS and never
-      // fetches scene assets. Keep its transitive code inputs without treating
-      // an unused runtime WAV/texture declaration as a catalog test input.
-      const catalogSource = sourceOnly || path === 'scripts/exploration-catalog.mjs' && target.startsWith('src/');
-      if (catalogSource && !codeExtension.test(target) && !target.endsWith('.json')) continue;
-      visit(target, catalogSource);
+      // The invariant catalog and constructor-free UI method tests import code,
+      // without creating worlds or fetching their assets. Preserve those code
+      // inputs; normal runtime/browser and explicit asset readers stay unchanged.
+      const codeOnly = sourceOnly
+        || path === 'scripts/exploration-catalog.mjs' && target.startsWith('src/')
+        || path === 'scripts/exploration-ui.test.mjs' && target === 'src/coast/CoastApp.ts';
+      if (codeOnly && !codeExtension.test(target) && !target.endsWith('.json')) continue;
+      visit(target, codeOnly);
     }
   };
   for (const root of roots) visit(root);
