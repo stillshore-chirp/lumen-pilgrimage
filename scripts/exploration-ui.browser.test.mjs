@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import {
   backWorkspace, closeWorkspace, currentView, openHome, openPurpose, openView,
-  requireView, uiControl, workspace,
+  prepareNativeSelectKey, requireView, setQuality, uiControl, workspace,
 } from './exploration-ui-helpers.mjs';
 
 const timeout = 90_000;
@@ -395,6 +395,114 @@ test('equipment plan content is isolated across task changes and repeated equipm
     await closeWorkspace(page);
     assert.equal(await page.locator('[data-residence-plan]').count(), 0, 'Closing the task removes its plan extension');
   }
+  assert.deepEqual(errors, []);
+});
+
+test('native quality selection keeps the same enabled focused select through application in both directions', { timeout }, async t => {
+  const { page, errors } = await newPage(t);
+  // Starting-state setup is separate from the two measured native keyboard choices.
+  await setQuality(page, 'light');
+  let previous;
+  try {
+    for (const [from, to] of [['light', 'high'], ['high', 'light']]) {
+      const shell = await openView(page, 'preferences.display');
+      const select = uiControl(shell, 'settings.quality');
+      const handle = await select.elementHandle();
+      assert.ok(handle, 'The public task exposes the actual native quality select');
+      if (previous) {
+        assert.equal(await handle.evaluate((node, old) => node === old, previous), false,
+          'Public Close and reopen create a fresh select before another typeahead sequence');
+        assert.equal(await previous.evaluate(node => node.isConnected), false);
+        await previous.dispose();
+      }
+      previous = handle;
+      assert.equal(await select.inputValue(), from);
+      const action = await prepareNativeSelectKey(page, select, to);
+      try {
+        await select.evaluate(node => {
+          const root = node.closest('.coast-ui');
+          const canvas = document.querySelector('canvas.coast-view');
+          const gl = canvas.getContext('webgl2');
+          const samples = [], events = [];
+          let frame, stopped = false;
+          const sample = phase => {
+            if (stopped || samples.length >= 512) return;
+            samples.push({ phase, sameNode: root.querySelector('[data-ui-control="settings.quality"]') === node,
+              connected: node.isConnected, focused: document.activeElement === node, enabled: !node.disabled,
+              value: node.value, busy: node.getAttribute('aria-busy') === 'true',
+              pending: root.dataset.uiPendingQuality ?? null, applied: root.dataset.uiAppliedQuality,
+              buffer: gl && [gl.drawingBufferWidth, gl.drawingBufferHeight],
+              canvas: [canvas.width, canvas.height], css: [canvas.clientWidth, canvas.clientHeight], dpr: devicePixelRatio });
+          };
+          const event = event => {
+            if (event.target !== node) return;
+            events.push({ type: event.type, key: event.key ?? null, trusted: event.isTrusted,
+              prevented: event.defaultPrevented });
+            queueMicrotask(() => sample(event.type));
+          };
+          for (const type of ['keydown', 'keyup', 'input', 'change', 'focusout']) document.addEventListener(type, event, true);
+          const observer = new MutationObserver(() => sample('mutation'));
+          observer.observe(root, { attributes: true, childList: true, subtree: true });
+          const tick = () => { sample('frame'); if (!stopped) frame = requestAnimationFrame(tick); };
+          sample('before'); frame = requestAnimationFrame(tick);
+          window.qualityFocusObservation = { stop() {
+            if (!stopped) {
+              sample('after'); stopped = true; observer.disconnect(); cancelAnimationFrame(frame);
+              for (const type of ['keydown', 'keyup', 'input', 'change', 'focusout']) document.removeEventListener(type, event, true);
+            }
+            return { samples, events };
+          } };
+        });
+        await action.invoke();
+        await page.waitForFunction(value => {
+          const root = document.querySelector('.coast-ui');
+          return root?.dataset.uiAppliedQuality === value && !root.dataset.uiPendingQuality;
+        }, to);
+        await frames(page, 4);
+        const observation = await page.evaluate(() => window.qualityFocusObservation.stop());
+        const { samples, events } = observation;
+        assert.ok(samples.length > 2, 'The actual transition is sampled before, during and after application');
+        assert.ok(samples.every(sample => sample.sameNode && sample.connected), 'The same native select survives the entire quality transition');
+        assert.ok(samples.every(sample => sample.focused), 'Keyboard focus stays on the native select during preparation and after application');
+        assert.ok(samples.every(sample => sample.enabled), 'Preparation never disables the native choice');
+        assert.equal(events.filter(event => event.type === 'focusout').length, 0);
+        for (const type of ['input', 'change']) {
+          const native = events.filter(event => event.type === type);
+          assert.equal(native.length, 1);
+          assert.ok(native.every(event => event.trusted && !event.prevented));
+        }
+        const before = samples[0], after = samples.at(-1);
+        assert.equal(before.applied, from);
+        assert.equal(before.pending, null);
+        const pending = samples.filter(sample => sample.pending === to && sample.applied === from);
+        assert.ok(pending.length > 0, 'Requested quality is observed separately from the currently applied quality');
+        assert.ok(pending.every(sample => sample.value === to && sample.busy && sample.enabled));
+        assert.ok(pending.every(sample => sample.buffer?.every((value, index) => value === before.buffer[index])),
+          'The actual drawing buffer keeps the applied quality while the new quality is preparing');
+        assert.equal(after.applied, to);
+        assert.equal(after.pending, null);
+        assert.equal(after.value, to);
+        assert.equal(after.busy, false);
+        const expectedBuffer = sample => {
+          const ratio = sample.applied === 'light' ? Math.min(sample.dpr, 1) * .8 : Math.min(sample.dpr, 1.75);
+          return sample.css.map(value => Math.floor(value * ratio));
+        };
+        assert.deepEqual(before.buffer, expectedBuffer(before));
+        assert.deepEqual(after.buffer, expectedBuffer(after));
+        assert.deepEqual(after.canvas, after.buffer, 'Canvas allocation agrees with the real WebGL drawing buffer');
+        assert.notDeepEqual(after.buffer, before.buffer);
+        assert.equal(await handle.evaluate(node => node === document.activeElement), true);
+        await capture(page, `ui-quality-native-focus-${to}`, {
+          condition: 'trusted native typeahead; requested/applied quality, drawing buffer and continuous focus',
+          from, to, observation, metrics: await metrics(page),
+        });
+      } finally {
+        await action.dispose();
+        await page.evaluate(() => window.qualityFocusObservation?.stop());
+      }
+      await closeWorkspace(page);
+    }
+  } finally { await previous?.dispose(); }
   assert.deepEqual(errors, []);
 });
 

@@ -23,6 +23,7 @@ const { ExplorationViews, createExplorationOperationCatalog } = await import('..
 const { ExplorationUIHost, handleSceneEditingEscape } = await import('../src/coast/ui/ExplorationUIHost.ts');
 const { createExplorationRuntimeBindings } = await import('../src/coast/ui/ExplorationRuntimeBindings.ts');
 const { EXPLORATION_WORLDS } = await import('../src/coast/coastDestinations.ts');
+const { CoastApp } = await import('../src/coast/CoastApp.ts');
 hooks.deregister();
 
 function fixture(semantics = { kind: 'action' }) {
@@ -343,4 +344,68 @@ test('sensitive draft survives an ordinary refresh but retires on same-structure
   host.renderRoute(); assert.equal(input.value, 'SYNTHETIC-EDIT'); assert.equal(clears, 0);
   stack.replace({ kind: 'watch', page: 'source' }); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 1);
   input.value = 'SYNTHETIC-EDIT'; stack.bindWorld(); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 2);
+});
+
+function qualityFixture(t, onApply) {
+  const originalFrame = globalThis.requestAnimationFrame, frames = [], feedback = [], applied = [];
+  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+  t.after(() => originalFrame === undefined ? delete globalThis.requestAnimationFrame : globalThis.requestAnimationFrame = originalFrame);
+  const app = Object.assign(Object.create(CoastApp.prototype), {
+    quality: 'light', qualityTarget: undefined, qualityRequest: 0, disposed: false,
+    uiHost: { refresh() { feedback.push({ applied: app.quality, requested: app.qualityTarget }); } },
+    applyQuality(value) { app.quality = value; applied.push(value); onApply?.(app, value); },
+  });
+  return { app, frames, feedback, applied, async frame() { for (const callback of frames.splice(0)) callback(0); await Promise.resolve(); } };
+}
+
+test('quality stays selectable while busy, displays the requested value and preserves the applied value until completion', async t => {
+  const f = qualityFixture(t);
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    quality: () => f.app.quality, qualityRequested: () => f.app.qualityTarget,
+    qualityPending: () => f.app.qualityTarget !== undefined, setQuality: value => f.app.requestQuality(value),
+  }, { restoreUiScale: false });
+  const command = views.registry.get('settings.quality');
+  const completion = command.invoke('high', {});
+  assert.equal(command.read().availability.enabled, true);
+  assert.equal(command.read().busy, true); assert.equal(command.read().value, 'high'); assert.ok(command.read().status);
+  assert.equal(f.app.quality, 'light'); assert.deepEqual(f.applied, []);
+  await f.frame(); await f.frame(); await completion;
+  assert.equal(command.read().busy, false); assert.equal(command.read().value, 'high');
+  assert.equal(f.app.quality, 'high'); assert.deepEqual(f.applied, ['high']);
+});
+
+test('returning to the applied quality cancels pending preparation and identical pending requests are harmless', async t => {
+  const f = qualityFixture(t);
+  const first = f.app.requestQuality('high'), generation = f.app.qualityRequest;
+  await f.app.requestQuality('high');
+  assert.equal(f.app.qualityRequest, generation); assert.equal(f.frames.length, 1);
+  await f.app.requestQuality('light');
+  assert.ok(f.app.qualityRequest > generation); assert.equal(f.app.qualityTarget, undefined);
+  await f.frame(); await f.frame(); await first;
+  assert.equal(f.app.quality, 'light'); assert.deepEqual(f.applied, []);
+  assert.equal(f.app.qualityTarget, undefined);
+  const superseded = f.app.requestQuality('high');
+  await f.app.requestQuality('light');
+  const latest = f.app.requestQuality('high');
+  await f.frame(); await f.frame(); await Promise.all([superseded, latest]);
+  assert.deepEqual(f.applied, ['high'], 'Only the final high request may apply after a high/light/high retarget');
+  assert.equal(f.app.quality, 'high'); assert.equal(f.app.qualityTarget, undefined);
+});
+
+test('an older quality finally cannot clear a newer request and only the latest preparation applies', async t => {
+  let next;
+  const f = qualityFixture(t, (app, value) => { if (value === 'high') next = app.requestQuality('light'); });
+  const first = f.app.requestQuality('high');
+  await f.frame(); await f.frame(); await first;
+  assert.equal(f.app.quality, 'high'); assert.equal(f.app.qualityTarget, 'light');
+  await f.frame(); await f.frame(); await next;
+  assert.deepEqual(f.applied, ['high', 'light']); assert.equal(f.app.qualityTarget, undefined);
+});
+
+test('quality preparation cannot apply or refresh after its app is retired', async t => {
+  const f = qualityFixture(t);
+  const completion = f.app.requestQuality('high'), feedback = f.feedback.length;
+  f.app.disposed = true; ++f.app.qualityRequest;
+  await f.frame(); await f.frame(); await completion;
+  assert.deepEqual(f.applied, []); assert.equal(f.feedback.length, feedback); assert.equal(f.app.quality, 'light');
 });

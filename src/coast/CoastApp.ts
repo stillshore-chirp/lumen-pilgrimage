@@ -222,6 +222,7 @@ export class CoastApp {
       cinema: loaded.cinemaControls, lake: loaded.lakeSettings, koto,
       sceneOperations: [...this.runtimeBindings.operations, ...describeCoastInputOperations(), ...(loaded.sceneOperations ?? [])],
       time: () => this.time, setTime: time => this.setTimeOfDay(time), quality: () => this.quality,
+      qualityRequested: () => this.qualityTarget,
       qualityPending: () => this.qualityTarget !== undefined, setQuality: quality => this.requestQuality(quality),
       fieldOfView: () => this.camera.fov, setFieldOfView: value => this.setFieldOfView(value),
       canFly: () => allowFlight, flying: () => this.controls.currentMovement === 'flight', toggleFlight: () => this.controls.toggleFlight(),
@@ -441,8 +442,12 @@ export class CoastApp {
     this.uiHost.refresh();
   }
   private async requestQuality(quality: CoastQuality): Promise<void> {
-    if (quality === this.quality || this.qualityTarget || this.disposed) return;
-    const request = ++this.qualityRequest; this.qualityTarget = quality; this.uiHost.refresh();
+    if (this.disposed || quality === (this.qualityTarget ?? this.quality)) return;
+    const request = ++this.qualityRequest;
+    // Returning to the applied quality cancels an older preparation as well.
+    this.qualityTarget = quality === this.quality ? undefined : quality;
+    this.uiHost.refresh();
+    if (!this.qualityTarget) return;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     if (this.disposed || request !== this.qualityRequest) return;
     try { this.applyQuality(quality); }

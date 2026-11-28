@@ -65,6 +65,7 @@ export interface ExplorationViewContext {
   time(): CoastTimeOfDay;
   setTime(time: CoastTimeOfDay): void;
   quality(): CoastQuality;
+  qualityRequested?(): CoastQuality | undefined;
   qualityPending(): boolean;
   setQuality(quality: CoastQuality): Promise<void>;
   fieldOfView(): number;
@@ -363,9 +364,9 @@ export class ExplorationViews {
       busy: c.sound.read().pending, status: c.sound.read().status }), [soundRoute], undefined, 'transient-user');
     for (const descriptor of soundDescriptions) this.registry.describe(descriptor, [soundRoute]);
     const displayRoute: UIRoute = { kind: 'preferences', page: 'display' };
-    this.choice('settings.quality', '描画品質', [{ value: 'light', label: '軽量' }, { value: 'high', label: '高品質' }], c.quality,
-      value => c.setQuality(value === 'high' ? 'high' : 'light'), [displayRoute], () => c.qualityPending()
-        ? unavailable('quality.preparing', '描画品質を切り替えています。') : available, () => ({ busy: c.qualityPending() }));
+    this.choice('settings.quality', '描画品質', [{ value: 'light', label: '軽量' }, { value: 'high', label: '高品質' }],
+      () => c.qualityRequested?.() ?? c.quality(), value => c.setQuality(value === 'high' ? 'high' : 'light'), [displayRoute],
+      () => available, () => ({ busy: c.qualityPending(), status: c.qualityPending() ? '描画品質を切り替えています。続けて別の品質を選べます。' : undefined }));
     const fovAvailability = () => c.immersive() ? unavailable('display.headset-fov', 'VRの視野はヘッドセットで決まります。通常画面で調整できます。') : available;
     this.range('settings.fov', '通常画面の視野角', 40, 95, 1, '°', c.fieldOfView, value => c.setFieldOfView(value), [displayRoute], fovAvailability);
     this.action('settings.fov.reset', '通常画面の視野角を既定に戻す', () => c.setFieldOfView(null), () => ({ availability: fovAvailability() }), [displayRoute], []);
