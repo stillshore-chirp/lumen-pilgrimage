@@ -616,11 +616,14 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
     const edit = uiControl(page, 'monitor.display.edit');
     const point = () => page.evaluate(() => window.explorationUIProbe.camera);
     const distance = (a, b) => Math.hypot(...a.map((value, index) => value - b[index]));
-    const browserZoom = () => zoomWorker.evaluate(async url => {
-      const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
-      if (!tab?.id) throw new Error('Owned placement tab unavailable');
-      return chrome.tabs.getZoom(tab.id);
-    }, page.url());
+    const browserZoom = async () => {
+      await page.bringToFront();
+      return zoomWorker.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        if (!tab?.id) throw new Error('Owned active placement tab unavailable');
+        return chrome.tabs.getZoom(tab.id);
+      });
+    };
     const liveMedia = async () => {
       assert.equal(await media.evaluate(before => {
         const video = document.querySelector('[data-monitor-video]');
@@ -726,7 +729,10 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
           assert.ok(font >= baseFont * Number(percent) / 100 - 1, 'The actual entry text responds to product scaling');
           const first = uiControl(bar, 'monitor.placement.mode');
           const done = uiControl(bar, 'monitor.placement.done');
-          const controls = bar.locator('button:enabled, select:enabled, input:enabled');
+          const focusOrder = await bar.locator('button, select, input').evaluateAll(nodes => nodes
+            .filter(node => !node.disabled && node.tabIndex >= 0 && !node.closest('[inert]')
+              && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+            .map(node => node.dataset.uiControl ?? null));
           await bar.focus();
           await page.keyboard.press('Tab');
           await focusedControlVisible(first);
@@ -734,8 +740,10 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
           if (viewport.width === 320 && percent === '200') await capture(page, 'ui-placement-320x300-scale200-first', {
             condition: 'connected editing; CSS viewport and product scale; browser zoom100', percent, metrics: measured, geometry: firstGeometry,
           });
-          const count = await controls.count();
+          const count = focusOrder.length;
           assert.ok(count > 2 && count < 40);
+          assert.equal(focusOrder[0], 'monitor.placement.mode');
+          assert.equal(focusOrder.at(-1), 'monitor.placement.done');
           for (let index = 1; index < count; index++) await page.keyboard.press('Tab');
           await focusedControlVisible(done);
           const lastGeometry = await placementGeometry();
