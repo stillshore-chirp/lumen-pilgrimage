@@ -483,7 +483,6 @@ async function brightness(canvas, area = [0, 0, 1, 1]) {
 test('the residence accepts startup walking and preserves its views across time, quality and travel', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
   const canvas = page.locator('canvas.coast-view');
-  assert.equal(new URL(page.url()).searchParams.get('time'), 'night');
   assert.equal(await page.evaluate(() => document.activeElement === document.body
     && document.pointerLockElement === null && window.residenceProbe.contexts === 0), true);
 
@@ -501,6 +500,11 @@ test('the residence accepts startup walking and preserves its views across time,
       return Math.hypot(current.x - x, current.z - z) > 0.15;
     }, start, { timeout: 5000 }));
   }
+
+  // Inspect the initial time only after the untouched first-key/focus checks.
+  await openView(page, 'environment.overview');
+  assert.equal(await uiControl(page, 'settings.time').inputValue(), 'night');
+  await closeWorkspace(page);
 
   await travel(page, 'リビング南窓', 'residence', 'living-window', 'night');
   await page.waitForFunction(() => {
@@ -1107,7 +1111,7 @@ test('the residence remote directory keeps its bounds when changing equipment ca
   const category = uiControl(directory, 'residence.remote.category');
   const categoryCases = [['lighting', '照明'], ['curtains', 'カーテン'], ['appliances', '家電・水栓']];
   const devices = () => directory.locator('[data-ui-control^="nav.device."]');
-  const listViewport = () => directory.locator('[data-ui-view]');
+  const listViewport = () => directory.locator('[data-ui-equipment-list]');
   await room.selectOption('');
   const expected = await page.evaluate(() => window.residenceProbe.controls.map(section => ({ id: section.id, category: section.category })));
   assert.ok(expected.length > 0, 'The actual residence model supplies the equipment directory');
