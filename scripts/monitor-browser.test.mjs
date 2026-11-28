@@ -1,4 +1,4 @@
-import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -2190,9 +2190,7 @@ test('residence lighting, display and page state changes preserve the monitor co
     await closeWorkspace(viewer);
     const beforeSettings = await frameCount();
     await openView(viewer, 'environment.overview');
-    await uiControl(viewer, 'settings.time').focus();
-    await viewer.keyboard.press('Home');
-    await viewer.keyboard.press('Enter');
+    await selectNativeChoiceByKeyboard(viewer, uiControl(viewer, 'settings.time'), 'day');
     await viewer.waitForURL(address => address.searchParams.get('time') === 'day');
     await closeWorkspace(viewer);
     await setQuality(viewer, 'high');

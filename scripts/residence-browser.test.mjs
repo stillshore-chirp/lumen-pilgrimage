@@ -1,4 +1,4 @@
-import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -1182,10 +1182,7 @@ test('the residence remote directory keeps its bounds when changing equipment ca
   assert.ok(await lastAppliance.evaluate(element => element === document.activeElement));
   assert.deepEqual(await directory.boundingBox(), bounds);
 
-  await category.focus();
-  await page.keyboard.press('Home');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  await selectNativeChoiceByKeyboard(page, category, 'curtains');
   assert.equal(await category.inputValue(), 'curtains', 'The native category choice works by keyboard');
   await page.keyboard.press('Shift+Tab');
   assert.ok(await room.evaluate(element => element === document.activeElement));

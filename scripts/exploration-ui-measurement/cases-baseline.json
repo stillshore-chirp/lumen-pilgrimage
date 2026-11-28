@@ -1,0 +1,672 @@
+[
+  {
+    "id": "shared-1440",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "dpr": 1,
+    "world": "coast",
+    "quality": "light",
+    "time": "day",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      },
+      {
+        "id": "fov-key",
+        "target": "#coast-fov",
+        "feedback": ".coast-fov-value",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "volume-key",
+        "target": "#coast-volume",
+        "feedback": "#coast-volume + span",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "sound-details-open",
+        "target": ".coast-sound-details > summary",
+        "feedback": ".coast-sound-details",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          ".coast-sound-details > summary"
+        ]
+      },
+      {
+        "id": "audio-enable",
+        "target": ".coast-audio",
+        "feedback": ".coast-audio",
+        "kind": "text",
+        "cleanup": [
+          ".coast-audio"
+        ]
+      },
+      {
+        "id": "monitor-open",
+        "target": ".monitor-entry > button",
+        "feedback": ".monitor-entry > button",
+        "kind": "attr",
+        "attribute": "aria-expanded",
+        "expected": "true",
+        "root": ".coast-ui",
+        "cleanup": [
+          ".monitor-entry > button"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "residence-4k",
+    "viewport": {
+      "width": 3840,
+      "height": 2160
+    },
+    "dpr": 1,
+    "world": "residence",
+    "quality": "high",
+    "time": "night",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      },
+      {
+        "id": "residence-menu-open",
+        "target": "[aria-controls=\"residence-control-dialog\"]",
+        "feedback": "#residence-control-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#residence-control-dialog .coast-travel-heading button:last-child"
+        ]
+      },
+      {
+        "id": "residence-menu-close",
+        "target": "#residence-control-dialog .coast-travel-heading button:last-child",
+        "feedback": "#residence-control-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"residence-control-dialog\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cinema-dpr15",
+    "viewport": {
+      "width": 2560,
+      "height": 1440
+    },
+    "dpr": 1.5,
+    "world": "cinema",
+    "quality": "high",
+    "time": "night",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      },
+      {
+        "id": "screening-menu-open",
+        "target": "[aria-controls=\"cinema-screening-dialog\"]",
+        "feedback": "#cinema-screening-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#cinema-screening-dialog .coast-travel-heading button:last-child"
+        ]
+      },
+      {
+        "id": "screening-menu-close",
+        "target": "#cinema-screening-dialog .coast-travel-heading button:last-child",
+        "feedback": "#cinema-screening-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"cinema-screening-dialog\"]"
+        ]
+      },
+      {
+        "id": "cinema-light-1",
+        "target": "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(1)",
+        "feedback": "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(1)",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "setup": [
+          "[aria-controls=\"cinema-screening-dialog\"]",
+          "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(2)"
+        ],
+        "cleanup": [
+          "#cinema-screening-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "cinema-light-2",
+        "target": "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(2)",
+        "feedback": "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(2)",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "setup": [
+          "[aria-controls=\"cinema-screening-dialog\"]",
+          "#cinema-screening-dialog [aria-label=\"館内照明\"] button:nth-child(1)"
+        ],
+        "cleanup": [
+          "#cinema-screening-dialog .coast-travel-heading button"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "lake-dpr2",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "dpr": 2,
+    "world": "lake",
+    "quality": "high",
+    "time": "night",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      },
+      {
+        "id": "lake-menu-open",
+        "target": "[aria-controls=\"lake-environment-dialog\"]",
+        "feedback": "#lake-environment-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#lake-environment-dialog .coast-travel-heading button:last-child"
+        ]
+      },
+      {
+        "id": "lake-menu-close",
+        "target": "#lake-environment-dialog .coast-travel-heading button:last-child",
+        "feedback": "#lake-environment-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"lake-environment-dialog\"]"
+        ]
+      },
+      {
+        "id": "lake-toggle-1",
+        "target": "#lake-environment-dialog .lake-environment-switches button:nth-child(1)",
+        "feedback": "#lake-environment-dialog .lake-environment-switches button:nth-child(1)",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "setup": [
+          "[aria-controls=\"lake-environment-dialog\"]"
+        ],
+        "cleanup": [
+          "#lake-environment-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "lake-toggle-2",
+        "target": "#lake-environment-dialog .lake-environment-switches button:nth-child(2)",
+        "feedback": "#lake-environment-dialog .lake-environment-switches button:nth-child(2)",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "setup": [
+          "[aria-controls=\"lake-environment-dialog\"]"
+        ],
+        "cleanup": [
+          "#lake-environment-dialog .coast-travel-heading button"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "atrium",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "dpr": 1,
+    "world": "atrium",
+    "quality": "high",
+    "time": "night",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "overlook",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "dpr": 1,
+    "world": "overlook",
+    "quality": "high",
+    "time": "night",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "quality-high",
+        "target": ".coast-high",
+        "feedback": ".coast-high",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-light"
+        ],
+        "cleanup": [
+          ".coast-light"
+        ]
+      },
+      {
+        "id": "quality-light",
+        "target": ".coast-light",
+        "feedback": ".coast-light",
+        "kind": "attr",
+        "attribute": "aria-pressed",
+        "expected": "true",
+        "setup": [
+          ".coast-high"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "narrow",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "dpr": 2,
+    "world": "coast",
+    "quality": "light",
+    "time": "day",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "fov-key",
+        "target": "#coast-fov",
+        "feedback": ".coast-fov-value",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "volume-key",
+        "target": "#coast-volume",
+        "feedback": "#coast-volume + span",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "sound-details-open",
+        "target": ".coast-sound-details > summary",
+        "feedback": ".coast-sound-details",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          ".coast-sound-details > summary"
+        ]
+      },
+      {
+        "id": "audio-enable",
+        "target": ".coast-audio",
+        "feedback": ".coast-audio",
+        "kind": "text",
+        "cleanup": [
+          ".coast-audio"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "zoom-equivalent",
+    "viewport": {
+      "width": 720,
+      "height": 450
+    },
+    "dpr": 2,
+    "world": "coast",
+    "quality": "light",
+    "time": "day",
+    "operations": [
+      {
+        "id": "travel-open",
+        "target": "[aria-controls=\"coast-travel-dialog\"]",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          "#coast-travel-dialog .coast-travel-heading button"
+        ]
+      },
+      {
+        "id": "travel-close",
+        "target": "#coast-travel-dialog .coast-travel-heading button",
+        "feedback": "#coast-travel-dialog",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": null,
+        "setup": [
+          "[aria-controls=\"coast-travel-dialog\"]"
+        ]
+      },
+      {
+        "id": "fov-key",
+        "target": "#coast-fov",
+        "feedback": ".coast-fov-value",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "volume-key",
+        "target": "#coast-volume",
+        "feedback": "#coast-volume + span",
+        "kind": "text",
+        "action": "key",
+        "key": "ArrowRight"
+      },
+      {
+        "id": "sound-details-open",
+        "target": ".coast-sound-details > summary",
+        "feedback": ".coast-sound-details",
+        "kind": "attr",
+        "attribute": "open",
+        "expected": "",
+        "cleanup": [
+          ".coast-sound-details > summary"
+        ]
+      },
+      {
+        "id": "audio-enable",
+        "target": ".coast-audio",
+        "feedback": ".coast-audio",
+        "kind": "text",
+        "cleanup": [
+          ".coast-audio"
+        ]
+      }
+    ]
+  }
+]

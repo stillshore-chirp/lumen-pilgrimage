@@ -31,7 +31,8 @@
     "test:koto:browser": "node --test scripts/koto-audition-browser.test.mjs",
     "check:affected": "node scripts/check-affected.mjs",
     "test:ci-impact": "node --test scripts/ci-impact.test.mjs scripts/check-affected.test.mjs",
-    "test:lake:unit": "node --experimental-transform-types --test scripts/lake-navigation.test.mjs scripts/lake-audio.test.mjs scripts/lake-geometry.test.mjs scripts/lake-fish.test.mjs scripts/lake-vegetation.test.mjs"
+    "test:lake:unit": "node --experimental-transform-types --test scripts/lake-navigation.test.mjs scripts/lake-audio.test.mjs scripts/lake-geometry.test.mjs scripts/lake-fish.test.mjs scripts/lake-vegetation.test.mjs",
+    "measure:ui": "node scripts/measure-exploration-ui.mjs"
   },
   "dependencies": {
     "three": "0.184.0"

@@ -1,4 +1,5 @@
 /artifacts/ci/
+/artifacts/exploration-ui-measurements/
 /node_modules
 # Logs
 /artifacts/koto-study/

@@ -1,4 +1,4 @@
-import { closeWorkspace, expectSoundState, openPurpose, openView, requireView, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { closeWorkspace, expectSoundState, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -1039,8 +1039,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     assert.equal(await quality.inputValue(), 'high');
     await walkWithFocus('s', quality);
     await openView(page, 'preferences.display');
-    await quality.press('Home');
-    await quality.press('Enter');
+    await selectNativeChoiceByKeyboard(page, quality, 'light');
     await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'light');
     assert.equal(await quality.inputValue(), 'light');
 

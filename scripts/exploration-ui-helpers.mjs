@@ -17,6 +17,50 @@ export function uiControl(scope, id) {
   return scope.locator(`[data-ui-control="${id}"]`);
 }
 
+/** Prepare one browser-native typeahead action before the measured interval.
+ * Recreate the select after setup when a prior typeahead sequence may remain.
+ * The caller owns semantic/applied-state waits and always disposes the session. */
+export async function prepareNativeSelectKey(page, select, targetValue) {
+  assert.equal(typeof targetValue, 'string', 'A native choice has a string option value');
+  assert.equal(await select.isVisible(), true, 'The native choice is visible');
+  assert.equal(await select.isEnabled(), true, 'The native choice is enabled');
+  const model = await select.evaluate(node => ({ tag: node.tagName, value: node.value,
+    options: [...node.options].map(option => ({ value: option.value, label: option.label,
+      disabled: option.disabled || Boolean(option.closest('optgroup:disabled')) })) }));
+  assert.equal(model.tag, 'SELECT', 'Typeahead operates on a native select');
+  const targets = model.options.filter(option => option.value === targetValue);
+  assert.equal(targets.length, 1, 'The target identifies exactly one native option');
+  assert.equal(targets[0].disabled, false, 'The target native option is enabled');
+  assert.notEqual(model.value, targetValue, 'A native choice operation changes its starting value');
+  const prefix = label => Array.from(label.trimStart().normalize('NFC'))[0]?.toLocaleLowerCase('ja');
+  const key = Array.from(targets[0].label.trimStart().normalize('NFC'))[0];
+  assert.ok(key && !/\s/.test(key), 'The native option has a typeahead character');
+  assert.equal(model.options.filter(option => !option.disabled && prefix(option.label) === prefix(key)).length, 1,
+    'The native typeahead character uniquely identifies its option');
+  await select.focus();
+  const session = await page.context().newCDPSession(page);
+  let disposed = false;
+  return {
+    key,
+    async invoke() {
+      if (disposed) throw new Error('The prepared native select action was disposed');
+      await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key, unmodifiedText: key });
+      await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
+    },
+    async dispose() {
+      if (disposed) return;
+      disposed = true;
+      await session.detach();
+    },
+  };
+}
+
+export async function selectNativeChoiceByKeyboard(page, select, targetValue) {
+  const operation = await prepareNativeSelectKey(page, select, targetValue);
+  try { await operation.invoke(); }
+  finally { await operation.dispose(); }
+}
+
 export async function currentView(page) {
   const shell = workspace(page);
   await shell.waitFor({ state: 'visible' });
