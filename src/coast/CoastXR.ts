@@ -42,7 +42,7 @@ export class CoastXR {
   private readonly bodyOrigin = new Vector3();
   private readonly input = new ImmersiveControls();
   private readonly worldGrab = new WorldXRGrab(this.rig);
-  private readonly pointers = new ImmersivePointers(this.rig);
+  private readonly pointers = new ImmersivePointers(this.rig, source => this.scenePresses.delete(source));
   private readonly inputRay = new Ray();
   private resetPose?: { position: Vector3; yaw: number };
   private readonly postureView = { headOffset: new Vector3() };
@@ -257,10 +257,15 @@ export class CoastXR {
   }
 
   private inputAllowed(event: XRInputSourceEvent): boolean {
-    return Boolean(this.active && this.reference && this.binding && this.tracked
-      && !this.binding.blocking() && !this.worldGrab.isGrabbing && this.active.visibilityState === 'visible'
-      && event.frame.session === this.active
-      && this.pointers.rayFor(event.inputSource, event.frame, this.reference, this.inputRay));
+    if (!this.active || !this.reference || !this.binding || !this.tracked
+      || this.binding.blocking() || this.worldGrab.isGrabbing || this.active.visibilityState !== 'visible'
+      || event.frame.session !== this.active) return false;
+    let connected = false;
+    for (const source of this.active.inputSources) if (source === event.inputSource) connected = true;
+    if (!connected) return false;
+    if (this.pointers.rayFor(event.inputSource, event.frame, this.reference, this.inputRay)) return true;
+    this.menu?.removeSource(event.inputSource); this.scenePresses.delete(event.inputSource);
+    return false;
   }
 
   private readonly onSelectStart = (event: XRInputSourceEvent): void => {

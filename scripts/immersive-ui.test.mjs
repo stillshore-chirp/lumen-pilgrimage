@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { Matrix4, PerspectiveCamera, Quaternion, Ray, Scene, Vector3 } from 'three';
+import { Group, Matrix4, PerspectiveCamera, Quaternion, Ray, Scene, Vector3 } from 'three';
 
 const sourceRoot = new URL('../src/', import.meta.url).href;
 registerHooks({ resolve(specifier, context, nextResolve) {
@@ -19,6 +19,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 const { projectImmersiveView, clampRange } = await import('../src/xr/ImmersiveProjection.ts');
 const { ImmersiveMenu, wrapImmersiveText } = await import('../src/xr/ImmersiveMenu.ts');
 const { ImmersiveControls } = await import('../src/xr/ImmersiveControls.ts');
+const { ImmersivePointers } = await import('../src/xr/ImmersivePointers.ts');
 
 class FakeCanvas extends EventTarget {
   attributes = new Map(); width = 0; height = 0;
@@ -128,6 +129,24 @@ test('source removal and tracking/visibility cancellation clear a captured press
   f.menu.start(source, ray); f.menu.removeSource(source); f.menu.select(source, ray);
   f.menu.start(source, ray); f.menu.cancelPresses(); f.menu.select(source, ray);
   assert.equal(f.calls.length, 0);
+});
+
+test('actual pointer tracking loss cancels that hand before its pose recovers and preserves the other hand', t => {
+  const f = fixture(t), lost = [];
+  const pointers = new ImmersivePointers(new Group(), source => lost.push(source)); t.after(() => pointers.dispose());
+  const left = { handedness: 'left', targetRayMode: 'tracked-pointer', targetRaySpace: { tracked: false } };
+  const right = { handedness: 'right', targetRayMode: 'tracked-pointer', targetRaySpace: { tracked: true } };
+  const ray = f.ray('test.control');
+  const orientation = new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), ray.direction);
+  const matrix = new Matrix4().compose(ray.origin, orientation, new Vector3(1, 1, 1));
+  const frame = { session: { inputSources: [left, right] }, getPose: space => space.tracked ? {
+    transform: { matrix: matrix.elements, position: ray.origin, orientation },
+  } : null };
+  f.menu.start(left, ray); f.menu.start(right, ray); pointers.update(frame, {}, f.menu);
+  assert.deepEqual(lost, [left]);
+  left.targetRaySpace.tracked = true;
+  f.menu.select(left, ray); assert.equal(f.calls.length, 0, 'Recovered tracking cannot finish the retired press');
+  f.menu.select(right, ray); assert.equal(f.calls.length, 1, 'The other hand retains its valid capture');
 });
 
 test('disabled controls expose full reason and recovery without invoking the disabled command', t => {

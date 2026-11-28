@@ -7,6 +7,7 @@ export function installSimulatedXR(options = 'base') {
   };
   window.xrFixture = fixture;
   let xrContext;
+  let xrColorTexture;
   let stereoCapture;
   const safeCaptureViews = new Set(['home', 'preferences.display', 'preferences.controls',
     'environment.overview', 'environment.sound', 'environment.lighting', 'equipment.rooms', 'equipment.devices',
@@ -33,22 +34,57 @@ export function installSimulatedXR(options = 'base') {
     const context = xrContext;
     const viewport = Array.from(context.getParameter(context.VIEWPORT));
     const eye = viewport[0] === 0 ? 0 : viewport[0] === 320 ? 1 : -1;
+    if (request.frame !== fixture.frames + 1) { request.eyes = []; request.frame = fixture.frames + 1; }
     if (eye < 0 || request.eyes[eye] || !observation.mainEyeDraws?.[eye]) return;
-    const [x, y, width, height] = viewport;
-    const pixels = new Uint8Array(width * height * 4);
-    context.readPixels(x, y, width, height, context.RGBA, context.UNSIGNED_BYTE, pixels);
-    let minChannel = 255, maxChannel = 0;
-    for (let offset = 0; offset < pixels.length; offset += 4) for (let channel = 0; channel < 3; ++channel) {
-      minChannel = Math.min(minChannel, pixels[offset + channel]); maxChannel = Math.max(maxChannel, pixels[offset + channel]);
-    }
-    request.eyes[eye] = { pixels, width, height, viewport, eye, drawCount: observation.mainEyeDraws[eye],
-      textureVersion: observation.textureVersion, uploadedVersion: observation.uploadedVersion, minChannel, maxChannel };
-    if (!request.eyes[0] || !request.eyes[1]) return;
+    request.eyes[eye] = { viewport, eye, frame: request.frame, drawCount: observation.mainEyeDraws[eye],
+      textureVersion: observation.textureVersion, uploadedVersion: observation.uploadedVersion };
+  }
+  function captureFrameEnd() {
+    const request = stereoCapture;
+    if (!request?.eyes[0] || !request.eyes[1] || request.frame !== fixture.frames) return;
     stereoCapture = undefined;
+    const context = xrContext;
+    const previousReadFramebuffer = context.getParameter(context.READ_FRAMEBUFFER_BINDING);
+    const previousReadBuffer = context.getParameter(context.READ_BUFFER);
+    const captureFramebuffer = layerType === 'projection' ? context.createFramebuffer() : null;
+    try {
+      // The actual XR projection target is multisampled. Mesh callbacks precede
+      // its resolve, so read the supplied layer texture only after render returns.
+      // A separate READ target never changes the renderer's DRAW state.
+      context.bindFramebuffer(context.READ_FRAMEBUFFER, captureFramebuffer);
+      if (captureFramebuffer) context.framebufferTexture2D(context.READ_FRAMEBUFFER, context.COLOR_ATTACHMENT0,
+        context.TEXTURE_2D, xrColorTexture, 0);
+      context.readBuffer(captureFramebuffer ? context.COLOR_ATTACHMENT0 : context.BACK);
+      const framebufferStatus = context.checkFramebufferStatus(context.READ_FRAMEBUFFER);
+      for (const record of request.eyes) {
+        const [x, y, width, height] = record.viewport;
+        const pixels = new Uint8Array(width * height * 4);
+        const errorBeforeRead = context.getError();
+        context.readPixels(x, y, width, height, context.RGBA, context.UNSIGNED_BYTE, pixels);
+        const errorAfterRead = context.getError();
+        let minChannel = 255, maxChannel = 0;
+        for (let offset = 0; offset < pixels.length; offset += 4) for (let channel = 0; channel < 3; ++channel) {
+          minChannel = Math.min(minChannel, pixels[offset + channel]); maxChannel = Math.max(maxChannel, pixels[offset + channel]);
+        }
+        Object.assign(record, { pixels, width, height, minChannel, maxChannel, framebufferStatus, errorBeforeRead,
+          errorAfterRead, resolvedLayerTexture: Boolean(captureFramebuffer) });
+        const pose = fixture.eyePoses[x];
+        if (pose) record.pose = { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, up: pose.up?.slice() };
+      }
+    } catch {
+      request.reject(new Error('XR framebuffer readback failed')); return;
+    } finally {
+      context.bindFramebuffer(context.READ_FRAMEBUFFER, previousReadFramebuffer);
+      context.readBuffer(previousReadBuffer);
+      if (captureFramebuffer) context.deleteFramebuffer(captureFramebuffer);
+    }
     // Encoding happens after the rendering callback; only the requested readback
     // itself is synchronous. No pixel data is copied to general diagnostics.
     Promise.resolve().then(() => request.resolve({ viewId: request.viewId, viewRevision: request.viewRevision,
       worldRevision: request.worldRevision, textureVersion: request.textureVersion,
+      frame: request.frame,
+      rawHead: { x: fixture.head.x, y: fixture.head.y, z: fixture.head.z, yaw: fixture.head.yaw,
+        pitch: fixture.head.pitch, roll: fixture.head.roll, tracked: fixture.head.tracked },
       eyes: request.eyes.map(({ pixels: raw, ...record }) => {
         const canvas = document.createElement('canvas'); canvas.width = record.width; canvas.height = record.height;
         const context2d = canvas.getContext('2d'); const data = context2d.createImageData(record.width, record.height);
@@ -141,6 +177,7 @@ export function installSimulatedXR(options = 'base') {
         return result;
       };
       this.colorTexture = texture(colorFormat);
+      xrColorTexture = this.colorTexture;
       this.depthStencilTexture = texture(depthFormat);
       fixture.scaleFactor = scaleFactor;
       return { textureWidth: framebufferWidth, textureHeight: framebufferHeight, ignoreDepthValues: true, fixedFoveation: 1 };
@@ -233,6 +270,7 @@ export function installSimulatedXR(options = 'base') {
         try {
           callback(time, this.makeFrame());
           ++fixture.frames;
+          captureFrameEnd();
         } finally {
           inXRFrame = false;
         }

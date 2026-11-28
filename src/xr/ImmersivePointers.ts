@@ -11,7 +11,7 @@ export class ImmersivePointers {
   private lastPose?: XRPose;
   private readonly noHit = new Ray(new Vector3(), new Vector3(0, 1, 0));
 
-  constructor(private readonly rig: Group) {}
+  constructor(private readonly rig: Group, private readonly onTrackingLost?: (source: XRInputSource) => void) {}
 
   rayFor(source: XRInputSource, frame: XRFrame, reference: XRReferenceSpace, out: Ray): boolean {
     const pose = frame.getPose(source.targetRaySpace, reference);
@@ -34,7 +34,9 @@ export class ImmersivePointers {
     for (const source of sources) if (source.targetRayMode === 'tracked-pointer') hasPointer = true;
     for (const source of sources) {
       if (source.targetRayMode === 'screen' || (hasPointer && source.targetRayMode === 'gaze')) continue;
-      if (!this.rayFor(source, frame, reference, this.ray)) continue;
+      if (!this.rayFor(source, frame, reference, this.ray)) {
+        menu.removeSource(source); this.onTrackingLost?.(source); continue;
+      }
       const hit = menu.testRay(this.ray);
       if (hit && hit.distance < nearest) { nearest = hit.distance; this.candidate.copy(this.ray); found = true; }
       if (!menu.open && !hit) continue;

@@ -42,8 +42,16 @@ const eyePose = page => page.evaluate(() => {
     spacing: Math.hypot(left.x - right.x, left.y - right.y, left.z - right.z), up: left.up };
 });
 async function waitStereo(page) {
-  await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]
-    && window.xrFixture.frames > 4);
+  const baseline = await page.evaluateHandle(() => ({ session: window.xrFixture.session, frame: window.xrFixture.frames,
+    left: window.xrFixture.eyePoses[0], right: window.xrFixture.eyePoses[320] }));
+  try {
+    await page.waitForFunction(before => {
+      const fixture = window.xrFixture, left = fixture.eyePoses[0], right = fixture.eyePoses[320];
+      return fixture.session === before.session && fixture.frames >= before.frame + 4
+        && left && right && left !== before.left && right !== before.right
+        && [left, right].every(pose => ['x', 'y', 'z', 'yaw'].every(key => Number.isFinite(pose[key])));
+    }, baseline);
+  } finally { await baseline.dispose(); }
 }
 async function waitDraw(page, before) {
   await page.waitForFunction(previous => {
@@ -61,6 +69,7 @@ async function tap(page, id, { side = 'right', fraction = .5, draw = true } = {}
 }
 async function view(page, purpose, child) {
   await openXRHome(page); await selectXRTarget(page, `nav.${purpose}`);
+  if (purpose === 'watch') await page.waitForFunction(() => !window.xrFixture.ui.targets.some(target => target.id === 'monitor.prepare'));
   if (child) await selectXRTarget(page, `nav.${purpose}.${child}`);
 }
 async function travel(page, world, place) {
@@ -71,16 +80,22 @@ async function travel(page, world, place) {
 }
 async function capture(page, name) {
   const result = await page.evaluate(() => window.xrFixture.requestStereoCapture());
-  assert.deepEqual(result.eyes.map(eye => eye.eye), [0, 1]);
   for (const eye of result.eyes) {
-    assert.ok(eye.drawCount > 0 && eye.uploadedVersion >= result.textureVersion);
-    assert.ok(eye.maxChannel - eye.minChannel > 20, 'The actual eye framebuffer contains visible contrast');
-    assert.deepEqual([eye.width, eye.height], [320, 480]);
     const match = /^data:image\/png;base64,(.+)$/.exec(eye.png); assert.ok(match);
     await writeFile(join(evidence, `${name}-${eye.eye === 0 ? 'left' : 'right'}.png`), Buffer.from(match[1], 'base64'));
   }
   await writeFile(join(evidence, `${name}.json`), JSON.stringify({ ...result,
     eyes: result.eyes.map(({ png: _png, ...safe }) => safe) }, null, 2) + '\n');
+  assert.deepEqual(result.eyes.map(eye => eye.eye), [0, 1]);
+  assert.equal(result.eyes[0].textureVersion, result.eyes[1].textureVersion);
+  for (const eye of result.eyes) {
+    assert.ok(eye.drawCount > 0 && eye.uploadedVersion >= result.textureVersion);
+    assert.equal(eye.framebufferStatus, 36053, 'The selected read framebuffer is complete');
+    assert.equal(eye.errorAfterRead, 0, 'Actual eye framebuffer readback succeeds');
+    assert.ok(eye.pose && ['x', 'y', 'z', 'yaw'].every(key => Number.isFinite(eye.pose[key])), 'The captured eye has its actual draw pose');
+    assert.ok(eye.maxChannel - eye.minChannel > 20, 'The actual eye framebuffer contains visible contrast');
+    assert.deepEqual([eye.width, eye.height], [320, 480]);
+  }
 }
 async function target(page, id) {
   return page.evaluate(id => window.xrFixture.ui.targets.find(target => target.id === id), id);
@@ -97,6 +112,11 @@ async function showTarget(page, id) {
 
 test('XR-SHARED-01 shared semantics and utilities reach both actual eyes', { timeout }, async t => {
   const page = await newPage(t, { world: 'residence', place: 'living-theater' });
+  await openView(page, 'environment.sound');
+  const masterRange = await uiControl(page, 'settings.sound.master').evaluate(input => ({ min: Number(input.min),
+    max: Number(input.max), step: Number(input.step) }));
+  const expectedMaster = Number((masterRange.min + Math.round((masterRange.max - masterRange.min) * .33 / masterRange.step) * masterRange.step).toFixed(8));
+  await closeWorkspace(page);
   await startXR(page); await waitStereo(page); await openXRHome(page);
   await capture(page, 'shared-home');
   await view(page, 'preferences');
@@ -117,7 +137,7 @@ test('XR-SHARED-01 shared semantics and utilities reach both actual eyes', { tim
   await selectXRTarget(page, 'ui.close'); await selectXRTarget(page, 'ui.open', { side: 'left' });
   assert.equal((await state(page)).viewId, 'home', 'The global entry opens Home after Close');
   await exitXR(page);
-  await openView(page, 'environment.sound'); assert.equal(await uiControl(page, 'settings.sound.master').inputValue(), '33');
+  await openView(page, 'environment.sound'); assert.equal(await uiControl(page, 'settings.sound.master').inputValue(), String(expectedMaster));
   await openView(page, 'preferences.display'); assert.equal(await uiControl(page, 'settings.quality').inputValue(), 'light');
   await openRemoteDevice(page, { room: 'LD', category: 'lighting', section: 'lighting-LD' });
   await closeWorkspace(page); await startXR(page); await waitStereo(page);
@@ -311,24 +331,31 @@ test('XR-HANDOFF-05 browser preparation requires another trusted input and expli
   assert.deepEqual(await page.evaluate(() => window.xrPreparation.fileGestures), [true]);
   assert.equal(await uiControl(page, 'cinema.sample').textContent(), '試映を停止', 'Preparation retains the active screening task');
   assert.equal(await page.evaluate(() => window.xrFixture.requests), 1, 'No automatic XR return occurs');
+  await closeWorkspace(page);
   await startXR(page); await waitStereo(page);
   await view(page, 'watch', 'screening'); await selectXRTarget(page, 'ui.close');
   await view(page, 'watch');
+  await showTarget(page, 'monitor.connect.code');
   await tap(page, 'monitor.connect.code', { draw: false });
   await page.waitForFunction(() => window.xrFixture.ends === 2);
+  await workspace(page).waitFor({ state: 'visible' });
   assert.equal(await page.evaluate(() => window.xrPreparation.captureRequests), 0);
   assert.equal(await uiControl(page, 'monitor.connect.code').inputValue(), '', 'Fallback does not invent a code or submit');
   assert.equal(await page.evaluate(() => window.xrFixture.requests), 2);
+  await closeWorkspace(page);
   await startXR(page); await waitStereo(page); await view(page, 'watch');
   const pagesBefore = page.context().pages().length;
+  await showTarget(page, 'monitor.sender.link');
   await tap(page, 'monitor.sender.link', { draw: false });
   await page.waitForFunction(() => window.xrFixture.ends === 3);
+  await workspace(page).waitFor({ state: 'visible' });
   assert.equal(page.context().pages().length, pagesBefore, 'XR preparation itself does not open a sender or picker');
   const opened = page.context().waitForEvent('page'); await uiControl(page, 'monitor.sender.link').click();
   const sender = await opened; await sender.waitForLoadState('domcontentloaded');
-  await sender.locator('[data-ui-control="sender.capture"]').waitFor();
+  const senderCapture = sender.locator('[data-command="sender.capture"]');
+  await senderCapture.waitFor();
   assert.equal(await sender.evaluate(() => window.xrPreparation.captureRequests), 0);
-  await uiControl(sender, 'sender.capture').click();
+  await senderCapture.click();
   await sender.waitForFunction(() => window.xrPreparation.captureRequests === 1);
   assert.deepEqual(await sender.evaluate(() => window.xrPreparation.captureGestures), [true]);
   assert.equal(await page.evaluate(() => window.xrFixture.requests), 3);
