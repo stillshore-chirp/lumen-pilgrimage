@@ -186,6 +186,7 @@ test('route Back restores UI context while Close and world bind invalidate captu
   assert.equal(restored.route.roomId, '01');
   assert.equal(restored.focusId, 'nav.device.lighting-01');
   assert.equal(restored.scrollTop, 180);
+  assert.equal(restored.equipmentScrollTop, undefined, 'Existing three-argument routes have no equipment scroll state');
   assert.ok(routes.revision > before);
   const world = routes.worldRevision;
   routes.bindWorld();
@@ -641,6 +642,7 @@ function hostDOMFixture(t) {
     isConnected = true;
     scrollTop = 0;
     style = { setProperty() {} };
+    listeners = new Map();
     append(...children) { for (const child of children) { child.remove(); child.parentElement = this; this.children.push(child); } }
     remove() {
       if (this.parentElement) this.parentElement.children.splice(this.parentElement.children.indexOf(this), 1);
@@ -649,8 +651,12 @@ function hostDOMFixture(t) {
     replaceChildren(...children) { for (const child of [...this.children]) child.remove(); this.append(...children); }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
-    addEventListener() {}
-    focus() { document.activeElement = this; }
+    addEventListener(type, listener) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
+    dispatch(type) { for (const listener of this.listeners.get(type) ?? []) listener({ target: this }); }
+    focus() { document.activeElement = this; this.dispatch('focus'); }
+    matches(selector) { return selector === ':disabled' && this.disabled === true; }
+    contains(element) { return this === element || this.children.some(child => child.contains(element)); }
+    querySelector(selector) { return descendants(this).find(element => element !== this && element.tagName === selector) ?? null; }
     getClientRects() { return this.hidden ? [] : [{}]; }
     showModal() { this.open = true; }
     close() { this.open = false; }
@@ -661,12 +667,17 @@ function hostDOMFixture(t) {
   }
   class ButtonPort extends ElementPort {}
   class InputPort extends ElementPort {}
-  class SelectPort extends ElementPort {}
+  class SelectPort extends ElementPort {
+    options = [];
+    value = '';
+    add(option) { this.options.push(option); }
+  }
+  class OptionPort { constructor(text, value) { this.textContent = text; this.value = value; } }
   const document = { body: new ElementPort('body'), createElement: tag => tag === 'button' ? new ButtonPort(tag)
     : tag === 'input' ? new InputPort(tag) : tag === 'select' ? new SelectPort(tag) : new ElementPort(tag) };
   document.activeElement = document.body;
   const originals = Object.entries({ document, Element: ElementPort, HTMLElement: ElementPort,
-    HTMLButtonElement: ButtonPort, HTMLInputElement: InputPort, HTMLSelectElement: SelectPort }).map(([name, value]) => {
+    HTMLButtonElement: ButtonPort, HTMLInputElement: InputPort, HTMLSelectElement: SelectPort, Option: OptionPort }).map(([name, value]) => {
     const original = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
     return [name, original];
@@ -774,4 +785,90 @@ test('the actual host keeps one entry and one ordered dock while moving the shar
   assert.equal(document.activeElement, entry); assertIdentities();
   assert.equal(releases, 2, 'Scene input ownership still releases on the original Open and Close boundaries');
   host.dispose(); assert.equal(document.body.children.includes(host.element), false);
+});
+
+function residenceUIFixture(t) {
+  const dom = hostDOMFixture(t);
+  let westOn = false, blocked = false, selected;
+  const sectionLocation = { roomId: 'LD', markers: Array.from({ length: 6 }, (_, index) => [index, index, index, index]) };
+  const westLocation = { roomId: 'LD', markers: [[15.36, 4.72, 15.36, 4.72]] };
+  const views = new ExplorationViews({ worldId: 'residence', world: {}, sound: {}, monitor: () => undefined,
+    xrState: () => ({ label: 'VRを開始', availability: { enabled: true }, busy: false, status: '' }), toggleXR: () => Promise.resolve(),
+    monitorLoading: () => false, monitorFailed: () => false, reloadMonitor() {},
+    sections: [{ id: 'lighting-LD', title: 'リビング・ダイニング', category: 'lighting', location: sectionLocation, controls: [
+      { kind: 'button', id: 'on', label: '一括点灯', invoke() { westOn = true; } },
+      { kind: 'toggle', id: 'west', label: 'ペンダント灯（西）', location: westLocation, get: () => westOn, set: value => { westOn = value; },
+        availability: () => blocked ? { enabled: false, reason: { code: 'fixture.blocked', message: '現在は操作できません。' } } : { enabled: true } },
+    ] }, { id: 'curtain-LD', title: 'リビングのカーテン', category: 'curtains', location: sectionLocation,
+      controls: [{ kind: 'button', id: 'open', label: '開く', invoke() {} }] }],
+  }, { restoreUiScale: false });
+  const host = new ExplorationUIHost({ canvas: {}, buildView: (route, owner) => views.build(route, owner),
+    beforeOpen() {}, beforeClose() {}, isEditing: () => false, isImmersive: () => false,
+    worldLabel: () => '住戸', movementLabel: () => '歩行', summary: () => '', appliedQuality: () => 'light', pendingQuality: () => undefined,
+    lockView() {}, prepareBrowser() {}, onControlFocus: id => views.focusControl(id),
+  });
+  dom.document.body.append(host.element);
+  views.plan = { select(location, label) { selected = { location, label }; } };
+  const invoke = (id, value, fields = {}) => {
+    const view = host.readView();
+    return host.invoke(id, value, { commandId: id, source: 'dom', gesture: 'trusted-dom', at: 1,
+      viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  };
+  t.after(() => host.dispose());
+  return { ...dom, host, views, invoke, get selected() { return selected; }, get westOn() { return westOn; },
+    set blocked(value) { blocked = value; }, sectionLocation, westLocation };
+}
+
+test('equipment filters are outside the real device scrollport and Back restores both scroll positions, selection and focus', t => {
+  const f = residenceUIFixture(t), { host, descendants } = f;
+  host.open({ kind: 'equipment', page: 'devices', roomId: 'LD' });
+  assert.ok('uiEquipmentDirectory' in host.body.dataset);
+  const filters = descendants(host.element).find(element => 'uiEquipmentFilters' in element.dataset);
+  assert.equal(filters.contains(host.controls.get('residence.remote.room').native), true);
+  assert.equal(filters.contains(host.controls.get('residence.remote.category').native), true);
+  assert.equal(host.equipmentList.contains(filters), false);
+  assert.equal(host.equipmentList.contains(host.controls.get('nav.device.lighting-LD').native), true);
+  assert.equal(host.equipmentList.contains(host.controls.get('residence.remote.plan').native), true);
+  assert.equal(host.controls.get('residence.remote.room').native.value, 'LD');
+  f.invoke('residence.remote.category', 'curtains');
+  assert.equal(host.controls.get('residence.remote.category').native.value, 'curtains');
+  assert.equal(host.controls.has('nav.device.lighting-LD'), false);
+  assert.equal(host.equipmentList.contains(host.controls.get('nav.device.curtain-LD').native), true);
+  f.invoke('residence.remote.category', 'lighting');
+  const choice = host.controls.get('nav.device.lighting-LD').native;
+  choice.focus(); host.body.scrollTop = 19; host.equipmentList.scrollTop = 180;
+  f.invoke('nav.device.lighting-LD');
+  assert.equal(host.currentRoute.kind, 'device'); assert.equal(host.equipmentList, undefined);
+  assert.equal('uiEquipmentDirectory' in host.body.dataset, false);
+  host.back();
+  assert.equal(host.currentRoute.kind, 'equipment'); assert.equal(host.body.scrollTop, 19); assert.equal(host.equipmentList.scrollTop, 180);
+  assert.equal(f.document.activeElement, host.controls.get('nav.device.lighting-LD').native);
+  assert.equal(host.controls.get('residence.remote.room').native.value, 'LD');
+  assert.equal(host.controls.get('residence.remote.category').native.value, 'lighting');
+  host.push({ kind: 'preferences', page: 'xr' }); host.body.scrollTop = 73;
+  host.push({ kind: 'watch', page: 'source' }); host.back();
+  assert.equal(host.body.scrollTop, 73, 'Other views keep the existing body-scroll contract');
+  assert.equal(host.equipmentList, undefined); assert.equal('uiEquipmentDirectory' in host.body.dataset, false);
+});
+
+test('accepted device activation restores its real plan scope after another hover without moving focus; blocked and stale presses do not', t => {
+  const f = residenceUIFixture(t), { host } = f;
+  host.open({ kind: 'device', sectionId: 'lighting-LD', entry: 'remote' });
+  const west = host.controls.get('residence.control.lighting-LD.west').native;
+  const bulk = host.controls.get('residence.control.lighting-LD.on').native;
+  west.focus(); assert.equal(f.selected.location, f.westLocation);
+  bulk.dispatch('pointerenter'); assert.equal(f.selected.location, f.sectionLocation);
+  assert.equal(f.document.activeElement, west);
+  assert.equal(f.invoke('residence.control.lighting-LD.west').kind, 'invoked');
+  assert.equal(f.westOn, true); assert.equal(f.selected.location.markers.length, 1);
+  assert.equal(f.selected.location, f.westLocation); assert.equal(f.selected.label, 'ペンダント灯（西）');
+  assert.equal(f.document.activeElement, west);
+  bulk.dispatch('pointerenter'); f.blocked = true;
+  assert.equal(f.invoke('residence.control.lighting-LD.west').kind, 'blocked');
+  assert.equal(f.westOn, true); assert.equal(f.selected.location, f.sectionLocation);
+  f.blocked = false;
+  assert.equal(f.invoke('residence.control.lighting-LD.west', undefined, { viewRevision: -1 }).kind, 'blocked');
+  assert.equal(f.selected.location, f.sectionLocation); assert.equal(f.westOn, true);
+  assert.equal(f.invoke('residence.control.lighting-LD.west', undefined, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(f.westOn, false); assert.equal(f.selected.location, f.westLocation); assert.equal(f.document.activeElement, west);
 });

@@ -83,6 +83,7 @@ export class ExplorationUIHost implements UIHostPort {
   private readonly sceneDock = document.createElement('div');
   private readonly editBar = document.createElement('section');
   private readonly controls = new Map<string, RenderedControl>();
+  private equipmentList: HTMLElement | undefined;
   private readonly events = new AbortController();
   private currentModel: UIViewModel | undefined;
   private extension: UIExtension | undefined;
@@ -195,7 +196,7 @@ export class ExplorationUIHost implements UIHostPort {
   push(route: UIRoute): void {
     if (!this.active) { this.open(route); return; }
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.uiControl : undefined;
-    this.stack.push(route, focused, this.body.scrollTop);
+    this.stack.push(route, focused, this.body.scrollTop, this.equipmentList?.scrollTop);
     this.options.onRoute?.(route);
     this.renderRoute();
     this.focusHeading();
@@ -215,6 +216,7 @@ export class ExplorationUIHost implements UIHostPort {
     this.options.onRoute?.(frame.route);
     this.renderRoute();
     this.body.scrollTop = frame.scrollTop;
+    if (this.equipmentList) this.equipmentList.scrollTop = frame.equipmentScrollTop ?? 0;
     this.restoreControlFocus(frame.focusId);
   }
 
@@ -257,6 +259,7 @@ export class ExplorationUIHost implements UIHostPort {
     let result: UIDispatchResult;
     try { result = dispatchUICommand(this.currentModel, id, value, invocation); }
     catch { result = { kind: 'blocked', reason: { code: 'ui.operation-failed', message: '操作を完了できませんでした。もう一度試してください。' } }; }
+    if (result.kind === 'invoked') this.options.onControlFocus?.(id);
     this.refresh();
     if (result.kind === 'blocked') this.showMessage(result.reason.message);
     else if (result.completion) void result.completion.then(() => this.refresh(), () => {
@@ -329,6 +332,8 @@ export class ExplorationUIHost implements UIHostPort {
     const model = this.options.buildView(route, this);
     const nextStructure = `${model.id}:${model.controls.map(controlKey).join(',')}`;
     const changed = this.structure !== nextStructure;
+    const equipmentDirectory = route.kind === 'equipment'
+      && model.controls.some(command => command.id === 'residence.remote.category');
     const previousModel = this.currentModel;
     const retiring = previousModel && (changed || previousModel.revision !== this.stack.revision
       || previousModel.worldRevision !== this.stack.worldRevision);
@@ -336,6 +341,7 @@ export class ExplorationUIHost implements UIHostPort {
     if (changed && this.structure) this.stack.invalidateView();
     if (changed) {
       this.controls.clear();
+      this.equipmentList = undefined;
       this.controlGrid.replaceChildren();
       this.removeExtension();
     }
@@ -345,15 +351,33 @@ export class ExplorationUIHost implements UIHostPort {
     this.breadcrumb.textContent = model.breadcrumb.join(' / ');
     this.backButton.hidden = !this.currentModel.canGoBack;
     this.body.dataset.uiView = model.id;
+    if (equipmentDirectory) this.body.dataset.uiEquipmentDirectory = '';
+    else delete this.body.dataset.uiEquipmentDirectory;
     this.viewStatus.textContent = model.status.join(' ');
     this.viewStatus.hidden = model.status.length === 0;
     if (changed) {
       this.extension = this.options.buildExtension?.(route, this);
       if (this.extension) this.body.insertBefore(this.extension.element, this.controlGrid);
+      let filters: HTMLElement | undefined;
+      if (equipmentDirectory) {
+        filters = document.createElement('div');
+        filters.className = 'exploration-equipment-filters';
+        filters.dataset.uiEquipmentFilters = '';
+        filters.setAttribute('role', 'group');
+        filters.setAttribute('aria-label', '部屋と設備の種類');
+        this.equipmentList = document.createElement('div');
+        this.equipmentList.className = 'exploration-equipment-list';
+        this.equipmentList.dataset.uiEquipmentList = '';
+        this.equipmentList.setAttribute('role', 'group');
+        this.equipmentList.setAttribute('aria-label', '設備の一覧');
+        this.controlGrid.append(filters, this.equipmentList);
+      }
       for (const command of model.controls) {
         const rendered = this.renderControl(command);
         this.controls.set(command.id, rendered);
-        this.controlGrid.append(rendered.element);
+        const target = filters && (command.id === 'residence.remote.room' || command.id === 'residence.remote.category')
+          ? filters : this.equipmentList ?? this.controlGrid;
+        target.append(rendered.element);
       }
       this.structure = nextStructure;
     }

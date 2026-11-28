@@ -8,6 +8,7 @@ export interface UIRouteFrame {
   readonly route: UIRoute;
   readonly focusId?: string;
   readonly scrollTop: number;
+  readonly equipmentScrollTop?: number;
 }
 
 /** Navigation state only. Media, audio, equipment and input state live in their owners. */
@@ -26,9 +27,9 @@ export class ExplorationRouteStack {
     ++this.viewRevision;
   }
 
-  push(route: UIRoute, focusId?: string, scrollTop = 0): void {
+  push(route: UIRoute, focusId?: string, scrollTop = 0, equipmentScrollTop?: number): void {
     const current = this.current;
-    if (current) this.frames[this.frames.length - 1] = { ...current, focusId, scrollTop };
+    if (current) this.frames[this.frames.length - 1] = { ...current, focusId, scrollTop, equipmentScrollTop };
     this.frames.push({ route, scrollTop: 0 });
     ++this.viewRevision;
   }
