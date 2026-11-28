@@ -1326,7 +1326,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   await page.setViewportSize({ width: 320, height: 300 });
   await button(lights, '図を拡大').click();
   const expanded = residenceDialog(page, '平面図');
-  await expanded.locator('[data-ui-back]').focus();
+  await expanded.locator('[data-ui-close]').focus();
   await page.keyboard.press('Shift+Tab');
   const svgFocus = await expanded.evaluate(dialog => {
     const active = document.activeElement;
