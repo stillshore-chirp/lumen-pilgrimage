@@ -1,21 +1,16 @@
 import * as THREE from 'three';
 import { applianceTime, createApplianceCycle } from './residenceApplianceCycle';
+import type { UIAvailability } from '../../ui/ExplorationCommands';
+import type { ResidenceControl, ResidenceControlSection } from '../../ResidenceControlTypes';
 import type { FurnitureModel } from './residenceFurnitureModel';
 import type { ResidenceMaterials } from './residenceMaterials';
-import { RESIDENCE_ROOMS, type ResidenceControlLocation, type ResidenceRect } from './residencePlan';
+import { RESIDENCE_ROOMS, type ResidenceRect } from './residencePlan';
 
 type Point = Readonly<{ x: number; y: number; z: number }>;
 export type ApplianceMount = readonly [east: number, north: number, heading?: number];
 type ApplianceAnchor = readonly [x: number, y: number, z: number];
-type ApplianceControl = { id: string; label: string } & (
-  | { kind: 'toggle'; get: () => boolean; set: (value: boolean) => void }
-  | { kind: 'button'; invoke: () => void; disabled?: () => boolean }
-  | { kind: 'select'; options: readonly { value: string; label: string }[];
-    get: () => string; set: (value: string) => void; disabled?: () => boolean }
-  | { kind: 'output'; read: () => string }
-);
-
-type ApplianceSection = { id: string; title: string; category: 'appliances'; location: ResidenceControlLocation; controls: readonly ApplianceControl[] };
+type ApplianceControl = ResidenceControl;
+type ApplianceSection = ResidenceControlSection;
 export type ResidenceApplianceAudioSource = {
   id: string;
   position: Point;
@@ -23,6 +18,10 @@ export type ResidenceApplianceAudioSource = {
   level: () => number;
   completionCount?: () => number;
 };
+
+function unavailable(code: string, message: string, recoveryCommandId?: string): UIAvailability {
+  return { enabled: false, reason: { code, message, ...(recoveryCommandId ? { recoveryCommandId } : {}) } };
+}
 
 type Fixture = { id: string; title: string; room: string; mount: ApplianceMount; approach: ApplianceAnchor };
 const washerModes = [
@@ -217,6 +216,9 @@ export class ResidenceAppliances {
       }
       sync(0);
     };
+    const runningAvailability = (): UIAvailability => cycle.running
+      ? unavailable('appliance.running', '運転中は設定を変更できません。運転を停止してください。',
+        `residence.control.${fixture.id}.power`) : { enabled: true };
     sync(0);
     this.updates.push(sync);
     this.register(fixture, frame, [
@@ -231,25 +233,32 @@ export class ResidenceAppliances {
         sync(0);
       } },
       { kind: 'select', id: 'mode', label: '運転モード', options: washerModes,
-        get: () => mode.value, disabled: () => cycle.running, set(value) {
+        get: () => mode.value, availability: runningAvailability, disabled: () => !runningAvailability().enabled, set(value) {
           const selected = washerModes.find(candidate => candidate.value === value);
-          if (!selected || selected === mode || cycle.running) return;
+          if (!selected || selected === mode || !runningAvailability().enabled) return;
           mode = selected;
           configuredSeconds = mode.seconds;
           cycle.set(0);
           sync(0);
         } },
       ...washerAdjustments.map(([step, label]) => {
-        const disabled = () => cycle.running || (step < 0 ? selectedSeconds() <= washerDuration.min
-          : selectedSeconds() >= washerDuration.max);
-        return { kind: 'button' as const, id: `time-${step}`, label, disabled,
+        const availability = (): UIAvailability => {
+          const running = runningAvailability();
+          if (!running.enabled) return running;
+          if (step < 0 && selectedSeconds() <= washerDuration.min) return unavailable(
+            'washer.minimum-duration', '設定時間は10秒が下限です。', `residence.control.${fixture.id}.time-10`);
+          if (step > 0 && selectedSeconds() >= washerDuration.max) return unavailable(
+            'washer.maximum-duration', '設定時間は60分が上限です。', `residence.control.${fixture.id}.time--10`);
+          return { enabled: true };
+        };
+        return { kind: 'button' as const, id: `time-${step}`, label, availability, disabled: () => !availability().enabled,
           invoke() {
-            if (disabled()) return;
+            if (!availability().enabled) return;
             setDuration(THREE.MathUtils.clamp(selectedSeconds() + step, washerDuration.min, washerDuration.max));
           } };
       }),
-      { kind: 'button', id: 'reset-time', label: '標準時間に戻す', disabled: () => cycle.running,
-        invoke: () => setDuration(mode.seconds) },
+      { kind: 'button', id: 'reset-time', label: '標準時間に戻す', availability: runningAvailability,
+        disabled: () => !runningAvailability().enabled, invoke() { if (runningAvailability().enabled) setDuration(mode.seconds); } },
       { kind: 'output', id: 'status', label: '状態', read: () => cycle.running
         ? `${mode.label}中・残り ${applianceTime(cycle.remaining)}`
         : cycle.finished ? '完了' : cycle.remaining > 0 ? `停止中・残り ${applianceTime(cycle.remaining)}`
@@ -305,7 +314,25 @@ export class ResidenceAppliances {
     ].map(([radius, height]) => new THREE.Vector2(radius, height)), 28), m.ceramic, [.026, .006, -.008]);
     const display = this.display(frame, [.190, bottom + .216, .206], .095, .033);
     const cycle = createApplianceCycle(this.now);
-    const cannotAdd = (seconds: number) => cycle.running || cycle.remaining + seconds > maxMicrowaveSeconds;
+    const runningAvailability = (): UIAvailability => cycle.running
+      ? unavailable('appliance.running', '加熱中は設定を変更できません。先に停止してください。',
+        `residence.control.${fixture.id}.stop`) : { enabled: true };
+    const addAvailability = (seconds: number): UIAvailability => {
+      const running = runningAvailability();
+      if (!running.enabled) return running;
+      return cycle.remaining + seconds > maxMicrowaveSeconds
+        ? unavailable('microwave.maximum-duration', 'この加算では上限の30分を超えます。',
+          `residence.control.${fixture.id}.reset`) : { enabled: true };
+    };
+    const startAvailability = (): UIAvailability => {
+      const running = runningAvailability();
+      if (!running.enabled) return running;
+      return cycle.remaining <= 0
+        ? unavailable('microwave.time-not-set', '加熱時間を設定してください。', `residence.control.${fixture.id}.add-10`)
+        : { enabled: true };
+    };
+    const stopAvailability = (): UIAvailability => cycle.running ? { enabled: true }
+      : unavailable('appliance.not-running', '現在は加熱していません。', `residence.control.${fixture.id}.start`);
     let paused = false;
     const sync = (dt: number) => {
       cycle.advance();
@@ -319,21 +346,25 @@ export class ResidenceAppliances {
     this.updates.push(sync);
     this.register(fixture, frame, [
       ...[10, 60].map(seconds => ({ kind: 'button' as const, id: `add-${seconds}`,
-        label: seconds === 10 ? '+10秒' : '+1分', disabled: () => cannotAdd(seconds), invoke() {
-          if (!cannotAdd(seconds)) cycle.set(cycle.remaining + seconds);
+        label: seconds === 10 ? '+10秒' : '+1分', availability: () => addAvailability(seconds),
+        disabled: () => !addAvailability(seconds).enabled, invoke() {
+          if (addAvailability(seconds).enabled) cycle.set(cycle.remaining + seconds);
           sync(0);
         } })),
-      { kind: 'button', id: 'start', label: '加熱開始・再開', disabled: () => cycle.running || cycle.remaining <= 0,
-        invoke() { cycle.start(); sync(0); } },
-      { kind: 'button', id: 'stop', label: '停止', disabled: () => !cycle.running,
+      { kind: 'button', id: 'start', label: '加熱開始・再開', availability: startAvailability,
+        disabled: () => !startAvailability().enabled, invoke() { if (startAvailability().enabled) cycle.start(); sync(0); } },
+      { kind: 'button', id: 'stop', label: '停止', availability: stopAvailability, disabled: () => !stopAvailability().enabled,
         invoke() {
-          if (!cycle.running) return;
+          if (!stopAvailability().enabled) return;
           cycle.stop();
           paused = cycle.remaining > 0;
           sync(0);
         } },
-      { kind: 'button', id: 'reset', label: '時間をリセット', disabled: () => cycle.running,
-        invoke() { cycle.set(0); paused = false; sync(0); } },
+      { kind: 'button', id: 'reset', label: '時間をリセット', availability: runningAvailability,
+        disabled: () => !runningAvailability().enabled, invoke() {
+          if (!runningAvailability().enabled) return;
+          cycle.set(0); paused = false; sync(0);
+        } },
       { kind: 'output', id: 'time', label: '残り時間', read: () => applianceTime(cycle.remaining) },
       { kind: 'output', id: 'status', label: '状態', read: () => cycle.running ? '加熱中'
         : cycle.finished ? '加熱完了' : paused ? '停止中' : cycle.remaining > 0 ? '時間設定済み' : '待機中' },
