@@ -4155,6 +4155,9 @@ test('native residence upmix preserves discrete six channels and measured stereo
 
 test('live RTC residence upmix measures speaker feeds and retains usable module-failure fallback', { timeout: 180_000 }, async () => {
   const observations = [];
+  const persist = async () => {
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-rtc.json'), `${JSON.stringify(observations)}\n`);
+  };
   try {
     for (const condition of [{ channels: 1, rejectModule: false, holdModule: false },
       { channels: 2, rejectModule: false, holdModule: true }, { channels: 2, rejectModule: true, holdModule: false },
@@ -4162,41 +4165,10 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
       { channels: 2, rejectModule: false, holdModule: true, beforeRelease: 'mute' }]) {
       const sender = await newPage(), viewer = await newPage();
       try {
-        await sender.addInitScript(installSyntheticCapture);
-        await sender.addInitScript(observePeers);
-        await sender.addInitScript(({ channels }) => {
-          const capture = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-          navigator.mediaDevices.getDisplayMedia = async options => {
-            window.captureFixture.mode = 'video-only';
-            window.captureFixture.width = 320; window.captureFixture.height = 180;
-            const stream = await capture(options);
-            const context = new AudioContext();
-            const destination = context.createMediaStreamDestination();
-            destination.channelCount = channels; destination.channelCountMode = 'explicit';
-            destination.channelInterpretation = 'discrete';
-            const source = context.createBufferSource();
-            const buffer = context.createBuffer(channels, context.sampleRate, context.sampleRate);
-            const level = 10 ** (-12 / 20);
-            for (let channel = 0; channel < channels; channel++) {
-              const values = buffer.getChannelData(channel);
-              for (let frame = 0; frame < values.length; frame++) {
-                const time = frame / context.sampleRate;
-                values[frame] = level * (.6 * Math.sin(2 * Math.PI * 1000 * time)
-                  + .25 * Math.sin(2 * Math.PI * (channel ? 1277 : 733) * time) + .15 * Math.sin(2 * Math.PI * 40 * time));
-              }
-            }
-            source.buffer = buffer; source.loop = true;
-            source.connect(destination); source.start(); await context.resume();
-            const track = destination.stream.getAudioTracks()[0];
-            const settings = track.getSettings.bind(track);
-            window.upmixCapture = { context, source, sourceChannels: channels, nativeMetadataChannels: settings().channelCount ?? null };
-            // Deliberately misleading metadata is independent from the native source and received worklet count.
-            Object.defineProperty(track, 'getSettings', { value: () => ({ ...settings(), channelCount: 6 }) });
-            stream.addTrack(track);
-            track.addEventListener('ended', () => { source.stop(); void context.close(); }, { once: true });
-            return stream;
-          };
-        }, condition);
+        // One ordered init; use the fixture's supported held hook, never overwrite its read-only picker.
+        await sender.addInitScript({ content: `(${installSyntheticCapture.toString()})();
+(${observePeers.toString()})();
+window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.captureFixture.height = 180;` });
         await viewer.addInitScript(observePeers);
         await viewer.addInitScript(observeAudio);
         await Promise.all([sender.goto(new URL('?monitor=sender', url).href),
@@ -4204,7 +4176,45 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
         await closeWorkspace(viewer);
         await openView(viewer, 'watch.display');
         await uiControl(viewer, 'monitor.display.target').selectOption('world-screen');
-        await requestPairing(sender, viewer); await button(sender, 'この視聴先を許可').click();
+        const observation = { condition, phase: 'capture-pending', source: null, capture: null };
+        observations.push(observation);
+        const pairing = requestPairing(sender, viewer).then(() => ({ ok: true }), error => ({ ok: false, error }));
+        await Promise.race([
+          sender.waitForFunction(() => typeof window.captureFixture?.resolveCapture === 'function'),
+          pairing.then(outcome => { if (!outcome.ok) throw outcome.error; throw new Error('Held capture was not observed'); }),
+        ]);
+        observation.source = await sender.evaluate(async ({ channels }) => {
+          const fixture = window.captureFixture, stream = fixture.streams.at(-1);
+          if (!stream || typeof fixture.resolveCapture !== 'function') throw new Error('Held capture unavailable');
+          const context = new AudioContext(), destination = context.createMediaStreamDestination();
+          destination.channelCount = channels; destination.channelCountMode = 'explicit'; destination.channelInterpretation = 'discrete';
+          const source = context.createBufferSource(), buffer = context.createBuffer(channels, context.sampleRate, context.sampleRate);
+          const level = 10 ** (-12 / 20);
+          for (let channel = 0; channel < channels; channel++) {
+            const values = buffer.getChannelData(channel);
+            for (let frame = 0; frame < values.length; frame++) {
+              const time = frame / context.sampleRate;
+              values[frame] = level * (.6 * Math.sin(2 * Math.PI * 1000 * time)
+                + .25 * Math.sin(2 * Math.PI * (channel ? 1277 : 733) * time) + .15 * Math.sin(2 * Math.PI * 40 * time));
+            }
+          }
+          source.buffer = buffer; source.loop = true; source.connect(destination); source.start();
+          await context.resume();
+          if (context.state !== 'running') throw new Error('Native fixture audio did not resume');
+          const track = destination.stream.getAudioTracks()[0], settings = track.getSettings.bind(track);
+          const nativeMetadataChannels = settings().channelCount ?? null;
+          window.upmixCapture = { context, source, sourceChannels: channels, nativeMetadataChannels };
+          Object.defineProperty(track, 'getSettings', { value: () => ({ ...settings(), channelCount: 6 }) });
+          stream.addTrack(track);
+          track.addEventListener('ended', () => { source.stop(); void context.close(); }, { once: true });
+          const result = { sourceChannels: channels, nativeMetadataChannels, advertisedMetadataChannels: 6,
+            captureStartedInGesture: fixture.activeGesture, sourceContextRunning: context.state === 'running',
+            sameHeldStream: fixture.streams.at(-1) === stream };
+          fixture.resolveCapture(); return result;
+        }, condition);
+        observation.phase = 'capture-released'; await persist();
+        const paired = await pairing; if (!paired.ok) throw paired.error;
+        await button(sender, 'この視聴先を許可').click();
         await waitForVideo(viewer, 1);
         await viewer.evaluate(({ rejectModule, holdModule }) => {
           window.monitorSound.rejectSurroundModule = rejectModule; window.monitorSound.holdSurroundModule = holdModule;
@@ -4394,9 +4404,12 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
             windowScope: 'Unnormalized native Analyser PCM snippets, not a continuous recording or dropout counter',
             renderThreadCPU: null, dropoutCount: null };
         });
-        observations.push({ condition, moduleTransition, counterexample, source: await sender.evaluate(() => ({
+        Object.assign(observation, { phase: 'native-pcm-captured', moduleTransition, counterexample, capture });
+        await persist(); // Preserve PCM before the later sender-metadata observation can fail.
+        observation.source = { ...observation.source, ...await sender.evaluate(() => ({
           sourceChannels: window.upmixCapture.sourceChannels, nativeMetadataChannels: window.upmixCapture.nativeMetadataChannels,
-          advertisedMetadataChannels: 6 })), capture });
+          advertisedMetadataChannels: 6 })) };
+        observation.phase = 'source-metadata-observed';
         assert.ok(capture.timeProgress >= .3 && capture.feeds.every(row => row.finite) && capture.ears.every(row => row.finite));
         assert.ok(capture.ears.some(row => row.rms > .00001), 'the actual residence spatial output remains audible');
         if (!condition.rejectModule) {
@@ -4448,6 +4461,6 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
       } finally { await Promise.all([sender.context().close(), viewer.context().close()]); }
     }
   } finally {
-    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-rtc.json'), `${JSON.stringify(observations)}\n`);
+    await persist();
   }
 });
