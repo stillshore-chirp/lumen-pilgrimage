@@ -123,10 +123,9 @@ export function installSimulatedXR(options = 'base') {
         return { ...record, png: canvas.toDataURL('image/png') };
       }) }));
   }
-  const createElement = document.createElement.bind(document);
-  document.createElement = (tag, ...args) => {
-    const element = createElement(tag, ...args);
-    if (observeUI && tag.toLowerCase() === 'canvas') {
+  const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+  const observeCanvas = element => {
+    if (observeUI && element.namespaceURI === htmlNamespace && element.localName === 'canvas') {
       element.setAttribute('data-xr-observe', '');
       element.addEventListener('lumen-xr-menu-observation', event => {
         const observation = event.detail;
@@ -136,6 +135,10 @@ export function installSimulatedXR(options = 'base') {
     }
     return element;
   };
+  const createElement = document.createElement;
+  document.createElement = function () { return observeCanvas(createElement.apply(this, arguments)); };
+  const createElementNS = document.createElementNS;
+  document.createElementNS = function () { return observeCanvas(createElementNS.apply(this, arguments)); };
   const raf = window.requestAnimationFrame.bind(window);
   const cancelRaf = window.cancelAnimationFrame.bind(window);
   let presenting = false;

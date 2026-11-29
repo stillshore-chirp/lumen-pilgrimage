@@ -7,7 +7,7 @@ function setup(options = {}) {
   const context = createContext({ Event, EventTarget });
   runInContext(`
     let clock=10; globalThis.performance={now:()=>++clock};
-    class Canvas extends EventTarget {}
+    class Canvas extends EventTarget {localName='canvas';namespaceURI='http://www.w3.org/1999/xhtml';}
     class GL {
       FRAMEBUFFER=1; DRAW_FRAMEBUFFER=2; READ_FRAMEBUFFER=3; calls=[]; fail=null; optimizedOut=new Set();
       invoke(name,args){this.calls.push({name,args,self:this});if(this.fail===name)throw new Error('native-sentinel');return name+'-result';}
@@ -24,16 +24,20 @@ function setup(options = {}) {
     const session={inputSources:[source],makeFrame:()=>({getViewerPose:()=>({}),getPose:space=>({transform:{matrix:space===source.gripSpace?[1,0,0,0,0,1,0,0,0,0,1,0,-.3,1.2,-.7,1]:[1,0,0,0,0,1,0,0,0,0,1,0,-.1,1.5,-.1,1]}})})};
     globalThis.window={xrFixture:{frames:0,session,observeInput:f=>{listeners.add(f);return()=>listeners.delete(f);}}};
     globalThis.navigator={xr:{requestSession:async()=>session}};
-    globalThis.document={createElement:()=>new Canvas()}; globalThis.WebGL2RenderingContext=GL;
+    globalThis.document={
+      createElement(name){if(this!==document)throw new TypeError('document-sentinel');const c=new Canvas();c.localName=name;return c;},
+      createElementNS(namespace,name){if(this!==document)throw new TypeError('document-sentinel');if(name==='invalid:qualified:name')throw new TypeError('namespace-sentinel');this.lastArgs=[...arguments];const c=new Canvas();c.namespaceURI=namespace;c.localName=name;return c;}
+    }; globalThis.WebGL2RenderingContext=GL;
     globalThis.fireInput=value=>{for(const listener of listeners)listener({sequence:1,at:performance.now(),side:'left',sourceOrdinal:1,sessionEpoch:1,...value});};
   `, context);
   runInContext(`(${installXRHandheldMeasurement.toString()})(${JSON.stringify(options)})`, context);
-  const api = context.window.xrHandheldMeasurement, canvas = context.document.createElement('canvas');
+  const api = context.window.xrHandheldMeasurement, canvas = options.namespace
+    ? context.document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas') : context.document.createElement('canvas');
   const gl = runInContext('new WebGL2RenderingContext()', context); gl.canvas = canvas;
   const main = {}, width = options.eyeWidth ?? 320, height = options.eyeHeight ?? 480;
   const state = { frameId: 1, inputEpoch: 4, presentationEpoch: 5, sessionEpoch: 1, worldRevision: 2,
     open: true, panelVisible: true, opacity: 1, hitReady: true, textureVersion: 1, uploadedVersion: 1,
-    feedback: 'idle', targetId: null, semanticRevision: 1 };
+    feedback: 'idle', targetId: null, semanticRevision: 1, targets: [{ id: 'settings.sound.environment', selected: false }] };
   const dispatch = (type, value) => canvas.dispatchEvent(Object.assign(new Event(type), { detail: { ...state, ...value } }));
   const eye = number => { gl.bindFramebuffer(gl.FRAMEBUFFER, main); gl.viewport(number * width, 0, width, height); };
   const menu = detail => dispatch('lumen-xr-menu-observation', { phase: 'draw', ...detail, handheld: { ...state, ...detail } });
@@ -57,6 +61,18 @@ test('registration requires real submissions rather than menu callbacks alone', 
   const h = setup({ skipRegistration: true });
   for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.menu({}); }
   assert.throws(() => h.api.arm({ operation: 'menu-open', role: 'left' }), /not been registered/);
+});
+
+test('HTML namespace canvas connects main events and keeps namespace this/arguments/return/throw transparent', () => {
+  const h = setup({ namespace: true }), doc = h.context.document, option = {};
+  const canvas = doc.createElementNS('http://www.w3.org/1999/xhtml', 'canvas', option);
+  assert.equal(canvas.namespaceURI, 'http://www.w3.org/1999/xhtml'); assert.equal(doc.lastArgs[2], option);
+  assert.throws(() => doc.createElementNS.call({}, 'http://www.w3.org/1999/xhtml', 'canvas'), /document-sentinel/);
+  assert.throws(() => doc.createElementNS('http://www.w3.org/1999/xhtml', 'invalid:qualified:name'), /namespace-sentinel/);
+  h.api.arm({ operation: 'menu-open', role: 'left' });
+  h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
+  assert.equal(h.api.read().sample.status, 'complete');
 });
 
 test('geometry observation records actual getPose calls without rewriting pose or hiding reference mismatch', async () => {
@@ -94,7 +110,7 @@ test('close uses actual world submissions to registered target and ignores READ/
   const closed = { open: false, panelVisible: false }; h.frame('before', closed);
   h.eye(0); h.gl.bindFramebuffer(h.gl.DRAW_FRAMEBUFFER, {}); h.gl.drawElements(); h.frame('after', closed);
   assert.equal(h.api.read().sample.status, 'missing');
-  h.next(); h.frame('before', closed); h.eye(0); h.gl.bindFramebuffer(h.gl.READ_FRAMEBUFFER, {}); h.gl.drawElements();
+  h.next(); h.eye(0); h.frame('before', closed); h.eye(0); h.gl.bindFramebuffer(h.gl.READ_FRAMEBUFFER, {}); h.gl.drawElements();
   assert.equal(h.api.read().sample.status, 'missing');
   h.eye(1); h.gl.drawArraysInstanced();
   assert.equal(h.api.read().sample.status, 'missing', 'Both actual eyes need the current after-state boundary');
@@ -104,7 +120,7 @@ test('close uses actual world submissions to registered target and ignores READ/
 
 test('close cannot combine old/new epochs, mixed frames or an unregistered replacement target', () => {
   const h = setup(); h.api.arm({ operation: 'menu-close', role: 'left' }); h.input({ kind: 'button', button: 4, pressed: true });
-  h.next(); const closed = { open: false, panelVisible: false }; h.frame('before', closed); h.eye(0); h.gl.drawElements();
+  h.next(); const closed = { open: false, panelVisible: false }; h.eye(0); h.frame('before', closed); h.eye(0); h.gl.drawElements();
   h.next(); h.frame('before', { ...closed, presentationEpoch: 6 }); h.eye(1); h.gl.drawElements();
   h.frame('after', { ...closed, presentationEpoch: 6 }); assert.equal(h.api.read().sample.status, 'missing');
   h.gl.bindFramebuffer(h.gl.DRAW_FRAMEBUFFER, {}); h.gl.drawElements(); assert.equal(h.api.read().sample.status, 'missing');
@@ -114,9 +130,9 @@ test('close cannot combine old/new epochs, mixed frames or an unregistered repla
 
 test('hover and confirmation require their semantic feedback and an uploaded changed texture', () => {
   for (const role of ['left', 'right']) for (const operation of ['hover-feedback', 'trigger-confirm']) {
-    const h = setup(), targetId = 'settings.sound.environment'; h.api.arm({ operation, role, targetId });
+    const h = setup(), targetId = 'settings.sound.environment'; h.api.arm({ operation, role, targetId, expectedSelected: operation === 'trigger-confirm' ? true : null });
     h.input({ side: role === 'left' ? 'right' : 'left', kind: operation === 'hover-feedback' ? 'pose' : 'select', space: 'targetRaySpace' }); h.next();
-    const changed = { feedback: 'hover', targetId, semanticRevision: 2 };
+    const changed = { feedback: 'hover', targetId, semanticRevision: 2, targets: [{ id: targetId, selected: true }] };
     for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ ...changed, uploadedVersion: 1 }); }
     assert.equal(h.api.read().sample.status, 'missing');
     for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu(changed); }
@@ -199,4 +215,47 @@ test('168 trial report keeps first/warm, missing and invalid trials in their ori
   assert.equal(summarizeXRHandheldTrials(samples).pass, false); assert.equal(summarizeXRHandheldTrials(samples).groups[0].missingOrInvalid, 1);
   assert.equal(summarizeXRHandheldTrials(samples.slice(1)).pass, false);
   assert.equal(summarizeXRHandheldTrials([]).pass, false);
+});
+
+
+test('cold open registers only a matching before/after main stereo target without opening a panel', () => {
+  const h = setup({ skipRegistration: true }), closed = { open: false, panelVisible: false };
+  h.eye(0); h.frame('before', closed); h.eye(0); h.gl.drawElements(); h.eye(1); h.gl.drawArrays();
+  assert.throws(() => h.api.arm({ operation: 'menu-open', role: 'left' }), /not been registered/);
+  h.frame('after', closed);
+  const token = h.api.arm({ operation: 'menu-open', role: 'left' }); h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ opacity: .2 }); }
+  assert.equal(h.api.finish(token).sample.status, 'complete');
+});
+
+test('cold registration rejects off-boundary, one-eye, mixed-target and changed-epoch submissions', () => {
+  for (const failure of ['no-before', 'one-eye', 'mixed-target', 'changed-epoch', 'mixed-frame', 'boundary-only']) {
+    const h = setup({ skipRegistration: true }); h.eye(0);
+    if (failure !== 'no-before') h.frame('before');
+    if (failure !== 'boundary-only') {
+      h.eye(0); h.gl.drawElements();
+      if (failure === 'mixed-frame') { h.next(); h.frame('before'); }
+      if (failure !== 'one-eye') {
+        h.eye(1); if (failure === 'mixed-target') h.gl.bindFramebuffer(h.gl.DRAW_FRAMEBUFFER, {}); h.gl.drawElements();
+      }
+    }
+    h.frame('after', failure === 'changed-epoch' ? { inputEpoch: 999 } : {});
+    assert.throws(() => h.api.arm({ operation: 'menu-open', role: 'left' }), /not been registered/, failure);
+  }
+});
+
+test('confirmation requires the exact observed target boolean change and ignores invented semantic counters', () => {
+  const h = setup(), targetId = 'settings.sound.environment';
+  assert.throws(() => h.api.arm({ operation: 'trigger-confirm', role: 'left', targetId }), /boolean target change/);
+  assert.throws(() => h.api.arm({ operation: 'trigger-confirm', role: 'left', targetId, expectedSelected: false }), /boolean target change/);
+  assert.throws(() => h.api.arm({ operation: 'trigger-confirm', role: 'left', targetId: 'missing', expectedSelected: true }), /boolean target change/);
+  h.api.arm({ operation: 'trigger-confirm', role: 'left', targetId, expectedSelected: true });
+  h.input({ side: 'right', kind: 'select' }); h.next();
+  for (const targets of [undefined, [], [{ id: targetId, selected: false }], [{ id: 'another-target', selected: true }], [{ id: targetId, selected: 'true' }]]) {
+    for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ semanticRevision: 99999, targets }); }
+    assert.equal(h.api.read().sample.status, 'missing');
+  }
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ targets: [{ id: targetId, selected: true }] }); }
+  assert.equal(h.api.read().sample.status, 'complete');
+  assert.equal(h.api.read().sample.expectedSelected, true);
 });

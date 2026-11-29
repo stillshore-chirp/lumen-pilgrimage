@@ -28,6 +28,8 @@ function installFakeBrowser(t, options, serialized = false) {
   }
   class GL { drawElements() {} viewport() {} getUniformLocation() {} uniformMatrix4fv() {} }
   class Canvas extends EventTarget {
+    localName = 'canvas';
+    namespaceURI = 'http://www.w3.org/1999/xhtml';
     attributes = new Map();
     setAttribute(name, value) { this.attributes.set(name, value); }
     hasAttribute(name) { return this.attributes.has(name); }
@@ -38,7 +40,17 @@ function installFakeBrowser(t, options, serialized = false) {
   const values = {
     window: { requestAnimationFrame(callback) { callbacks.push(callback); return callbacks.length; }, cancelAnimationFrame() {},
       flushFakeFrame() { callbacks.shift()(0); } },
-    document: { createElement: () => new Canvas() }, navigator: { userActivation: { isActive: true } },
+    document: {
+      createElement(name) {
+        if (this !== values.document) throw new TypeError('native-document-sentinel');
+        const element = new Canvas(); element.localName = String(name).toLowerCase(); return element;
+      },
+      createElementNS(namespace, name) {
+        if (this !== values.document) throw new TypeError('native-document-sentinel');
+        if (name === 'invalid:qualified:name') throw new TypeError('native-namespace-sentinel');
+        const element = new Canvas(); element.namespaceURI = namespace; element.localName = name.split(':').at(-1); return element;
+      },
+    }, navigator: { userActivation: { isActive: true } },
     DOMMatrix: Matrix, CanvasRenderingContext2D: Context2D, WebGL2RenderingContext: GL,
   };
   for (const [name, value] of Object.entries(values)) {
@@ -166,10 +178,23 @@ test('unobserved fixture keeps the normal canvas path free of diagnostic attribu
   const fixture = installFakeBrowser(t, { observeUI: false }, true);
   const canvas = document.createElement('canvas');
   assert.equal(canvas.hasAttribute('data-xr-observe'), false);
+  assert.equal(document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas').hasAttribute('data-xr-observe'), false);
   canvas.dispatchEvent(Object.assign(new Event('lumen-xr-menu-observation'), { detail: { phase: 'draw', open: true, viewId: 'home' } }));
   assert.equal(fixture.ui, undefined); assert.equal(fixture.uiMainDraw, undefined);
   assert.deepEqual(Object.keys(fixture.eyePoses), []);
   await assert.rejects(fixture.requestStereoCapture(), /not eligible/);
+});
+
+test('HTML createElementNS canvas gets the same explicit observation without changing document semantics', async t => {
+  const fixture = installFakeBrowser(t, 'base', true);
+  const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+  assert.equal(canvas.hasAttribute('data-xr-observe'), true);
+  const detail = { phase: 'update', open: false, viewId: 'home' };
+  canvas.dispatchEvent(Object.assign(new Event('lumen-xr-menu-observation'), { detail })); assert.equal(fixture.ui, detail);
+  assert.equal(document.createElementNS('http://www.w3.org/2000/svg', 'canvas').hasAttribute('data-xr-observe'), false);
+  assert.equal(document.createElementNS('http://www.w3.org/1999/xhtml', 'div').hasAttribute('data-xr-observe'), false);
+  assert.throws(() => document.createElementNS.call({}, 'http://www.w3.org/1999/xhtml', 'canvas'), /native-document-sentinel/);
+  assert.throws(() => document.createElementNS('http://www.w3.org/1999/xhtml', 'invalid:qualified:name'), /native-namespace-sentinel/);
 });
 
 test('XR fixture emits legacy select order and replaces source identity only when requested', async t => {

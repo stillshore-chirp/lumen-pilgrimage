@@ -14,7 +14,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
   const referenceAudit = { viewerPoseCalls: 0, inputPoseCalls: 0, mismatches: 0, unknown: 0 };
   let referenceSequence = 0, lastViewerReference;
   let programOrdinal = 0, targetOrdinal = 0, uploadSequence = 0, drawSequence = 0, sampleSequence = 0;
-  let registered = null, latest = null, sample = null, disposed = false;
+  let registered = null, latest = null, latestTargets = new Map(), sample = null, disposed = false;
   const finite = value => Number.isFinite(value) ? value : null;
   const id = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value) ? value : null;
   const stateOf = value => ({ frameId: finite(value.frameId), inputEpoch: finite(value.inputEpoch),
@@ -22,7 +22,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     worldRevision: finite(value.worldRevision), open: value.open === true, panelVisible: value.panelVisible === true,
     opacity: finite(value.opacity), hitReady: value.hitReady === true, textureVersion: finite(value.textureVersion),
     uploadedVersion: finite(value.uploadedVersion), feedback: ['idle', 'hover', 'pressed'].includes(value.feedback) ? value.feedback : null,
-    targetId: id(value.targetId), semanticRevision: finite(value.semanticRevision) });
+    targetId: id(value.targetId) });
   const sameEpoch = (a, b) => a.inputEpoch === b.inputEpoch && a.presentationEpoch === b.presentationEpoch
     && a.sessionEpoch === b.sessionEpoch && a.worldRevision === b.worldRevision;
   const validState = state => state && ['frameId', 'inputEpoch', 'presentationEpoch', 'sessionEpoch', 'worldRevision']
@@ -32,7 +32,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     if (!state) {
       state = { context, program: null, drawTarget: null, targetOrdinal: 0, x: 0, y: 0, width: 0, height: 0,
         lastDrawTarget: null, lastDrawEye: -1, lastDrawFrame: null,
-        boundary: null, eyes: [0, 1].map(() => ({ count: 0, at: null, fixtureFrame: null, targetOrdinal: null, selectedFrame: null,
+        boundary: null, cold: null, eyes: [0, 1].map(() => ({ count: 0, at: null, fixtureFrame: null, targetOrdinal: null, selectedFrame: null,
           pair: false, matrices: matrixNames.map(() => ({ known: false, values: new Float32Array(16), frame: null })) })) };
       contexts.set(context, state);
       if (context.canvas) canvasContexts.set(context.canvas, state);
@@ -99,7 +99,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     : sample.operation === 'menu-close' ? !state.open && !state.panelVisible
       : sample.operation === 'hover-feedback' ? state.open && state.panelVisible && state.opacity > 0
         && state.feedback === 'hover' && state.targetId === sample.targetId
-        : state.open && state.panelVisible && state.opacity > 0 && state.semanticRevision > sample.beforeSemanticRevision;
+        : state.open && state.panelVisible && state.opacity > 0 && state.selected === sample.expectedSelected;
   const onInput = record => {
     if (!sample || record.side !== sample.inputSide) return;
     const match = sample.operation === 'menu-open' || sample.operation === 'menu-close'
@@ -123,6 +123,9 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     if (context.lastDrawEye !== eye || context.lastDrawTarget !== context.drawTarget
       || context.lastDrawFrame !== fixture.frames + 1) return;
     latest = state;
+    latestTargets = new Map((Array.isArray(detail.targets) ? detail.targets : []).flatMap(target =>
+      id(target.id) && typeof target.selected === 'boolean' ? [[id(target.id), target.selected]] : []));
+    if (sample?.operation === 'trigger-confirm') state.selected = latestTargets.get(sample.targetId);
     if (!sample) {
       if (!registered || registered.context !== context || registered.target !== context.drawTarget) {
         registered = { context, target: context.drawTarget, ordinal: ++targetOrdinal, eyes: [false, false] };
@@ -143,12 +146,18 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     if (!['before', 'after'].includes(detail.phase)) return;
     const state = stateOf(detail); if (!validState(state)) return;
     latest = state;
-    if (detail.phase === 'before') context.boundary = state;
+    if (detail.phase === 'before') { context.boundary = state; context.cold = null; }
     else {
+      const cold = context.cold;
+      if (!registered && !sample && cold && cold.eyes.every(Boolean) && cold.frameId === state.frameId
+        && sameEpoch(cold, state) && context.boundary?.frameId === state.frameId && sameEpoch(context.boundary, state)) {
+        registered = { context, target: cold.target, ordinal: ++targetOrdinal, eyes: [true, true] };
+        context.targetOrdinal = registered.ordinal;
+      }
       if (sample?.operation === 'menu-close' && active(state) && matches(state)
         && sample.response.frameId === state.frameId && sameEpoch(sample.response, state)
         && context.boundary?.frameId === state.frameId && sameEpoch(context.boundary, state)) sample.closeAfter = true;
-      context.boundary = null;
+      context.boundary = null; context.cold = null;
     }
   };
   const listen = element => {
@@ -157,8 +166,10 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     element.addEventListener('lumen-xr-menu-observation', menu); element.addEventListener('lumen-xr-frame-observation', frame);
     canvasListeners.set(element, [menu, frame]);
   };
-  wrap(document, 'createElement', original => function (name, ...args) {
-    const element = original.call(this, name, ...args); if (name.toLowerCase() === 'canvas') listen(element); return element;
+  for (const name of ['createElement', 'createElementNS']) wrap(document, name, original => function () {
+    const element = original.apply(this, arguments);
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'canvas') listen(element);
+    return element;
   });
   const programFor = (program, context) => {
     if (!program || typeof program !== 'object') return null;
@@ -195,6 +206,12 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     const result = original.apply(this, arguments), context = contextFor(this), eye = eyeOf(context);
     if (fixture.session && eye >= 0) {
       context.lastDrawTarget = context.drawTarget; context.lastDrawEye = eye; context.lastDrawFrame = fixture.frames + 1;
+      const state = context.boundary;
+      if (!registered && !sample && validState(state)) {
+        if (!context.cold || context.cold.frameId !== state.frameId || !sameEpoch(context.cold, state) || context.cold.target !== context.drawTarget)
+          context.cold = { ...state, target: context.drawTarget, eyes: [false, false] };
+        context.cold.eyes[eye] = true;
+      }
     }
     if (fixture.session && registered?.context === context && registered.target === context.drawTarget && eye >= 0) {
       const draw = context.eyes[eye]; ++audit.draws; ++draw.count; ++drawSequence;
@@ -252,13 +269,15 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     sourceOffset: slot.sourceOffset ?? null, sourceLength: slot.sourceLength ?? null };
   };
   const api = {
-    arm({ operation, role, targetId = null, trial = 0 }) {
+    arm({ operation, role, targetId = null, expectedSelected = null, trial = 0 }) {
       if (disposed || sample) throw new Error('XR measurement is not ready to arm');
       if (!operations.includes(operation) || !['left', 'right'].includes(role) || !Number.isSafeInteger(trial) || trial < 0 || trial > 20) throw new Error('Unknown XR sample');
       if (!registered?.eyes.every(Boolean) || !validState(latest)) throw new Error('Actual main stereo target has not been registered');
-      if (operation === 'hover-feedback' && !id(targetId)) throw new Error('A canonical target is required');
-      sample = { token: ++sampleSequence, operation, role, trial, targetId: id(targetId), inputSide: operation.startsWith('menu-') ? role : role === 'left' ? 'right' : 'left',
-        beforeFrameId: latest.frameId, beforeTextureVersion: latest.textureVersion ?? -1, beforeSemanticRevision: latest.semanticRevision ?? -1,
+      if (['hover-feedback', 'trigger-confirm'].includes(operation) && !id(targetId)) throw new Error('A canonical target is required');
+      if (operation === 'trigger-confirm' && (typeof expectedSelected !== 'boolean' || typeof latestTargets.get(targetId) !== 'boolean'
+        || latestTargets.get(targetId) === expectedSelected)) throw new Error('An observed boolean target change is required');
+      sample = { token: ++sampleSequence, operation, role, trial, targetId: id(targetId), expectedSelected, inputSide: operation.startsWith('menu-') ? role : role === 'left' ? 'right' : 'left',
+        beforeFrameId: latest.frameId, beforeTextureVersion: latest.textureVersion ?? -1,
         worldRevision: latest.worldRevision, sessionEpoch: latest.sessionEpoch, input: null,
         response: newStage(), fullOpacity: newStage(), hitReady: newStage(), closeAfter: false, invalid: null };
       return sample.token;
@@ -267,7 +286,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
       const response = sample ? readStage(sample.response) : null;
       const complete = Boolean(response?.at !== null && sample?.input && !sample.invalid && (sample.operation !== 'menu-close' || sample.closeAfter));
       const result = sample ? { token: sample.token, operation: sample.operation, role: sample.role, trial: sample.trial,
-        status: sample.invalid ? 'invalid' : complete ? 'complete' : 'missing', reason: sample.invalid ?? (complete ? null : !sample.input ? 'input-not-observed' : 'matching-stereo-submission-not-observed'),
+        targetId: sample.targetId, expectedSelected: sample.expectedSelected, status: sample.invalid ? 'invalid' : complete ? 'complete' : 'missing', reason: sample.invalid ?? (complete ? null : !sample.input ? 'input-not-observed' : 'matching-stereo-submission-not-observed'),
         input: sample.input && { ...sample.input }, nativeEventTiming: null, response, fullOpacity: readStage(sample.fullOpacity), hitReady: readStage(sample.hitReady), closeAfter: sample.closeAfter } : null;
       const latestFrame = registered ? Math.max(...registered.context.eyes.map(draw => draw.fixtureFrame ?? -1)) : null;
       return { sample: result, geometry, audit: { ...audit }, referenceAudit: geometry ? { ...referenceAudit } : null,
