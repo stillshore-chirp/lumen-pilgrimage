@@ -51,11 +51,6 @@
 .exploration-edit-bar { box-sizing:border-box; inline-size:100%; max-inline-size:70rem; min-block-size:0; flex:0 1 auto; max-block-size:45dvh; background:var(--ui-surface); border:1px solid var(--ui-border); border-radius:.75rem; pointer-events:auto; overflow:auto; overscroll-behavior:contain; scroll-padding:calc(.5 * var(--ui-unit)); }
 .exploration-edit-bar>.exploration-workspace-body { overflow:visible; }
 .exploration-edit-bar .exploration-controls { grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr)); }
-/* Keep the central scene available while the full placement controls stay open. */
-@media(min-width:50rem) {
-  .exploration-edit-bar { inline-size:min(24rem,40%); align-self:flex-start; }
-  .exploration-edit-bar .exploration-controls { grid-template-columns:minmax(0,1fr); }
-}
 .coast-reticle { display:none; position:absolute; inset:50% auto auto 50%; inline-size:5px; block-size:5px; border:1px solid #fff; border-radius:50%; box-shadow:0 0 2px 1px #1536329e; transform:translate(-50%,-50%); }
 .coast-locked .coast-reticle,.coast-grab-hint:not([hidden])+.coast-reticle { display:block; }
 .coast-grab-hint { position:absolute; inset:auto auto calc(50% + 14px) 50%; transform:translateX(-50%); max-inline-size:calc(100% - 24px); padding:6px 12px; border:1px solid var(--ui-border); border-radius:7px; background:var(--ui-surface); font-size:calc(1 * var(--ui-unit)); text-align:center; }
