@@ -454,6 +454,7 @@ function observePosturePresentation() {
     if (!['KeyC', 'KeyD'].includes(event.code)) return;
     const canvas = document.querySelector('canvas.coast-view');
     const row = { phase: probe.phase, at: performance.now(), trusted: event.isTrusted, code: event.code,
+      beforeMain: event.code === 'KeyC' && event.isTrusted && probe.latest ? structuredClone(probe.latest) : null,
       targetCanvas: event.target === canvas, targetTag: event.target instanceof Element ? event.target.tagName : null,
       repeat: event.repeat, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey,
       beforeDispatch: inputState(), defaultPreventedBeforeDispatch: event.defaultPrevented };
@@ -580,8 +581,15 @@ test('desktop C renders a continuous posture transition without changing tracked
     await writeFile(join(screenshotDirectory, 'coast-posture-presentation.json'), JSON.stringify({ ...evidence, observed }, null, 2) + '\n');
   };
   const checkTransition = async (phase, before, target, { timing = true } = {}) => {
-    const samples = await page.evaluate(({ phase, before }) => [before,
-      ...window.posturePresentation.frames.filter(row => row.phase === phase && row.at > before.at)], { phase, before });
+    const phaseMarkedBefore = before;
+    const captured = await page.evaluate(phase => {
+      const probe = window.posturePresentation;
+      const input = probe.inputs.find(row => row.phase === phase && row.code === 'KeyC' && !row.repeat);
+      return { input, frames: probe.frames.filter(row => row.phase === phase
+        && input && row.observedAt >= input.at) };
+    }, phase);
+    if (captured.input?.beforeMain) before = captured.input.beforeMain;
+    const samples = [before, ...captured.frames];
     const direction = Math.sign(target - before.position[1]);
     const middle = samples.filter(row => direction * (row.position[1] - before.position[1]) > .002
       && direction * (target - row.position[1]) > .002);
@@ -593,12 +601,18 @@ test('desktop C renders a continuous posture transition without changing tracked
     const firstChanged = samples.find(row => Math.abs(row.position[1] - before.position[1]) > .0001);
     const final = samples.find(row => Math.abs(row.position[1] - target) < .001);
     const result = { phase, from: before.position[1], target, samples: samples.length, distinctMiddle: distinct.length,
+      phaseMarkedBefore, commandBefore: captured.input?.beforeMain ?? null,
       firstChangedAt: firstChanged?.at ?? null, endpointAt: final?.at ?? null,
+      firstChangedObservedAt: firstChanged?.observedAt ?? null,
+      inputToObservedDrawMs: firstChanged && captured.input ? firstChanged.observedAt - captured.input.at : null,
+      timingScope: 'RAF time measures interpolation; observedAt cuts real input/draw order, not physical display latency',
       changedToEndpointMs: firstChanged && final ? final.at - firstChanged.at : null,
-      maximumFrameGapMs: gaps.length ? Math.max(...gaps) : null, input: await page.evaluate(phase =>
-        window.posturePresentation.inputs.find(row => row.phase === phase), phase) };
+      maximumFrameGapMs: gaps.length ? Math.max(...gaps) : null, input: captured.input };
     evidence.transitions.push(result);
     await save();
+    assert.ok(captured.input?.beforeMain, 'The trusted C command records its preceding actual main frame');
+    if (phase === 'reverse-up') assert.ok(before.position[1] < target - .08 && before.position[1] > target - .4,
+      'The real reversal command, as well as its phase marker, arrives during the unfinished descent');
     assert.ok(firstChanged && final && distinct.length >= 3, 'Real intermediate main frames must be measured; missing samples cannot pass');
     assert.equal(result.input?.trusted, true, 'The transition begins with a real browser C key');
     for (const [i, row] of samples.entries()) {
