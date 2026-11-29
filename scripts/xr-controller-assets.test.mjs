@@ -20,7 +20,7 @@ socket.create_connection=deny
 sys.argv=sys.argv[1:]
 runpy.run_path(sys.argv[0],run_name='__main__')`;
 function prepare(args = []) {
-  const result = spawnSync('python3', ['-c', noNetwork, script, ...args], { encoding: 'utf8' });
+  const result = spawnSync('python3', ['-B', '-c', noNetwork, script, ...args], { encoding: 'utf8' });
   const lines = result.stdout.trim().split('\n');
   return { status: result.status, record: JSON.parse(lines.at(-1)) };
 }
@@ -53,13 +53,14 @@ function rewriteGlb(path, mutate) {
 function directSubset(modelRoot) {
   const code = `import importlib.util,json,sys
 from pathlib import Path
+assert sys.dont_write_bytecode
 s=importlib.util.spec_from_file_location('xr_assets',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 try:
  m.runtime_subset(m.load(Path(sys.argv[2])),Path(sys.argv[3]))
  print(json.dumps({'rejected':False}))
 except (ValueError,AssertionError) as e:
  print(json.dumps({'rejected':True,'code':str(e)}))`;
-  const result = spawnSync('python3', ['-c', code, script,
+  const result = spawnSync('python3', ['-B', '-c', code, script,
     join(assets, 'source/official-profiles/generic-trigger.json'), modelRoot], { encoding: 'utf8' });
   assert.equal(result.status, 0);
   return JSON.parse(result.stdout);
