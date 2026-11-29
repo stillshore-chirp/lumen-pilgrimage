@@ -1,3 +1,5 @@
+// @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
+import { createMonitorSurroundRouting, describeMonitorSurround, type MonitorSurroundRouting, type MonitorSurroundState } from './monitorSurround.ts';
 import { Camera, MathUtils, Object3D, Quaternion, Vector3 } from 'three';
 // @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
 import { connectExplorationOutput } from '../coast/explorationOutput.ts';
@@ -52,14 +54,22 @@ class FadedGain {
   private target: number;
   private startTime = 0;
   private endTime = 0;
+  private revision = 0;
 
   constructor(node: GainNode, initial: number) {
     this.node = node;
     this.startValue = this.target = node.gain.value = initial;
   }
 
+  get version(): number { return this.revision; }
+
+  silentAt(version: number, now: number): boolean {
+    return this.revision === version && this.target === 0 && now >= this.endTime;
+  }
+
   fadeTo(target: number, now: number, duration: number): void {
     if (target === this.target && (duration > 0 || now >= this.endTime)) return;
+    ++this.revision;
     // The current point is known even when the previous ramp is interrupted.
     const current = now >= this.endTime
       ? this.target
@@ -76,12 +86,11 @@ class FadedGain {
 }
 
 interface SurroundGraph {
-  layout: GainNode;
-  splitter: ChannelSplitterNode;
-  lowpass: BiquadFilterNode;
+  routing: MonitorSurroundRouting;
   panners: PannerNode[];
   playback: WorldMonitorPlayback | null;
   level: FadedGain;
+  attach: FadedGain;
 }
 
 interface SpatialGraph {
@@ -166,6 +175,12 @@ export class MonitorAudio {
 
   getVolume(): number { return this.volume; }
 
+  getSurroundProcessing(): MonitorSurroundState | null { return this.graph?.surround?.routing.read() ?? null; }
+
+  getSurroundDetail(): string { return describeMonitorSurround(this.getSurroundProcessing()); }
+
+  retrySurround(): void { if (this.mode === 'surround') this.graph?.surround?.routing.retry(); }
+
   getStatus(): MonitorAudioStatus {
     if (this.disposed || typeof AudioContext !== 'function') return 'unavailable';
     if (this.streamUnavailable) return 'stream-unavailable';
@@ -180,7 +195,7 @@ export class MonitorAudio {
   }
 
   supportsSurround(): boolean {
-    return this.theaterSpeakers?.length === 6 && (this.graph ? this.graph.surround !== null : this.supportsSpatial());
+    return this.theaterSpeakers?.length === 6 && (this.graph ? this.graph.surround?.routing.available() === true : this.supportsSpatial());
   }
 
   supportsCinema(): boolean {
@@ -328,6 +343,7 @@ export class MonitorAudio {
     try {
       context = this.context ??= new AudioContext({ latencyHint: 'interactive' });
       this.syncTrack();
+      this.graph?.surround?.routing.retry();
       if (context.state === 'running') return Promise.resolve(true);
       if (this.starting) return this.starting;
       if (globalThis.navigator?.userActivation?.isActive === false) return Promise.resolve(false);
@@ -382,7 +398,7 @@ export class MonitorAudio {
     const graph = this.graph;
     if (!graph || !this.context) return;
     const spatial = graph.spatial !== null && (mode === 'spatial' || mode === 'television');
-    const surround = graph.surround !== null && mode === 'surround';
+    const surround = graph.surround?.routing.available() === true && mode === 'surround';
     const cinema = graph.cinema !== null && mode === 'cinema';
     const worldOutput = (mode === 'atrium' || mode === 'cafe') && graph.outputs.has(mode);
     if (mode !== 'stereo' && !spatial && !surround && !cinema && !worldOutput) {
@@ -615,13 +631,14 @@ export class MonitorAudio {
     lowpass.frequency.value = 120;
     lowpass.Q.value = Math.SQRT1_2;
     const level = new FadedGain(context.createGain(), 0);
+    const attach = new FadedGain(context.createGain(), 1);
     const ids = ['L', 'R', 'C', 'LFE', 'SL', 'SR'];
     this.theaterSpeakers.forEach(object => object.updateWorldMatrix(true, false));
     const playback = this.worldPlayback ? this.createWorldPlayback(context, level.node,
       this.theaterSpeakers.map((object, channel) => ({ id: ids[channel], object,
         band: channel === 3 ? 'lfe' : 'fullrange' }))) : null;
     if (this.worldPlayback && !playback) {
-      [layout, splitter, lowpass, level.node].forEach(node => node.disconnect());
+      [layout, splitter, lowpass, level.node, attach.node].forEach(node => node.disconnect());
       return null;
     }
     try {
@@ -631,11 +648,49 @@ export class MonitorAudio {
         else splitter.connect(input, channel);
         if (!playback) input.connect(level.node);
       });
-      level.node.connect(master);
+      level.node.connect(attach.node).connect(master);
       source.connect(layout);
-      return { layout, splitter, lowpass, panners, playback, level };
+      const beforeAttach = (signal: AbortSignal) => {
+        const ownsBranch = () => !signal.aborted && this.graph?.surround?.level === level;
+        const audible = () => this.mode === 'surround' && this.enabled && this.volume * this.masterVolume > 0
+          && !this.outputTransition && context.state === 'running';
+        const silent = () => {
+          const graph = this.graph;
+          if (!ownsBranch() || !graph) return false;
+          const now = context.currentTime;
+          return level.silentAt(level.version, now) || graph.master.silentAt(graph.master.version, now);
+        };
+        // Mode/mute flags may already change while their audible ramps are still running.
+        if (silent()) return { valid: silent, finish: () => {} };
+        if (!audible()) return null;
+        // This gate is independent of the user's mode fade. Wall time is only a wakeup request.
+        attach.fadeTo(0, context.currentTime, .005);
+        const version = attach.version;
+        let finished = false;
+        const ticket = {
+          valid: () => ownsBranch() && this.mode === 'surround' && context.state === 'running'
+            && attach.silentAt(version, context.currentTime),
+          finish: () => {
+            if (finished) return;
+            finished = true;
+            if (ownsBranch() && attach.version === version) attach.fadeTo(1, context.currentTime, .005);
+          },
+        };
+        return new Promise<typeof ticket | null>(resolve => {
+          if (signal.aborted) { resolve(null); return; }
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', cancel);
+            resolve(ticket);
+          }, 8);
+          const cancel = () => { clearTimeout(timer); resolve(null); };
+          signal.addEventListener('abort', cancel, { once: true });
+        });
+      };
+      const routing = createMonitorSurroundRouting(context, source, playback?.inputs ?? panners, { layout, splitter, lowpass },
+        () => this.setMode(this.mode, 0), beforeAttach);
+      return { routing, panners, playback, level, attach };
     } catch {
-      [layout, splitter, lowpass, level.node, ...panners].forEach(node => node.disconnect());
+      [layout, splitter, lowpass, level.node, attach.node, ...panners].forEach(node => node.disconnect());
       this.disposeWorldPlayback(playback);
       return null;
     }
@@ -792,13 +847,11 @@ export class MonitorAudio {
     const surround = graph.surround;
     if (!surround) return;
     graph.surround = null;
-    graph.source.disconnect(surround.layout);
-    surround.layout.disconnect();
-    surround.splitter.disconnect();
-    surround.lowpass.disconnect();
+    surround.routing.dispose();
     for (const panner of surround.panners) panner.disconnect();
     this.disposeWorldPlayback(surround.playback);
     surround.level.node.disconnect();
+    surround.attach.node.disconnect();
   }
 
   private disposeWorldPlayback(playback: WorldMonitorPlayback | null | undefined): void {

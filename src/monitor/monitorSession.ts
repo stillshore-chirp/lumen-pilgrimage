@@ -1,4 +1,6 @@
 // @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
+import { preserveMonitorOpusStereo } from './monitorAudioNegotiation.ts';
+// @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
 import { MONITOR_TARGET_FRAME_RATE, monitorVideoSnapshot, type MonitorVideoSnapshot } from './monitorVideoMetrics.ts';
 
 export type MonitorOutput = 'pc' | 'viewer' | 'both';
@@ -191,15 +193,34 @@ async function localDescription(
   peer: RTCPeerConnection,
   description: RTCSessionDescriptionInit,
   abort: AbortSignal,
+  isCurrent: () => boolean,
 ): Promise<Description> {
   abort.throwIfAborted();
-  await peer.setLocalDescription(description);
+  if (!isCurrent()) throw new MonitorFailure(CONNECTION_FAILURE);
+  const originalState = peer.signalingState;
+  const originalLocalType = peer.localDescription?.type;
+  const originalLocalSdp = peer.localDescription?.sdp;
+  // UA compatibility workaround: JSEP 5.4/5.5 does not permit this local edit.
+  // Keep the generated description for one safe fallback if the UA rejects it.
+  const amendedSdp = typeof description.sdp === 'string' && (description.type === 'offer' || description.type === 'answer')
+    ? preserveMonitorOpusStereo(description.sdp, description.type) : description.sdp;
+  const amended = amendedSdp === description.sdp ? description : { ...description, sdp: amendedSdp };
+  try {
+    await peer.setLocalDescription(amended);
+  } catch (error) {
+    abort.throwIfAborted();
+    const expectedState = description.type === 'offer' ? 'stable' : 'have-remote-offer';
+    if (amended === description || !isCurrent() || peer.connectionState === 'closed'
+      || originalState !== expectedState || peer.signalingState !== originalState
+      || peer.localDescription?.type !== originalLocalType || peer.localDescription?.sdp !== originalLocalSdp) throw error;
+    await peer.setLocalDescription(description);
+  }
   await waitForIce(peer, abort);
-  const local = peer.localDescription;
-  if ((local?.type !== 'offer' && local?.type !== 'answer') || !local.sdp.includes('a=candidate:')) {
+  const gathered = peer.localDescription;
+  if ((gathered?.type !== 'offer' && gathered?.type !== 'answer') || !gathered.sdp.includes('a=candidate:')) {
     throw new MonitorFailure(CONNECTION_FAILURE);
   }
-  return { type: local.type, sdp: local.sdp };
+  return { type: gathered.type, sdp: gathered.sdp };
 }
 
 abstract class MonitorSession<Active extends Connection> {
@@ -550,7 +571,7 @@ export class MonitorSender extends MonitorSession<SenderConnection> {
       const options: RTCRtpTransceiverInit = { direction: 'sendonly', streams: [connection.stream] };
       peer.addTransceiver(connection.video, { ...options, sendEncodings: [{ maxFramerate: MONITOR_TARGET_FRAME_RATE, maxBitrate: monitorVideoBitrate(connection.video.getSettings?.() ?? {}) }] });
       if (connection.audioTrack?.readyState === 'live') peer.addTransceiver(connection.audioTrack, options);
-      const offer = await localDescription(peer, await peer.createOffer(), abort);
+      const offer = await localDescription(peer, await peer.createOffer(), abort, () => this.current === connection && connection.peer === peer);
       await this.request(connection, 'offer', { description: offer });
     }
     if (snapshot.answer && peer.remoteDescription === null) {
@@ -653,7 +674,7 @@ export class MonitorReceiver extends MonitorSession<ReceiverConnection> {
     }, { signal: abort });
     await peer.setRemoteDescription(snapshot.offer);
     abort.throwIfAborted();
-    const answer = await localDescription(peer, await peer.createAnswer(), abort);
+    const answer = await localDescription(peer, await peer.createAnswer(), abort, () => this.current === connection && connection.peer === peer);
     await this.request(connection, 'answer', { description: answer });
   }
 

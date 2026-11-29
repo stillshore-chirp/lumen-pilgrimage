@@ -41,6 +41,7 @@ export class MonitorView {
   private readonly audio = new MonitorAudio();
   private audioCapabilities = -1;
   private audioStatus: MonitorAudioStatus = 'idle';
+  private surroundProcessing: ReturnType<MonitorAudio['getSurroundProcessing']> = null;
   private readonly xr: MonitorXR;
   private readonly unsubscribeXR: () => void;
   private xrSession: XRSession | null = null;
@@ -231,6 +232,7 @@ export class MonitorView {
     const source = mode === 'television' ? this.theater?.screen : this.screen.group;
     this.audio.update(this.viewer, source ?? this.screen.group);
     this.audio.setMode(mode);
+    if (mode === 'surround') this.audio.retrySurround();
     this.normalizeAudioMode();
     this.syncSharedAudio();
     this.notify();
@@ -351,7 +353,9 @@ export class MonitorView {
     this.audio.update(viewer, source ?? this.screen.group);
     const capabilities = this.audioCapabilityState();
     const status = this.audio.getStatus();
-    if (capabilities !== this.audioCapabilities || status !== this.audioStatus) {
+    const processing = this.audio.getSurroundProcessing();
+    if (capabilities !== this.audioCapabilities || status !== this.audioStatus || processing !== this.surroundProcessing) {
+      this.surroundProcessing = processing;
       this.normalizeAudioMode();
       this.audioStatus = status;
       this.notify();
@@ -448,8 +452,8 @@ export class MonitorView {
       else if (status === 'unavailable') detail = 'この視聴ブラウザーで共有音声を再生できません。';
       else if (this.audioStart) detail = '共有音声を開始しています。もう一度押すと取り消せます。';
       else if (this.audioPlayback === 'retry' || this.audioPlayback === 'on' && !on) detail = '共有音声を再生できません。音声をオンにして再試行してください。';
+      else if (on && this.audio.getMode() === 'surround') detail = this.audio.getSurroundDetail();
       else if (audio.output === 'viewer') detail = '配信元で「視聴先のみ」が選ばれています。';
-      else if (on && this.audio.getMode() === 'surround') detail = 'ステレオ音源は左右のフロントスピーカーから再生します。';
     }
     const playback = !canPlay ? 'unavailable' : this.audioStart ? 'starting' : on ? 'on' : this.audioPlayback === 'retry' ? 'retry' : 'off';
     return { playback, detail, label: !canPlay && phase === 'connected' ? '停止中' : this.audioStart ? '開始待ち' : on ? 'オン' : 'オフ',

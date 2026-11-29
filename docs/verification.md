@@ -402,6 +402,28 @@ npm run measure:ui -- --run --root /absolute/path/to/built-snapshot --output /tm
 
 住戸の音響browser試験は、音源から伝搬用Gain・Delayを経由して最初のBiquadまでの接続を追跡します。二つの遅延tapが同じfilterへ合流しても一つとして数えます。襖・バルコニー引戸・玄関戸の実操作後に、交通音の帯域係数、室への送り、乾いた成分のgainが変わることを確認します。家電の完了音は短音の種類・非loop・実際のstartイベントを区別し、伝搬入力への接続から追跡します。接続・係数・イベントの通過を、最終波形の帯域応答や聴感の合格と同一視しません。PCMの到来・尾部・欠測や聞こえ方は、同じ入力と姿勢による直接確認へ分けて記録します。
 
+### 住戸の6スピーカー音声処理
+
+[配分・低域・寿命の契約](monitor.md#住戸の6スピーカー再生)を基準に、`node --test scripts/monitor-audio.test.mjs` の同一production kernel検証と、ビルド後のモニターブラウザー試験で直接出力を照合します。計算上の伝達関数、Nodeの波形、実ブラウザーのOffline/Realtime PCM、既存住戸音場を通った耳元出力、直接試聴を別の証拠にします。試験や波形の成功を、人間が自然さを確認した結果へ置き換えません。
+
+- **実入力と役割:** metadata欠測・不一致、同trackの0/1/2/4/6/その他への形式変化を実channel配列と照合します。6chの個別impulse・toneではmain5chの定常identity、順序・符号、他feedへの漏れ、元LFEの旧Biquad応答との同等性を確認します。生成低域への二重LP、旧形式のfilter/delay tail、空間処理の二重適用がないことを確認します。形式切替先頭の最大5msは過渡窓、その後は定常窓として別評価し、任意stepのゼロclickは保証しません。
+- **mono/stereoと低域:** mono、dualmono、片側、逆相、位相が90度異なる信号、独立した左右、台詞と音楽の混合を使い、前方・中央・後方の直接stem、原定位、帯域、peakとguardの作動を測ります。raw LR4のHP/LPは80Hzで各−6.02dB、stereo部分分配では共通主経路 `H+0.75B` が約−1.15984dB、低音用 `0.25B` が約−18.0618dBとなる理論期待値を別々に検査します。共通主経路は中心差引き前、またはCを電気的に折り戻した状態で評価し、実frontのすべてが同じ応答とはしません。monoの全LR4とstereoの部分分配を混同せず、native Float32出力のfold誤差≤2e−6、sample peak−1dBFSと既存guard条件を維持します。左右や後方の信号を単に算術加算してパワー比としません。住戸の同じ3姿勢で従来native配線（monoはC、stereoはL/R）と新経路へ同一入力とgainを与える18比較（6刺激×3姿勢）を再評価し、全帯域power比±1dB・低域±3dB・片側入力の左右差と符号、元6chのroom後互換性を維持します。両耳の非重み付きpower/RMS比はlevelのproxyであり、LUFSや知覚loudness、台詞の聴取明瞭度とは呼びません。
+- **窓と分母:** 基準の−12dBFSは入力全channelのsample peakを指します。定常刺激は2秒以上とし、先頭1秒を除いた次の連続1秒を測ります。形式・制御変更後は250msを定常評価から除き、その後の1秒を確保します。0〜50msの過渡は別に残します。mono後方の300Hz〜4kHz直接stem比は、同じ窓の出力Cを参照した `10log10((ΣSL²+ΣSR²)/ΣC²)` です。これはRSS power比で、同相圧力和やHRTF/room後の耳元比ではありません。分母不足は欠測とします。peak保護の作動率は回復中も含む `gain<1−1e−6` のsampleframe数を全sampleframe数で割り、6channelを重複計上しません。energy guardの作動率は別項目です。
+- **性能と時間:** 実sample rate・block長・warmup・標本数・環境を残し、同じproduction kernelのNode/browser-main benchmarkでp95を `min(0.5ms, block時間×0.2)` と比較します。browser-mainでは観測した時計刻みと、その刻みをp95へ足した比較値も保存します。観測刻みを総合誤差の上限とせず、このbenchmarkを音声render threadの実処理時間とはしません。実threadのp95を取得できなければ未測定とし、native PCMの進行、利用可能なdropout指標、観測負荷、source/context増殖を別に記録します。未取得dropoutを0としません。直接経路の追加bulk delayとIIR群遅延、後方の意図的な12/15msを分け、同receiverの音画差も前後で比較します。
+- **開始・失敗・解放:** trusted操作からのresume、同contextのmodule共有、準備中の停止/再開・source/ワールド変更、load拒否と明示再試行、processor異常を確認します。遅い完了が退役graphへ接続されず、準備中・縮退の状態が表示に反映され、元mediaと音量/modeが保たれること、node・port・履歴を二重再生や残留なしに解放することを確認します。
+
+中心補助と部分低域分配の比較では、積分powerだけで周波数の深い穴を隠さないため、次の直接評価を併用します。解析値や保存PCMからの再構成は予測であり、新しいnative音声render・出力の実績や人間の聴感合格へ置き換えません。
+
+- **tone別:** 同じ3姿勢と31/47/73/101/503/733/1091/1601/2347/3169Hzの各toneで、左右耳別の複素振幅・位相と、両耳power和の従来native配線に対する比を保存します。全3姿勢×10toneのpower比±3dBと、初期upmix候補の保存した同条件測定に対する中央503Hzの6dB以上・右姿勢733Hzの4dB以上の改善を工学条件とします。同条件の設計予測との診断照合は両耳和±0.05dB・耳別±0.10dBとし、ずれは原因調査へ戻します。分母や位相を求める振幅が不足する場合はnullとします。診断予測の一致や個別toneの合格を、既存の全帯域・低域条件や知覚平坦性の代用にはしません。
+- **branch実介入:** 中央姿勢の共通前方F・中央C・低音用Dを同条件で個別に励振し、その和と全経路の実波形のRMS誤差≤1e−5を確認します。各枝の複素振幅、power、枝間の交差項を分けます。参照不足はnullとし、保存PCM由来の予測だけで実介入済みとしません。
+- **滑らかなcoherence変化:** 同一2ch/nodeを維持した8秒入力でdualmono→quadrature→独立左右→片側→dualmonoを100msの滑らかな遷移でつなぎ、旧経路にも同じ入力を与えます。startup1秒を除外し、100msの両耳band-power包絡を20ms hopで比較します。旧経路のband RMS≥0.001の窓で、低域20〜125Hzと中域125Hz〜4kHzの新旧差±3dBを確認し、基準未満・欠測はnullとします。定常の連続1秒と移行0〜250msは別に保存します。gやcounterの同kernel計算予測をnative Workletの実観測と呼ばず、正常製品へprobe APIを加えません。
+
+moduleの準備を意図的に保留し、音が出ている従来経路からの遅い交換も確認します。mode音量と切替専用Gainを別に追い、専用5msの下降・復帰のschedule、8ms指定timerのwake、交換直前のaudio時計終端・予約version・同枝同mode・runningの再確認を記録します。module解決前にmode変更やmuteを開始し、旧mode/masterのgainがまだ非0の間はフラグだけで交換せず、旧枝と予約を保持することも確認します。mode/masterのtarget0とaudio時計の終端到達で静音を確認した後は、明示startで即時準備できることを別に検査します。待機中のmode変更、runningのまま時計未進行、suspended/interruptedでは旧枝と利用者のmode遷移を保ち、内部の切替保留stateをsource/CPUと照合したうえで、音声オンかつsurround選択時の音声詳細には保留案内が反映され、stereo選択中・音声オフでは現在のmode・音声状態が表示されることを区別して確認します。停止・source/ワールド交代時のtimer/ticket取消と、明示的なsurround選択/音声開始でだけ再試行し、tick・正規化・resumeだけでは再試行しないことも含めます。制御したnative比較では、sourceと耳元の実PCMを2msごとの全channel RMS包絡へ変換し、切替前の安定区間の中央値の半分未満となる連続区間の最長を50ms以下とする事前の工学条件で判定します。切替前・交換・復帰後を含む窓がなければ未取得とし、8ms指定そのものを実無音時間の上限としません。この局所条件を任意の機器や負荷での保証へ広げません。
+
+moduleが同contextのcacheで準備済みの場合も、実UIの `start()` →完了をawait→音声を有効化する順序で確認します。確実な静音ticketの検証と交換は同じmodule完了microtask内で同期的に行い、専用fadeを待つgateだけを非同期にして、最初の明示音声オンで交換後にmasterの80ms fadeが始まることを、同じsource/contextとともにCPU・実ブラウザーで別々に確認します。
+
+rendererへ届いた実6chの保持は、OS取得からWebRTCまでの6ch伝送の証明ではありません。標準Opusのmono/stereo制約と、送信前・選択codec・受信実PCMの各観測を分けます。RTCのstereo確認には左右で異なる既知toneを送り、sourceの実2chと受信PCMの左右のtone帰属・差分・相関を照合し、2ch配列の複製monoを除外します。UA生成の原description保持と、local適用前のoffer `sprop-stereo`・answer `stereo` だけの限定差分を確認します。補正拒否時は取消・signaling state・localDescriptionを照合し、安全な場合だけ原文一度fallback、不確実な状態や再失敗では既存cleanupとなることを確認します。受信した明示的な対向 `stereo=0` を上書きしない対照、旧clientとの従来交渉、映像・ICE・認証・msid・共有trackの維持を含めます。選択codec、実入力数、同じ音量/modeと観測窓、UA版・条件を記録します。この方式のJSEP非準拠という区分は、UAの動作成功で標準準拠へ変わるものではありません。最小UA probeの左右分離と実製品のfull RTCを別々に確認し、他UAの未確認を残します。宣言は必要なparameterの有無・差分の要約として確認し、raw SDPを公開診断へ含めません。独立左右の到着後にspeaker feedを評価し、同相のdualmonoでは後方差分が0になる対照も維持します。交渉条件を変えた結果を、変更前のRTC成功や直接Buffer6の結果へ混ぜません。工学的な波形・実出力の判定と、levelをそろえた直接の聴取で確認する台詞の前方定位、panの狭まり、金属的な尾、chorus、pumping、低域過剰も分けます。人間の聴取、物理機器/HMD、実render-thread CPUの未確認はそのまま記録し、所有者端末の確認待ちを開発の新しいgateへ追加しません。
+
 ### 映像面の安定性と遅延の切り分け
 
 [表示と計測の契約](monitor.md#処理時間フレームの古さと間隔)を正本にし、変更した経路に対応する `node --test scripts/monitor-pose.test.mjs` と `node --test scripts/monitor-session.test.mjs`、ビルド後のモニターブラウザー試験を使います。CPUの合成カウンターや時刻を用いた判定と、実ブラウザーの伝送・描画・操作の結果を分けて記録します。

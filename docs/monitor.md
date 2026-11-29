@@ -170,7 +170,7 @@ POST /api/virtual-monitor/join
 
 ## 映像の滑らかさと計測
 
-画面取得は `frameRate: { ideal: 60, max: 60 }` を要求し、映像トラックの `contentHint` を対応時に `motion`、送信用 encoding の `maxFramerate` を60にします。動きを優先するため、帯域や処理負荷が不足する場合はブラウザーが解像度・画質を下げることがあります。送信用の `maxBitrate` は開始時の入力画素数×入力fps（最大60）×0.1bit/pixel/frameを2〜12Mbpsに収めた工学的な上限とします（720p60で約5.53Mbps）。最低送信量を強制せず、ネットワーク・CPUに応じた適応を維持します。この予算は画質や到達fpsの保証値ではありません。固定ビットレート、フレーム補間、SDPの書き換えは行いません。
+画面取得は `frameRate: { ideal: 60, max: 60 }` を要求し、映像トラックの `contentHint` を対応時に `motion`、送信用 encoding の `maxFramerate` を60にします。動きを優先するため、帯域や処理負荷が不足する場合はブラウザーが解像度・画質を下げることがあります。送信用の `maxBitrate` は開始時の入力画素数×入力fps（最大60）×0.1bit/pixel/frameを2〜12Mbpsに収めた工学的な上限とします（720p60で約5.53Mbps）。最低送信量を強制せず、ネットワーク・CPUに応じた適応を維持します。この予算は画質や到達fpsの保証値ではありません。固定ビットレート、フレーム補間は行わず、映像のSDPは変更しません。
 
 60fpsは目標であり、取得元が15/30fps、OS・ブラウザー・encoder・通信・描画に制約がある場合に60fpsへ変換するものではありません。[Screen Capture 5.4・5.4.1](https://www.w3.org/TR/screen-capture/#constrainable-properties) は取得元と制約による間引きを定義し、追加フレームの生成を認めていません。[Content Hints 3.2・4.3](https://www.w3.org/TR/mst-content-hint/#video-content-hints) の `motion` はフレームレート保持を優先する助言です。[WebRTCのencoding設定](https://www.w3.org/TR/webrtc/#dom-rtcrtpencodingparameters-maxframerate) の値も上限であり、到達保証ではありません。
 
@@ -230,7 +230,7 @@ POST /api/virtual-monitor/join
 
 浮遊表示の既定は「モニター左右から」です。実際に映像を収めた面の左右縁に、描画しないL/R音源を置きます。標準のステレオ変換後に左右を離散分離するため、モノラルは両側へ入り、反相ステレオは中央でモノラル化されません。映像の縦横比、拡大、回転、移動に音源が追従します。「ヘッドホンのステレオ」では空間配置を外した左右再生を選べます。 [チャンネル処理と空間化の原典](https://www.w3.org/TR/2026/WD-webaudio-1.1-20260922/#ChannelSplitterNode) · [表示面の音源](../src/monitor/monitorObject.ts)
 
-ワールドは、浮遊表示の2音源、テレビの単点音源と6チャンネルのスピーカーを、そのワールドの音場へ接続する同期factoryを任意で供給できます。テレビの単点入力は明示的にモノラルへ変換し、6チャンネルは L・R・C・LFE・SL・SR の順を維持します。モノラル音源はC、ステレオ音源はL/Rへ入り、LFEの120Hzローパスは共有側で一度だけ適用します。音場側が距離・壁や扉・到来方向・HRTFを処理する場合、従来のPannerを直列には接続しません。factoryを供給しないワールドは左右別の空間Pannerを使い、ヘッドホンのステレオと映画館の経路はそれぞれ独立しています。
+ワールドは、浮遊表示の2音源、テレビの単点音源と6チャンネルのスピーカーを、そのワールドの音場へ接続する同期factoryを任意で供給できます。テレビの単点入力は明示的にモノラルへ変換し、6チャンネルは L・R・C・LFE・SL・SR の順を維持します。[住戸の6スピーカー再生](#住戸の6スピーカー再生)では、実入力数に応じた前処理を共有側で一度だけ行います。音場側が距離・壁や扉・到来方向・HRTFを処理する場合、従来のPannerを直列には接続しません。factoryを供給しないワールドは左右別の空間Pannerを使い、浮遊表示・ヘッドホンのステレオ・映画館の経路はそれぞれ独立しています。
 
 商業アトリウムでは「館内スピーカー」と「カフェのスピーカー」を追加で選べます。館内18台は3層の側壁、カフェ6台は[カフェ共通平面](../src/coast/world/atrium/atriumCafePlan.ts)の客席側に置き、描画と音響が同じ位置・向きを使います。ステレオの基準は館内が−Z方向、カフェが入口から奥の＋X方向です。カフェでは入口から見た左壁（local uの高い側）へLを送り、機器IDの末尾をチャンネル順の代用にしません。台別の左右重み、短い遅延と位相応答を変え、距離・向き・遮蔽による利得と帯域を更新します。近接時の同相信号の合計を抑え、音量は受信側の選択音量へ戻します。カフェの外で聞くカフェ音声と、店内で聞く館内音声は入口経由へ切り替えます。店舗の閉じた壁を直通する定位にはしません。
 
@@ -239,6 +239,49 @@ POST /api/virtual-monitor/join
 音場側は渡されたAudioContext内に自分のノードを作り、すべての直接音・残響を共有側のモード音量へ返します。モード切替と最終音量・消音はその後に適用します。共有側は受信トラック・音源ノード・AudioContextとlistenerを所有し、音場側へは初期化済みの音源・聴取姿勢と品質設定を渡します。映画館と選択式の館内出力には、共有側が所有する入力分岐とモード出力を置きます。音場の解放が例外を返す場合も、この両端を切り離して残る枝の解放を続けます。ワールド移動では旧音場の入力と参照を解放してから旧ワールドを破棄し、受信メディアを保持します。音場の生成・更新に失敗したモードは利用不可とし、利用可能なステレオへ戻します。他の正常なモードは保持します。
 
 ワールドの読み込みが成功し、再構築・廃止する音場が再生中の場合は、旧ワールドが生存している間に共有音声を24msで下げます。32msの待機後に表示先と音場を同期して切り替え、その後24msで現在の音量へ戻します。受信メディアと音源は停止せず、途中で変更した音量や消音状態も保持します。読み込みの取消・失敗・画面終了では音量遷移を解放します。同じステレオ・浮遊音源の経路が続く場合や音声オフ・音量0では適用せず、照明・操作画面・描画品質などの操作にも適用しません。
+
+### 住戸の6スピーカー再生
+
+「リビングの5.1chスピーカー」は、受信したPCMを6つの設備用信号へ配り、既存の住戸音場へ渡します。通常の浮遊表示・頭部固定ステレオ・テレビの単点出力や、映画館の57出力への処理とは別です。音場側が距離、壁や戸を回る経路、頭部応答、残響を一度だけ処理し、前処理側で同じ空間効果を重ねません。
+
+AudioWorkletはsource直後を `channelCountMode='max'`・`channelInterpretation='discrete'` で受け、各処理ブロックの実channel配列長で分類します。事前に2chや6chへ標準mixして観測を潰さず、`getSettings().channelCount` の欠測をstereoと断定しません。出力は一つの6ch busで、順序は L・R・C・LFE/redirected bass・SL・SR です。
+
+| 実入力 | 配分と低域処理 |
+| --- | --- |
+| 1ch | Cを主音とし、前方左右へ各0.015、後方へ各0.02の弱い帯域制限・位相拡散成分を加えます。元信号を80HzのLR4でC側の高域と低音用の低域へ分けます。 |
+| 2ch | 左右のcoherenceとbalanceから控えめな共通成分をCへ配り、前方左右から対応量を引きます。低いレベルの差分拡散を後方へ配り、同相の共通成分や片側だけの信号を後方へ広げ過ぎないようにします。80HzのLR4低域は分配係数0.25を低音用へ、0.75を前方へ残す部分的なbass管理とし、左右差分の低域も前方へ保持します。 |
+| 6ch | 元L・R・C・SL・SRを同じ役割のまま離散通過させ、元LFEだけを従来応答の120Hzローパスへ一度通します。新しいupmix、main低域のredirect、peak保護は加えません。 |
+| 0ch・終了 | 無音とし、古い処理状態を残しません。 |
+| 4ch | 既存quad配分に合わせ L・R・0・0・SL・SR とし、新しいupmixは行いません。 |
+| その他 | mono/stereoを推定せず、旧6出力制限と同じdiscrete配分へ縮退します。先頭の最大6chを従来どおり配分し、index3には従来の120Hz処理を適用します。余る出力は無音、6を超える入力の保持は保証しません。 |
+
+stereoは `M=(L+R)/2`、`S=(L−R)/2`、80HzのLR4 HPを `H`、LPを `B`、位相をそろえた和を `A=H+B` とします。既存のcoherence/balance推定・平滑化・片側guardによる `g∈[0,1]` を使い、`C0=0.1gM`、`C=H(C0)`、低音用 `D=0.25B(M)`、共通前方 `F=H(M−C0/√2)+0.75B(M)`、`FL=A(S)+F`、`FR=−A(S)+F` とします。`B(M)` は同じsampleで一度だけ計算し、前方と低音用へ再利用します。centerの係数0.1と低域分配0.25は固定で、gに合わせて低域の分配係数を往復させません。M自体の変化や音場内の干渉までなくなるという意味ではありません。
+
+peak保護が作動しない線形域では、同じsampleの処理値で `FL+C/√2+D=A(L)`、右も `A(R)` を保ちます。center gainをHP後へ移す近似は行いません。低域の0.25/0.75は振幅の分配係数であり、耳元のpower分担率ではありません。電気的なfoldが一致しても、別位置の前方・中央・低音用スピーカーは異なる位相・伝達を持つため、耳元の周波数応答や音量の一致は別に確認します。stereoのCはphantom centerを置換する主音ではなく控えめな補助で、その知覚効果の十分さを保証しません。
+
+mono/stereoの後方成分は250Hz〜5kHzの帯域制限と異なるallpassを使い、左右に12/15msの遅延を与えます。monoの前方の弱い拡散にはこの追加遅延を入れません。左右差分を二つの後方へ同じ波形で複製する処理ではありません。中心抽出は信号の共通性の推定であり、台詞の意味や任意の楽器を分離する機能ではありません。相関した音楽も中心候補になるため、片側音、逆相、台詞と音楽の重なりを別に評価します。
+
+mono/stereoの生成低域と元6chのLFEは出力index3を排他的に使い、生成済みLR4低域へ120Hzローパスを重ねません。新LR4と後方のLP/HPにはButterworthの線形Q `1/√2` を使います。元LFEは旧WebAudioのLP `Q=0.70710678dB` の応答を保ち、独自biquadでは `Qlinear=10^(QdB/20)` へ換算します。この互換値を新LR4の線形Qと混同しません。未知の入力へLFEの校正gainを自動加算しません。[低域分配とQの原理](learning/acoustics.md#入力チャンネルと再生設備を区別する)
+
+mono/stereoだけ、生成低域を含む全6feedへ共通gainのsample-peak保護を掛け、上限を−1dBFSとします。下降は即時、回復は50ms、先読みはありません。これは空間内で合成した耳元のtrue peak保証ではありません。形式・source変更時はfilterと遅延履歴を消去し、新形式を最大5msで立ち上げます。元6chもこの短い切替過渡と、その後の定常identityを分けて扱い、旧形式のtailを混ぜません。80Hz、拡散gain、遅延、保護の時定数はこの設備用の工学的な設計値であり、規格の一律推奨値や実聴品質の保証ではありません。
+
+AudioContextの生成・resumeは音声を開始する利用者操作から先に呼び、module準備で操作の有効性を失わせません。moduleはcontext単位で共有し、準備中の停止、track交換、ワールド移動後に遅れて完了しても、現在のgraph世代と一致しなければ接続しません。音量やmodeの変更でsource、context、共有trackを作り直さず、解放は所有するnode・port・履歴に限定します。Worklet非対応、load失敗、processor異常では従来のnative-node経路を維持し、「自動拡張なし」と従来再生の継続を表示します。その縮退ではmonoはC、stereoはL/Rへ入り、元6chは従来配分を保ちます。再試行は「リビングの5.1chスピーカー」を明示的に選び直すか、音声を開始したときに行い、tick・modeの自動正規化・contextのresumeだけでは繰り返しません。
+
+`getSurroundProcessing()` は実効状態の `phase`（pending/ready/fallback）、`inputChannels`（未確認はnull）、任意の `reason`（unsupported/module/processor/transition）を返します。設備の利用可否とは区別し、音声オンかつsurround選択時だけ `getSurroundDetail()` の説明を既存の音声詳細欄へ反映します。stereo選択中や音声オフでは現在のmode・音声状態を表示し、非選択のsurroundの保留理由を常時表示するものではありません。形式を含む状態の変化時だけ通知し、同じ入力数の連続報告では通知を増やしません。[処理と縮退](../src/monitor/monitorSurround.ts) · [共有音声の所有](../src/monitor/monitorAudio.ts)
+
+即時に交換できる静音状態は、mode音量またはmasterの予約targetが0で、audio currentTimeがそのfade終端へ到達した場合に限り、交換直前のticketでも再確認します。mode非選択・音声オフというフラグだけでは、まだ進行中の音量遷移の静音を証明しません。静音を確認できず、専用fadeを準備できる再生状態でもなければ交換を保留し、旧枝と利用者の予約を維持します。
+
+準備が遅れて音の出ているsurround枝をWorkletへ切り替える場合は、音場出力→mode音量→切替専用Gain（通常1）→masterの順にし、専用Gainだけを5msで下げます。利用者のmode切替の音量遷移とは独立に所有します。8ms指定のwall timerは再確認を起こすためだけに使い、交換直前に同じ生存中の枝・surround選択・contextのrunning状態、予約した専用automationのversion、audio currentTimeがfade終端へ達したことをticketで確認します。成立したときだけ枝を交換し、専用Gainを5msで戻します。位相の異なる旧配線とLR4経路を並列にcrossfadeしません。
+
+待機中のmode変更、時計未進行、suspended/interruptedなどで確認が成立しなければ、旧枝を保持して所有する専用Gainだけを復帰させます。利用者のmode音量を上書きせず、無期限には待ちません。状態は `fallback`・`reason='transition'`・入力数nullとして切替保留と再試行方法を表示します。停止・source/ワールド交換時はAbortSignalで待機timerとticketを退役します。8msは実際のwall時間や無音区間の上限保証ではなく、[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
+
+rendererへ実6chが届いたときの保持と、共有元OSからの5.1伝送は別の契約です。[単一Opus stream](https://www.rfc-editor.org/rfc/rfc6716.html#section-2.1.2)はmono/stereoで、標準の[Opus RTP payload](https://www.rfc-editor.org/rfc/rfc7587.html#section-7)の `opus/48000/2` は独立6chを表しません。送信前・codec・受信PCMを確認せず、元OSの5.1が全行程で保存されたとは案内しません。上流で失われた独立チャンネルをupmixで復元するものではありません。直接出力、性能、聴感と伝送の確認は[検証手順](verification.md#住戸の6スピーカー音声処理)へ分けます。
+
+Opusのstereo交渉では、UAが生成した原descriptionを保持したうえで、送信offerのOpus fmtpの `sprop-stereo=1`、視聴answerの `stereo=1` だけをlocal適用前に限定補正するUA互換workaroundを使います。[RFC7587 §6.1・§7.1](https://www.rfc-editor.org/rfc/rfc7587.html#section-6.1)では、前者は送信側がstereoを生成し得るという宣言、後者は受信側のstereo希望で、どちらも未指定時は0です。受信した対向descriptionの明示的な `stereo=0` は上書きしません。映像・ICE・認証・msid・共有trackはこの補正で変えません。
+
+[JSEP RFC9429 §5.4](https://www.rfc-editor.org/rfc/rfc9429.html#section-5.4)は生成SDPをlocal適用前に変更することを禁じ、[§5.5](https://www.rfc-editor.org/rfc/rfc9429.html#section-5.5)もlocal descriptionが生成内容と同一であることを要求します。このlocal補正はその要件に準拠しないworkaroundです。対象UAの限定probeで送信用コピーだけの補正では実左右分離が得られず、local補正で分離を得たことを採用理由とし、標準APIでの設定保証や他UA互換とは主張しません。限定probeの合格と、実製品の全RTC経路の確認も分けます。
+
+補正descriptionのlocal適用をUAが拒否した場合だけ、取消されていない同じ接続・peerが生存し、signaling stateがofferではstable、answerではhave-remote-offerのまま、localDescriptionのtypeとSDPも適用前から不変であることを確認して、保持した原descriptionで一度再試行します。確認できない場合や再試行も失敗した場合は、既存の接続失敗・解放処理へ戻します。ICE収集やその後のシグナリング失敗ではlocal適用をやり直しません。ICE後のpeer.localDescriptionは追加のwire補正をせず送ります。対応範囲は実PCMを確認したUA版・条件に限り、Chromiumでの確認を他UAへ広げません。これは独立6chへの伝送拡張ではなく、左右の実信号の保証でもありません。`opus/48000/2`、track metadataや受信配列が2chであることだけでは、複製monoを除外できません。
 
 ## 表示面、配置、WebXR
 

@@ -411,6 +411,10 @@
       "sha256": "c3cc5702b540862fed2939ffbfb4c917fde1e1e74fb5f3aeb222ea530a9edcf9"
     },
     {
+      "path": "src/monitor/monitorAudioNegotiation.ts",
+      "sha256": "b2646e9108f1704128a4865ef5dc0bc672cd008b2448c2f07b641c19dfd69180"
+    },
+    {
       "path": "src/monitor/monitorCapture.ts",
       "sha256": "a5424797b4b38e7ef45040fe4aa0b37ad1d73cf70d9d2d07781caca6e55b2bf8"
     },
@@ -436,7 +440,7 @@
     },
     {
       "path": "src/monitor/monitorSession.ts",
-      "sha256": "9e6b88eca364ffc6c164be8b333b2b2d6932f9e4c8944a5073eb7e95eecd02dd"
+      "sha256": "4e48368fa40ae16a315469edd37012626fb1b580ea03bc25019c6e36cbd329ef"
     },
     {
       "path": "src/monitor/monitorVideoMetrics.ts",
@@ -444,7 +448,7 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "584b01b6568a53dbe011d51ea05f974f9960d6fdc8012ae0c8824e4f48bd5817"
+      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
     }
   ],
   "sourceDefinitions": [
@@ -510,7 +514,7 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "584b01b6568a53dbe011d51ea05f974f9960d6fdc8012ae0c8824e4f48bd5817"
+      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
     }
   ],
   "operations": [
