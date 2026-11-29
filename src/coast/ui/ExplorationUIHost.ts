@@ -75,9 +75,12 @@ export class ExplorationUIHost implements UIHostPort {
   private readonly controlGrid = document.createElement('div');
   private readonly viewStatus = document.createElement('p');
   private readonly breadcrumb = document.createElement('p');
+  private readonly context = document.createElement('div');
+  private readonly navigation = document.createElement('div');
   private readonly location = document.createElement('span');
   private readonly mode = document.createElement('span');
-  private readonly entry = button('操作');
+  private readonly entry = button('メニュー Esc');
+  private readonly resumeLook = button('探索を再開');
   private readonly sessionBar = document.createElement('div');
   private readonly sessionSummary = document.createElement('span');
   private readonly sceneDock = document.createElement('div');
@@ -87,7 +90,6 @@ export class ExplorationUIHost implements UIHostPort {
   private readonly events = new AbortController();
   private currentModel: UIViewModel | undefined;
   private extension: UIExtension | undefined;
-  private returnFocus: HTMLElement | null = null;
   private structure = '';
   private closing = false;
   private disposed = false;
@@ -100,28 +102,16 @@ export class ExplorationUIHost implements UIHostPort {
     const hud = document.createElement('div');
     hud.className = 'exploration-hud';
     hud.dataset.uiHud = '';
-    const row = document.createElement('div');
-    row.className = 'exploration-hud-row';
-    const place = document.createElement('div');
-    place.className = 'exploration-location';
     this.location.className = 'exploration-world';
     this.mode.className = 'exploration-movement';
     this.mode.dataset.uiMovement = '';
-    place.append(this.location, this.mode);
-    const look = button('見回す');
-    look.dataset.uiLook = '';
-    look.addEventListener('click', () => options.lockView(), { signal: this.events.signal });
     this.entry.dataset.uiEntry = '';
-    this.entry.className = 'exploration-primary';
     this.entry.setAttribute('aria-haspopup', 'dialog');
     this.entry.setAttribute('aria-controls', 'exploration-ui-dialog');
     this.entry.addEventListener('click', () => this.openHome(), { signal: this.events.signal });
-    row.append(place, look, this.entry);
-    this.sessionBar.className = 'exploration-session-bar';
-    const watch = button('視聴操作');
-    watch.addEventListener('click', () => this.open({ kind: 'watch', page: 'session' }, watch), { signal: this.events.signal });
-    this.sessionBar.append(this.sessionSummary, watch);
-    hud.append(row, this.sessionBar);
+    hud.append(this.entry);
+    this.sessionBar.className = 'exploration-session-summary';
+    this.sessionBar.append(this.sessionSummary);
     this.dialog.id = 'exploration-ui-dialog';
     this.dialog.className = 'exploration-workspace';
     this.dialog.setAttribute('aria-labelledby', 'exploration-ui-heading');
@@ -129,6 +119,12 @@ export class ExplorationUIHost implements UIHostPort {
     this.heading.tabIndex = -1;
     this.backButton.dataset.uiBack = '';
     this.closeButton.dataset.uiClose = '';
+    this.closeButton.setAttribute('aria-keyshortcuts', 'Escape');
+    const closeHint = document.createElement('span');
+    closeHint.className = 'exploration-key-hint';
+    closeHint.textContent = ' Esc';
+    closeHint.setAttribute('aria-hidden', 'true');
+    this.closeButton.append(closeHint);
     this.backButton.addEventListener('click', () => this.back(), { signal: this.events.signal });
     this.closeButton.addEventListener('click', () => this.close(), { signal: this.events.signal });
     const header = document.createElement('header');
@@ -136,17 +132,27 @@ export class ExplorationUIHost implements UIHostPort {
     const titleRow = document.createElement('div');
     titleRow.className = 'exploration-workspace-title';
     titleRow.append(this.heading, this.closeButton);
-    const navigation = document.createElement('div');
-    navigation.className = 'exploration-workspace-navigation';
-    navigation.append(this.backButton, this.breadcrumb);
-    header.append(titleRow, navigation);
+    this.navigation.className = 'exploration-workspace-navigation';
+    this.navigation.append(this.backButton, this.breadcrumb);
+    header.append(titleRow, this.navigation);
     this.body.className = 'exploration-workspace-body';
     this.controlGrid.className = 'exploration-controls';
     this.viewStatus.dataset.uiStatus = '';
     this.viewStatus.setAttribute('role', 'status');
     this.viewStatus.setAttribute('aria-live', 'polite');
     this.viewStatus.setAttribute('aria-atomic', 'true');
-    this.body.append(this.viewStatus, this.controlGrid);
+    this.resumeLook.dataset.uiLook = '';
+    this.resumeLook.hidden = true;
+    this.resumeLook.addEventListener('click', () => {
+      if (!this.active || this.currentRoute?.kind !== 'home' || this.options.isImmersive()) return;
+      // This explicit user action, unlike Close/Escape, requests pointer lock.
+      this.close();
+      this.options.lockView();
+    }, { signal: this.events.signal });
+    this.context.className = 'exploration-context';
+    this.context.dataset.uiContext = '';
+    this.context.append(this.location, this.mode, this.sessionBar, this.resumeLook);
+    this.body.append(this.context, this.viewStatus, this.controlGrid);
     this.dialog.append(header, this.body);
     this.editBar.className = 'exploration-edit-bar';
     this.editBar.dataset.uiEditBar = '';
@@ -184,8 +190,7 @@ export class ExplorationUIHost implements UIHostPort {
 
   openHome(): void { this.open({ kind: 'home' }); }
 
-  open(route: UIRoute, returnFocus?: HTMLElement): void {
-    this.returnFocus = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : this.entry);
+  open(route: UIRoute, _returnFocus?: HTMLElement): void {
     this.options.beforeOpen();
     this.stack.open(route);
     this.options.onRoute?.(route);
@@ -195,6 +200,8 @@ export class ExplorationUIHost implements UIHostPort {
 
   push(route: UIRoute): void {
     if (!this.active) { this.open(route); return; }
+    // Re-selecting the visible route must not create an invisible history step.
+    if (JSON.stringify(this.currentRoute) === JSON.stringify(route)) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.uiControl : undefined;
     this.stack.push(route, focused, this.body.scrollTop, this.equipmentList?.scrollTop);
     this.options.onRoute?.(route);
@@ -232,13 +239,12 @@ export class ExplorationUIHost implements UIHostPort {
     if (this.dialog.open) this.dialog.close();
     this.editBar.hidden = true;
     this.entry.setAttribute('aria-expanded', 'false');
+    this.resumeLook.hidden = true;
     this.removeExtension();
     this.structure = '';
     this.refreshHud();
-    if (restoreFocus && !this.options.isImmersive()) {
-      const target = this.returnFocus?.isConnected && this.returnFocus.getClientRects().length
-        ? this.returnFocus : this.entry;
-      target.focus({ preventScroll: true });
+    if (restoreFocus && !this.options.isImmersive() && this.options.canvas.isConnected) {
+      this.options.canvas.focus({ preventScroll: true });
     }
     this.closing = false;
   }
@@ -279,7 +285,7 @@ export class ExplorationUIHost implements UIHostPort {
       if (target.kind === 'blocked') { this.showMessage(target.reason.message); return target; }
       if (!this.currentModel?.controls.some(command => command.id === target.commandId)) {
         const route = this.options.recoveryRouteFor?.(target.commandId);
-        if (!route) return failure('ui.recovery-unavailable', '操作ホームから利用する方法を選び直してください。');
+        if (!route) return failure('ui.recovery-unavailable', 'メニューから利用する方法を選び直してください。');
         this.push(route);
       }
       if (!this.currentModel?.controls.some(command => command.id === target.commandId)) {
@@ -287,7 +293,7 @@ export class ExplorationUIHost implements UIHostPort {
       }
       this.focusControl(target.commandId);
       return { kind: 'opened', commandId: target.commandId };
-    } catch { return failure('ui.recovery-failed', '操作方法を開けませんでした。操作ホームから選び直してください。'); }
+    } catch { return failure('ui.recovery-failed', '操作方法を開けませんでした。メニューから選び直してください。'); }
   }
 
   refresh(): void {
@@ -347,13 +353,19 @@ export class ExplorationUIHost implements UIHostPort {
     }
     this.currentModel = { ...model, revision: this.stack.revision, worldRevision: this.stack.worldRevision,
       canGoBack: this.stack.canGoBack || Boolean(model.back) };
-    this.heading.textContent = model.title;
-    this.breadcrumb.textContent = model.breadcrumb.join(' / ');
+    if (this.heading.textContent !== model.title) this.heading.textContent = model.title;
+    const breadcrumb = model.breadcrumb.join(' / ');
+    if (this.breadcrumb.textContent !== breadcrumb) this.breadcrumb.textContent = breadcrumb;
     this.backButton.hidden = !this.currentModel.canGoBack;
     this.body.dataset.uiView = model.id;
+    this.body.dataset.uiTravelStage = route.kind === 'travel' ? (route.worldId ? 'places' : 'worlds') : '';
+    this.context.hidden = route.kind !== 'home';
+    this.resumeLook.hidden = route.kind !== 'home' || this.options.isImmersive();
+    this.navigation.hidden = !this.currentModel.canGoBack && model.breadcrumb.length < 2;
     if (equipmentDirectory) this.body.dataset.uiEquipmentDirectory = '';
     else delete this.body.dataset.uiEquipmentDirectory;
-    this.viewStatus.textContent = model.status.join(' ');
+    const viewStatus = model.status.join(' ');
+    if (this.viewStatus.textContent !== viewStatus) this.viewStatus.textContent = viewStatus;
     this.viewStatus.hidden = model.status.length === 0;
     if (changed) {
       this.extension = this.options.buildExtension?.(route, this);
@@ -407,6 +419,29 @@ export class ExplorationUIHost implements UIHostPort {
   private renderControl(initial: UICommand): RenderedControl {
     const wrapper = document.createElement('div');
     wrapper.className = 'exploration-control';
+    wrapper.dataset.uiKind = initial.semantics.kind;
+    if (initial.id.startsWith('nav.')) wrapper.dataset.uiNavigation = '';
+    const copy = document.createElement('div');
+    copy.className = 'exploration-control-copy';
+    const valueArea = document.createElement('div');
+    valueArea.className = 'exploration-control-value';
+    wrapper.append(copy, valueArea);
+    let mountedView = this.currentModel;
+    let press: UIInvocation | undefined;
+    let editing: UIInvocation | undefined;
+    const identity = (): UIInvocation | undefined => mountedView ? {
+      source: 'dom', gesture: 'trusted-dom', at: performance.now(), commandId: initial.id,
+      viewId: mountedView.id, viewRevision: mountedView.revision, worldRevision: mountedView.worldRevision,
+    } : undefined;
+    const begin = () => { press = identity(); };
+    const invocation = () => press ?? editing ?? identity();
+    const bindStart = (element: HTMLElement) => {
+      element.addEventListener('pointerdown', begin);
+      element.addEventListener('keydown', event => {
+        if (!event.repeat && event.key !== 'Tab' && event.key !== 'Escape') begin();
+      });
+      element.addEventListener('pointercancel', () => { press = undefined; });
+    };
     const caption = document.createElement('label');
     const reason = document.createElement('p');
     reason.dataset.uiReason = initial.id;
@@ -419,32 +454,37 @@ export class ExplorationUIHost implements UIHostPort {
     const recovery = button('利用できる方法を開く');
     recovery.dataset.uiRecovery = initial.id;
     recovery.hidden = true;
+    bindStart(recovery);
     recovery.addEventListener('click', () => {
-      const view = this.currentModel;
-      if (view) this.recover(initial.id, { source: 'dom', gesture: 'trusted-dom', at: performance.now(), commandId: initial.id,
-        viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision });
+      const started = invocation();
+      press = undefined;
+      if (started) this.recover(initial.id, started);
     });
     const semantics = initial.semantics;
     let native: HTMLElement;
     let input: HTMLInputElement | undefined;
     let output: HTMLOutputElement | undefined;
     let textSubmit: HTMLButtonElement | undefined;
-    const apply = (value: UIValue | undefined) => this.invokeFromDOM(initial.id, value);
+    const apply = (value: UIValue | undefined) => {
+      const started = invocation();
+      return this.invokeFromDOM(initial.id, value, started);
+    };
     if (semantics.kind === 'action' || semantics.kind === 'toggle') {
       const action = button('');
-      action.addEventListener('click', () => apply(undefined));
+      action.addEventListener('click', () => { apply(undefined); press = undefined; });
       native = action;
-      wrapper.append(action);
+      valueArea.append(action);
+      caption.hidden = true;
     } else if (semantics.kind === 'choice') {
       const select = document.createElement('select');
       for (const option of semantics.options) select.add(new Option(option.label, option.value));
       select.addEventListener('change', () => apply(select.value));
       native = select;
-      wrapper.append(caption, select);
+      valueArea.append(select);
     } else if (semantics.kind === 'output' || (semantics.kind === 'text' && semantics.readOnly)) {
       output = document.createElement('output');
       native = output;
-      wrapper.append(caption, output);
+      valueArea.append(output);
     } else {
       input = document.createElement('input');
       input.type = semantics.kind === 'range' ? 'range' : semantics.kind === 'color' ? 'color' : 'text';
@@ -462,21 +502,27 @@ export class ExplorationUIHost implements UIHostPort {
         textSubmit = button(semantics.submitLabel ?? '適用');
         textSubmit.type = 'submit';
         textSubmit.dataset.uiSubmit = initial.id;
-        form.append(caption, input, textSubmit);
+        form.append(input, textSubmit);
+        bindStart(textSubmit);
         form.addEventListener('submit', event => {
           event.preventDefault();
           const value = input!.value;
-          const result = this.invokeFromDOM(initial.id, value);
+          const result = apply(value);
+          press = undefined;
           if (result.kind === 'invoked') {
             input!.value = '';
             if ('clearSensitive' in initial) initial.clearSensitive?.();
           }
         });
-        wrapper.append(form);
+        valueArea.append(form);
       }
       native = input;
-      if (semantics.kind !== 'text') wrapper.append(caption, input, ...(output ? [output] : []));
+      if (semantics.kind !== 'text') valueArea.append(input, ...(output ? [output] : []));
     }
+    copy.append(caption);
+    bindStart(native);
+    native.addEventListener('focus', () => { editing = identity(); });
+    native.addEventListener('blur', () => { editing = undefined; });
     native.dataset.uiControl = initial.id;
     native.id = `ui-control-${initial.id.replace(/[^a-z0-9_-]/gi, '-')}`;
     caption.htmlFor = native.id;
@@ -489,20 +535,22 @@ export class ExplorationUIHost implements UIHostPort {
       messages.setAttribute('aria-live', 'polite');
       messages.setAttribute('aria-atomic', 'true');
       messages.append(reason, status);
-      wrapper.append(messages, recovery);
-    } else wrapper.append(reason, status, recovery);
+      copy.append(messages);
+      valueArea.append(recovery);
+    } else { copy.append(status, reason); valueArea.append(recovery); }
     return { element: wrapper, native, input, output, update: command => {
+      mountedView = this.currentModel;
       const state = command.read();
       const kind = command.semantics.kind;
-      caption.textContent = state.label;
+      if (caption.textContent !== state.label) caption.textContent = state.label;
       if (native instanceof HTMLButtonElement) {
-        native.textContent = state.label;
+        if (native.textContent !== state.label) native.textContent = state.label;
         if (kind === 'toggle') native.setAttribute('aria-pressed', String(state.value === true));
       } else if (native instanceof HTMLSelectElement) {
         if (typeof state.value === 'string' && native.value !== state.value) native.value = state.value;
         if (command.semantics.kind === 'choice') for (const option of command.semantics.options) {
           const element = [...native.options].find(candidate => candidate.value === option.value);
-          if (element) { element.disabled = option.availability?.enabled === false; element.textContent = option.label; }
+          if (element) { element.disabled = option.availability?.enabled === false; if (element.textContent !== option.label) element.textContent = option.label; }
         }
       } else if (native instanceof HTMLInputElement && kind !== 'text') {
         if (state.value !== undefined && native.value !== String(state.value)) native.value = String(state.value);
@@ -535,11 +583,9 @@ export class ExplorationUIHost implements UIHostPort {
     } };
   }
 
-  private invokeFromDOM(id: string, value: UIValue | undefined): UIDispatchResult {
-    const view = this.currentModel;
-    if (!view) return { kind: 'blocked', reason: { code: 'ui.no-view', message: '操作画面を開いてください。' } };
-    return this.invoke(id, value, { source: 'dom', gesture: 'trusted-dom', at: performance.now(), commandId: id,
-      viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision });
+  private invokeFromDOM(id: string, value: UIValue | undefined, invocation?: UIInvocation): UIDispatchResult {
+    if (!invocation) return { kind: 'blocked', reason: { code: 'ui.no-view', message: '操作画面を開いてください。' } };
+    return this.invoke(id, value, invocation);
   }
 
   private clearSensitive(model = this.currentModel): void {

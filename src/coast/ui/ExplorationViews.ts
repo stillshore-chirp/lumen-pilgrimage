@@ -137,16 +137,20 @@ export class ExplorationViews {
     let back: (() => void) | undefined;
     const select = (ids: readonly string[]) => this.registry.select(ids);
     if (route.kind === 'home') {
-      title = '操作'; id = 'home';
+      title = 'メニュー'; id = 'home';
       controls = select(['nav.travel', 'nav.watch', 'nav.environment', 'nav.equipment', 'nav.preferences']);
       status = [this.context.status()].filter(Boolean);
     } else if (route.kind === 'travel') {
       title = '移動する'; id = 'travel'; breadcrumb.push(title);
-      const selected = route.worldId ?? this.context.worldId;
-      const world = EXPLORATION_WORLDS.find(item => item.id === selected);
-      controls = select([...EXPLORATION_WORLDS.map(item => `nav.travel.world.${item.id}`),
-        ...(world?.places.map(place => `travel.${world.id}.${place.id}`) ?? [])]);
-      status = [world?.label ?? '', this.context.status()].filter(Boolean);
+      const world = EXPLORATION_WORLDS.find(item => item.id === route.worldId);
+      if (world) {
+        title = world.label; breadcrumb.push(world.label);
+        controls = select(world.places.map(place => `travel.${world.id}.${place.id}`));
+        status = ['到着する場所を選んでください。'];
+      } else {
+        controls = select(EXPLORATION_WORLDS.map(item => `nav.travel.world.${item.id}`));
+        status = ['ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。'];
+      }
     } else if (route.kind === 'environment') {
       title = '音・環境を整える'; id = `environment.${route.page}`; breadcrumb.push(title);
       const sound = this.context.sound.read();
@@ -309,14 +313,14 @@ export class ExplorationViews {
     this.nav('nav.equipment', '設備を使う', () => ({ kind: 'equipment', page: this.remoteRoom ? 'devices' : 'rooms', roomId: this.remoteRoom }), ['residence.remote.open'],
       () => c.sections.length ? available : unavailable('equipment.world-unavailable', 'この場所には遠隔操作できる住戸設備がありません。', 'nav.travel.world.residence'), home);
     this.nav('nav.preferences', '表示・操作', { kind: 'preferences', page: 'display' }, [], undefined, home);
-    const travelRoutes: UIRoute[] = [{ kind: 'travel' }, ...EXPLORATION_WORLDS.map(world => ({ kind: 'travel' as const, worldId: world.id }))];
+    const travelRoutes: UIRoute[] = [{ kind: 'travel' }];
     for (const world of EXPLORATION_WORLDS) {
       this.nav(`nav.travel.world.${world.id}`, world.label, { kind: 'travel', worldId: world.id }, [], undefined,
         [...travelRoutes, ...(world.id === 'residence' ? [{ kind: 'equipment' as const, page: 'rooms' as const }, { kind: 'equipment' as const, page: 'devices' as const }] : [])]);
-      for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, place.label,
+      for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, `${place.label}へ移動`,
         () => { c.travel(world.id, place.id); this.host.close(); }, () => ({
           status: world.id === c.worldId && place.id === c.lastPlace() ? '直近の移動先' : undefined,
-        }), [{ kind: 'travel', worldId: world.id }, ...(world.id === c.worldId ? [{ kind: 'travel' as const }] : [])]);
+        }), [{ kind: 'travel', worldId: world.id }]);
     }
     const overview: UIRoute[] = [{ kind: 'environment', page: 'overview' }];
     this.nav('nav.environment.sound', '種類別の音量', { kind: 'environment', page: 'sound' }, ['help.sound.channels'], undefined, overview);

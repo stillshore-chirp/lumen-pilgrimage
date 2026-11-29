@@ -26,8 +26,13 @@ const hooks = registerHooks({
     }
     return nextResolve(specifier, context);
   },
+  load(url, context, nextLoad) {
+    if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
+    return nextLoad(url, context);
+  },
 });
 const { CoastControls, describeCoastInputOperations } = await import(controlsUrl);
+const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { bindCoastSoundControls } = await import(soundControlsUrl);
 hooks.deregister();
 
@@ -99,6 +104,143 @@ function createControls(browser, camera, callbacks = {}, navigation) {
     diveObstacleHeight: callbacks.diveObstacleHeight
   }, navigation);
 }
+
+test('released and menu-held walking keys reject repeats until a fresh press', () => {
+  const browser = createBrowser();
+  const camera = new PerspectiveCamera();
+  const controls = createControls(browser, camera);
+  const down = (repeat = false, target = browser.canvas) => browser.window.dispatch('keydown', { code: 'KeyW', target, repeat });
+  const up = () => browser.window.dispatch('keyup', { code: 'KeyW' });
+  const step = () => { controls.update(.05); return camera.position.clone(); };
+  try {
+    const start = camera.position.clone();
+    down(); step();
+    assert.ok(camera.position.distanceTo(start) > .2, 'A fresh walking press moves the camera');
+    for (const clear of [() => controls.releaseInput(), () => browser.window.dispatch('blur')]) {
+      clear();
+      const stopped = camera.position.clone();
+      down(true); assert.deepEqual(step(), stopped, 'An old held key cannot re-enter movement after input release');
+      up(); down();
+      assert.ok(step().distanceTo(stopped) > .2, 'A new press rearms walking');
+    }
+    controls.releaseInput();
+    const field = new FakeElement();
+    field.closest = () => field;
+    browser.document.activeElement = field;
+    down(false, field);
+    const stopped = camera.position.clone();
+    browser.document.activeElement = browser.canvas;
+    down(true);
+    assert.deepEqual(step(), stopped, 'A key first pressed in a menu/form does not start walking on close');
+    up(); down();
+    assert.ok(step().distanceTo(stopped) > .2);
+  } finally { controls.dispose(); browser.cleanup(); }
+});
+
+test('pointer unlock notification distinguishes internal releases and focus loss from external transitions', () => {
+  const browser = createBrowser();
+  const changes = [];
+  const controls = createControls(browser, new PerspectiveCamera(), { onLockChange: (locked, external) => changes.push({ locked, external }) });
+  const lock = () => { browser.document.pointerLockElement = browser.canvas; browser.document.dispatch('pointerlockchange'); };
+  const unlock = () => { browser.document.pointerLockElement = null; browser.document.dispatch('pointerlockchange'); };
+  try {
+    assert.deepEqual(changes, [{ locked: false, external: undefined }], 'Construction is not an unlock');
+    lock(); unlock();
+    assert.deepEqual(changes.at(-1), { locked: false, external: true });
+    browser.document.dispatch('pointerlockchange');
+    assert.deepEqual(changes.at(-1), { locked: false, external: false }, 'A duplicate unlocked notification is not a new transition');
+    lock(); controls.releaseInput(); browser.document.dispatch('pointerlockchange');
+    assert.deepEqual(changes.at(-1), { locked: false, external: false });
+    lock(); browser.document.pointerLockElement = null; controls.releaseInput(); browser.document.dispatch('pointerlockchange');
+    assert.deepEqual(changes.at(-1), { locked: false, external: false }, 'Intent also covers a queued unlock notification');
+    lock(); browser.window.dispatch('blur'); browser.window.dispatch('focus'); unlock();
+    assert.deepEqual(changes.at(-1), { locked: false, external: false }, 'Refocus before notification cannot turn a blur unlock into a menu gesture');
+    lock(); browser.document.visibilityState = 'hidden'; browser.document.dispatch('visibilitychange');
+    browser.document.visibilityState = 'visible'; unlock();
+    assert.deepEqual(changes.at(-1), { locked: false, external: false });
+    lock(); unlock(); assert.equal(changes.at(-1).external, true, 'A new lock clears the prior focus-loss generation');
+  } finally { controls.dispose(); browser.cleanup(); }
+});
+
+function createMenuInputFixture() {
+  const browser = createBrowser();
+  const app = Object.assign(Object.create(CoastApp.prototype), {
+    renderer: { domElement: browser.canvas, xr: { isPresenting: false } },
+    ui: { isConnected: true }, disposed: false, loadingTravel: false,
+    uiHost: { active: false, opens: 0, openHome() { app.controls.releaseInput(); this.active = true; ++this.opens; } },
+  });
+  const controls = createControls(browser, new PerspectiveCamera(), {
+    onLockChange: (_locked, external) => { if (external) app.openMenuAfterPointerUnlock(); },
+  });
+  app.controls = controls;
+  return { app, browser, controls,
+    escape(fields = {}) {
+      const event = { key: 'Escape', code: 'Escape', target: browser.document.activeElement, defaultPrevented: false,
+        repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+        preventDefault() { this.defaultPrevented = true; }, ...fields };
+      app.handleMenuEscape(event); return event;
+    },
+    cleanup() { controls.dispose(); browser.cleanup(); },
+  };
+}
+
+test('desktop Escape opens Home once from gameplay and leaves modal/default editing ownership intact', () => {
+  const f = createMenuInputFixture();
+  try {
+    assert.equal(f.escape().defaultPrevented, true); assert.equal(f.app.uiHost.opens, 1);
+    assert.equal(f.escape().defaultPrevented, false, 'An open modal keeps its native cancel path');
+    assert.equal(f.escape({ repeat: true }).defaultPrevented, true, 'Held Escape cannot default-cancel the newly opened task');
+    f.app.uiHost.active = false;
+    f.escape({ repeat: true }); assert.equal(f.app.uiHost.opens, 1, 'The same held key cannot reopen a closed task');
+    const entry = new FakeElement(); entry.closest = selector => selector === '[data-ui-entry]' ? entry : entry;
+    f.browser.document.activeElement = entry;
+    f.escape(); assert.equal(f.app.uiHost.opens, 2, 'The nonmodal menu entry is an allowed origin');
+    f.app.uiHost.active = false;
+    const field = new FakeElement(); field.closest = selector => selector === '[data-ui-entry]' ? null : field;
+    f.browser.document.activeElement = field;
+    assert.equal(f.escape().defaultPrevented, false); assert.equal(f.app.uiHost.opens, 2);
+    f.browser.document.activeElement = f.browser.canvas;
+    for (const fields of [{ defaultPrevented: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      f.escape(fields); assert.equal(f.app.uiHost.opens, 2);
+    }
+    for (const [object, key, value] of [[f.app, 'loadingTravel', true], [f.app, 'seatTransition', { active: true }],
+      [f.app.renderer.xr, 'isPresenting', true], [f.browser.document, 'visibilityState', 'hidden']]) {
+      const previous = object[key]; object[key] = value; f.escape(); object[key] = previous;
+      assert.equal(f.app.uiHost.opens, 2);
+    }
+    f.browser.document.hasFocus = () => false; f.escape(); assert.equal(f.app.uiHost.opens, 2);
+  } finally { f.cleanup(); }
+});
+
+test('an external focused pointer unlock opens Home once without requiring an Escape keydown', () => {
+  const f = createMenuInputFixture();
+  const lock = () => { f.browser.document.pointerLockElement = f.browser.canvas; f.browser.document.dispatch('pointerlockchange'); };
+  const unlock = () => { f.browser.document.pointerLockElement = null; f.browser.document.dispatch('pointerlockchange'); };
+  try {
+    lock(); unlock(); assert.equal(f.app.uiHost.opens, 1);
+    f.browser.document.dispatch('pointerlockchange'); assert.equal(f.app.uiHost.opens, 1);
+    f.app.uiHost.active = false; lock(); f.controls.releaseInput();
+    f.browser.document.dispatch('pointerlockchange'); assert.equal(f.app.uiHost.opens, 1, 'Programmatic menu/travel release does not open Home');
+    lock(); f.browser.window.dispatch('blur'); unlock(); assert.equal(f.app.uiHost.opens, 1);
+    lock(); f.app.loadingTravel = true; unlock(); assert.equal(f.app.uiHost.opens, 1);
+    f.app.loadingTravel = false; lock(); f.app.renderer.xr.isPresenting = true; unlock(); assert.equal(f.app.uiHost.opens, 1);
+    f.app.renderer.xr.isPresenting = false; lock(); f.app.disposed = true; unlock(); assert.equal(f.app.uiHost.opens, 1);
+  } finally { f.cleanup(); }
+});
+
+test('a delivered Escape opens Home and releases pointer lock once even without a browser unlock gesture', () => {
+  const f = createMenuInputFixture();
+  try {
+    f.browser.document.pointerLockElement = f.browser.canvas;
+    f.browser.document.dispatch('pointerlockchange');
+    assert.equal(f.escape().defaultPrevented, true, 'The newly opened modal cannot receive this key as its default cancel');
+    assert.equal(f.app.uiHost.opens, 1);
+    assert.equal(f.browser.document.pointerLockElement, null, 'Opening Home explicitly releases pointer lock');
+    f.browser.document.dispatch('pointerlockchange');
+    assert.equal(f.app.uiHost.opens, 1, 'The queued internal unlock does not reopen Home');
+    f.escape({ repeat: true }); assert.equal(f.app.uiHost.opens, 1);
+  } finally { f.cleanup(); }
+});
 
 test('coast input metadata is static, separate from commands and isolated from its consumer', () => {
   const restore = ['window', 'document', 'navigator'].map(name => {

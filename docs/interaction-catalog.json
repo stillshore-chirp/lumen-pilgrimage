@@ -72,11 +72,11 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "4ed82ef1ae315314accfd56dc5deea8c514000904e8f1b3ce87c060748a62dbe"
+      "sha256": "2f9344c992d18ff8a065e1408b3246480e17eb4036fc4f5ebb65845aa82af123"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "b551da4e7404fa40a91fd16073f151b44d11aa0c031ce7ece6d1df5659bd0681"
+      "sha256": "08a3396e248680226672c26194d2f281017ce51bc16978a1235307b972da1c4e"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "a17c90b13f038ea2011517b32cf9e6eebf4f222f73f8a30e02ffae4b688658de"
+      "sha256": "77b867c63972639f8c318af15857a98c652b00f8408bb9d3283310a8bf123906"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -458,11 +458,11 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "4ed82ef1ae315314accfd56dc5deea8c514000904e8f1b3ce87c060748a62dbe"
+      "sha256": "2f9344c992d18ff8a065e1408b3246480e17eb4036fc4f5ebb65845aa82af123"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "b551da4e7404fa40a91fd16073f151b44d11aa0c031ce7ece6d1df5659bd0681"
+      "sha256": "08a3396e248680226672c26194d2f281017ce51bc16978a1235307b972da1c4e"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -474,7 +474,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "a17c90b13f038ea2011517b32cf9e6eebf4f222f73f8a30e02ffae4b688658de"
+      "sha256": "77b867c63972639f8c318af15857a98c652b00f8408bb9d3283310a8bf123906"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -7547,30 +7547,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7581,30 +7557,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7615,30 +7567,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7649,30 +7577,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7683,30 +7587,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7717,30 +7597,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -7763,30 +7619,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7797,30 +7629,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7831,30 +7639,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7865,30 +7649,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7899,30 +7659,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -7933,30 +7669,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -7979,30 +7691,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8013,30 +7701,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8047,30 +7711,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8081,30 +7721,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8115,30 +7731,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8149,30 +7741,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -8195,30 +7763,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8229,30 +7773,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8263,30 +7783,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8297,30 +7793,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8331,30 +7803,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8365,30 +7813,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -8411,30 +7835,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8445,30 +7845,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8479,30 +7855,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8513,30 +7865,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8547,30 +7875,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8581,30 +7885,6 @@
           "routes": [
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -8635,30 +7915,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8677,30 +7933,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8719,30 +7951,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8761,30 +7969,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8803,30 +7987,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         },
@@ -8845,30 +8005,6 @@
             },
             {
               "kind": "travel"
-            },
-            {
-              "kind": "travel",
-              "worldId": "atrium"
-            },
-            {
-              "kind": "travel",
-              "worldId": "cinema"
-            },
-            {
-              "kind": "travel",
-              "worldId": "coast"
-            },
-            {
-              "kind": "travel",
-              "worldId": "lake"
-            },
-            {
-              "kind": "travel",
-              "worldId": "overlook"
-            },
-            {
-              "kind": "travel",
-              "worldId": "residence"
             }
           ]
         }
@@ -18456,9 +17592,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "atrium"
             }
@@ -18540,9 +17673,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "atrium"
@@ -18626,9 +17756,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "atrium"
             }
@@ -18710,9 +17837,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "atrium"
@@ -18807,9 +17931,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "cinema"
             }
@@ -18891,9 +18012,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "cinema"
@@ -18977,9 +18095,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "cinema"
             }
@@ -19061,9 +18176,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "cinema"
@@ -19158,9 +18270,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "coast"
             }
@@ -19242,9 +18351,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "coast"
@@ -19328,9 +18434,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "coast"
             }
@@ -19413,9 +18516,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "coast"
             }
@@ -19497,9 +18597,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "coast"
@@ -19646,9 +18743,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "lake"
             }
@@ -19731,9 +18825,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "lake"
             }
@@ -19815,9 +18906,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "lake"
@@ -19912,9 +19000,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "overlook"
             }
@@ -19996,9 +19081,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "overlook"
@@ -20082,9 +19164,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "overlook"
             }
@@ -20166,9 +19245,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "overlook"
@@ -20263,9 +19339,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "residence"
             }
@@ -20347,9 +19420,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "residence"
@@ -20433,9 +19503,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "residence"
             }
@@ -20517,9 +19584,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "residence"
@@ -20603,9 +19667,6 @@
           "commandRegistered": true,
           "routes": [
             {
-              "kind": "travel"
-            },
-            {
               "kind": "travel",
               "worldId": "residence"
             }
@@ -20687,9 +19748,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "travel"
-            },
             {
               "kind": "travel",
               "worldId": "residence"

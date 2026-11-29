@@ -279,7 +279,7 @@ test('actual host exposes stack Back to shared views without replacing a custom 
   let customBack;
   const host = Object.assign(Object.create(ExplorationUIHost.prototype), {
     stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
-    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, controlGrid: { replaceChildren() {} },
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, context: {}, navigation: {}, resumeLook: {}, controlGrid: { replaceChildren() {} },
     editBar: { hidden: true }, entry: { setAttribute() {} },
     options: { isImmersive: () => true, isEditing: () => false, buildView: route => ({
       id: route.kind === 'environment' ? `environment.${route.page}` : route.kind,
@@ -353,7 +353,7 @@ test('route retirement clears old sensitive fields before detaching old DOM and 
   const nextView = { id: 'environment.sound', revision: stack.revision, worldRevision: stack.worldRevision, title: '音', breadcrumb: [], status: [], controls: [], close() {} };
   const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: 'old', currentModel: oldView,
     controls: new Map([['code', { input }], ['verification', { output }]]), extension: undefined,
-    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, context: {}, navigation: {}, resumeLook: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
     controlGrid: { replaceChildren() { assert.equal(input.value, ''); assert.equal(output.value, ''); assert.equal(host.currentModel, oldView); order.push('detach'); } },
     options: { isImmersive: () => true, isEditing: () => false, buildView: () => nextView },
   });
@@ -371,7 +371,7 @@ test('sensitive draft survives an ordinary refresh but retires on same-structure
   const command = { id: 'code', activation: 'none', semantics: { kind: 'text', sensitive: true, autocomplete: 'off' },
     read: () => ({ label: '接続コード', availability: { enabled: true } }), clearSensitive: () => { ++clears; } };
   const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack, dialog, body, structure: '', controls: new Map(), extension: undefined,
-    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
+    heading: {}, breadcrumb: {}, backButton: {}, viewStatus: {}, context: {}, navigation: {}, resumeLook: {}, editBar: { hidden: true }, entry: { setAttribute() {} },
     controlGrid: { replaceChildren() {}, append() {} },
     renderControl: () => ({ element: {}, native: {}, input, update() {} }),
     options: { isImmersive: () => true, isEditing: () => false,
@@ -500,8 +500,8 @@ function sceneFocusFixture(t) {
   });
   const dialog = { open: false, close() { this.open = false; } }, editBar = { hidden: true };
   const host = Object.assign(Object.create(ExplorationUIHost.prototype), { stack: new ExplorationRouteStack(),
-    controls: new Map(), entry, returnFocus: null, dialog, editBar, currentModel: undefined, extension: undefined,
-    structure: '', closing: false, options: { beforeOpen: () => controls.releaseInput(),
+    controls: new Map(), entry, returnFocus: null, dialog, editBar, resumeLook: { hidden: true }, currentModel: undefined, extension: undefined,
+    structure: '', closing: false, options: { canvas, beforeOpen: () => controls.releaseInput(),
       beforeClose() { ++cleanups; placementMode = null; controls.releaseInput(); }, isImmersive: () => false },
     refreshHud() {}, renderRoute() {}, focusHeading() {},
   });
@@ -540,7 +540,7 @@ test('inactive close and closed XR relocation preserve focus while retiring sens
   assert.equal(f.entry.focusCalls, 0); assert.equal(f.cleanups, 3);
 });
 
-test('closing an actual workspace, native dialog or editing bar restores its origin and retains the missing-origin fallback', t => {
+test('closing an actual workspace, native dialog or editing bar resumes its connected canvas without claiming a detached target', t => {
   const f = sceneFocusFixture(t);
   f.host.open({ kind: 'home' }, f.canvas); f.dialog.open = true; f.input.focus();
   f.host.close();
@@ -550,7 +550,7 @@ test('closing an actual workspace, native dialog or editing bar restores its ori
   f.editBar.hidden = false; f.placementMode = 'rotate'; f.input.focus(); f.host.close();
   assert.equal(f.document.activeElement, f.canvas); assert.equal(f.editBar.hidden, true); assert.equal(f.placementMode, null);
   f.host.open({ kind: 'home' }, f.canvas); f.canvas.isConnected = false; f.input.focus(); f.host.close();
-  assert.equal(f.document.activeElement, f.entry);
+  assert.equal(f.document.activeElement, f.input, 'A detached canvas cannot claim focus');
   assert.equal(f.cleanups, 4);
 });
 
@@ -586,9 +586,11 @@ test('startup XR binding leaves BODY ready for the first scene keys after delaye
   assert.equal(f.app.sceneInputBlocked(), true); assert.equal(f.controls.keys.size, 0);
   assert.deepEqual(f.camera.position, before);
   f.host.close(); f.frame(); assert.deepEqual(f.camera.position, before, 'Closing cannot resume a held movement');
-  assert.equal(f.document.activeElement, f.entry);
-  assert.equal(f.key('KeyF').defaultPrevented, false); assert.equal(f.key('Space').defaultPrevented, false);
-  assert.equal(f.controls.jumpQueued, false, 'The existing closed-HUD restriction is not broadened');
+  assert.equal(f.document.activeElement, f.canvas);
+  assert.equal(f.key('KeyF').defaultPrevented, true); f.up('KeyF');
+  assert.equal(f.key('KeyF').defaultPrevented, true); f.up('KeyF');
+  assert.equal(f.key('Space').defaultPrevented, true); f.up('Space');
+  assert.equal(f.controls.jumpQueued, true, 'Closing resumes all canvas scene actions consistently');
   f.up('KeyW'); f.key('KeyW'); f.frame(); f.up('KeyW');
   assert.ok(Math.hypot(f.camera.position.x - before.x, f.camera.position.z - before.z) > .2);
 });
@@ -685,7 +687,11 @@ function hostDOMFixture(t) {
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     addEventListener(type, listener) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
-    dispatch(type) { for (const listener of this.listeners.get(type) ?? []) listener({ target: this }); }
+    dispatch(type, fields = {}) {
+      const event = { target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...fields };
+      for (const listener of this.listeners.get(type) ?? []) listener(event);
+      return event;
+    }
     focus() { document.activeElement = this; this.dispatch('focus'); }
     matches(selector) { return selector === ':disabled' && this.disabled === true; }
     contains(element) { return this === element || this.children.some(child => child.contains(element)); }
@@ -918,7 +924,7 @@ test('the actual VR control owns one polite message region, preserves descriptio
   assert.equal(region.tagName, 'div'); assert.equal(region.getAttribute('aria-live'), 'polite');
   assert.equal(region.getAttribute('aria-atomic'), 'true'); assert.equal(region.hidden, false);
   assert.equal(reason.parentElement, region); assert.equal(status.parentElement, region);
-  assert.equal(recovery.parentElement, rendered.element, 'The recovery action must stay outside the noninteractive notification');
+  assert.equal(recovery.parentElement, rendered.native.parentElement, 'The recovery action stays with its input, outside the noninteractive notification');
   assert.equal(descendants(region).some(element => element instanceof ButtonPort), false);
   assert.equal(rendered.native.getAttribute('aria-describedby'), `${reason.id} ${status.id}`);
   const cases = [
@@ -956,7 +962,8 @@ test('the actual host keeps one entry and one ordered dock while moving the shar
   let mode = null, releases = 0;
   const done = { id: 'monitor.placement.done', activation: 'none', semantics: { kind: 'action' },
     read: () => ({ label: '配置を完了', availability: { enabled: true } }), invoke() {} };
-  const host = new ExplorationUIHost({ canvas: {},
+  const canvas = document.createElement('canvas'); document.body.append(canvas);
+  const host = new ExplorationUIHost({ canvas,
     worldLabel: () => '探索', movementLabel: () => '歩行', summary: () => '共有を視聴中',
     appliedQuality: () => 'light', pendingQuality: () => undefined,
     beforeOpen() { ++releases; mode = null; }, beforeClose() { ++releases; mode = null; },
@@ -995,7 +1002,7 @@ test('the actual host keeps one entry and one ordered dock while moving the shar
   }
   mode = 'move'; host.push({ kind: 'watch', page: 'placement' }); host.close();
   assert.equal(mode, null); assert.equal(host.active, false); assert.equal(bar.hidden, true);
-  assert.equal(document.activeElement, entry); assertIdentities();
+  assert.equal(document.activeElement, canvas); assertIdentities();
   assert.equal(releases, 2, 'Scene input ownership still releases on the original Open and Close boundaries');
   host.dispose(); assert.equal(document.body.children.includes(host.element), false);
 });
@@ -1085,4 +1092,109 @@ test('accepted device activation restores its real plan scope after another hove
   assert.equal(f.selected.location, f.sectionLocation); assert.equal(f.westOn, true);
   assert.equal(f.invoke('residence.control.lighting-LD.west', undefined, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
   assert.equal(f.westOn, false); assert.equal(f.selected.location, f.westLocation); assert.equal(f.document.activeElement, west);
+});
+
+
+// The fixtures project real host events; domains remain independent of menu lifetime.
+function menuHostFixture(t, commands, build, overrides = {}) {
+  const dom = hostDOMFixture(t);
+  const canvas = dom.document.createElement('canvas'); dom.document.body.append(canvas);
+  const host = new ExplorationUIHost({ canvas,
+    buildView: (route, owner) => build ? build(route, owner) : ({ id: 'shared-settings', title: '設定',
+      controls: commands, revision: owner.revision, worldRevision: owner.worldRevision,
+      breadcrumb: [], status: [], close: () => owner.close() }),
+    beforeOpen() {}, beforeClose() {}, isEditing: () => false, isImmersive: () => false,
+    worldLabel: () => '海岸', movementLabel: () => '歩行', summary: () => '',
+    appliedQuality: () => 'light', pendingQuality: () => undefined, lockView() {}, prepareBrowser() {},
+    ...overrides,
+  });
+  dom.document.body.append(host.element); t.after(() => host.dispose());
+  return { ...dom, canvas, host };
+}
+
+test('travel shows world navigation before arrival actions and restores directory focus without relocating', t => {
+  let journeys = 0;
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    monitor: () => undefined, status: () => '', travel() { ++journeys; }, lastPlace: () => '',
+  }, { restoreUiScale: false });
+  const { host, document } = menuHostFixture(t, [], (route, owner) => views.build(route, owner));
+  host.openHome(); host.push({ kind: 'travel' });
+  assert.equal(host.readView().id, 'travel');
+  assert.deepEqual(host.readView().controls.map(command => command.id), EXPLORATION_WORLDS.map(world => `nav.travel.world.${world.id}`));
+  const world = EXPLORATION_WORLDS[0], worldButton = host.controls.get(`nav.travel.world.${world.id}`).native;
+  worldButton.focus(); host.body.scrollTop = 120; worldButton.dispatch('click');
+  assert.equal(journeys, 0, 'World navigation must not call the domain travel operation');
+  assert.equal(host.readView().title, world.label);
+  assert.deepEqual(host.readView().controls.map(command => command.id), world.places.map(place => `travel.${world.id}.${place.id}`));
+  assert.equal(host.body.dataset.uiTravelStage, 'places');
+  assert.ok(host.readView().controls.every(command => command.read().label.endsWith('へ移動')));
+  const revision = host.revision; host.push({ kind: 'travel', worldId: world.id });
+  assert.equal(host.revision, revision, 'Selecting the current route cannot add a history step');
+  host.back(); assert.equal(host.body.scrollTop, 120);
+  assert.equal(document.activeElement.dataset.uiControl, `nav.travel.world.${world.id}`);
+  assert.equal(host.body.dataset.uiTravelStage, 'worlds');
+  host.back(); assert.equal(host.readView().id, 'home');
+});
+
+test('DOM press identity rejects a route change even when the same control survives, then accepts a fresh keyboard or assistive activation', t => {
+  let runs = 0;
+  const command = { id: 'same.action', activation: 'none', semantics: { kind: 'action' },
+    read: () => ({ label: '適用', availability: { enabled: true } }), invoke() { ++runs; } };
+  const { host } = menuHostFixture(t, [command]); host.openHome();
+  const native = host.controls.get(command.id).native;
+  native.dispatch('pointerdown'); host.push({ kind: 'preferences', page: 'display' });
+  assert.equal(host.controls.get(command.id).native, native, 'The test crosses revisions while retaining the DOM target');
+  native.dispatch('click'); assert.equal(runs, 0);
+  native.dispatch('keydown', { key: ' ', repeat: false }); host.refresh(); native.dispatch('click');
+  assert.equal(runs, 1, 'Same-revision refresh keeps an in-progress keyboard press valid');
+  native.dispatch('click', { detail: 0 }); assert.equal(runs, 2, 'Assistive activation needs no preceding pointer event');
+  const writes = native.writes.length; host.refresh(); host.refresh(); assert.equal(native.writes.length, writes);
+  native.dispatch('keydown', { key: 'Enter', repeat: false }); host.replace({ kind: 'preferences', page: 'controls' });
+  native.dispatch('click'); assert.equal(runs, 2);
+});
+
+test('continuous range input and text entry survive ordinary refresh but cannot submit across a changed route', t => {
+  let volume = 30, sets = 0, submissions = 0;
+  const range = { id: 'sound.level', activation: 'none', semantics: { kind: 'range', min: 0, max: 100, step: 1, unit: '%' },
+    read: () => ({ label: '音量', value: volume, availability: { enabled: true } }), invoke(value) { volume = value; ++sets; } };
+  const text = { id: 'text.entry', activation: 'transient-user', semantics: { kind: 'text', sensitive: false },
+    read: () => ({ label: '入力', availability: { enabled: true } }), invoke() { ++submissions; } };
+  const { host } = menuHostFixture(t, [range, text]); host.openHome();
+  const slider = host.controls.get(range.id).input;
+  slider.focus(); slider.dispatch('pointerdown');
+  for (const value of [40, 45, 50]) { slider.valueAsNumber = value; slider.dispatch('input'); host.refresh(); }
+  assert.equal(sets, 3); assert.equal(volume, 50); assert.equal(host.controls.get(range.id).input, slider);
+  const input = host.controls.get(text.id).input; input.focus(); input.value = 'draft'; host.refresh();
+  assert.equal(input.value, 'draft', 'A regular refresh cannot replace a typed draft');
+  input.dispatch('keydown', { key: 'Enter', repeat: false });
+  host.push({ kind: 'preferences', page: 'display' }); input.parentElement.dispatch('submit');
+  assert.equal(submissions, 0, 'A form begun in the prior route cannot execute in the new route');
+  slider.valueAsNumber = 80; slider.dispatch('input'); assert.equal(volume, 50);
+  slider.dispatch('pointerdown'); slider.dispatch('input'); assert.equal(volume, 80);
+  input.dispatch('keydown', { key: 'Enter', repeat: false }); input.parentElement.dispatch('submit');
+  assert.equal(submissions, 1);
+});
+
+
+test('only an explicit home resume closes, focuses the canvas and requests look once in the same handler', t => {
+  let locks = 0, immersive = false;
+  const calls = [];
+  const { host, canvas, document } = menuHostFixture(t, [], undefined, {
+    beforeClose() { calls.push('close'); }, isImmersive: () => immersive,
+    lockView() { ++locks; assert.equal(host.active, false); assert.equal(document.activeElement, canvas); calls.push('lock'); },
+  });
+  const resume = host.resumeLook;
+  assert.ok('uiLook' in resume.dataset); assert.equal(resume.hidden, true);
+  resume.dispatch('click'); assert.equal(locks, 0);
+  host.openHome(); assert.equal(resume.hidden, false);
+  resume.dispatch('click');
+  assert.equal(locks, 1); assert.deepEqual(calls, ['close', 'lock']); assert.equal(resume.hidden, true);
+  host.openHome(); host.close(); assert.equal(locks, 1, 'Close alone must never request pointer lock');
+  host.openHome(); host.push({ kind: 'preferences', page: 'display' });
+  assert.equal(resume.hidden, true); resume.dispatch('click'); assert.equal(locks, 1);
+  host.close(); immersive = true; host.openHome();
+  assert.equal(resume.hidden, true); resume.dispatch('click'); assert.equal(locks, 1);
+  immersive = false; host.close(); host.openHome();
+  resume.dispatch('keydown', { key: 'Enter', repeat: false }); resume.dispatch('click', { detail: 0 });
+  assert.equal(locks, 2, 'Native keyboard activation has the same explicit resume action');
 });

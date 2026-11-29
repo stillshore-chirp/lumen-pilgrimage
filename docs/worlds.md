@@ -21,7 +21,7 @@
 
 時間帯は `time=night` のとき夜です。その他の値は昼として扱い、住戸だけは `time` 自体がない場合に夜から始まります。`?world=overlook&place=upper-deck` は展望台の2階、`?world=residence&place=foyer&time=day` は昼の玄関、`?world=cinema` は中段中央を開きます。利用方法は[探索ガイド](exploration.md)を参照してください。
 
-「操作」→「音・環境を整える」の「時間帯」を変えると、現在のワールドと音響へ反映し、`urlForTime` が計算したURLを `history.replaceState` で適用します。「移動する」では `decideTravel` が `world`、`place`、現在の `time` を含むURLを計算し、`vr=pc` など既存のクエリも保持します。
+「メニュー」→「音・環境を整える」の「時間帯」を変えると、現在のワールドと音響へ反映し、`urlForTime` が計算したURLを `history.replaceState` で適用します。「移動する」では `decideTravel` が `world`、`place`、現在の `time` を含むURLを計算し、`vr=pc` など既存のクエリも保持します。
 
 別ワールドへの移動は常に同じdocument内の `changeWorld` で行います。移動先の読込と準備が済んでからシーンと履歴を更新します。共有・承認待ちのcontroller、受信映像・音声、選んだ描画品質を新しいAppへ引き渡します。同じタブで選んだ上映Fileと再開位置も保持し、映画館へ戻った後の明示再生に使います。各ワールドの描画資源と環境音は退出時に破棄し、映画館のdecoderや音響Contextも再訪時に必要な操作から作り直します。[媒体の寿命](monitor.md#接続切断失敗時の状態)
 
@@ -32,7 +32,7 @@
 ### 夜の入り江から展望台へ移動する
 
 1. [READMEの起動手順](../README.md#起動と操作)に従い、`npm ci` と `npm run dev` を実行して表示されたローカルURLを開きます。
-2. URL の末尾を `?world=coast&place=inlet&time=night` にして、「操作」→「移動する」→「丘陵展望台」→「中央展望デッキ」を選びます。
+2. URL の末尾を `?world=coast&place=inlet&time=night` にして、「メニュー」→「移動する」→「丘陵展望台」→「中央展望デッキ」を選びます。
 3. 到着後のURLは `?world=overlook&place=main-deck&time=night` となり、展望台の夜景が表示され、「音・環境を整える」の「時間帯」は「夜」になります。既存の[ブラウザーテスト](../scripts/coast-browser.test.mjs)も同じ着地・時刻保持を確認します。
 
 ### 設定の保存
@@ -130,7 +130,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 シーンごとの `label(position, facing)` が操作可能な対象を選び、画面ボタンまたはEキーで `invoke()` を呼び出します。ボタン表示は毎フレーム更新されます。距離・向き・建具の状態判定は各ワールドの実装が持ちます。
 
 - 住戸は引戸、室内ドア、障子、カーテン、照明、家電を距離と向きで選びます。家電・水栓は共通の設備viewをlocal入口で開き、Closeだけで探索へ戻ります。扉・照明・カーテンなどの直接作用は、その場で一度実行します。遠隔の部屋選択は維持します。[住戸の操作選択](../src/coast/world/residence/ResidenceWorld.ts) · [住戸ナビゲーションとドア](../src/coast/world/residence/residenceNavigation.ts) · [ドア状態](../src/coast/world/residence/residenceDoors.ts)
-- 映画館の出口扉と表示灯は館内の景観として残り、閉じた境界を保ちます。館外へ移動するときは「操作」→「移動する」で目的地を選びます。[映画館の出口・照明](../src/coast/world/cinema/cinemaFixtures.ts) · [映画館ナビゲーション](../src/coast/world/cinema/cinemaNavigation.ts)
+- 映画館の出口扉と表示灯は館内の景観として残り、閉じた境界を保ちます。館外へ移動するときは「メニュー」→「移動する」で目的地を選びます。[映画館の出口・照明](../src/coast/world/cinema/cinemaFixtures.ts) · [映画館ナビゲーション](../src/coast/world/cinema/cinemaNavigation.ts)
 
 ## ワールド別の設計・変更経路
 
@@ -187,7 +187,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [residencePlan.ts](../src/coast/world/residence/residencePlan.ts)の壁・開口・各室の平面を基準に、[residenceShell.ts](../src/coast/world/residence/residenceShell.ts)の建具と[residenceNavigation.ts](../src/coast/world/residence/residenceNavigation.ts)の歩行判定を作ります。[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)が都市、住戸躯体、家具、カーテン、照明、反射、近接操作を統合します。室内家具とバルコニーの椅子は通り抜けられます。バルコニーの鉢は身体の障害物として残します。壁・建具・手すり・バルコニー引戸は歩行、飛行、ジャンプ中の移動を止めます。室ごとの天井、開口の上端、バルコニーの上階スラブ下面で上昇を止めます。歩行速度は2.4 m/sです。
 
-主な着地点はリビング南窓、ホームシアター、玄関、主寝室、茶室、書斎です。寸法と納まりの現行正本は[70階住戸の設計資料](residence/residence-70f-design.md)と[70階住戸の平面・展開図PDF](residence/residence-70f-drawings.pdf)です。[50階住戸PDF](residence/residence-50f-drawings.pdf)は過去案の比較資料です。現行の受け入れ条件は70階住戸の設計資料を基準にします。設備は「操作」→「設備を使う」で部屋・種類から選び、近接操作はEまたはXRの近接決定から開きます。localとremoteは同じcontrolを使います。[利用手順](exploration.md#都心の70階住戸) · [実section/control型](../src/coast/ResidenceControlTypes.ts)
+主な着地点はリビング南窓、ホームシアター、玄関、主寝室、茶室、書斎です。寸法と納まりの現行正本は[70階住戸の設計資料](residence/residence-70f-design.md)と[70階住戸の平面・展開図PDF](residence/residence-70f-drawings.pdf)です。[50階住戸PDF](residence/residence-50f-drawings.pdf)は過去案の比較資料です。現行の受け入れ条件は70階住戸の設計資料を基準にします。設備は「メニュー」→「設備を使う」で部屋・種類から選び、近接操作はEまたはXRの近接決定から開きます。localとremoteは同じcontrolを使います。[利用手順](exploration.md#都心の70階住戸) · [実section/control型](../src/coast/ResidenceControlTypes.ts)
 
 壁・戸・家具の変更では、図面、描画寸法、衝突判定、着地点、音響開口の状態を同じ平面で確認します。[住戸の移動・間取りテスト](../scripts/residence-navigation.test.mjs)、[住戸ブラウザーテスト](../scripts/residence-browser.test.mjs)、[住戸音響テスト](../scripts/residence-audio.test.mjs)が主な入口です。視線・街区寸法の詳細は設計資料を正本とします。
 
@@ -199,7 +199,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 側壁・後壁・天井のスピーカーと支持材への接近は、[筐体と取付の共通形状](cinema/cinema-speaker-mounts.md)を接触判定の基準にします。上部の[還気口・コファーの殻とダクト](cinema/cinema-ventilation.md)も描画と同じ体積で判定します。放射面の中心と向きは音響定義に合わせ、室全体の移動範囲を機器の高さで切り詰めません。飛行時の接触には、共通Controlsが頭部中心のYとクリアランスを渡す3D経路判定（[共通飛行の更新 #286](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/286)）が必要です。2引数の呼出しだけでは機器との接触を判定できません。静止中の1:1頭部追跡は通常移動の停止と区別し、その頭部から見える内側・上・裏面も検証します。対象版の統合と実動の確認範囲は[検証記録](cinema/cinema-reevaluation-verification.md)に記します。
 
-出口の扉と表示灯は館内の造作です。館外への移動は「操作」→「移動する」で行います。
+出口の扉と表示灯は館内の造作です。館外への移動は「メニュー」→「移動する」で行います。
 
 着地点は中段中央、前方中央、後方側席、車いす席です。中段中央（R09）の床高は3.25 mで、座位からの幕幅は水平約48°、幕中央への仰角は約9°です。後方側席（R20）の床高は7.39 mで、幕中央への仰角は約1.4°です。横通路の床高は前から0、2.80、5.655、7.39 mです。R08・R15の車いすスペースと左右の扉までは、横通路を通じて同じ高さの床でつながります。同一ワールド内の座席移動は[cinemaSeatTransition.ts](../src/coast/world/cinema/cinemaSeatTransition.ts)で画面を覆う遷移をはさみます。現行の寸法・配置は[基本設計PDF](cinema/cinema-floor-plan.pdf)、照明と音響の設計は[設計PDF](cinema/cinema-light-sound-design.pdf)を参照してください。
 

@@ -212,8 +212,11 @@ export class CoastApp {
       },
       diveObstacleHeight: (x, z) => this.world.diveObstacleHeight?.(x, z),
       onMovementChange: () => this.uiHost?.refresh(),
-      onLockChange: locked => { if (this.ui?.isConnected) this.mount.classList.toggle('coast-locked', locked); },
-      onLockError: () => this.showTravelStatus('視点操作を開始できませんでした。「見回す」をもう一度押してください。'),
+      onLockChange: (locked, externalUnlock) => {
+        if (this.ui?.isConnected) this.mount.classList.toggle('coast-locked', locked);
+        if (externalUnlock) this.openMenuAfterPointerUnlock();
+      },
+      onLockError: () => this.showTravelStatus('視点操作を開始できませんでした。メニューの「探索を再開」をもう一度押してください。'),
     }, loaded.navigation);
     this.controls.relocate(destination);
     this.desktopViewer;
@@ -373,11 +376,34 @@ export class CoastApp {
   };
 
   private readonly onSceneKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') { this.handleMenuEscape(event); return; }
     if (this.renderer.xr.isPresenting || (event.code !== 'KeyT' && event.code !== 'KeyE') || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (this.sceneInputBlocked() || (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]'))) return;
     if (event.code === 'KeyT') { event.preventDefault(); this.uiHost.open({ kind: 'travel' }); }
     else if (this.runtimeBindings.interact()) event.preventDefault();
   };
+
+  private handleMenuEscape(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || this.renderer.xr.isPresenting
+      || document.visibilityState === 'hidden' || !document.hasFocus()) return;
+    if (event.repeat) { event.preventDefault(); return; }
+    // Native controls and the dialog own Escape while a task is open. Placement
+    // consumes it earlier in capture, before its replacement dialog is shown.
+    if (this.uiHost.active || this.sceneInputBlocked()) return;
+    const entry = event.target instanceof Element && event.target.closest('[data-ui-entry]');
+    if (!entry && !this.controls.canUseSceneShortcuts) return;
+    // A delivered Escape must also work when the user agent does not unlock for
+    // that input. beforeOpen releases pointer lock; consuming this default action
+    // prevents the same key from canceling the dialog it has just opened.
+    event.preventDefault();
+    this.uiHost.openHome();
+  }
+
+  private openMenuAfterPointerUnlock(): void {
+    if (this.disposed || !this.ui?.isConnected || this.renderer.xr.isPresenting || this.sceneInputBlocked()
+      || document.visibilityState === 'hidden' || !document.hasFocus()) return;
+    this.uiHost.openHome();
+  }
 
   private sceneInputBlocked(): boolean { return this.uiHost?.active === true || this.monitor?.blocksSceneInput === true || Boolean(this.seatTransition?.active) || this.loadingTravel; }
   private sceneDialogOpen(): boolean { return this.uiHost.active; }
