@@ -17,6 +17,36 @@ let server;
 let browser;
 let origin;
 
+// These integration cases begin a fresh scene action only after actual XR input admission.
+// Optional diagnostics contain synthetic closed-menu state only and stay in a private run folder.
+async function waitForLakeSceneInput(page, phase) {
+  const read = () => page.evaluate(() => {
+    const fixture = window.xrFixture, ui = fixture?.ui, hand = ui?.handheld;
+    return { fixtureFrames: fixture?.frames ?? null, frameId: hand?.frameId ?? null,
+      open: ui?.open ?? null, rearming: hand?.rearming ?? null,
+      sceneInputReady: hand?.sceneInputReady ?? null, inputEpoch: hand?.inputEpoch ?? null,
+      presentationEpoch: hand?.presentationEpoch ?? null,
+      inputs: Array.from(fixture?.session?.inputSources ?? [], source => ({ side: source.handedness,
+        stick: source.gamepad?.axes.slice(2, 4) ?? null,
+        squeezePressed: source.gamepad?.buttons[1]?.pressed ?? null,
+        triggerPressed: source.gamepad?.buttons[0]?.pressed ?? null })) };
+  });
+  const before = await read();
+  let ready = false;
+  try {
+    await page.waitForFunction(() => window.xrFixture?.ui?.open === false
+      && window.xrFixture.ui.handheld?.rearming === false);
+    ready = true;
+  } finally {
+    const directory = process.env.LAKE_XR_DIAGNOSTICS;
+    if (directory) {
+      const after = await read().catch(() => ({ unavailable: true }));
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, `${phase}.json`), JSON.stringify({ phase, ready, before, after }, null, 2));
+    }
+  }
+}
+
 before(async () => {
   server = await preview({ logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
   origin = `http://127.0.0.1:${server.httpServer.address().port}`;
@@ -637,6 +667,7 @@ test('a simulated XR viewer crosses the table footprint at standing height', { t
   await goToLake(page);
   await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+  await waitForLakeSceneInput(page, 'startup-before-forward');
   await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, -1] }));
   try {
     await page.waitForFunction(() => {
@@ -694,6 +725,7 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
       await selectXRTarget(page, `settings.time:${time}`);
       await selectXRTarget(page, 'ui.close');
     } finally { await menuPose.restore(); }
+    await waitForLakeSceneInput(page, `time-${time}-restored`);
   };
 
   await startXR(page);
