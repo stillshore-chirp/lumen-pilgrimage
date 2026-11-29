@@ -1,0 +1,428 @@
+[
+  {
+    "profileId": "meta-quest-touch-plus",
+    "layouts": [
+      {
+        "side": "left",
+        "layoutRoot": {
+          "name": "meta-quest-touch-plus-left",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "x-button",
+            "name": "x_button",
+            "exists": true
+          },
+          {
+            "component": "y-button",
+            "name": "y_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          },
+          {
+            "component": "menu",
+            "name": "menu",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": [
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "valueNodeName",
+            "name": "menu_pressed_value"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "minNodeName",
+            "name": "menu_pressed_min"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "maxNodeName",
+            "name": "menu_pressed_max"
+          }
+        ]
+      },
+      {
+        "side": "right",
+        "layoutRoot": {
+          "name": "meta-quest-touch-plus-right",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "a-button",
+            "name": "a_button",
+            "exists": true
+          },
+          {
+            "component": "b-button",
+            "name": "b_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": []
+      }
+    ],
+    "excludedLayouts": []
+  },
+  {
+    "profileId": "meta-quest-touch-pro",
+    "layouts": [
+      {
+        "side": "left",
+        "layoutRoot": {
+          "name": "meta-quest-touch-pro-left",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "x-button",
+            "name": "x_button",
+            "exists": true
+          },
+          {
+            "component": "y-button",
+            "name": "y_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          },
+          {
+            "component": "menu",
+            "name": "menu",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": [
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "valueNodeName",
+            "name": "menu_pressed_value"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "minNodeName",
+            "name": "menu_pressed_min"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "maxNodeName",
+            "name": "menu_pressed_max"
+          }
+        ]
+      },
+      {
+        "side": "right",
+        "layoutRoot": {
+          "name": "meta-quest-touch-pro-right",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "a-button",
+            "name": "a_button",
+            "exists": true
+          },
+          {
+            "component": "b-button",
+            "name": "b_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": []
+      }
+    ],
+    "excludedLayouts": []
+  },
+  {
+    "profileId": "oculus-touch-v3",
+    "layouts": [
+      {
+        "side": "left",
+        "layoutRoot": {
+          "name": "oculus-touch-v3-left",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "x-button",
+            "name": "x_button",
+            "exists": true
+          },
+          {
+            "component": "y-button",
+            "name": "y_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          },
+          {
+            "component": "menu",
+            "name": "menu",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": [
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "valueNodeName",
+            "name": "menu_pressed_value"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "minNodeName",
+            "name": "menu_pressed_min"
+          },
+          {
+            "component": "menu",
+            "response": "menu_pressed",
+            "field": "maxNodeName",
+            "name": "menu_pressed_max"
+          }
+        ]
+      },
+      {
+        "side": "right",
+        "layoutRoot": {
+          "name": "oculus-touch-v3-right",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": false
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": false
+          },
+          {
+            "component": "a-button",
+            "name": "a_button",
+            "exists": true
+          },
+          {
+            "component": "b-button",
+            "name": "b_button",
+            "exists": true
+          },
+          {
+            "component": "thumbrest",
+            "name": "thumbrest",
+            "exists": false
+          }
+        ],
+        "missingVisualReferences": []
+      }
+    ],
+    "excludedLayouts": []
+  },
+  {
+    "profileId": "generic-trigger",
+    "layouts": [
+      {
+        "side": "left",
+        "layoutRoot": {
+          "name": "generic-trigger-left",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": true
+          }
+        ],
+        "missingVisualReferences": []
+      },
+      {
+        "side": "right",
+        "layoutRoot": {
+          "name": "generic-trigger-right",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": true
+          }
+        ],
+        "missingVisualReferences": []
+      }
+    ],
+    "excludedLayouts": [
+      "none"
+    ]
+  },
+  {
+    "profileId": "generic-trigger-squeeze-thumbstick",
+    "layouts": [
+      {
+        "side": "left",
+        "layoutRoot": {
+          "name": "generic-trigger-squeeze-thumbstick-left",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": true
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": true
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": true
+          }
+        ],
+        "missingVisualReferences": []
+      },
+      {
+        "side": "right",
+        "layoutRoot": {
+          "name": "generic-trigger-squeeze-thumbstick-right",
+          "exists": false
+        },
+        "componentRoots": [
+          {
+            "component": "xr-standard-trigger",
+            "name": "xr_standard_trigger",
+            "exists": true
+          },
+          {
+            "component": "xr-standard-squeeze",
+            "name": "xr_standard_squeeze",
+            "exists": true
+          },
+          {
+            "component": "xr-standard-thumbstick",
+            "name": "xr_standard_thumbstick",
+            "exists": true
+          }
+        ],
+        "missingVisualReferences": []
+      }
+    ],
+    "excludedLayouts": [
+      "none"
+    ]
+  }
+]

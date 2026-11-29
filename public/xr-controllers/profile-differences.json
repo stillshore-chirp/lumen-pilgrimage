@@ -1,0 +1,62 @@
+[
+  {
+    "profileId": "meta-quest-touch-plus",
+    "officialMergedSha256": "154b29325e9d2768ec61e82108eff8f396576c43be86bd7ae46dfce944bcb2c6",
+    "runtimeProfileSha256": "9c28093c05d5224af929b632dedb3aa96252630aabd1ff853d8511c9b37c5e09",
+    "changes": [
+      {
+        "jsonPointer": "/layouts/left/components/menu/visualResponses/menu_pressed",
+        "operation": "remove",
+        "reason": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING"
+      }
+    ]
+  },
+  {
+    "profileId": "meta-quest-touch-pro",
+    "officialMergedSha256": "21dea0adf49417d2da4d9bf9d5a1a9aa6348070fd8ef165a162bfa1b92d951bf",
+    "runtimeProfileSha256": "36a9951205f92e9cea660735de9e73bff5bf88b589df20b63fef31fa9f1b719e",
+    "changes": [
+      {
+        "jsonPointer": "/layouts/left/components/menu/visualResponses/menu_pressed",
+        "operation": "remove",
+        "reason": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING"
+      }
+    ]
+  },
+  {
+    "profileId": "oculus-touch-v3",
+    "officialMergedSha256": "d0fcf96f586eb9a917bba17bd946dcd9bf7001dd790fd0ceff80df7fd3d926b8",
+    "runtimeProfileSha256": "15ecdb4204c966be68a82fbaf407cf1ef6b87851109225b0916f3ab91142feeb",
+    "changes": [
+      {
+        "jsonPointer": "/layouts/left/components/menu/visualResponses/menu_pressed",
+        "operation": "remove",
+        "reason": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING"
+      }
+    ]
+  },
+  {
+    "profileId": "generic-trigger",
+    "officialMergedSha256": "e4e443f4fc0d230a233486a291d4d2e665c0d49278d42c6f82004c48edf1bbd5",
+    "runtimeProfileSha256": "c0b2db48433adac692d512616e9bd3bc735ff9b289d73c580e5d9c16f0ad87c2",
+    "changes": [
+      {
+        "jsonPointer": "/layouts/none",
+        "operation": "remove",
+        "reason": "OUTSIDE_LEFT_RIGHT_CONTROLLER_SCOPE"
+      }
+    ]
+  },
+  {
+    "profileId": "generic-trigger-squeeze-thumbstick",
+    "officialMergedSha256": "7feb29bdbeadd13f4fd50e3066a4db7a2277e85e4add404988e00b21343371ec",
+    "runtimeProfileSha256": "212296e9fced76c46842cd6d0cb9409ae3e3ea211bbbb5d3b96f946bc7808754",
+    "changes": [
+      {
+        "jsonPointer": "/layouts/none",
+        "operation": "remove",
+        "reason": "OUTSIDE_LEFT_RIGHT_CONTROLLER_SCOPE"
+      }
+    ]
+  }
+]

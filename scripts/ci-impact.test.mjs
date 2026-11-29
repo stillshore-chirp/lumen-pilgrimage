@@ -608,6 +608,66 @@ test('XR fixture inputs select their CPU and dedicated browser consumers', async
   assert.deepEqual(browser(plan), ['xr-ui-browser']);
 });
 
+function controllerFiles() {
+  return {
+    'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ profileId: 'generic-trigger', layouts: {
+      left: { assetPath: 'profiles/generic-trigger/left.glb' }, right: { assetPath: 'profiles/generic-trigger/right.glb' },
+    } }] }),
+    'public/xr-controllers/profiles/generic-trigger/left.glb': 'fixture GLB left',
+    'public/xr-controllers/profiles/generic-trigger/right.glb': 'fixture GLB right',
+    'src/xr/Controller.ts': "export const manifest = '/xr-controllers/manifest.json';",
+    'scripts/coast-controls.test.mjs': "import '../src/xr/Controller.ts';",
+    'scripts/xr-interaction.browser.test.mjs': "import '../src/xr/Controller.ts';",
+    'scripts/lake-browser.test.mjs': 'export const unrelated = true;',
+  };
+}
+
+test('XR controller manifest assets retain real consumers without unrelated worlds', async t => {
+  const root = await fixture(t, controllerFiles());
+  const plan = await planAffected({ root, changedPaths: ['public/xr-controllers/profiles/generic-trigger/left.glb'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(selected(plan), ['build', 'harness', 'coast']);
+  assert.deepEqual(browser(plan), ['xr-ui-browser']);
+});
+
+test('deleted XR controller profiles preserve old manifest consumers', async t => {
+  const root = await fixture(t, controllerFiles()), base = git(root, 'rev-parse', 'HEAD');
+  await put(root, 'public/xr-controllers/manifest.json', JSON.stringify({ profiles: [] }));
+  await rm(join(root, 'public/xr-controllers/profiles/generic-trigger/left.glb'));
+  const head = commit(root, ['public/xr-controllers/manifest.json', 'public/xr-controllers/profiles/generic-trigger/left.glb']);
+  const plan = await planAffected({ root, base, head });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(browser(plan), ['xr-ui-browser']);
+  assert.ok(selected(plan).includes('coast'));
+});
+
+test('XR controller notices and intake tools select provenance checks without rendering unrelated scenes', async t => {
+  const root = await fixture(t, {
+    ...controllerFiles(), 'public/xr-controllers/ATTRIBUTION.md': '# Source notices\n',
+    'scripts/prepare-xr-controller-assets.py': '# Offline reproduction tool\n',
+  });
+  const notice = await planAffected({ root, changedPaths: ['public/xr-controllers/ATTRIBUTION.md'] });
+  assert.deepEqual(notice.fallbackReasons, []);
+  assert.deepEqual(selected(notice), ['build', 'harness', 'coast']);
+  assert.deepEqual(browser(notice), []);
+  const generator = await planAffected({ root, changedPaths: ['scripts/prepare-xr-controller-assets.py'] });
+  assert.deepEqual(generator.fallbackReasons, []);
+  assert.deepEqual(selected(generator), ['harness', 'coast']);
+  assert.deepEqual(browser(generator), []);
+});
+
+test('invalid XR controller manifest paths require conservative checks', async t => {
+  for (const assetPath of ['../../outside.glb', '/outside.glb', 'profiles//left.glb']) {
+    const root = await fixture(t, { ...controllerFiles(),
+      'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ layouts: { left: { assetPath } } }] }),
+    });
+    const plan = await planAffected({ root, changedPaths: ['public/xr-controllers/manifest.json'] });
+    assert.ok(plan.fallbackReasons.length > 0, assetPath);
+    assert.equal(plan.selectionMode, 'fallback');
+  }
+});
+
 
 test('catalog module imports retain transitive code without consuming unused scene audio', async t => {
   const root = await fixture(t, {

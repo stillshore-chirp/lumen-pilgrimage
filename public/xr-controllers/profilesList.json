@@ -1,0 +1,17 @@
+{
+  "meta-quest-touch-plus": {
+    "path": "profiles/meta-quest-touch-plus/profile.json"
+  },
+  "meta-quest-touch-pro": {
+    "path": "profiles/meta-quest-touch-pro/profile.json"
+  },
+  "oculus-touch-v3": {
+    "path": "profiles/oculus-touch-v3/profile.json"
+  },
+  "generic-trigger": {
+    "path": "profiles/generic-trigger/profile.json"
+  },
+  "generic-trigger-squeeze-thumbstick": {
+    "path": "profiles/generic-trigger-squeeze-thumbstick/profile.json"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "adoptionDate": "2026-11-29",
+  "repository": "immersive-web/webxr-input-profiles",
+  "upstreamCommit": "f4992299601614adbfefd398dc8e281556bb7444",
+  "sourceManifestSha256": "7742770c6c99e4f16752459097bbe53aca75c98b22dad6989ffda26a3e08ef77",
+  "generator": "scripts/prepare-xr-controller-assets.py",
+  "generatorSha256": "0040d648edbb4ab34a9407609987c35283d6ec2f9630db6848373094aa5f8d95",
+  "transforms": [
+    "Original GLB bytes unchanged",
+    "Fixed registry expansion and empty asset overrides reproduce official merged profiles",
+    "Runtime profiles remove only declared none layouts and unsupported menu7 animations",
+    "Advisory root names remain original findings; runtime uses GLTF.scene and verified visual nodes"
+  ],
+  "verification": {
+    "officialMergedProfilesEqual": 5,
+    "sourceModelsVerified": 10,
+    "runtimeActiveLayouts": 10,
+    "runtimeVisualResponses": 60,
+    "explicitOmittedMenuResponses": 3,
+    "nonMenuComponentsAndIndicesUnchanged": true,
+    "rawUpstreamComplete": false,
+    "rawUpstreamFindings": {
+      "layoutRootMissing": 10,
+      "componentRootMissing": 27,
+      "visualNodeReferenceMissing": 9,
+      "excludedNoneLayouts": 2
+    },
+    "runtimeSubsetNodeReferencesValid": true
+  },
+  "scope": "CPU integrity and runtime metadata references; not rendering, HMD tracking, latency or GPU resource acceptance",
+  "generatedFiles": [
+    {
+      "path": "manifest.json",
+      "bytes": 49438,
+      "sha256": "68772ca2efe618dbea2819568467886ca73bcf0cc80dbcad35652405f96c431f"
+    },
+    {
+      "path": "profile-differences.json",
+      "bytes": 2189,
+      "sha256": "a88e30c6d710de76fcca059669185671503d423a13581dde8196515591754d7f"
+    },
+    {
+      "path": "profiles/generic-trigger-squeeze-thumbstick/profile.json",
+      "bytes": 6950,
+      "sha256": "212296e9fced76c46842cd6d0cb9409ae3e3ea211bbbb5d3b96f946bc7808754"
+    },
+    {
+      "path": "profiles/generic-trigger/profile.json",
+      "bytes": 1923,
+      "sha256": "c0b2db48433adac692d512616e9bd3bc735ff9b289d73c580e5d9c16f0ad87c2"
+    },
+    {
+      "path": "profiles/meta-quest-touch-plus/profile.json",
+      "bytes": 11010,
+      "sha256": "9c28093c05d5224af929b632dedb3aa96252630aabd1ff853d8511c9b37c5e09"
+    },
+    {
+      "path": "profiles/meta-quest-touch-pro/profile.json",
+      "bytes": 11007,
+      "sha256": "36a9951205f92e9cea660735de9e73bff5bf88b589df20b63fef31fa9f1b719e"
+    },
+    {
+      "path": "profiles/oculus-touch-v3/profile.json",
+      "bytes": 10992,
+      "sha256": "15ecdb4204c966be68a82fbaf407cf1ef6b87851109225b0916f3ab91142feeb"
+    },
+    {
+      "path": "profilesList.json",
+      "bytes": 463,
+      "sha256": "386362cbde592fb890cbae4ffb3d439edbfb09e70f22c1715804c47b74f743c1"
+    },
+    {
+      "path": "raw-profile-findings.json",
+      "bytes": 10724,
+      "sha256": "96170ad4c53c5e639d1bb0aa1f52a5d1feec2fad1efe742bdda2104807634dd1"
+    }
+  ]
+}

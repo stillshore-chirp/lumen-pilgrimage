@@ -1,0 +1,1412 @@
+{
+  "schemaVersion": 1,
+  "upstreamCommit": "f4992299601614adbfefd398dc8e281556bb7444",
+  "sourceManifestSha256": "7742770c6c99e4f16752459097bbe53aca75c98b22dad6989ffda26a3e08ef77",
+  "schemaPath": "manifest.schema.json",
+  "intakePath": "intake.json",
+  "supportedHandedness": [
+    "left",
+    "right"
+  ],
+  "unsupportedHandednessPolicy": "none-no-model",
+  "modelAssetBytes": "unchanged",
+  "defaultUnknownProfile": "generic-trigger",
+  "verifiedReportedFallbacks": [
+    {
+      "reportedProfileId": "meta-quest-touch-plus-v2",
+      "fallbackProfileIds": [
+        "meta-quest-touch-plus",
+        "oculus-touch-v3",
+        "oculus-touch",
+        "generic-trigger-squeeze-thumbstick"
+      ],
+      "source": "source/registry/meta-quest-touch-plus-v2.json",
+      "sourceGitBlobSha1": "c0ab743d4c6ff09b1f78e1846ee41165deb17388"
+    }
+  ],
+  "selection": "reported-order-then-verified-fallback",
+  "profiles": [
+    {
+      "profileId": "meta-quest-touch-plus",
+      "representation": "device-model",
+      "profilePath": "profiles/meta-quest-touch-plus/profile.json",
+      "officialFallbackProfileIds": [
+        "oculus-touch-v3",
+        "oculus-touch",
+        "generic-trigger-squeeze-thumbstick"
+      ],
+      "layouts": {
+        "left": {
+          "assetPath": "profiles/meta-quest-touch-plus/left.glb",
+          "rawBytes": 217984,
+          "sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+          "gitBlobSha1": "1bd74214ce7486fe4f21e871a437f0781cad49a8",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "x-button",
+              "response": "x_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "x_button_pressed_value",
+              "minNodeName": "x_button_pressed_min",
+              "maxNodeName": "x_button_pressed_max"
+            },
+            {
+              "component": "y-button",
+              "response": "y_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "y_button_pressed_value",
+              "minNodeName": "y_button_pressed_min",
+              "maxNodeName": "y_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        },
+        "right": {
+          "assetPath": "profiles/meta-quest-touch-plus/right.glb",
+          "rawBytes": 213868,
+          "sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+          "gitBlobSha1": "ed0d521cba8647bc11c0b59a036be1a15676a164",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "a-button",
+              "response": "a_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "a_button_pressed_value",
+              "minNodeName": "a_button_pressed_min",
+              "maxNodeName": "a_button_pressed_max"
+            },
+            {
+              "component": "b-button",
+              "response": "b_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "b_button_pressed_value",
+              "minNodeName": "b_button_pressed_min",
+              "maxNodeName": "b_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        }
+      },
+      "omittedAnimations": [
+        {
+          "side": "left",
+          "component": "menu",
+          "response": "menu_pressed",
+          "buttonIndex": 7,
+          "code": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING",
+          "missing": [
+            {
+              "field": "valueNodeName",
+              "name": "menu_pressed_value"
+            },
+            {
+              "field": "minNodeName",
+              "name": "menu_pressed_min"
+            },
+            {
+              "field": "maxNodeName",
+              "name": "menu_pressed_max"
+            }
+          ],
+          "reason": "No app action binds menu slot7; original GLB has no animation nodes. UA exposure is unverified."
+        }
+      ],
+      "excludedLayouts": []
+    },
+    {
+      "profileId": "meta-quest-touch-pro",
+      "representation": "device-model",
+      "profilePath": "profiles/meta-quest-touch-pro/profile.json",
+      "officialFallbackProfileIds": [
+        "oculus-touch-v2",
+        "oculus-touch",
+        "generic-trigger-squeeze-thumbstick"
+      ],
+      "layouts": {
+        "left": {
+          "assetPath": "profiles/meta-quest-touch-pro/left.glb",
+          "rawBytes": 297644,
+          "sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+          "gitBlobSha1": "df8c76b87a591afe4fb34bc5b6d0fe39b9733434",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "x-button",
+              "response": "x_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "x_button_pressed_value",
+              "minNodeName": "x_button_pressed_min",
+              "maxNodeName": "x_button_pressed_max"
+            },
+            {
+              "component": "y-button",
+              "response": "y_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "y_button_pressed_value",
+              "minNodeName": "y_button_pressed_min",
+              "maxNodeName": "y_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        },
+        "right": {
+          "assetPath": "profiles/meta-quest-touch-pro/right.glb",
+          "rawBytes": 300304,
+          "sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+          "gitBlobSha1": "79d235dc9ec663ec3116f7fdfbb9e147d1fb606a",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "a-button",
+              "response": "a_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "a_button_pressed_value",
+              "minNodeName": "a_button_pressed_min",
+              "maxNodeName": "a_button_pressed_max"
+            },
+            {
+              "component": "b-button",
+              "response": "b_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "b_button_pressed_value",
+              "minNodeName": "b_button_pressed_min",
+              "maxNodeName": "b_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        }
+      },
+      "omittedAnimations": [
+        {
+          "side": "left",
+          "component": "menu",
+          "response": "menu_pressed",
+          "buttonIndex": 7,
+          "code": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING",
+          "missing": [
+            {
+              "field": "valueNodeName",
+              "name": "menu_pressed_value"
+            },
+            {
+              "field": "minNodeName",
+              "name": "menu_pressed_min"
+            },
+            {
+              "field": "maxNodeName",
+              "name": "menu_pressed_max"
+            }
+          ],
+          "reason": "No app action binds menu slot7; original GLB has no animation nodes. UA exposure is unverified."
+        }
+      ],
+      "excludedLayouts": []
+    },
+    {
+      "profileId": "oculus-touch-v3",
+      "representation": "device-model",
+      "profilePath": "profiles/oculus-touch-v3/profile.json",
+      "officialFallbackProfileIds": [
+        "oculus-touch-v2",
+        "oculus-touch",
+        "generic-trigger-squeeze-thumbstick"
+      ],
+      "layouts": {
+        "left": {
+          "assetPath": "profiles/oculus-touch-v3/left.glb",
+          "rawBytes": 665820,
+          "sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+          "gitBlobSha1": "e247b11cfea6ac5fe1c59ac4a310eafd62932294",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "x-button",
+              "response": "x_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "x_button_pressed_value",
+              "minNodeName": "x_button_pressed_min",
+              "maxNodeName": "x_button_pressed_max"
+            },
+            {
+              "component": "y-button",
+              "response": "y_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "y_button_pressed_value",
+              "minNodeName": "y_button_pressed_min",
+              "maxNodeName": "y_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        },
+        "right": {
+          "assetPath": "profiles/oculus-touch-v3/right.glb",
+          "rawBytes": 665920,
+          "sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+          "gitBlobSha1": "79ffc272d5af2ac2a66e8b0082ba2d9d0654da1c",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 30,
+              "name": "root"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            },
+            {
+              "component": "a-button",
+              "response": "a_button_pressed",
+              "gamepadIndices": {
+                "button": 4
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "a_button_pressed_value",
+              "minNodeName": "a_button_pressed_min",
+              "maxNodeName": "a_button_pressed_max"
+            },
+            {
+              "component": "b-button",
+              "response": "b_button_pressed",
+              "gamepadIndices": {
+                "button": 5
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "b_button_pressed_value",
+              "minNodeName": "b_button_pressed_min",
+              "maxNodeName": "b_button_pressed_max"
+            },
+            {
+              "component": "thumbrest",
+              "response": "thumbrest_pressed",
+              "gamepadIndices": {
+                "button": 6
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "thumbrest_pressed_value",
+              "minNodeName": "thumbrest_pressed_min",
+              "maxNodeName": "thumbrest_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        }
+      },
+      "omittedAnimations": [
+        {
+          "side": "left",
+          "component": "menu",
+          "response": "menu_pressed",
+          "buttonIndex": 7,
+          "code": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING",
+          "missing": [
+            {
+              "field": "valueNodeName",
+              "name": "menu_pressed_value"
+            },
+            {
+              "field": "minNodeName",
+              "name": "menu_pressed_min"
+            },
+            {
+              "field": "maxNodeName",
+              "name": "menu_pressed_max"
+            }
+          ],
+          "reason": "No app action binds menu slot7; original GLB has no animation nodes. UA exposure is unverified."
+        }
+      ],
+      "excludedLayouts": []
+    },
+    {
+      "profileId": "generic-trigger",
+      "representation": "generic-proxy",
+      "profilePath": "profiles/generic-trigger/profile.json",
+      "officialFallbackProfileIds": [],
+      "layouts": {
+        "left": {
+          "assetPath": "profiles/generic-trigger/left.glb",
+          "rawBytes": 1391416,
+          "sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+          "gitBlobSha1": "5b44a88087f1264a958b4da7c8569064c0d3b254",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 0,
+              "name": "RootNode"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        },
+        "right": {
+          "assetPath": "profiles/generic-trigger/right.glb",
+          "rawBytes": 1276056,
+          "sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+          "gitBlobSha1": "b4c708991e5e2de89a3df2498ce278ed3624ad48",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 0,
+              "name": "RootNode"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        }
+      },
+      "omittedAnimations": [],
+      "excludedLayouts": [
+        "none"
+      ]
+    },
+    {
+      "profileId": "generic-trigger-squeeze-thumbstick",
+      "representation": "generic-proxy",
+      "profilePath": "profiles/generic-trigger-squeeze-thumbstick/profile.json",
+      "officialFallbackProfileIds": [],
+      "layouts": {
+        "left": {
+          "assetPath": "profiles/generic-trigger-squeeze-thumbstick/left.glb",
+          "rawBytes": 1442452,
+          "sha256": "22a6f7824467aa2fe52fec8ae5eaa665f4af89ca711810bbed04f3dbe3940a32",
+          "gitBlobSha1": "16abb111085324215b3e677b96f2d76ec9685232",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 0,
+              "name": "RootNode"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        },
+        "right": {
+          "assetPath": "profiles/generic-trigger-squeeze-thumbstick/right.glb",
+          "rawBytes": 1332668,
+          "sha256": "9f86b08bee52ca869298fd2c0f155697efe81df35c9f6b58c7caf343b185623d",
+          "gitBlobSha1": "1787077da663bcc30601b877584f5b927b0efca2",
+          "attachObject": "GLTF.scene",
+          "authoredTransform": "preserve",
+          "sceneRoots": [
+            {
+              "index": 0,
+              "name": "RootNode"
+            }
+          ],
+          "animationPlan": [
+            {
+              "component": "xr-standard-trigger",
+              "response": "xr_standard_trigger_pressed",
+              "gamepadIndices": {
+                "button": 0
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_trigger_pressed_value",
+              "minNodeName": "xr_standard_trigger_pressed_min",
+              "maxNodeName": "xr_standard_trigger_pressed_max"
+            },
+            {
+              "component": "xr-standard-squeeze",
+              "response": "xr_standard_squeeze_pressed",
+              "gamepadIndices": {
+                "button": 1
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_squeeze_pressed_value",
+              "minNodeName": "xr_standard_squeeze_pressed_min",
+              "maxNodeName": "xr_standard_squeeze_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "button",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_xaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "xAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_xaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_xaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_xaxis_pressed_max"
+            },
+            {
+              "component": "xr-standard-thumbstick",
+              "response": "xr_standard_thumbstick_yaxis_pressed",
+              "gamepadIndices": {
+                "button": 3,
+                "xAxis": 2,
+                "yAxis": 3
+              },
+              "componentProperty": "yAxis",
+              "states": [
+                "default",
+                "touched",
+                "pressed"
+              ],
+              "valueNodeProperty": "transform",
+              "valueNodeName": "xr_standard_thumbstick_yaxis_pressed_value",
+              "minNodeName": "xr_standard_thumbstick_yaxis_pressed_min",
+              "maxNodeName": "xr_standard_thumbstick_yaxis_pressed_max"
+            }
+          ],
+          "advisoryRootNamesRead": false
+        }
+      },
+      "omittedAnimations": [],
+      "excludedLayouts": [
+        "none"
+      ]
+    }
+  ],
+  "notices": [
+    "ATTRIBUTION.md",
+    "notices/ASSETS-MIT.txt",
+    "notices/REGISTRY-LICENSE.md",
+    "notices/W3C-LICENSE.txt",
+    "notices/TRADEMARKS.txt",
+    "notices/ASSETS-README.md",
+    "notices/REPOSITORY-LICENSE.md"
+  ]
+}
