@@ -1,3 +1,4 @@
+import './immersive-test-loader.mjs';
 import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
@@ -10,8 +11,9 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
-import { residenceFloorHeight } from '../src/coast/world/residence/residenceFloorPlan.ts';
 import { RESIDENCE_ROOMS } from '../src/coast/world/residence/residencePlan.ts';
+
+const { residenceFloorHeight } = await import('../src/coast/world/residence/residenceFloorPlan.ts');
 
 const screenshots = process.env.RESIDENCE_SCREENSHOTS;
 const viewport = screenshots ? { width: 1280, height: 800 } : { width: 960, height: 600 };
