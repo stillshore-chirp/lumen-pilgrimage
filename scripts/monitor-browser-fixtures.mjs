@@ -116,6 +116,38 @@ export function observePeers() {
   };
 }
 
+export function observeVideoTextures() {
+  // Observe native submissions and disposal without changing media or renderer responses.
+  const textures = new Map();
+  let nextId = 0;
+  window.monitorTextureObservation = {
+    read: () => [...textures.values()].map(row => ({ ...row })),
+  };
+  for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+    for (const name of ['texImage2D', 'texSubImage2D']) {
+      const native = prototype[name];
+      prototype[name] = function (...args) {
+        const result = Reflect.apply(native, this, args);
+        if (args.some(value => value instanceof HTMLVideoElement && value.matches('[data-monitor-video]'))) {
+          const texture = this.getParameter(this.TEXTURE_BINDING_2D);
+          let row = textures.get(texture);
+          if (!row) textures.set(texture, row = { id: ++nextId, submissions: 0, deleted: false });
+          ++row.submissions;
+          row.lastSubmissionMs = performance.now();
+        }
+        return result;
+      };
+    }
+    const nativeDelete = prototype.deleteTexture;
+    prototype.deleteTexture = function (texture) {
+      const result = Reflect.apply(nativeDelete, this, [texture]);
+      const row = textures.get(texture);
+      if (row) row.deleted = true;
+      return result;
+    };
+  }
+}
+
 export async function requestPairing(sender, viewer) {
   const previousSenderPeers = await sender.evaluate(() => window.monitorPeers.length);
   const previousViewerPeers = await viewer.evaluate(() => window.monitorPeers.length);

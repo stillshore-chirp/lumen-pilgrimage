@@ -1,5 +1,5 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
-import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
+import { installSyntheticCapture, observePeers, observeVideoTextures, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -2768,3 +2768,287 @@ test('15 30 and 60fps inputs are measured separately across the native video pip
   const low = results.find(row => row.inputFps === 15);
   assert.ok(high.sent.framesSent > low.sent.framesSent * 2, 'the transport must preserve a materially higher rate for the 60fps source');
 });
+
+test('native pause and play retain portrait hit bounds and release obsolete video textures', { timeout }, async t => {
+  const sender = await newPage();
+  const viewer = await newPage();
+  const observations = {};
+  async function pointerHits(points) {
+    const hits = [];
+    for (const point of points) {
+      await viewer.mouse.move(point.x, point.y);
+      await viewer.evaluate(() => {
+        window.monitorPointerId = null;
+        document.addEventListener('pointerdown', event => { window.monitorPointerId = event.pointerId; }, { once: true, capture: true });
+      });
+      try {
+        await viewer.mouse.down();
+        hits.push(await viewer.evaluate(() => document.querySelector('canvas.coast-view').hasPointerCapture(window.monitorPointerId)));
+      } finally {
+        await viewer.mouse.up();
+      }
+    }
+    return hits;
+  }
+  try {
+    await sender.addInitScript(installSyntheticCapture);
+    await sender.addInitScript(observePeers);
+    await viewer.addInitScript(observePeers);
+    await viewer.addInitScript(observeVideoTextures);
+    await sender.goto(new URL('?monitor=sender', url).href);
+    await sender.evaluate(() => { Object.assign(window.captureFixture, { mode: 'video-only', width: 180, height: 320 }); });
+    await viewer.goto(url.href);
+    await closeWorkspace(viewer);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.visibility').click();
+    await requestPairing(sender, viewer);
+    await button(sender, 'この視聴先を許可').click();
+    await waitForVideo(viewer, 0, [180, 320]);
+    const original = await screenPixels(viewer, 'monitor-portrait-before-pause');
+    observations.originalFrame = original;
+    assert.ok(original.count > 2_000 && Math.abs(original.width / original.height - 180 / 320) < .08);
+    await openView(viewer, 'watch.display');
+    await uiControl(viewer, 'monitor.display.edit').click();
+    await uiControl(viewer, 'monitor.placement.mode').selectOption('move');
+    await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
+    await viewer.waitForFunction(() => {
+      const bar = document.querySelector('.exploration-edit-bar');
+      return !document.querySelector('dialog.exploration-workspace')?.open
+        && bar && !bar.hidden && bar.querySelector(':scope > .exploration-workspace-body')
+        && document.querySelector('canvas.coast-view')?.classList.contains('monitor-editing')
+        && document.querySelector('[data-ui-control="monitor.placement.mode"]')?.value === 'move'
+        && document.pointerLockElement === null;
+    });
+    await viewer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const layoutScreenshot = await viewer.screenshot({
+      ...(screenshotDirectory ? { path: join(screenshotDirectory, 'monitor-portrait-hit-layout.png') } : {}),
+      fullPage: true, scale: 'css',
+    });
+    observations.hitLayout = await viewer.evaluate(async ({ original, encoded }) => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const sample = document.createElement('canvas');
+      sample.width = bitmap.width; sample.height = bitmap.height;
+      const context = sample.getContext('2d'); context.drawImage(bitmap, 0, 0); bitmap.close();
+      const image = context.getImageData(0, 0, sample.width, sample.height);
+      const neighbourhood = point => [-2, 0, 2].flatMap(dy => [-2, 0, 2].map(dx => {
+        const x = Math.round(point.x + dx), y = Math.round(point.y + dy), offset = (y * image.width + x) * 4;
+        return { canvas: Boolean(document.elementFromPoint(x, y)?.matches('canvas.coast-view')),
+          sourcePixel: image.data[offset] >= 180 && image.data[offset + 1] <= 60 && image.data[offset + 2] >= 145 };
+      }));
+      const offsets = [0, -.1, .1, -.2, .2, -.3, .3, -.4, .4];
+      const rows = offsets.map(offset => ({ offset, points: [0, -.42, .42, -.7, .7].map(x => {
+        const point = { x: original.x + original.width * x, y: original.y + original.height * offset };
+        const element = document.elementFromPoint(point.x, point.y);
+        const nearby = neighbourhood(point);
+        return { ...point, canvas: Boolean(element?.matches('canvas.coast-view')), targetTag: element?.tagName,
+          command: element?.closest('[data-ui-control]')?.dataset.uiControl,
+          canvasNeighbourCount: nearby.filter(value => value.canvas).length,
+          visibleSourceNeighbourCount: nearby.filter(value => value.canvas && value.sourcePixel).length };
+      }) }));
+      for (const row of rows) {
+        row.insideCanvasCount = row.points.slice(0, 3).filter(point => point.canvas).length;
+        row.outsideCanvasCount = row.points.slice(3).filter(point => point.canvas).length;
+      }
+      const internalExposure = [.15, .5, .85].flatMap(y => [.15, .5, .85].map(x => {
+        const point = { x: original.x + original.width * (x - .5), y: original.y + original.height * (y - .5) };
+        const nearby = neighbourhood(point);
+        return { ...point, canvasNeighbourCount: nearby.filter(value => value.canvas).length,
+          visibleSourceNeighbourCount: nearby.filter(value => value.canvas && value.sourcePixel).length };
+      }));
+      const rectangles = ['canvas.coast-view', 'dialog.exploration-workspace', '.exploration-edit-bar',
+        '.exploration-hud', '.exploration-edit-bar > .exploration-workspace-body'].map(selector => {
+        const element = document.querySelector(selector), box = element.getBoundingClientRect(), style = getComputedStyle(element);
+        return { selector, x: box.x, y: box.y, width: box.width, height: box.height, hidden: element.hidden,
+          display: style.display, visibility: style.visibility, pointerEvents: style.pointerEvents };
+      });
+      return { rows, rectangles, internalExposure, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio,
+        dialogOpen: document.querySelector('dialog.exploration-workspace').open,
+        bodyInEditBar: Boolean(document.querySelector('.exploration-edit-bar > .exploration-workspace-body')),
+        canvasEditing: document.querySelector('canvas.coast-view').classList.contains('monitor-editing'),
+        pointerLocked: document.pointerLockElement !== null,
+        selected: rows.find(row => row.points.every(point => point.canvas && point.canvasNeighbourCount === 9)
+          && row.points.slice(0, 3).every(point => point.visibleSourceNeighbourCount === 9)) ?? null,
+        mode: document.querySelector('[data-ui-control="monitor.placement.mode"]')?.value };
+    }, { original, encoded: layoutScreenshot.toString('base64') });
+    assert.equal(observations.hitLayout.mode, 'move');
+    assert.ok(observations.hitLayout.selected,
+      'The completed placement mode must expose one actual canvas row through the portrait surface');
+    const points = observations.hitLayout.selected.points.map(({ x, y }) => ({ x, y }));
+    observations.regressionSensitivity = {
+      axis: 'one selected exposed horizontal line only; vertical bounds are covered separately by CPU pose tests',
+      selectedY: points[0].y,
+      aspect: 180 / 320, transientDefaultAspect: 16 / 9,
+      outsidePointsWithinDefaultWidth: points.slice(3).every(point => Math.abs(point.x - original.x) < original.height * (16 / 9) / 2),
+    };
+    assert.equal(observations.regressionSensitivity.outsidePointsWithinDefaultWidth, true);
+    observations.beforeHits = await pointerHits(points);
+    assert.deepEqual(observations.beforeHits, [true, true, true, false, false]);
+    observations.beforeTextures = await viewer.evaluate(() => window.monitorTextureObservation.read());
+    assert.ok(observations.beforeTextures.some(row => !row.deleted && row.submissions > 0));
+    await viewer.locator(videoSelector).evaluate(video => {
+      window.pausedMonitorStream = video.srcObject;
+      video.pause();
+    });
+    await viewer.waitForFunction(() => window.monitorTextureObservation.read().every(row => row.deleted));
+    observations.pausedHits = await pointerHits(points);
+    observations.pausedPixels = await screenPixels(viewer, 'monitor-portrait-paused-status');
+    observations.pausedTextures = await viewer.evaluate(() => window.monitorTextureObservation.read());
+    assert.deepEqual(observations.pausedHits, observations.beforeHits, 'Native pause preserves the fitted hit rectangle');
+    assert.equal(observations.pausedPixels.count, 0, 'Pause displays status instead of a stale source frame');
+    await viewer.locator(videoSelector).evaluate(video => video.play());
+    await waitForVideo(viewer, 0, [180, 320]);
+    observations.resumedHits = await pointerHits(points);
+    observations.resumedPixels = await screenPixels(viewer, 'monitor-portrait-resumed');
+    observations.resumedTextures = await viewer.evaluate(() => window.monitorTextureObservation.read());
+    assert.deepEqual(observations.resumedHits, observations.beforeHits);
+    for (const key of ['x', 'y', 'width', 'height']) {
+      assert.ok(Math.abs(observations.resumedPixels[key] - original[key]) <= 4, `Pause/play preserves projected ${key}`);
+    }
+    assert.equal(await viewer.locator(videoSelector).evaluate(video => video.srcObject === window.pausedMonitorStream
+      && video.srcObject.getTracks().every(track => track.readyState === 'live')), true);
+    assert.ok(observations.resumedTextures.some(row => !row.deleted && row.submissions > 0));
+    await button(sender, '共有を停止').click();
+    await viewer.waitForFunction(selector => document.querySelector(selector).srcObject === null, videoSelector);
+    await viewer.waitForFunction(() => window.monitorTextureObservation.read().every(row => row.deleted));
+    assert.equal(await sender.evaluate(() => window.captureFixture.streams[0].getTracks().every(track => track.readyState === 'ended')
+      && window.monitorPeers.every(peer => peer.signalingState === 'closed')), true);
+    assert.equal(await viewer.evaluate(() => window.monitorPeers.every(peer => peer.signalingState === 'closed')), true);
+    assert.equal((await screenPixels(viewer, 'monitor-portrait-stopped')).count, 0);
+    observations.stoppedTextures = await viewer.evaluate(() => window.monitorTextureObservation.read());
+    // A short native render window verifies that disposal is not followed by more video uploads.
+    await viewer.evaluate(() => new Promise(resolve => {
+      let remaining = 5;
+      const next = () => --remaining ? requestAnimationFrame(next) : resolve();
+      requestAnimationFrame(next);
+    }));
+    assert.deepEqual(await viewer.evaluate(() => window.monitorTextureObservation.read()), observations.stoppedTextures);
+    t.diagnostic('portrait native pause/play: stable hit map, status pixels, texture disposal, live resume and explicit stop passed');
+  } finally {
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-playback-stability.json'), `${JSON.stringify(observations, null, 2)}\n`);
+    await sender.context().close();
+    await viewer.context().close();
+  }
+});
+
+// Exercise the production diagnostics: one three-second interval includes transport,
+// video composition, the main-camera surface draw and distinct VideoTexture versions.
+async function measurePipelinePage(page) {
+  const sender = new URL(page.url()).searchParams.get('monitor') === 'sender';
+  if (sender) {
+    const details = page.locator('details').filter({ has: page.locator('[data-monitor-measure-video]') });
+    if (!(await details.evaluate(node => node.open))) await details.locator('summary').click();
+  } else {
+    await openPurpose(page, 'watch');
+    await requireView(page, 'watch.session');
+  }
+  const selectors = sender
+    ? { control: '[data-monitor-measure-video]', output: '[data-monitor-video-statistics]' }
+    : { control: '[data-ui-control="monitor.video.measure"]', output: '[data-ui-command-status="monitor.video.measure"]' };
+  return page.evaluate(async selectors => {
+    const control = document.querySelector(selectors.control);
+    const output = document.querySelector(selectors.output);
+    const started = Date.now();
+    const video = document.querySelector('[data-monitor-video]');
+    const peer = window.monitorPeers.find(peer => peer.connectionState === 'connected');
+    const observeStats = async () => {
+      if (!peer) return null;
+      const result = {};
+      const names = ['timestamp', 'frames', 'framesEncoded', 'framesSent', 'framesReceived', 'framesDecoded',
+        'totalEncodeTime', 'totalPacketSendDelay', 'packetsSent', 'jitterBufferDelay', 'jitterBufferTargetDelay',
+        'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'totalProcessingDelay', 'totalDecodeTime',
+        'freezeCount', 'totalFreezesDuration', 'frameWidth', 'frameHeight', 'width', 'height'];
+      (await peer.getStats()).forEach(row => {
+        if (row.kind !== 'video' || !['media-source', 'outbound-rtp', 'inbound-rtp'].includes(row.type)) return;
+        result[row.type] = Object.fromEntries(names.filter(key => Number.isFinite(row[key])).map(key => [key, row[key]]));
+      });
+      return result;
+    };
+    const directStatsBefore = await observeStats();
+    const observationStarted = performance.now();
+    const domQualityBefore = video?.getVideoPlaybackQuality?.();
+    let firstObservation;
+    let lastObservation;
+    let observationCallbacks = 0;
+    let observationHandle;
+    const metadataAvailability = { captureTime: 0, receiveTime: 0, processingDuration: 0 };
+    const captureAges = [], receiveAges = [];
+    const observe = (now, metadata) => {
+      const frame = { now, frames: metadata.presentedFrames };
+      firstObservation ??= frame;
+      lastObservation = frame;
+      ++observationCallbacks;
+      for (const key of Object.keys(metadataAvailability)) {
+        if (Number.isFinite(metadata[key])) ++metadataAvailability[key];
+      }
+      if (Number.isFinite(metadata.expectedDisplayTime) && Number.isFinite(metadata.captureTime)) {
+        captureAges.push(metadata.expectedDisplayTime - metadata.captureTime);
+      }
+      if (Number.isFinite(metadata.expectedDisplayTime) && Number.isFinite(metadata.receiveTime)) {
+        receiveAges.push(metadata.expectedDisplayTime - metadata.receiveTime);
+      }
+      observationHandle = video.requestVideoFrameCallback(observe);
+    };
+    if (video) observationHandle = video.requestVideoFrameCallback(observe);
+    control.click();
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { observer.disconnect(); reject(new Error('Video measurement did not complete')); }, 10_000);
+      const observer = new MutationObserver(() => {
+        if (control.disabled) return;
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(control, { attributes: true });
+    });
+    const observationEnded = performance.now();
+    const domQualityAfter = video?.getVideoPlaybackQuality?.();
+    const domQualityObservation = domQualityBefore && domQualityAfter ? { scope: video.hidden ? 'unavailable-for-hidden-webgl-video' : 'visible-dom', totalDelta: domQualityAfter.totalVideoFrames - domQualityBefore.totalVideoFrames, droppedDelta: domQualityAfter.droppedVideoFrames - domQualityBefore.droppedVideoFrames } : undefined;
+    if (observationHandle !== undefined) video.cancelVideoFrameCallback(observationHandle);
+    const presentationObservation = video ? {
+      elapsedMs: observationEnded - observationStarted, callbacks: observationCallbacks,
+      firstDelayMs: firstObservation ? firstObservation.now - observationStarted : undefined,
+      lastGapMs: lastObservation ? observationEnded - lastObservation.now : undefined,
+      frameSpan: firstObservation && lastObservation ? lastObservation.frames - firstObservation.frames + 1 : 0,
+      metadataAvailability,
+      captureAgeRangeMs: captureAges.length ? [Math.min(...captureAges), Math.max(...captureAges)] : null,
+      receiveAgeRangeMs: receiveAges.length ? [Math.min(...receiveAges), Math.max(...receiveAges)] : null,
+      captureAgeP95Ms: captureAges.length ? captureAges.slice().sort((a, b) => a - b)[Math.floor((captureAges.length - 1) * .95)] : null,
+      receiveAgeP95Ms: receiveAges.length ? receiveAges.slice().sort((a, b) => a - b)[Math.floor((receiveAges.length - 1) * .95)] : null,
+    } : undefined;
+    const directStatsAfter = await observeStats();
+    const directStageMs = {};
+    for (const [type, numerator, denominator, output] of [
+      ['outbound-rtp', 'totalEncodeTime', 'framesEncoded', 'encodeMs'],
+      ['outbound-rtp', 'totalPacketSendDelay', 'packetsSent', 'packetSendWaitMs'],
+      ['inbound-rtp', 'jitterBufferDelay', 'jitterBufferEmittedCount', 'jitterBufferMs'],
+      ['inbound-rtp', 'jitterBufferTargetDelay', 'jitterBufferEmittedCount', 'jitterBufferTargetMs'],
+      ['inbound-rtp', 'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'jitterBufferMinimumMs'],
+      ['inbound-rtp', 'totalProcessingDelay', 'framesDecoded', 'receiveToDecodeMs'],
+      ['inbound-rtp', 'totalDecodeTime', 'framesDecoded', 'decodeMs'],
+    ]) {
+      const before = directStatsBefore?.[type], after = directStatsAfter?.[type];
+      if (!before || !after || ![before[numerator], after[numerator], before[denominator], after[denominator]].every(Number.isFinite)) continue;
+      const count = after[denominator] - before[denominator], seconds = after[numerator] - before[numerator];
+      if (count > 0 && seconds >= 0) directStageMs[output] = seconds * 1000 / count;
+    }
+    const text = output.textContent;
+    const measured = JSON.parse(output.dataset.monitorVideoMeasurement ?? 'null');
+    if (!measured) throw new Error('Raw video measurement is unavailable');
+    const canvas = document.querySelector('canvas');
+    const gl = canvas?.getContext('webgl2');
+    const extension = gl?.getExtension('WEBGL_debug_renderer_info');
+    const renderer = extension ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) : '';
+    const graphicsApi = /metal/i.test(renderer) ? 'Metal' : /vulkan/i.test(renderer) ? 'Vulkan' : /opengl/i.test(renderer) ? 'OpenGL' : /d3d/i.test(renderer) ? 'D3D' : 'unknown';
+    const backend = /swiftshader|software|llvmpipe/i.test(renderer) ? 'software'
+      : /metal|apple|nvidia|amd|intel/i.test(renderer) ? 'hardware' : 'unknown';
+    return {
+      started, elapsedMs: Date.now() - started, visibility: document.visibilityState, backend, graphicsApi,
+      presentationObservation, domQualityObservation, directStatsBefore, directStatsAfter, directStageMs,
+      frames: measured.captureFps, framesEncoded: measured.encodedFps, framesSent: measured.sentFps,
+      framesReceived: measured.receivedFps, framesDecoded: measured.decodedFps, presentedFps: measured.presentedFps,
+      renderedFps: measured.renderedFps, suppliedFps: measured.suppliedFps, uploadFps: measured.uploadFps, playbackPresentedFps: measured.playbackPresentedFps, playbackDroppedFps: measured.playbackDroppedFps, raw: measured,
+      surface: text.includes('（浮遊面）') ? 'floating' : text.includes('（テレビ面）') ? 'television' : 'unavailable',
+    };
+  }, selectors);
+}
