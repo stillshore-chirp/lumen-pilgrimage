@@ -862,7 +862,7 @@ test('routes L, R, C, LFE, SL and SR to the fixed speakers and frees them on dep
   const [screen] = context.panners;
   audio.setTheaterSpeakers(speakers);
   assert.equal(audio.supportsSurround(), true);
-  const [layout, surround] = context.gains.slice(4);
+  const [layout, surround, attach] = context.gains.slice(4);
   const [splitter] = context.splitters;
   const [filter] = context.filters;
   const positions = context.panners.slice(1);
@@ -879,7 +879,8 @@ test('routes L, R, C, LFE, SL and SR to the fixed speakers and frees them on dep
   assert.deepEqual(positions.map(panner => [panner.positionX.value, panner.positionY.value, panner.positionZ.value]),
     speakers.map(speaker => speaker.position.toArray()));
   assert.ok(positions.every(panner => panner.panningModel === 'HRTF' && panner.connections[0] === surround));
-  assert.deepEqual(surround.connections, [master]);
+  assert.deepEqual(surround.connections, [attach]);
+  assert.deepEqual(attach.connections, [master]);
 
   audio.setMode('surround');
   assert.deepEqual(surround.gain.events.at(-1), ['ramp', 1, 10.12]);
@@ -1095,7 +1096,9 @@ test('module failure and processor error retain honest native fallback and allow
   assert.deepEqual(audio.getSurroundProcessing(), { phase: 'fallback', inputChannels: null, reason: 'module' });
   assert.match(audio.getSurroundDetail(), /自動拡張なし/);
   assert.equal(loads, 1); assert.equal(audio.getMode(), 'surround');
-  await audio.start(); await new Promise(resolve => setTimeout(resolve, 15));
+  contexts[0].currentTime = 10.2;
+  await audio.start(); await flushModule(); contexts[0].currentTime += .02;
+  await new Promise(resolve => setTimeout(resolve, 15));
   assert.equal(loads, 2); assert.equal(nodes.length, 1);
   nodes[0].events.dispatchEvent(new Event('processorerror'));
   assert.equal(audio.getSurroundProcessing().reason, 'processor');
@@ -1186,7 +1189,18 @@ test('low sample rates and variable block sizes retain finite output and the sil
   }
 });
 
-test('late audible module splices only after a bounded mode fade and restores the latest selected mode', async t => {
+function automationAt(parameter, time) {
+  const events = parameter.events;
+  let start = -1;
+  for (let i = 0; i < events.length; ++i) if (events[i][0] === 'set' && events[i][2] <= time) start = i;
+  if (start < 0) return parameter.value;
+  const from = events[start];
+  const ramp = events.slice(start + 1).find(event => event[0] === 'ramp');
+  if (!ramp || time >= ramp[2]) return ramp ? ramp[1] : from[1];
+  return from[1] + (ramp[1] - from[1]) * (time - from[2]) / (ramp[2] - from[2]);
+}
+
+test('late audible module cancels on mode change without replacing the user mode fade', async t => {
   const { audio, contexts } = setup(t);
   let release;
   const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
@@ -1194,19 +1208,75 @@ test('late audible module splices only after a bounded mode fade and restores th
   audio.setStream(new MockStream([new MockTrack('audio')]));
   await audio.start();
   const context = contexts[0], source = context.sources[0];
+  context.currentTime = 10.2;
   const oldLayout = source.connections.find(node => node.channelCount === 6);
-  const surroundLevel = context.gains.find(node => node.gain.events.at(-1)?.[0] === 'ramp' && node.gain.events.at(-1)?.[1] === 1);
-  assert.ok(surroundLevel);
+  const mode = context.gains.find(node => node.gain.events.at(-1)?.[0] === 'ramp' && node.gain.events.at(-1)?.[1] === 1);
+  const gate = mode.connections[0], master = context.gains[0];
+  assert.notEqual(gate, master); assert.deepEqual(gate.connections, [master]);
   release(); await flushModule();
-  assert.equal(nodes.length, 0, 'legacy remains attached while its audible level ramps down');
-  assert.ok(source.connections.includes(oldLayout));
-  assert.deepEqual(surroundLevel.gain.events.at(-1), ['ramp', 0, 10.005]);
-  audio.setMode('stereo');
+  assert.equal(nodes.length, 0);
+  assert.deepEqual(gate.gain.events.at(-1), ['ramp', 0, 10.205]);
+  assert.equal(automationAt(mode.gain, 10.202), 1, 'attach does not alter the audible mode envelope');
+  context.currentTime = 10.202; audio.setMode('stereo');
+  assert.deepEqual(mode.gain.events.at(-1), ['ramp', 0, 10.322], 'the requested 120ms mode fade remains independent');
+  assert.ok(automationAt(mode.gain, 10.208) > .9);
+  context.currentTime = 10.208;
   await new Promise(resolve => setTimeout(resolve, 15));
-  assert.equal(nodes.length, 1);
-  assert.equal(source.connections.includes(oldLayout), false);
-  assert.equal(audio.getMode(), 'stereo', 'completion must not revive a retired mode');
-  assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+  assert.equal(nodes.length, 0, 'never splice while the user mode fade is still audible');
+  assert.ok(source.connections.includes(oldLayout));
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  assert.match(audio.getSurroundDetail(), /選び直す/);
+  assert.deepEqual(mode.gain.events.at(-1), ['ramp', 0, 10.322]);
+  assert.equal(audio.getMode(), 'stereo');
+  const modeEvents = mode.gain.events.length;
+  await flushModule(); assert.equal(mode.gain.events.length, modeEvents, 'no automatic retry or fade rewriting');
+});
+
+test('running late attach requires elapsed audio time and explicit surround retry preserves one media owner', async t => {
+  const { audio, contexts } = setup(t);
+  let release, loads = 0;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => { ++loads; return new Promise(resolve => { release = resolve; }); });
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const context = contexts[0], source = context.sources[0]; context.currentTime = 10.2;
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  release(); await flushModule();
+  // A running state alone is insufficient if the audio clock has not progressed.
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  context.currentTime = 10.22; audio.retrySurround(); await flushModule();
+  assert.equal(loads, 1, 'explicit retry reuses the loaded same-context module');
+  context.currentTime = 10.24;
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(nodes.length, 1); assert.equal(source.connections.includes(oldLayout), false);
+  const gate = context.gains.find(node => node.gain.value === 1 && node.connections[0] === context.gains[0]);
+  assert.deepEqual(gate.gain.events.at(-1), ['ramp', 1, 10.245000000000001]);
+  assert.equal(audio.getSurroundProcessing().phase, 'ready');
+  assert.equal(audio.getMode(), 'surround'); assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+test('suspended or interrupted audio during the attach wait retains legacy and does not wait indefinitely', async t => {
+  for (const state of ['suspended', 'interrupted']) await t.test(state, async child => {
+    const { audio, contexts } = setup(child);
+    let release;
+    const nodes = installSurroundWorklet(child, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+    audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+    audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+    const context = contexts[0], source = context.sources[0]; context.currentTime = 10.2;
+    const oldLayout = source.connections.find(node => node.channelCount === 6);
+    release(); await flushModule(); context.currentTime = 10.202; context.state = state;
+    await new Promise(resolve => setTimeout(resolve, 15));
+    assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
+    assert.equal(audio.getSurroundProcessing().reason, 'transition');
+    assert.equal(audio.getMode(), 'surround');
+    context.state = 'running'; context.currentTime = 10.25;
+    await flushModule(); assert.equal(nodes.length, 0, 'resuming the clock is not an automatic retry');
+    await audio.start(); await flushModule(); context.currentTime = 10.27;
+    await new Promise(resolve => setTimeout(resolve, 15));
+    assert.equal(nodes.length, 1, 'a later explicit start may prepare safely');
+    assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+  });
 });
 
 test('stop during an audible attach fade prevents late processor attachment', async t => {
@@ -1283,4 +1353,53 @@ test('pending module follows the new source generation without attaching the ret
   assert.deepEqual(first.connections, []);
   assert.ok(contexts[0].sources[1].connections.includes(nodes[0]));
   assert.equal(contexts.length, 1);
+});
+
+test('a mode change before module resolution cannot bypass the still-audible 120ms envelope', async t => {
+  const { audio, contexts } = setup(t);
+  let release;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const context = contexts[0], source = context.sources[0];
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  const mode = context.gains.find(node => node.gain.events.at(-1)?.[0] === 'ramp' && node.gain.events.at(-1)?.[1] === 1);
+  context.currentTime = 10.2; audio.setMode('stereo'); context.currentTime = 10.202;
+  assert.ok(automationAt(mode.gain, context.currentTime) > .98, 'the retired surround branch is still audible');
+  const automation = [...mode.gain.events];
+  release(); await flushModule();
+  assert.equal(nodes.length, 0, 'changed mode flags do not prove silence at preparation entry');
+  assert.ok(source.connections.includes(oldLayout));
+  assert.deepEqual(mode.gain.events, automation, 'cancellation preserves the requested mode envelope');
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  context.currentTime = 10.4;
+  assert.equal(automationAt(mode.gain, context.currentTime), 0);
+  await audio.start(); await flushModule();
+  assert.equal(nodes.length, 1, 'an explicit start can attach immediately once the actual mode fade has ended');
+  assert.equal(audio.getMode(), 'stereo'); assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+test('mute before module resolution waits for proven master silence instead of trusting the disabled flag', async t => {
+  const { audio, contexts } = setup(t);
+  let release;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const context = contexts[0], source = context.sources[0], master = context.gains[0];
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  context.currentTime = 10.2; audio.setEnabled(false); context.currentTime = 10.202;
+  assert.ok(automationAt(master.gain, context.currentTime) > .5, 'master remains audible 2ms into its 80ms mute fade');
+  const automation = [...master.gain.events];
+  release(); await flushModule();
+  assert.equal(nodes.length, 0, 'the disabled flag cannot permit an immediate audible splice');
+  assert.ok(source.connections.includes(oldLayout));
+  assert.deepEqual(master.gain.events, automation);
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  await flushModule(); assert.equal(nodes.length, 0, 'no polling or automatic retry is introduced');
+  context.currentTime = 10.3;
+  assert.equal(automationAt(master.gain, context.currentTime), 0);
+  await audio.start(); await flushModule();
+  assert.equal(nodes.length, 1, 'completed master mute permits a safe immediate explicit preparation');
+  assert.deepEqual(master.gain.events, automation);
+  assert.equal(audio.getMode(), 'surround'); assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
 });

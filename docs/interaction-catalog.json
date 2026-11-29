@@ -444,7 +444,7 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "c891efec6a96a2f222734561e0b5c4973d25b34f66f4a5c4e7651668c1c01565"
+      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
     }
   ],
   "sourceDefinitions": [
@@ -510,7 +510,7 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "c891efec6a96a2f222734561e0b5c4973d25b34f66f4a5c4e7651668c1c01565"
+      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
     }
   ],
   "operations": [

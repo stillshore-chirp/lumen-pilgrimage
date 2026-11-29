@@ -232,6 +232,7 @@ export class MonitorView {
     const source = mode === 'television' ? this.theater?.screen : this.screen.group;
     this.audio.update(this.viewer, source ?? this.screen.group);
     this.audio.setMode(mode);
+    if (mode === 'surround') this.audio.retrySurround();
     this.normalizeAudioMode();
     this.syncSharedAudio();
     this.notify();

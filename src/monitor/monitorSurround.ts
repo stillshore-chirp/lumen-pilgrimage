@@ -4,13 +4,18 @@ import { MONITOR_SURROUND_PROCESSOR_SOURCE } from './monitorSurroundProcessor.ts
 export interface MonitorSurroundState {
   readonly phase: 'pending' | 'ready' | 'fallback';
   readonly inputChannels: number | null;
-  readonly reason?: 'unsupported' | 'module' | 'processor';
+  readonly reason?: 'unsupported' | 'module' | 'processor' | 'transition';
 }
 
 export interface MonitorSurroundLegacy {
   readonly layout: GainNode;
   readonly splitter: ChannelSplitterNode;
   readonly lowpass: BiquadFilterNode;
+}
+
+export interface MonitorSurroundAttach {
+  valid(): boolean;
+  finish(): void;
 }
 
 export interface MonitorSurroundRouting {
@@ -60,7 +65,7 @@ function createLegacy(context: AudioContext, source: AudioNode, outputs: readonl
 /** Own only channel processing. The world retains spatialization and the caller its media and levels. */
 export function createMonitorSurroundRouting(context: AudioContext, source: AudioNode,
   outputs: readonly AudioNode[], initial: MonitorSurroundLegacy, onUnavailable: () => void = () => {},
-  beforeAttach: (signal: AbortSignal) => Promise<() => void> = () => Promise.resolve(() => {})): MonitorSurroundRouting {
+  beforeAttach: (signal: AbortSignal) => Promise<MonitorSurroundAttach | null> = () => Promise.resolve({ valid: () => true, finish: () => {} })): MonitorSurroundRouting {
   let legacy: MonitorSurroundLegacy | null = initial;
   let node: AudioWorkletNode | null = null;
   let splitter: ChannelSplitterNode | null = null;
@@ -98,8 +103,13 @@ export function createMonitorSurroundRouting(context: AudioContext, source: Audi
     state = { phase: 'pending', inputChannels: null };
     void loadModule(context).then(async () => {
       if (!active()) return;
-      const restore = await beforeAttach(lifetime.signal);
-      if (!active()) { restore(); return; }
+      const ticket = await beforeAttach(lifetime.signal);
+      if (!active()) { ticket?.finish(); return; }
+      if (!ticket || !ticket.valid()) {
+        ticket?.finish();
+        state = { phase: 'fallback', inputChannels: null, reason: 'transition' };
+        return;
+      }
       let created: AudioWorkletNode | null = null;
       let split: ChannelSplitterNode | null = null;
       try {
@@ -129,7 +139,7 @@ export function createMonitorSurroundRouting(context: AudioContext, source: Audi
           created.port.postMessage({ type: 'dispose' }); created.port.close(); created.disconnect(); split?.disconnect();
         }
         fallback('module');
-      } finally { restore(); }
+      } finally { ticket.finish(); }
     }).catch(() => { if (!disposed) fallback('module'); }).finally(() => { preparing = false; });
   };
   retry();
@@ -144,6 +154,7 @@ export function createMonitorSurroundRouting(context: AudioContext, source: Audi
 export function describeMonitorSurround(state: MonitorSurroundState | null): string {
   if (!state) return '自動拡張なし。現在のスピーカー配線で再生します。';
   if (state.phase === 'pending') return '自動拡張を準備しています。準備中は元のスピーカー配線で再生します。';
+  if (state.reason === 'transition') return '自動拡張への切替を保留しました。音響を選び直すか、音声を開始すると再試行します。';
   if (state.phase === 'fallback') return '自動拡張なし。この環境では元のスピーカー配線で再生します。';
   if (state.reason === 'unsupported') return 'この入力形式は自動拡張の対象外です。元の6出力の配線規則で再生します。';
   if (state.inputChannels === 1) return 'モノラル音声を前方中心に再生し、弱い拡散と低域を各スピーカーへ送ります。';

@@ -261,11 +261,15 @@ mono/stereoの生成低域と元6chのLFEは出力index3を排他的に使い、
 
 mono/stereoだけ、生成低域を含む全6feedへ共通gainのsample-peak保護を掛け、上限を−1dBFSとします。下降は即時、回復は50ms、先読みはありません。これは空間内で合成した耳元のtrue peak保証ではありません。形式・source変更時はfilterと遅延履歴を消去し、新形式を最大5msで立ち上げます。元6chもこの短い切替過渡と、その後の定常identityを分けて扱い、旧形式のtailを混ぜません。80Hz、拡散gain、遅延、保護の時定数はこの設備用の工学的な設計値であり、規格の一律推奨値や実聴品質の保証ではありません。
 
-AudioContextの生成・resumeは音声を開始する利用者操作から先に呼び、module準備で操作の有効性を失わせません。moduleはcontext単位で共有し、準備中の停止、track交換、ワールド移動後に遅れて完了しても、現在のgraph世代と一致しなければ接続しません。音量やmodeの変更でsource、context、共有trackを作り直さず、解放は所有するnode・port・履歴に限定します。Worklet非対応、load失敗、processor異常では従来のnative-node経路を維持し、「自動拡張なし」と従来再生の継続を表示します。その縮退ではmonoはC、stereoはL/Rへ入り、元6chは従来配分を保ちます。失敗したmoduleは明示的に音声を開始したときだけ再試行し、自動で繰り返しません。
+AudioContextの生成・resumeは音声を開始する利用者操作から先に呼び、module準備で操作の有効性を失わせません。moduleはcontext単位で共有し、準備中の停止、track交換、ワールド移動後に遅れて完了しても、現在のgraph世代と一致しなければ接続しません。音量やmodeの変更でsource、context、共有trackを作り直さず、解放は所有するnode・port・履歴に限定します。Worklet非対応、load失敗、processor異常では従来のnative-node経路を維持し、「自動拡張なし」と従来再生の継続を表示します。その縮退ではmonoはC、stereoはL/Rへ入り、元6chは従来配分を保ちます。再試行は「リビングの5.1chスピーカー」を明示的に選び直すか、音声を開始したときに行い、tick・modeの自動正規化・contextのresumeだけでは繰り返しません。
 
-`getSurroundProcessing()` は実効状態の `phase`（pending/ready/fallback）、`inputChannels`（未確認はnull）、任意の `reason`（unsupported/module/processor）を返します。設備の利用可否とは区別し、`getSurroundDetail()` の説明を既存の音声詳細欄へ反映します。形式を含む状態の変化時だけ通知し、同じ入力数の連続報告では通知を増やしません。[処理と縮退](../src/monitor/monitorSurround.ts) · [共有音声の所有](../src/monitor/monitorAudio.ts)
+`getSurroundProcessing()` は実効状態の `phase`（pending/ready/fallback）、`inputChannels`（未確認はnull）、任意の `reason`（unsupported/module/processor/transition）を返します。設備の利用可否とは区別し、音声オンかつsurround選択時だけ `getSurroundDetail()` の説明を既存の音声詳細欄へ反映します。stereo選択中や音声オフでは現在のmode・音声状態を表示し、非選択のsurroundの保留理由を常時表示するものではありません。形式を含む状態の変化時だけ通知し、同じ入力数の連続報告では通知を増やしません。[処理と縮退](../src/monitor/monitorSurround.ts) · [共有音声の所有](../src/monitor/monitorAudio.ts)
 
-準備が遅れて再生中にWorkletへ切り替える場合は、surround音量を5msで下げ、8msのwall timer後に同じ所有者の生存を確認して枝を交換し、5msで現在の音量へ戻します。位相の異なる旧配線とLR4経路を並列にcrossfadeしません。停止・交換時はAbortSignalで待機timerを取り消します。8msはtimerへの指定であり、実際のwall時間や無音区間の上限保証ではありません。[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
+即時に交換できる静音状態は、mode音量またはmasterの予約targetが0で、audio currentTimeがそのfade終端へ到達した場合に限り、交換直前のticketでも再確認します。mode非選択・音声オフというフラグだけでは、まだ進行中の音量遷移の静音を証明しません。静音を確認できず、専用fadeを準備できる再生状態でもなければ交換を保留し、旧枝と利用者の予約を維持します。
+
+準備が遅れて音の出ているsurround枝をWorkletへ切り替える場合は、音場出力→mode音量→切替専用Gain（通常1）→masterの順にし、専用Gainだけを5msで下げます。利用者のmode切替の音量遷移とは独立に所有します。8ms指定のwall timerは再確認を起こすためだけに使い、交換直前に同じ生存中の枝・surround選択・contextのrunning状態、予約した専用automationのversion、audio currentTimeがfade終端へ達したことをticketで確認します。成立したときだけ枝を交換し、専用Gainを5msで戻します。位相の異なる旧配線とLR4経路を並列にcrossfadeしません。
+
+待機中のmode変更、時計未進行、suspended/interruptedなどで確認が成立しなければ、旧枝を保持して所有する専用Gainだけを復帰させます。利用者のmode音量を上書きせず、無期限には待ちません。状態は `fallback`・`reason='transition'`・入力数nullとして切替保留と再試行方法を表示します。停止・source/ワールド交換時はAbortSignalで待機timerとticketを退役します。8msは実際のwall時間や無音区間の上限保証ではなく、[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
 
 rendererへ実6chが届いたときの保持と、共有元OSからの5.1伝送は別の契約です。[単一Opus stream](https://www.rfc-editor.org/rfc/rfc6716.html#section-2.1.2)はmono/stereoで、標準の[Opus RTP payload](https://www.rfc-editor.org/rfc/rfc7587.html#section-7)の `opus/48000/2` は独立6chを表しません。送信前・codec・受信PCMを確認せず、元OSの5.1が全行程で保存されたとは案内しません。上流で失われた独立チャンネルをupmixで復元するものではありません。直接出力、性能、聴感と伝送の確認は[検証手順](verification.md#住戸の6スピーカー音声処理)へ分けます。
 
