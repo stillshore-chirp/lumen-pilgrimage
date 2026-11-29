@@ -2606,6 +2606,31 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     const startVR = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
     const vrStatus = (await xrStatus(page));
     const canvas = page.locator('.coast-view');
+    await canvas.evaluate(canvas => {
+      const probe = window.pcvrMovement = { phase: 'admission', admission: [], frames: [], inputs: [], before: null, after: null };
+      canvas.addEventListener('lumen-xr-frame-observation', event => {
+        if (event.detail.phase !== 'after' || !['admission', 'movement'].includes(probe.phase)) return;
+        const fixture = window.xrFixture, observedHand = fixture.ui?.handheld;
+        const handCoherent = Boolean(observedHand && Number.isSafeInteger(observedHand.frameId)
+          && observedHand.frameId === event.detail.frameId && observedHand.sessionEpoch === event.detail.sessionEpoch
+          && observedHand.inputEpoch === event.detail.inputEpoch);
+        const hand = handCoherent ? observedHand : null;
+        const sources = fixture.session.inputSources.map(source => ({ side: source.handedness,
+          axes: source.gamepad?.axes.slice(), neutral: source.gamepad?.axes.every(value => value === 0)
+            && source.gamepad?.buttons.every(button => !button.pressed && button.value === 0),
+          rayTracked: source.targetRaySpace?.tracked !== false, gripTracked: source.gripSpace?.tracked !== false }));
+        const row = { observedAt: performance.now(), frameId: event.detail.frameId, fixtureFrames: fixture.frames,
+          sessionEpoch: event.detail.sessionEpoch, inputEpoch: event.detail.inputEpoch, handCoherent, handSource: 'current fixture.ui update, never previous panel mainDraw', poseEpoch: hand?.poseEpoch ?? null,
+          sceneInputReady: event.detail.sceneInputReady, menuOpen: event.detail.open,
+          dialogOpen: Boolean(document.querySelector('dialog[open]')), rearming: hand?.rearming ?? null,
+          menuHand: hand?.menuHand ?? null, sources,
+          eyes: [0, 320].map(key => { const eye = fixture.eyePoses[key];
+            return eye ? { x: eye.x, y: eye.y, z: eye.z, yaw: eye.yaw } : null; }),
+          xrRafTimestamp: null, clockScope: 'observedAt is main-render completion wall time; actual XR callback timestamp/integration dt not exposed here' };
+        const rows = probe.phase === 'admission' ? probe.admission : probe.frames;
+        rows.push(row); if (rows.length > 64) rows.shift();
+      });
+    });
     await recheck.waitFor();
     assert.match(await vrStatus.innerText(), /Meta Horizon Link.*OpenXR/);
     assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -2658,12 +2683,38 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
       await change({ side, button: index, pressed: true });
       await change({ side, button: index, pressed: false });
     };
-    const firstZ = await page.evaluate(() => window.xrFixture.eyePoses[0].z);
+    await page.waitForFunction(() => {
+      const rows = window.pcvrMovement.admission.slice(-2);
+      return rows.length === 2 && rows[0].frameId !== rows[1].frameId && rows[0].sessionEpoch === rows[1].sessionEpoch
+        && rows[0].inputEpoch === rows[1].inputEpoch && rows[0].poseEpoch === rows[1].poseEpoch
+        && rows.every(row => row.handCoherent && row.sceneInputReady && !row.menuOpen
+          && !row.dialogOpen && row.rearming === false && row.menuHand === 'left'
+          && row.sources.length === 2 && row.sources.every(source => source.neutral && source.rayTracked && source.gripTracked));
+    });
+    const firstZ = await page.evaluate(() => {
+      const fixture = window.xrFixture, probe = window.pcvrMovement, address = new URL(location.href);
+      probe.before = { at: performance.now(), firstZ: fixture.eyePoses[0].z, admittedFrames: structuredClone(probe.admission.slice(-2)),
+        route: { vr: address.searchParams.get('vr'), world: address.searchParams.get('world'), place: address.searchParams.get('place'), time: address.searchParams.get('time') } };
+      probe.phase = 'movement';
+      fixture.observeInput(row => { if (probe.phase === 'movement' && probe.inputs.length < 32) probe.inputs.push(row); });
+      return probe.before.firstZ;
+    });
     await change({ side: 'left', axes: [0, -1], frames: 8 });
     await change({ side: 'left', axes: [0, 0] });
+    await page.evaluate(() => {
+      const probe = window.pcvrMovement;
+      probe.after = { at: performance.now(), z: window.xrFixture.eyePoses[0].z,
+        deltaZ: window.xrFixture.eyePoses[0].z - probe.before.firstZ };
+      probe.phase = 'completed-movement';
+    });
     assert.ok(await page.evaluate(() => window.xrFixture.eyePoses[0].z) < firstZ - .1);
     await press('left', 5);
+    await prepareSimulatedXRMenu(page);
+    await openXRHome(page);
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
+    await selectXRTarget(page, 'ui.close');
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.sceneInputReady && !window.xrFixture.ui.open
+      && window.xrFixture.ui.handheld.rearming === false);
     await press('left', 5);
     await prepareSimulatedXRMenu(page);
     await openXRHome(page);
@@ -2694,6 +2745,8 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     assert.equal(await canvas.evaluate(view => view === window.pcViewerCanvas), true);
     assert.deepEqual(errors, []);
   } finally {
+    const observation = await page.evaluate(() => window.pcvrMovement ?? null).catch(() => null);
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-pcvr-movement.json'), JSON.stringify(observation));
     await page.close();
   }
 });
