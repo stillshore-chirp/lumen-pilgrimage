@@ -3439,7 +3439,47 @@ test('native residence upmix preserves discrete six channels and measured stereo
     await sourceServer.listen();
     page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${sourceServer.httpServer.address().port}/@vite/client`);
-    result = await page.evaluate(async () => {
+    // Fixed same-scene linear prediction c4095396; diagnostic tolerances are not listening evidence.
+    // tone row: frequencyHz, predicted summed/left/right dB, preserved first-run summed dB.
+    const tonePredictions = [
+      { pose: [19.99,1.65,-3.06,0], tones: [
+        [31,-1.1287859191374852,-1.1421113198121777,-1.1136594275034435,-5.760378316703024],
+        [47,-1.0377076207349218,-1.0583484494200914,-1.0154423944273885,-5.1592205361005625],
+        [73,-0.7407957195016214,-0.7859226205280888,-0.7025585335169627,-3.4539246261504757],
+        [101,-0.4803503683650435,-0.5007520921718583,-0.4577413232066586,-2.1882932055620476],
+        [503,-1.3760263171601694,-1.3734542364205315,-1.3786988427395905,-11.43566101033745],
+        [733,-0.8949862754675675,-0.8598209571563752,-0.9431724819664176,-4.626205838598012],
+        [1091,1.0282067379964013,1.602352924043691,0.8103969431098004,4.498425081354695],
+        [1601,-0.5557946648816077,0.17210292260233595,-2.471018409936869,1.4428347527465295],
+        [2347,-0.31102097822079505,-0.6065726795445635,1.1266884342560708,-0.5652396699277081],
+        [3169,-0.5283723120910959,-0.4450987522280979,-0.5689804816274642,-2.8103574533713775],
+      ] },
+      { pose: [18.8,1.65,-3.06,0], tones: [
+        [31,-1.190108665528964,-1.200217302649712,-1.1803804316628752,-6.016179571869841],
+        [47,-1.051283077741609,-1.0852423540954463,-1.02194951191244,-4.9171802329404874],
+        [73,-0.6203756134350816,-0.7826341789405832,-0.5131087663267528,-2.5272599576335164],
+        [101,-0.07655555001120767,-0.2369741682864459,0.053563656099608885,0.03578728625926511],
+        [503,-1.2262751265765603,-1.093034168542471,-1.8298284236755522,-7.919457245376224],
+        [733,-0.08025097247522245,-0.23920481396913604,0.5003966437431996,-0.08504540940709981],
+        [1091,0.21990168674763835,-0.1736134576445127,0.38531607474360674,1.5135442547626363],
+        [1601,-0.7308864823943018,-0.8421685893149745,-0.29434707758227785,-1.2589571804265072],
+        [2347,-0.33594093005723824,-0.5162215068629118,-0.2642763795149704,-1.4240024733317123],
+        [3169,-0.6106413741572028,-0.8820310661919932,-0.5084558820675216,-3.035614008731449],
+      ] },
+      { pose: [21.1,1.65,-2,1.5707963267948966], tones: [
+        [31,-0.9542631021817362,-0.7668017747819361,-1.0952695399480192,-4.426796921713356],
+        [47,-0.8371392786329173,-0.6163409806165129,-0.9856192717976431,-3.6508995371141193],
+        [73,-0.5358892875763236,-0.4311157452075382,-0.5901816237053276,-2.112796752052321],
+        [101,-0.16232214389820251,-0.21386306015579615,-0.1158804710857784,-0.4335890104269333],
+        [503,-0.518727309407961,-0.6458812198252537,-0.11421099293893004,0.1969511499774047],
+        [733,-1.1213364937867227,-0.8408017612086831,-1.1577214922378098,-7.912635475166407],
+        [1091,-0.41289321184493843,-0.26261653824128306,-0.4699757525679287,-1.890253251377677],
+        [1601,-0.15197453995502663,0.19975708471064055,-0.9659789419646302,1.3632856321615252],
+        [2347,0.5417283579501687,-0.2698816955240434,1.704762664933686,3.0465633752115737],
+        [3169,-1.0232276564353389,-0.28954566097239,-1.0321169829166004,-6.622197642624442],
+      ] },
+    ];
+    result = await page.evaluate(async tonePredictions => {
       const { MONITOR_SURROUND_PROCESSOR_SOURCE, MONITOR_SURROUND_KERNEL_SOURCE } =
         await import('/src/monitor/monitorSurroundProcessor.ts');
       const level = 10 ** (-12 / 20);
@@ -3476,7 +3516,7 @@ test('native residence upmix preserves discrete six channels and measured stereo
           input.connect(first).connect(second).connect(merger, 0, channel);
         }
       }
-      async function render(rate, kind, channel = 0, frequency = 1000) {
+      async function render(rate, kind, channel = 0, frequency = 1000, sourceLevel = level) {
         const count = kind === 'six' ? 6 : kind === 'mono' ? 1 : 2;
         const frames = Math.round(rate * 2.1);
         const context = new OfflineAudioContext(8, frames, rate);
@@ -3484,9 +3524,9 @@ test('native residence upmix preserves discrete six channels and measured stereo
         const buffer = context.createBuffer(count, frames, rate);
         for (let frame = 0; frame < frames; frame++) {
           const time = frame / rate;
-          const tone = level * Math.sin(2 * Math.PI * frequency * time);
-          const right = kind === 'quadrature' ? level * Math.cos(2 * Math.PI * frequency * time)
-            : kind === 'ambience' ? level * (.6 * Math.sin(2 * Math.PI * 733 * time) + .4 * Math.sin(2 * Math.PI * 1277 * time)) : tone;
+          const tone = sourceLevel * Math.sin(2 * Math.PI * frequency * time);
+          const right = kind === 'quadrature' ? sourceLevel * Math.cos(2 * Math.PI * frequency * time)
+            : kind === 'ambience' ? sourceLevel * (.6 * Math.sin(2 * Math.PI * 733 * time) + .4 * Math.sin(2 * Math.PI * 1277 * time)) : tone;
           for (let c = 0; c < count; c++) buffer.getChannelData(c)[frame] = kind === 'silence' ? 0
             : kind === 'six' ? c === channel ? tone : 0
             : kind === 'hard-left' ? c === 0 ? tone : 0
@@ -3518,7 +3558,7 @@ test('native residence upmix preserves discrete six channels and measured stereo
         const outputs = Array.from({ length: 6 }, (_, c) => rendered.getChannelData(c).slice(start, end));
         const refs = [6, 7].map(c => rendered.getChannelData(c).slice(start, end));
         const original = buffer.getChannelData(kind === 'hard-right' ? 1 : channel < count ? channel : 0).slice(start, end);
-        const metrics = { rate, kind, channel, frequency, frames: end - start,
+        const metrics = { rate, kind, channel, frequency, sourceSamplePeak: sourceLevel, frames: end - start,
           peaks: outputs.map(peak), rms: outputs.map(rms), finite: outputs.every(data => data.every(Number.isFinite)),
           rearRSSDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(outputs[2])),
           centerVsInputDb: dbRatio(energy(outputs[2]), energy(original)),
@@ -3551,8 +3591,10 @@ test('native residence upmix preserves discrete six channels and measured stereo
         }
         for (let channel = 0; channel < 6; channel++) rows.push(await render(rate, 'six', channel, channel === 3 ? 80 : 1000));
         for (const frequency of [20, 80, 160]) rows.push(await render(rate, 'dualmono', 0, frequency));
+        rows.push(await render(rate, 'mono', 0, 80));
         rows.push(await render(rate, 'antiphase', 0, 20));
       }
+      const stressRows = [await render(48000, 'dualmono', 0, 1000, 1), await render(48000, 'ambience', 0, 1000, 1)];
       // Cumulative counters are measured over the same production kernel's exact steady sampleframe window.
       // These are browser-main execution statistics, not render-thread CPU measurements.
       const Kernel = new Function(`${MONITOR_SURROUND_KERNEL_SOURCE}; return MonitorSurroundKernel;`)();
@@ -3614,111 +3656,306 @@ test('native residence upmix preserves discrete six channels and measured stereo
       const { createResidenceMaterials } = await import('/src/coast/world/residence/residenceMaterials.ts');
       const { addResidenceTheater } = await import('/src/coast/world/residence/residenceTheater.ts');
       const { createResidenceMonitorPlaybackFactory } = await import('/src/coast/world/residence/residenceMonitorAudio.ts');
+      const complexAmplitude = (values, frequency, rate) => {
+        let real = 0, imaginary = 0;
+        for (let frame = 0; frame < values.length; frame++) {
+          const angle = 2 * Math.PI * frequency * frame / rate;
+          real += values[frame] * Math.cos(angle); imaginary -= values[frame] * Math.sin(angle);
+        }
+        return { real: 2 * real / values.length, imaginary: 2 * imaginary / values.length };
+      };
+      const complexPower = value => value.real ** 2 + value.imaginary ** 2;
+      const roomLowTones = [[31, 47, 73, 101], [37, 59, 83, 113]];
+      const roomMidTones = [[503, 733, 1091, 1601, 2347, 3169], [557, 811, 1237, 1873, 2659, 3529]];
+      const roomSignal = (time, independent = 0, quadrature = false) => {
+        const wave = quadrature ? Math.cos : Math.sin;
+        return roomLowTones[independent].reduce((sum, hz) => sum + .075 * wave(2 * Math.PI * hz * time), 0)
+          + roomMidTones[independent].reduce((sum, hz) => sum + .7 / 6 * wave(2 * Math.PI * hz * time), 0);
+      };
+      const makeRoomSource = (context, seconds, channels = 2) => {
+        const source = context.createBufferSource(); source.buffer = context.createBuffer(channels, Math.round(context.sampleRate * seconds), context.sampleRate);
+        for (let channel = 0; channel < channels; channel++) {
+          const data = source.buffer.getChannelData(channel);
+          for (let frame = 0; frame < data.length; frame++) data[frame] = roomSignal(frame / context.sampleRate);
+        }
+        const maximum = peak(source.buffer.getChannelData(0));
+        for (let channel = 0; channel < channels; channel++) {
+          const data = source.buffer.getChannelData(channel); for (let frame = 0; frame < data.length; frame++) data[frame] *= level / maximum;
+        }
+        return source;
+      };
       const materials = createResidenceMaterials(), furniture = new FurnitureModel();
       const theater = addResidenceTheater(furniture, materials);
       furniture.finish();
       const renderer = [], roomComparisons = [];
+      let branchIntervention, temporal;
+      const makeRoomPlayback = (context, destination, pose) => {
+        const listener = new PerspectiveCamera(); listener.position.set(...pose.slice(0, 3)); listener.rotation.y = pose[3];
+        context.listener.positionX.value = pose[0]; context.listener.positionY.value = pose[1]; context.listener.positionZ.value = pose[2];
+        context.listener.forwardX.value = -Math.sin(pose[3]); context.listener.forwardY.value = 0; context.listener.forwardZ.value = -Math.cos(pose[3]);
+        const factory = createResidenceMonitorPlaybackFactory({ doorOpenness: () => 1, balconyDoor: () => 0 });
+        const emitters = theater.speakers.map((object, channel) => ({ id: ['L', 'R', 'C', 'LFE', 'SL', 'SR'][channel], object,
+          band: channel === 3 ? 'lfe' : 'fullrange' }));
+        const playback = factory(context, destination, emitters);
+        playback.setQuality('high'); playback.update(listener); return playback;
+      };
+      async function renderCentralBranches() {
+        const rate = 48000, context = new OfflineAudioContext(10, Math.round(rate * 2.1), rate);
+        const source = makeRoomSource(context, 2.1), node = await prepare(context);
+        const split = context.createChannelSplitter(6), merger = context.createChannelMerger(10);
+        merger.channelInterpretation = 'discrete'; source.connect(node).connect(split);
+        const names = ['full', 'front', 'center', 'sub'];
+        const playbacks = names.map((name, branch) => {
+          const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
+          const ears = context.createChannelSplitter(2); destination.connect(ears);
+          for (let ear = 0; ear < 2; ear++) ears.connect(merger, ear, branch * 2 + ear);
+          const playback = makeRoomPlayback(context, destination, [19.99, 1.65, -3.06, 0]);
+          for (let channel = 0; channel < 6; channel++) {
+            if (name === 'full' || name === 'front' && channel < 2 || name === 'center' && channel === 2 || name === 'sub' && channel === 3) {
+              split.connect(playback.inputs[channel], channel);
+            }
+          }
+          return playback;
+        });
+        split.connect(merger, 2, 8); split.connect(merger, 3, 9);
+        merger.connect(context.destination); source.start();
+        const buffer = await context.startRendering();
+        const channels = Array.from({ length: 10 }, (_, channel) => buffer.getChannelData(channel).slice(rate, 2 * rate));
+        const parts = Object.fromEntries(names.map((name, branch) => [name, [channels[branch * 2], channels[branch * 2 + 1]]]));
+        const reconstructed = [0, 1].map(ear => parts.front[ear].map((value, frame) => value + parts.center[ear][frame] + parts.sub[ear][frame]));
+        const tones = [...roomLowTones[0], ...roomMidTones[0]].map(frequency => {
+          const values = Object.fromEntries(names.map(name => [name, parts[name].map(data => complexAmplitude(data, frequency, rate))]));
+          const cross = (a, b) => 2 * (a.real * b.real + a.imaginary * b.imaginary);
+          return { frequency, branches: values, crossPower: [0, 1].map(ear => ({
+            frontCenter: cross(values.front[ear], values.center[ear]), frontSub: cross(values.front[ear], values.sub[ear]),
+            centerSub: cross(values.center[ear], values.sub[ear]) })) };
+        });
+        const result = { sourceChannels: 2, pose: [19.99, 1.65, -3.06, 0], sampleRate: rate, window: [1, 2],
+          roles: names.map(name => ({ name, rms: parts[name].map(rms), peak: parts[name].map(peak), finite: parts[name].every(data => data.every(Number.isFinite)) })),
+          stemRms: { center: rms(channels[8]), redirectedBass: rms(channels[9]) },
+          reconstructionRms: reconstructed.map((data, ear) => difference(data, parts.full[ear])), tones,
+          waveform: { encoding: 'base64-native-Float32', littleEndian: new Uint8Array(new Uint32Array([1]).buffer)[0] === 1,
+            sampleRate: rate, framesPerChannel: rate, labels: [...names.flatMap(name => [name + '-left', name + '-right']), 'center-stem', 'bass-stem'], channels: channels.map(encodePCM) },
+          scope: 'Actual selective connections from one production worklet into four copies of the same room factory; no saved-PCM counterfactual or replacement of the live app' };
+        playbacks.forEach(playback => playback.dispose()); node.port.close(); node.disconnect(); source.disconnect(); split.disconnect();
+        return result;
+      }
+      async function renderCoherence() {
+        const rate = 48000, frames = rate * 8, context = new OfflineAudioContext(31, frames, rate);
+        const source = context.createBufferSource(); source.buffer = context.createBuffer(2, frames, rate);
+        const stages = ['dualmono', 'quadrature', 'independent', 'hard-left', 'dualmono'];
+        const changeTimes = [2, 3.5, 5, 6.5];
+        const tables = stages.map(name => {
+          const pair = [0, 1].map(channel => Float32Array.from({ length: rate }, (_, frame) =>
+            name === 'hard-left' && channel === 1 ? 0 : roomSignal(frame / rate, name === 'independent' ? channel : 0, name === 'quadrature' && channel === 1)));
+          const maximum = Math.max(...pair.map(peak));
+          pair.forEach(data => { for (let frame = 0; frame < data.length; frame++) data[frame] *= level / maximum; }); return pair;
+        });
+        for (let frame = 0; frame < frames; frame++) {
+          const time = frame / rate; let stage = 0;
+          while (stage < changeTimes.length && time >= changeTimes[stage]) stage++;
+          const transitionStart = stage ? changeTimes[stage - 1] : -1;
+          const fraction = stage && time < transitionStart + .1 ? (time - transitionStart) / .1 : 1;
+          const weight = .5 - .5 * Math.cos(Math.PI * fraction);
+          for (let channel = 0; channel < 2; channel++) {
+            const next = tables[stage][channel][frame % rate], previous = tables[Math.max(0, stage - 1)][channel][frame % rate];
+            source.buffer.getChannelData(channel)[frame] = stage && fraction < 1 ? previous * (1 - weight) + next * weight : next;
+          }
+        }
+        const node = await prepare(context), split = context.createChannelSplitter(6), sourceSplit = context.createChannelSplitter(2);
+        const merger = context.createChannelMerger(31); merger.channelInterpretation = 'discrete';
+        source.connect(node).connect(split); source.connect(sourceSplit);
+        const wire = (from, output, slot) => {
+          const mono = context.createGain(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'discrete';
+          from.connect(mono, output); mono.connect(merger, 0, slot);
+          for (const [offset, low, high] of [[8, 20, 125], [16, 125, 4000]]) mono
+            .connect(filter(context, 'highpass', low, -3.010299956639812))
+            .connect(filter(context, 'lowpass', high, -3.010299956639812)).connect(merger, 0, offset + slot);
+        };
+        wire(sourceSplit, 0, 0); wire(sourceSplit, 1, 1); wire(split, 2, 2); wire(split, 3, 3);
+        const playbacks = [0, 1].map(branch => {
+          const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
+          const ears = context.createChannelSplitter(2); destination.connect(ears);
+          for (let ear = 0; ear < 2; ear++) wire(ears, ear, 4 + branch * 2 + ear);
+          return makeRoomPlayback(context, destination, [19.99, 1.65, -3.06, 0]);
+        });
+        for (let channel = 0; channel < 6; channel++) split.connect(playbacks[0].inputs[channel], channel);
+        const legacy = context.createGain(); legacy.channelCount = 6; legacy.channelCountMode = 'explicit'; legacy.channelInterpretation = 'speakers';
+        const legacySplit = context.createChannelSplitter(6), oldLfe = filter(context, 'lowpass', 120, Math.SQRT1_2);
+        source.connect(legacy).connect(legacySplit);
+        for (let channel = 0; channel < 6; channel++) {
+          if (channel === 3) legacySplit.connect(oldLfe, channel).connect(playbacks[1].inputs[channel]);
+          else legacySplit.connect(playbacks[1].inputs[channel], channel);
+        }
+        const monoSources = [0, 1].map(channel => {
+          const mono = context.createGain(); mono.channelCount = 1; mono.channelCountMode = 'explicit';
+          sourceSplit.connect(mono, channel); referenceFold(context, mono, merger, 24 + channel); return mono;
+        });
+        split.connect(merger, 0, 26); split.connect(merger, 1, 27); split.connect(merger, 4, 28); split.connect(merger, 5, 29);
+        const mid = context.createGain(); mid.channelCount = 1; mid.channelCountMode = 'explicit';
+        monoSources.forEach(input => { const half = context.createGain(); half.gain.value = .5; input.connect(half).connect(mid); });
+        const quarter = context.createGain(); quarter.gain.value = .25;
+        mid.connect(filter(context, 'lowpass', 80, -3.010299956639812))
+          .connect(filter(context, 'lowpass', 80, -3.010299956639812)).connect(quarter).connect(merger, 0, 30);
+        merger.connect(context.destination); source.start();
+        const buffer = await context.startRendering();
+        const data = Array.from({ length: 31 }, (_, channel) => buffer.getChannelData(channel));
+        const windows = [{ kind: 'steady', stage: 'dualmono-initial', start: 1, end: 2 }];
+        changeTimes.forEach((time, index) => {
+          windows.push({ kind: 'transition', stage: stages[index] + '-to-' + stages[index + 1], start: time, end: time + .25 });
+          windows.push({ kind: 'steady', stage: stages[index + 1], start: time + .5, end: time + 1.5 });
+        });
+        const envelopes = [];
+        const powerWindow = (channels, first, end) => channels.reduce((total, channel) => total + energy(data[channel].subarray(first, end)), 0);
+        for (const [band, offset] of [['low20to125', 8], ['mid125to4000', 16]]) {
+          for (let first = rate; first + rate * .1 <= frames; first += rate * .02) {
+            const end = first + rate * .1, reference = powerWindow([offset + 6, offset + 7], first, end);
+            const candidate = powerWindow([offset + 4, offset + 5], first, end), legacyRms = Math.sqrt(reference / (2 * (end - first)));
+            envelopes.push({ band, firstFrame: first, endFrame: end, legacyRms,
+              sourceRms: Math.sqrt(powerWindow([offset, offset + 1], first, end) / (2 * (end - first))),
+              centerRms: Math.sqrt(powerWindow([offset + 2], first, end) / (end - first)),
+              bassRms: Math.sqrt(powerWindow([offset + 3], first, end) / (end - first)),
+              candidateRms: Math.sqrt(candidate / (2 * (end - first))),
+              ratioDb: Number.isFinite(legacyRms) && Number.isFinite(candidate) && legacyRms >= .001 ? dbRatio(candidate, reference) : null,
+              missingReason: !Number.isFinite(legacyRms) || !Number.isFinite(candidate) ? 'non-finite-band-power'
+                : legacyRms >= .001 ? null : 'legacy-band-rms-below-.001' });
+          }
+        }
+        const nativeWaveform = [0, 1, 2, 3, 4, 5, 6, 7].map(channel => encodePCM(data[channel]));
+        const result = { sampleRate: rate, frames, sourceChannels: 2, smoothingSeconds: .1, sourcePeakLimit: level,
+          sourcePeaks: [peak(data[0]), peak(data[1])], nativeInternalG: null, windows, envelopes,
+          windowMetrics: windows.map(window => {
+            const first = Math.round(window.start * rate), end = Math.round(window.end * rate);
+            return { ...window, frames: end - first,
+              sourcePeak: Math.max(peak(data[0].subarray(first, end)), peak(data[1].subarray(first, end))),
+              earPeaks: [4, 5].map(channel => peak(data[channel].subarray(first, end))),
+              feedPeaks: [26, 27, 2, 3, 28, 29].map(channel => peak(data[channel].subarray(first, end))) };
+          }),
+          foldErrors: [0, 1].map(ear => difference(data[26 + ear].slice(rate).map((value, i) => value + data[2][i + rate] / Math.SQRT2 + data[3][i + rate]), data[24 + ear].slice(rate))),
+          redirectedBassReferenceError: difference(data[3].slice(rate), data[30].slice(rate)),
+          finite: data.every(channel => channel.every(Number.isFinite)),
+          waveform: { encoding: 'base64-native-Float32', littleEndian: new Uint8Array(new Uint32Array([1]).buffer)[0] === 1,
+            labels: ['source-left', 'source-right', 'center-stem', 'bass-stem', 'candidate-left', 'candidate-right', 'legacy-left', 'legacy-right'], channels: nativeWaveform },
+          scope: 'Same native worklet/node and actual production room, smooth source morph; input-driven changes versus legacy measured separately. Internal g/counters require separately labeled Node same-kernel replay.' };
+        playbacks.forEach(playback => playback.dispose()); node.port.close(); node.disconnect(); source.disconnect(); split.disconnect(); legacy.disconnect(); legacySplit.disconnect();
+        return result;
+      }
       try {
         for (const pose of [[19.99, 1.65, -3.06, 0], [18.8, 1.65, -3.06, 0], [21.1, 1.65, -2, Math.PI / 2]]) {
           for (const stimulus of ['six', 'mono', 'dualmono', 'hard-left', 'hard-right', 'antiphase', 'independent']) {
-          const rate = 48000, outputChannels = stimulus === 'six' ? 4 : 12;
-          const context = new OfflineAudioContext(outputChannels, rate * 2.1, rate);
-          const listener = new PerspectiveCamera(); listener.position.set(...pose.slice(0, 3)); listener.rotation.y = pose[3];
-          context.listener.positionX.value = pose[0]; context.listener.positionY.value = pose[1]; context.listener.positionZ.value = pose[2];
-          context.listener.forwardX.value = -Math.sin(pose[3]); context.listener.forwardY.value = 0; context.listener.forwardZ.value = -Math.cos(pose[3]);
-          const factory = createResidenceMonitorPlaybackFactory({ doorOpenness: () => 1, balconyDoor: () => 0 });
-          const emitters = theater.speakers.map((object, channel) => ({ id: ['L', 'R', 'C', 'LFE', 'SL', 'SR'][channel], object,
-            band: channel === 3 ? 'lfe' : 'fullrange' }));
-          const merger = context.createChannelMerger(outputChannels); merger.channelInterpretation = 'discrete';
-          const destinations = [0, 1].map(branch => {
-            const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
-            const split = context.createChannelSplitter(2); destination.connect(split);
-            for (let ear = 0; ear < 2; ear++) {
-              const offset = branch * (stimulus === 'six' ? 2 : 6);
-              split.connect(merger, ear, offset + ear);
-              if (stimulus !== 'six') for (const [index, low, high] of [[1, 20, 125], [2, 125, 4000]]) {
-                const input = context.createGain(); input.channelCount = 1; input.channelCountMode = 'explicit';
-                split.connect(input, ear);
-                input.connect(filter(context, 'highpass', low, -3.010299956639812))
-                  .connect(filter(context, 'lowpass', high, -3.010299956639812)).connect(merger, 0, offset + index * 2 + ear);
+            const rate = 48000, outputChannels = stimulus === 'six' ? 4 : 12;
+            const context = new OfflineAudioContext(outputChannels, rate * 2.1, rate);
+            const listener = new PerspectiveCamera(); listener.position.set(...pose.slice(0, 3)); listener.rotation.y = pose[3];
+            context.listener.positionX.value = pose[0]; context.listener.positionY.value = pose[1]; context.listener.positionZ.value = pose[2];
+            context.listener.forwardX.value = -Math.sin(pose[3]); context.listener.forwardY.value = 0; context.listener.forwardZ.value = -Math.cos(pose[3]);
+            const factory = createResidenceMonitorPlaybackFactory({ doorOpenness: () => 1, balconyDoor: () => 0 });
+            const emitters = theater.speakers.map((object, channel) => ({ id: ['L', 'R', 'C', 'LFE', 'SL', 'SR'][channel], object,
+              band: channel === 3 ? 'lfe' : 'fullrange' }));
+            const merger = context.createChannelMerger(outputChannels); merger.channelInterpretation = 'discrete';
+            const destinations = [0, 1].map(branch => {
+              const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
+              const split = context.createChannelSplitter(2); destination.connect(split);
+              for (let ear = 0; ear < 2; ear++) {
+                const offset = branch * (stimulus === 'six' ? 2 : 6);
+                split.connect(merger, ear, offset + ear);
+                if (stimulus !== 'six') for (const [index, low, high] of [[1, 20, 125], [2, 125, 4000]]) {
+                  const input = context.createGain(); input.channelCount = 1; input.channelCountMode = 'explicit';
+                  split.connect(input, ear);
+                  input.connect(filter(context, 'highpass', low, -3.010299956639812))
+                    .connect(filter(context, 'lowpass', high, -3.010299956639812)).connect(merger, 0, offset + index * 2 + ear);
+                }
               }
+              return destination;
+            });
+            const playbacks = destinations.map(destination => factory(context, destination, emitters));
+            const sourceChannels = stimulus === 'six' ? 6 : stimulus === 'mono' ? 1 : 2;
+            const source = context.createBufferSource(); source.buffer = context.createBuffer(sourceChannels, rate * 2.1, rate);
+            const frequencies = [503, 701, 997, 40, 1301, 1601];
+            const signal = roomSignal;
+            for (let channel = 0; channel < sourceChannels; channel++) for (let frame = 0; frame < source.buffer.length; frame++) {
+              const time = frame / rate, data = source.buffer.getChannelData(channel);
+              data[frame] = stimulus === 'six' ? .04 * Math.sin(2 * Math.PI * frequencies[channel] * time)
+                : stimulus === 'hard-left' && channel === 1 || stimulus === 'hard-right' && channel === 0 ? 0
+                : stimulus === 'antiphase' && channel === 1 ? -signal(time, 0) : signal(time, stimulus === 'independent' ? channel : 0);
             }
-            return destination;
-          });
-          const playbacks = destinations.map(destination => factory(context, destination, emitters));
-          const sourceChannels = stimulus === 'six' ? 6 : stimulus === 'mono' ? 1 : 2;
-          const source = context.createBufferSource(); source.buffer = context.createBuffer(sourceChannels, rate * 2.1, rate);
-          const frequencies = [503, 701, 997, 40, 1301, 1601];
-          const lowTones = [[31, 47, 73, 101], [37, 59, 83, 113]];
-          const midTones = [[503, 733, 1091, 1601, 2347, 3169], [557, 811, 1237, 1873, 2659, 3529]];
-          const signal = (time, independent) => lowTones[independent].reduce((sum, hz) => sum + .075 * Math.sin(2 * Math.PI * hz * time), 0)
-            + midTones[independent].reduce((sum, hz) => sum + .7 / 6 * Math.sin(2 * Math.PI * hz * time), 0);
-          for (let channel = 0; channel < sourceChannels; channel++) for (let frame = 0; frame < source.buffer.length; frame++) {
-            const time = frame / rate, data = source.buffer.getChannelData(channel);
-            data[frame] = stimulus === 'six' ? .04 * Math.sin(2 * Math.PI * frequencies[channel] * time)
-              : stimulus === 'hard-left' && channel === 1 || stimulus === 'hard-right' && channel === 0 ? 0
-              : stimulus === 'antiphase' && channel === 1 ? -signal(time, 0) : signal(time, stimulus === 'independent' ? channel : 0);
-          }
-          const inputPeak = Math.max(...Array.from({ length: sourceChannels }, (_, channel) => peak(source.buffer.getChannelData(channel))));
-          if (stimulus !== 'six') for (let channel = 0; channel < sourceChannels; channel++) {
-            const data = source.buffer.getChannelData(channel);
-            for (let frame = 0; frame < data.length; frame++) data[frame] *= level / inputPeak;
-          }
-          const processed = await prepare(context), splitProcessed = context.createChannelSplitter(6);
-          source.connect(processed).connect(splitProcessed);
-          const legacy = context.createGain(); legacy.channelCount = 6; legacy.channelCountMode = 'explicit'; legacy.channelInterpretation = 'speakers';
-          const splitLegacy = context.createChannelSplitter(6), nativeLFE = filter(context, 'lowpass', 120, Math.SQRT1_2);
-          source.connect(legacy).connect(splitLegacy);
-          for (let channel = 0; channel < 6; channel++) {
-            splitProcessed.connect(playbacks[0].inputs[channel], channel);
-            if (channel === 3) splitLegacy.connect(nativeLFE, channel).connect(playbacks[1].inputs[channel]);
-            else splitLegacy.connect(playbacks[1].inputs[channel], channel);
-          }
-          playbacks.forEach(playback => { playback.setQuality('high'); playback.update(listener); });
-          merger.connect(context.destination); source.start();
-          const buffer = await context.startRendering();
-          const candidate = [0, 1].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
-          const baselineOffset = stimulus === 'six' ? 2 : 6;
-          const baseline = [0, 1].map(ear => buffer.getChannelData(baselineOffset + ear).slice(rate, rate * 2));
-          if (stimulus === 'six') renderer.push({ sourceChannels: 6, emitterNames: theater.speakers.map(object => object.name), pose,
-            rms: candidate.map(rms), peak: candidate.map(peak), finite: candidate.every(data => data.every(Number.isFinite)),
-            legacyDifferenceRms: candidate.map((data, ear) => difference(data, baseline[ear])),
-            waveform: candidate.map(data => Array.from(data.slice(0, 8192))),
-            scope: 'Real Buffer6 into production theater emitters and production residence room/HRTF renderer, separately from RTC' });
-          else {
-            const measure = channels => {
-              const powers = channels.map(energy), power = powers[0] + powers[1];
-              const cross = channels[0].reduce((sum, value, frame) => sum + value * channels[1][frame], 0);
-              return { power, rms: channels.map(rms), peak: channels.map(peak), combinedRms: Math.sqrt(power / (2 * rate)),
-                ildDb: powers.every(value => value > 1e-16) ? 10 * Math.log10(powers[0] / powers[1]) : null,
-                correlation: powers.every(value => value > 1e-16) ? cross / Math.sqrt(powers[0] * powers[1]) : null,
-                finite: channels.every(data => data.every(Number.isFinite)) };
-            };
-            const bands = {};
-            for (const [name, index] of [['full', 0], ['low20to125', 1], ['mid125to4000', 2]]) {
-              const next = [0, 1].map(ear => buffer.getChannelData(index * 2 + ear).slice(rate, rate * 2));
-              const old = [0, 1].map(ear => buffer.getChannelData(6 + index * 2 + ear).slice(rate, rate * 2));
-              const nextMetrics = measure(next), oldMetrics = measure(old);
-              bands[name] = { candidate: nextMetrics, legacy: oldMetrics,
-                powerRatioDb: nextMetrics.power > 1e-16 && oldMetrics.power > 1e-16 ? 10 * Math.log10(nextMetrics.power / oldMetrics.power) : null };
+            const inputPeak = Math.max(...Array.from({ length: sourceChannels }, (_, channel) => peak(source.buffer.getChannelData(channel))));
+            if (stimulus !== 'six') for (let channel = 0; channel < sourceChannels; channel++) {
+              const data = source.buffer.getChannelData(channel);
+              for (let frame = 0; frame < data.length; frame++) data[frame] *= level / inputPeak;
             }
-            const mid = bands.mid125to4000;
-            roomComparisons.push({ stimulus, sourceChannels, sourceSamplePeak: level, pose,
-              sameGain: destinations[0].gain.value === destinations[1].gain.value ? destinations[0].gain.value : null,
-              window: { warmupSeconds: 1, steadySeconds: 1, startFrame: rate, endFrame: 2 * rate },
-              bandDefinition: 'Identical native two-pole Butterworth highpass and lowpass at each named edge; sloped passbands, not rectangular spectral bins',
-              bands, midIldDifferenceDb: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null ? mid.candidate.ildDb - mid.legacy.ildDb : null,
-              sameMidIldSign: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null && Math.abs(mid.legacy.ildDb) > 1e-6
-                ? Math.sign(mid.candidate.ildDb) === Math.sign(mid.legacy.ildDb) : null,
-              waveform: { encoding: 'base64-native-Float32', sampleRate: rate, framesPerEar: rate,
-                littleEndian: new Uint8Array(new Uint32Array([1]).buffer)[0] === 1,
-                candidate: candidate.map(encodePCM), legacy: baseline.map(encodePCM) },
-              scope: 'Unweighted summed-ear power/RMS level proxy, not LUFS or perceived loudness; room/HRTF output and localization proxy, not human clarity judgment' });
-          }
-          playbacks.forEach(playback => { playback.dispose(); playback.dispose(); });
-          processed.port.close(); processed.disconnect(); source.disconnect(); legacy.disconnect(); splitLegacy.disconnect(); splitProcessed.disconnect();
+            const processed = await prepare(context), splitProcessed = context.createChannelSplitter(6);
+            source.connect(processed).connect(splitProcessed);
+            const legacy = context.createGain(); legacy.channelCount = 6; legacy.channelCountMode = 'explicit'; legacy.channelInterpretation = 'speakers';
+            const splitLegacy = context.createChannelSplitter(6), nativeLFE = filter(context, 'lowpass', 120, Math.SQRT1_2);
+            source.connect(legacy).connect(splitLegacy);
+            for (let channel = 0; channel < 6; channel++) {
+              splitProcessed.connect(playbacks[0].inputs[channel], channel);
+              if (channel === 3) splitLegacy.connect(nativeLFE, channel).connect(playbacks[1].inputs[channel]);
+              else splitLegacy.connect(playbacks[1].inputs[channel], channel);
+            }
+            playbacks.forEach(playback => { playback.setQuality('high'); playback.update(listener); });
+            merger.connect(context.destination); source.start();
+            const buffer = await context.startRendering();
+            const candidate = [0, 1].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
+            const baselineOffset = stimulus === 'six' ? 2 : 6;
+            const baseline = [0, 1].map(ear => buffer.getChannelData(baselineOffset + ear).slice(rate, rate * 2));
+            if (stimulus === 'six') renderer.push({ sourceChannels: 6, emitterNames: theater.speakers.map(object => object.name), pose,
+              rms: candidate.map(rms), peak: candidate.map(peak), finite: candidate.every(data => data.every(Number.isFinite)),
+              legacyDifferenceRms: candidate.map((data, ear) => difference(data, baseline[ear])),
+              waveform: candidate.map(data => Array.from(data.slice(0, 8192))),
+              scope: 'Real Buffer6 into production theater emitters and production residence room/HRTF renderer, separately from RTC' });
+            else {
+              const measure = channels => {
+                const powers = channels.map(energy), power = powers[0] + powers[1];
+                const cross = channels[0].reduce((sum, value, frame) => sum + value * channels[1][frame], 0);
+                return { power, rms: channels.map(rms), peak: channels.map(peak), combinedRms: Math.sqrt(power / (2 * rate)),
+                  ildDb: powers.every(value => value > 1e-16) ? 10 * Math.log10(powers[0] / powers[1]) : null,
+                  correlation: powers.every(value => value > 1e-16) ? cross / Math.sqrt(powers[0] * powers[1]) : null,
+                  finite: channels.every(data => data.every(Number.isFinite)) };
+              };
+              const bands = {};
+              for (const [name, index] of [['full', 0], ['low20to125', 1], ['mid125to4000', 2]]) {
+                const next = [0, 1].map(ear => buffer.getChannelData(index * 2 + ear).slice(rate, rate * 2));
+                const old = [0, 1].map(ear => buffer.getChannelData(6 + index * 2 + ear).slice(rate, rate * 2));
+                const nextMetrics = measure(next), oldMetrics = measure(old);
+                bands[name] = { candidate: nextMetrics, legacy: oldMetrics,
+                  powerRatioDb: nextMetrics.power > 1e-16 && oldMetrics.power > 1e-16 ? 10 * Math.log10(nextMetrics.power / oldMetrics.power) : null };
+              }
+              const mid = bands.mid125to4000;
+              const prediction = tonePredictions.find(row => row.pose.every((value, index) => value === pose[index]));
+              const tones = stimulus === 'dualmono' ? prediction.tones.map(([frequency, expectedSumDb, expectedLeftDb, expectedRightDb, priorSumDb]) => {
+                const next = candidate.map(data => complexAmplitude(data, frequency, rate));
+                const old = baseline.map(data => complexAmplitude(data, frequency, rate));
+                const nextPower = next.map(complexPower), oldPower = old.map(complexPower);
+                const ratios = oldPower.map((value, ear) => value > 1e-16 ? dbRatio(nextPower[ear], value) : null);
+                const sumDb = oldPower[0] + oldPower[1] > 1e-16 ? dbRatio(nextPower[0] + nextPower[1], oldPower[0] + oldPower[1]) : null;
+                return { frequency, candidate: next, legacy: old, summedEarRatioDb: sumDb, perEarRatioDb: ratios,
+                  phaseDifferenceDegrees: next.map((value, ear) => nextPower[ear] > 1e-16 && oldPower[ear] > 1e-16
+                    ? Math.atan2(value.imaginary * old[ear].real - value.real * old[ear].imaginary,
+                    value.real * old[ear].real + value.imaginary * old[ear].imaginary) * 180 / Math.PI : null),
+                  expectedSummedEarRatioDb: expectedSumDb, expectedPerEarRatioDb: [expectedLeftDb, expectedRightDb],
+                  predictionDifferenceDb: sumDb === null ? null : sumDb - expectedSumDb,
+                  perEarPredictionDifferenceDb: ratios.map((value, ear) => value === null ? null : value - [expectedLeftDb, expectedRightDb][ear]),
+                  priorMeasuredSummedEarRatioDb: priorSumDb, improvementDb: sumDb === null ? null : sumDb - priorSumDb };
+              }) : [];
+              roomComparisons.push({ stimulus, sourceChannels, sourceSamplePeak: level, pose,
+                sameGain: destinations[0].gain.value === destinations[1].gain.value ? destinations[0].gain.value : null,
+                window: { warmupSeconds: 1, steadySeconds: 1, startFrame: rate, endFrame: 2 * rate },
+                bandDefinition: 'Identical native two-pole Butterworth highpass and lowpass at each named edge; sloped passbands, not rectangular spectral bins',
+                bands, tones, midIldDifferenceDb: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null ? mid.candidate.ildDb - mid.legacy.ildDb : null,
+                sameMidIldSign: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null && Math.abs(mid.legacy.ildDb) > 1e-6
+                  ? Math.sign(mid.candidate.ildDb) === Math.sign(mid.legacy.ildDb) : null,
+                waveform: { encoding: 'base64-native-Float32', sampleRate: rate, framesPerEar: rate,
+                  littleEndian: new Uint8Array(new Uint32Array([1]).buffer)[0] === 1,
+                  candidate: candidate.map(encodePCM), legacy: baseline.map(encodePCM) },
+                scope: 'Unweighted summed-ear power/RMS level proxy, not LUFS or perceived loudness; room/HRTF output and localization proxy, not human clarity judgment' });
+            }
+            playbacks.forEach(playback => { playback.dispose(); playback.dispose(); });
+            processed.port.close(); processed.disconnect(); source.disconnect(); legacy.disconnect(); splitLegacy.disconnect(); splitProcessed.disconnect();
           }
         }
+        branchIntervention = await renderCentralBranches();
+        temporal = await renderCoherence();
       } finally { theater.screen.geometry.dispose(); theater.screen.material.dispose(); furniture.dispose(); materials.dispose(); }
       const performanceRows = [];
       for (const rate of [44100, 48000, 96000]) for (const channels of [1, 2, 6]) {
@@ -3764,9 +4001,48 @@ test('native residence upmix preserves discrete six channels and measured stereo
           scope: 'Native electrical impulse onset measures bulk scheduling/queue delay; peak/centroid include causal IIR phase, rear intentional delays and room/HRTF are separate' });
         source.disconnect(); node.disconnect(); node.port.close();
       }
-      return { rows, counters, renderer, roomComparisons, performanceRows, impulses, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
+      return { rows, stressRows, counters, renderer, roomComparisons, branchIntervention, temporal, performanceRows, impulses, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
         renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level };
-    });
+    }, tonePredictions);
+    // Replay the actual native source samples in Node, without adding worklet messages or product APIs.
+    const { MONITOR_SURROUND_KERNEL_SOURCE } = await import('../src/monitor/monitorSurroundProcessor.ts');
+    const NodeKernel = new Function(`${MONITOR_SURROUND_KERNEL_SOURCE}; return MonitorSurroundKernel;`)();
+    const decode = encoded => {
+      const bytes = Buffer.from(encoded, 'base64');
+      return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    };
+    const temporal = result.temporal;
+    assert.equal(temporal.waveform.littleEndian, new Uint8Array(new Uint32Array([1]).buffer)[0] === 1);
+    const native = temporal.waveform.channels.map(decode), kernel = new NodeKernel(temporal.sampleRate);
+    const predicted = [new Float32Array(temporal.frames), new Float32Array(temporal.frames)];
+    const scratch = Array.from({ length: 6 }, () => new Float32Array(128));
+    const boundaries = [...new Set([0, temporal.frames, ...temporal.windows.flatMap(window =>
+      [Math.round(window.start * temporal.sampleRate), Math.round(window.end * temporal.sampleRate)])])].sort((a, b) => a - b);
+    const snapshots = new Map(), curve = [];
+    const snapshot = frame => ({ frame, processedFrames: kernel.processedFrames, limitedFrames: kernel.limitedFrames,
+      guardFrames: kernel.guardFrames, predictedG: Number.isFinite(kernel.centerGain) ? kernel.centerGain : null });
+    let frame = 0, boundary = 1; snapshots.set(0, snapshot(0));
+    while (frame < temporal.frames) {
+      const length = Math.min(128, temporal.frames - frame, boundaries[boundary] - frame);
+      const output = scratch.map(channel => channel.subarray(0, length));
+      kernel.process([native[0].subarray(frame, frame + length), native[1].subarray(frame, frame + length)], output);
+      predicted[0].set(output[2], frame); predicted[1].set(output[3], frame); frame += length;
+      curve.push({ frame, predictedG: Number.isFinite(kernel.centerGain) ? kernel.centerGain : null });
+      if (frame === boundaries[boundary]) { snapshots.set(frame, snapshot(frame)); boundary++; }
+    }
+    const errorRms = (a, b, first) => {
+      let sum = 0; for (let index = first; index < a.length; index++) sum += (a[index] - b[index]) ** 2;
+      return Math.sqrt(sum / (a.length - first));
+    };
+    temporal.nodeKernelPrediction = { scope: 'Node same production kernel replay of actual native source Float32; g and counter values are predictions, not observed render-thread state',
+      curve, processedFrames: kernel.processedFrames,
+      nativeStemDifferenceRms: predicted.map((data, index) => errorRms(data, native[index + 2], temporal.sampleRate)),
+      windows: temporal.windows.map(window => {
+        const first = Math.round(window.start * temporal.sampleRate), end = Math.round(window.end * temporal.sampleRate);
+        const before = snapshots.get(first), after = snapshots.get(end), frames = end - first;
+        return { ...window, frames, limitedRate: (after.limitedFrames - before.limitedFrames) / frames,
+          guardRate: (after.guardFrames - before.guardFrames) / frames, predictedGStart: before.predictedG, predictedGEnd: after.predictedG };
+      }) };
     assert.ok(result.configurations.length > 30);
     for (const configuration of result.configurations) assert.deepEqual(configuration, [1, 1, 'max', 'discrete']);
     for (const row of result.rows) {
@@ -3783,9 +4059,14 @@ test('native residence upmix preserves discrete six channels and measured stereo
         if (row.kind === 'antiphase') assert.ok(row.centerVsInputDb <= -60 && Math.abs(row.sideLevelDb) <= .2,
           'antiphase low-frequency side content remains on the mains');
         if (row.kind === 'silence') assert.equal(Math.max(...row.peaks), 0);
-        if (row.kind === 'dualmono' && row.frequency === 80) {
+        // Mono preserves the original raw LR4 criterion; the accepted stereo contract redirects25%.
+        if (row.kind === 'mono' && row.frequency === 80) {
           assert.ok(Math.abs(row.bassGainDb + 6.020599913) <= .15);
           assert.ok(Math.abs(row.mainGainDb + 6.020599913) <= .15);
+        }
+        if (row.kind === 'dualmono' && row.frequency === 80) {
+          assert.ok(Math.abs(row.bassGainDb - 20 * Math.log10(.125)) <= .15, 'stereo sub is25% of the LR4 lowpass');
+          assert.ok(Math.abs(row.mainGainDb - 20 * Math.log10(.875)) <= .15, 'stereo mains retain75% of the lowpass');
         }
       }
     }
@@ -3801,6 +4082,10 @@ test('native residence upmix preserves discrete six channels and measured stereo
       assert.equal(row.sourceChannels, 6); assert.equal(row.emitterNames.length, 6); assert.equal(row.finite, true);
       assert.ok(row.rms.every(value => value > 1e-6), 'direct native six reaches both ears through the actual residence renderer');
       assert.ok(row.legacyDifferenceRms.every(value => value <= 1e-5), 'native six retains the old room-rendered response');
+    }
+    for (const row of result.stressRows) {
+      assert.equal(row.finite, true);
+      assert.ok(Math.max(...row.peaks) <= 10 ** (-1 / 20) + 1e-6, 'native fullscale feed stress keeps the common samplepeak ceiling');
     }
     assert.equal(result.performanceRows.length, 9);
     for (const row of result.performanceRows) {
@@ -3827,7 +4112,40 @@ test('native residence upmix preserves discrete six channels and measured stereo
         assert.equal(row.sameMidIldSign, true, 'hardpan retains the legacy left/right direction at the same head yaw');
       }
       if (row.stimulus === 'antiphase') assert.ok(row.bands.low20to125.powerRatioDb >= -3, 'antiphase bass does not acquire a deeper room-output null');
+      if (row.stimulus === 'dualmono') {
+        assert.equal(row.tones.length, 10);
+        for (const tone of row.tones) {
+          assert.notEqual(tone.summedEarRatioDb, null, 'tone baseline must be measurable');
+          assert.ok(Math.abs(tone.summedEarRatioDb) <= 3, 'an integrated RMS pass cannot hide an individual tone hole or peak');
+          assert.notEqual(tone.predictionDifferenceDb, null);
+          assert.ok(Math.abs(tone.predictionDifferenceDb) <= .05, 'summed-ear native tone remains within the frozen prediction diagnostic');
+          assert.ok(tone.perEarPredictionDifferenceDb.every(value => value !== null && Math.abs(value) <= .10), 'per-ear prediction diagnostic remains within .10dB');
+          if (row.pose[0] === 19.99 && tone.frequency === 503) assert.ok(tone.improvementDb >= 6, 'the central503Hz hole improves by at least6dB');
+          if (row.pose[0] === 21.1 && tone.frequency === 733) assert.ok(tone.improvementDb >= 4, 'the turned733Hz hole improves by at least4dB');
+        }
+      }
     }
+    const branches = result.branchIntervention;
+    assert.ok(branches.roles.every(role => role.finite && role.rms.some(value => value > 1e-8)), 'actual front,center,sub interventions retain active roles');
+    assert.ok(branches.stemRms.center > 1e-8 && branches.stemRms.redirectedBass > 1e-8);
+    assert.ok(branches.reconstructionRms.every(value => value <= 1e-5), 'actual separate room branches reconstruct the full native sum');
+    assert.equal(temporal.finite, true);
+    assert.equal(temporal.nativeInternalG, null, 'no new product telemetry is mistaken for native g observation');
+    assert.ok(temporal.sourcePeaks.every(value => value <= temporal.sourcePeakLimit + 1e-6));
+    assert.ok(temporal.foldErrors.every(value => value <= 2e-6), 'smooth input changes retain the independent native allpass fold');
+    assert.ok(temporal.redirectedBassReferenceError <= 2e-6, 'redirected bass follows a fixed quarter of the independent native LP4 mid');
+    for (const window of temporal.windowMetrics) {
+      assert.ok(window.earPeaks.every(value => value < 10 ** (-1 / 20)), 'coherence transition ear samplepeak retains the ordinary bound');
+      assert.ok(window.feedPeaks.every(value => value <= 10 ** (-1 / 20) + 1e-6));
+    }
+    for (const band of ['low20to125', 'mid125to4000']) {
+      const available = temporal.envelopes.filter(row => row.band === band && row.ratioDb !== null);
+      assert.ok(available.length > 0, 'each temporal band needs applicable windows');
+      assert.ok(available.every(row => Number.isFinite(row.ratioDb) && Math.abs(row.ratioDb) <= 3), '100ms summed-ear band power stays within ±3dB with20ms hops');
+    }
+    assert.equal(temporal.nodeKernelPrediction.processedFrames, temporal.frames);
+    assert.ok(temporal.nodeKernelPrediction.nativeStemDifferenceRms.every(value => value <= 2e-6), 'Node prediction and actual native C/D remain separately measured but consistent');
+    assert.ok(temporal.nodeKernelPrediction.windows.every(window => window.limitedRate < .001), 'normal source does not depend on peak protection');
     assert.ok(result.transitions.silence.every(row => row.peak === 0), '6→1 and input0 clear native LFE and diffusion tails');
   } finally {
     if (screenshotDirectory && result) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-native.json'), `${JSON.stringify(result)}\n`);
