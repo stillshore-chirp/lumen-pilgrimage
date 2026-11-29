@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { closeWorkspace, exitXR, openView, openXRHome, selectXRTarget, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -650,6 +651,7 @@ test('a simulated XR viewer crosses the table footprint at standing height', { t
     return (eyePoses[0].y + eyePoses[320].y) / 2;
   });
   assert.ok(Math.abs(height - 1.65) < 0.05);
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
@@ -684,11 +686,14 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
     await change({ side: 'left', button: 4, pressed: false });
   };
   const setXRTime = async time => {
-    await openXRHome(page);
-    await selectXRTarget(page, 'nav.environment');
-    await selectXRTarget(page, 'settings.time');
-    await selectXRTarget(page, `settings.time:${time}`);
-    await selectXRTarget(page, 'ui.close');
+    const menuPose = await prepareSimulatedXRMenu(page);
+    try {
+      await openXRHome(page);
+      await selectXRTarget(page, 'nav.environment');
+      await selectXRTarget(page, 'settings.time');
+      await selectXRTarget(page, `settings.time:${time}`);
+      await selectXRTarget(page, 'ui.close');
+    } finally { await menuPose.restore(); }
   };
 
   await startXR(page);
@@ -708,11 +713,13 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   assertLightAt(await read(), original.light, 'the index trigger leaves the andon on the floor');
   await toggleMenu();
   await page.waitForFunction(() => window.xrFixture.ui?.open && window.xrFixture.ui.viewId === 'home');
+  const blockedGripMenuPose = await prepareSimulatedXRMenu(page);
   await change({ side: 'right', squeeze: true });
   assertLightAt(await read(), original.light, 'the open menu blocks a grip');
   await change({ side: 'right', squeeze: false });
   await toggleMenu();
   await page.waitForFunction(() => !window.xrFixture.ui.open);
+  await blockedGripMenuPose.restore();
 
   await change({ side: 'right', squeeze: true });
   await page.waitForFunction(() => window.xrFixture.hint?.includes('行灯を置く'));
@@ -797,6 +804,7 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   await change({ side: 'left', gripSpace: gripPose(floorGrip, walkedX), squeeze: false });
   assertLightAt(await read(), [floorGrip[0], floorLightY, floorGrip[2]], 'the andon can return to the floor from the tabletop');
 
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
@@ -836,6 +844,7 @@ test('a disconnected floating monitor in front of the andon takes the simulated 
   assert.ok(distance(dragged.monitor, movedMonitor) < 0.035, 'the rendered monitor follows the squeezing hand');
   assert.ok(distance(dragged.light, start.light) < 0.035, 'the lamp behind the monitor stays on the floor');
   await change({ side: 'right', squeeze: false });
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   assert.deepEqual(errors, []);
@@ -864,6 +873,7 @@ test('lake ambience reaches the output and follows the simulated XR listener', {
   await page.evaluate(() => window.xrFixture.mutate({ head: { yaw: 0.65 }, frames: 6 }));
   await page.waitForFunction(() => Math.abs(window.lakeAudioProbe.context.listener.forwardX.value) > 0.30);
   const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(previous => window.xrFixture.ends === 1
     && window.xrFixture.desktopDraws > previous, desktopDraws);
@@ -1040,6 +1050,7 @@ test('the twelve ceiling speakers play and stop koto from desktop and simulated 
 
   await startXR(page);
   await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+  await prepareSimulatedXRMenu(page);
   await openXRHome(page);
   await selectXRTarget(page, 'nav.environment');
   await selectXRTarget(page, 'nav.environment.objects');
@@ -1049,6 +1060,7 @@ test('the twelve ceiling speakers play and stop koto from desktop and simulated 
   await selectXRTarget(page, 'lake.koto');
   await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'lake.koto' && target.selected === false)
     && window.lakeAudioProbe.peak() < 0.00002);
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
 

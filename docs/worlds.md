@@ -41,6 +41,8 @@
 
 UI倍率キーは `lumen-pilgrimage:ui-scale` です。100・125・150・200%から選び、DOMの文字・余白・操作欄を拡大します。物理4K、CSS viewport、DPR、ブラウザーzoomと区別し、XRのCanvas寸法や文字の角度には適用しません。[利用者向け表示設定](exploration.md#視野角と描画)
 
+VRの手の役割と出現演出は、[ImmersivePreferences](../src/xr/ImmersivePreferences.ts) が `lumen-pilgrimage:xr-interaction` のversion 1で保存します。`menuHand` は `left` / `right`、`menuMotion` は `system` / `reduced` のみを受け付け、既定は左手とシステム設定です。保存形式を検証できない場合は既定値、保存できない場合はページ内設定を使います。設定はワールドやセッションから独立して維持し、頭・手の追跡値や一時的な入力代替を保存しません。[VRの操作設計](interaction-design.md#vrへの投影)
+
 音の設定キーは `lumen-pilgrimage:sound` です。全体音量、環境音と歩行音のオン・オフ、種類別の音量を保存します。未指定のオン・オフは初回の操作まで保留し、音量は既定の100%を使います。保存値は読み込み時に項目ごとに検証します。BFCacheから復帰したページでも、保存値を読み直して表示と音響に反映します。ストレージを利用できないときは現在のページ内で設定できます。時間帯はURL、住戸の選択や設備の操作状態は現在のUI・ワールドinstanceで管理します。部屋・種類の選択はCloseとlocal設備の開閉をまたいで保ち、ワールドを作り直す際は新しいinstanceになります。 [視野角の実装](../src/coast/CoastApp.ts) · [音の設定の実装](../src/coast/explorationSound.ts) · [探索ガイド](exploration.md)
 
 起動時の描画品質は通常「軽量」です。PCVR用の `vr=pc` では「高品質」から始まり、選んだ品質は同じページでのワールド移動とVR終了後にも引き継ぎます。 [Windows PCVRの起動手順](verification.md#windows-pcvr)
@@ -89,7 +91,7 @@ XRでスティック等により身体位置を動かす際は、追跡された
 
 - **デスクトップ:** 文書が表示中でフォーカスを持ち、探索画面・本文・HUDなどに入力が戻っているときにWASDを読みます。入力欄と操作画面、配置編集、座席遷移、ワールド読込中は探索移動を止めます。マウス視点はキャンバスのポインターロック中に限ります。Tは「移動する」、Eはワールドが選ぶ近接操作です。Fは掴み・解放を優先し、対象がない場合に対応ワールドの飛行を切り替えます。
 - **標準ゲームパッド:** 最初に見つかった接続済みの `standard` mappingを読み、左右スティックで移動・視点を操作します。デッドゾーンは0.16です。Xbox配置のA/B/Yはジャンプまたは上昇、潜水または下降、飛行切替です。軸はキーボード入力へ加算し、共通UIが入力を所有する間は移動を止めます。
-- **WebXR:** [ImmersiveSession](../src/xr/ImmersiveSession.ts) がセッション、[CoastXR](../src/coast/CoastXR.ts) が移動基準と追跡視点を所有します。`xr-standard` の左右入力をControlsの支持面・水位・壁・天井判定へ渡します。頭の向きを基準に移動し、頭の位置を中心に30°ずつ旋回します。スティック移動では追跡視点のoffsetも衝突判定へ含め、物理的な頭部追跡は維持します。ワールドと音響には同じ視点を渡します。共通の操作画面中は移動・シーン掴みを止め、左右のrayとselectを操作パネルへ渡します。[操作表](exploration.md#meta-quest-3-で探索する) · [模擬入力試験](../scripts/monitor-browser.test.mjs)
+- **WebXR:** [ImmersiveSession](../src/xr/ImmersiveSession.ts) がセッション、[CoastXR](../src/coast/CoastXR.ts) が移動基準と追跡視点を所有します。`xr-standard` の左右入力をControlsの支持面・水位・壁・天井判定へ渡します。頭の向きを基準に移動し、頭の位置を中心に30°ずつ旋回します。スティック移動では追跡視点のoffsetも衝突判定へ含め、物理的な頭部追跡は維持します。ワールドと音響には同じ視点を渡します。手の役割は設定から解決し、メニューと移動を同じ手、選択と旋回を反対の手へ割り当てます。共通の操作画面中は移動・シーン掴みを止め、有効な選択側のrayとselectを操作パネルへ渡します。役割変更・開閉・追跡回復では古い押下を破棄し、入力を離してから新しい操作を受け付けます。[操作表](exploration.md#meta-quest-3-で探索する) · [模擬入力試験](../scripts/xr-interaction.browser.test.mjs)
 
 モニター配置は単一controllerのmodeを正本にします。通常画面ではdialogを閉じ、シーンと画面下の配置編集欄へ入力を渡して探索移動を止めます。Escape、完了、Backや別経路への移動でmodeを解除し、同じEscapeが戻ったdialogも閉じないようにします。XR中も操作パネルとシーンの入力を排他にします。モニターの掴み、座席の暗転、ワールドの読込など、各処理の停止条件を維持します。[視聴controller](../src/monitor/monitorView.ts) · [共通Host](../src/coast/ui/ExplorationUIHost.ts)
 

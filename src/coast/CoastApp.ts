@@ -160,7 +160,7 @@ export class CoastApp {
     this.worldId = loaded.id;
     this.pcVR = currentUrl.searchParams.get('vr') === 'pc';
     this.quality = this.pcVR ? 'high' : 'light';
-    this.xr = xr ?? new CoastXR(this.renderer.xr);
+    this.xr = xr ?? new CoastXR(this.renderer);
     this.world = loaded.world;
     this.audio = loaded.audio;
     this.interaction = loaded.interaction;
@@ -232,6 +232,7 @@ export class CoastApp {
       travel: (world, place) => this.goTo(world, place), lastPlace: () => this.lastPlaceId,
       monitor: () => this.monitor, monitorLoading: () => this.monitorLoading, monitorFailed: () => this.monitorFailed,
       reloadMonitor: () => { void this.ensureMonitor(); }, immersive: () => this.renderer.xr.isPresenting,
+      xrInteraction: this.xr,
       xrState: () => this.readXRState(), toggleXR: () => this.toggleXR(), status: () => this.travelStatus.textContent ?? '',
     });
     this.uiHost = new ExplorationUIHost({
@@ -309,6 +310,17 @@ export class CoastApp {
     });
     this.xr.bind({
       scene: this.world.scene, camera: this.camera, controls: this.controls, ui: this.uiHost,
+      worldRevision: () => this.uiHost.worldRevision,
+      sceneInputObservation: () => {
+        const object = this.monitor?.grabTarget.object;
+        object?.updateWorldMatrix(true, false);
+        return { monitorHeld: this.monitor?.isGrabbing ?? false, monitorVisible: object?.visible ?? false,
+          monitorMatrix: object ? object.matrixWorld.toArray() : null, worldHeld: this.xr.isGrabbingWorldObject,
+          worldTargets: (this.world.grabTargets ?? []).map(target => {
+            target.object.updateWorldMatrix(true, false);
+            return { matrix: target.object.matrixWorld.toArray(), visible: target.object.visible };
+          }) };
+      },
       grabTargets: this.world.grabTargets, grabOccluded: (ray, target, distance) => this.monitor?.interceptsGrip(ray, distance) === true || this.grabOccluded(ray, target, distance),
       openMenu: () => this.uiHost.openHome(),
       onMenuOpen: () => { this.monitor?.releaseGrab(); this.desktopGrab.release(); this.controls.releaseInput(); },
@@ -644,7 +656,7 @@ export class CoastApp {
     this.seatTransition?.update(dt);
     const viewer = this.xr.update(frame, dt);
     if (!immersive) this.desktopGrab.update();
-    const allowGrab = this.xr.hasTracking && !this.xr.isGrabbingWorldObject && !this.xr.menuOpen && !this.sceneDialogOpen()
+    const allowGrab = this.xr.sceneInputReady && !this.xr.isGrabbingWorldObject && !this.sceneDialogOpen()
       && !this.loadingTravel && !this.seatTransition?.active;
     if (!allowGrab) this.monitor?.releaseGrab();
     this.monitor?.update(viewer, allowGrab ? frame : undefined);
@@ -662,7 +674,9 @@ export class CoastApp {
       viewer !== this.camera && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
       this.camera.position);
     this.world.prepareRender?.(this.renderer, viewer);
+    this.xr.observeMainRender(this.renderer, 'before');
     this.renderer.render(this.world.scene, immersive ? this.xr.camera : this.camera);
+    this.xr.observeMainRender(this.renderer, 'after');
     if (this.residenceShaders && this.xrSupported) {
       const state = this.residenceShaders.state;
       this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : this.camera);

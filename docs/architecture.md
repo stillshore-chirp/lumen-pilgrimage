@@ -42,6 +42,7 @@ flowchart LR
 - `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、共通UI、フレームループと入力を接続します。[ExplorationViews](../src/coast/ui/ExplorationViews.ts) の「移動する」から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) の着地点と到着時の向きを使います。別ワールドへの移動は常に同じdocumentで行います。読込・準備が済んでから履歴を更新し、新しいAppへ同じレンダラー・XR・視聴controllerを引き渡し、前のワールドを破棄します。失敗時は表示中のワールドを保ち、履歴操作による失敗はその表示に対応する履歴へ戻します。
 - `main.ts` は非同期の `CoastApp.start()` を待ち、起動失敗を共通のエラー表示へつなぎます。準備APIを持つ音響では、操作を有効にする前に `prepare()` を待ちます。[CoastAudio](../src/coast/CoastAudio.ts) の準備はContext生成だけを行い、音声の再開や素材・graphの開始はしません。保存したオン設定の復元はその後に行い、自動再生が保留された場合は利用者の操作で再試行します。
 - [CoastXR](../src/coast/CoastXR.ts) はワールドを交換しても同じ没入型セッションとXR rigを維持します。到着姿勢と支持面へXRの床と向きを合わせ、追跡中の視点を景観更新と音響へ渡します。通常画面の視野角は保存設定、没入型の両眼投影はヘッドセットに従います。[XRセッション](../src/xr/ImmersiveSession.ts) · [入力契約](worlds.md#フレームと入力)
+- VRの操作設定は [ImmersivePreferences](../src/xr/ImmersivePreferences.ts) の一つの状態から通常画面・XRへ投影します。`CoastXR` は設定と現在の追跡・入力源から実行時の役割と可用性を解決します。モデルのgrip座標、照準のtarget-ray座標、メニューの安定化座標は用途を分け、同じrigとreference spaceへ結び付けます。メニューの入力占有は表示の有無と別に管理し、近接安全のため一時的に隠れたときもシーン操作へ入力を漏らしません。[操作設計](interaction-design.md#vrへの投影)
 - [ExplorationSoundController](../src/coast/ExplorationSoundController.ts) が環境音、歩行音、全体・種類別の音量と保存・再開を所有します。希望するオン設定、準備中、実際の再生状態を分け、同じ状態からUIを描きます。全体音量は [MonitorView](../src/monitor/monitorView.ts) にも渡します。BFCache復帰時は保存値を読み直し、既存の音響資源を使って再開を試みます。[保存形式](worlds.md#設定の保存)
 
 ## 共通UIと入力の所有

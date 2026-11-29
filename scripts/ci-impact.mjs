@@ -12,7 +12,7 @@ const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
   coast: ['coast-controls', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
-    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement'],
+    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
     'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion', 'residence-control-catalog'],
@@ -113,21 +113,24 @@ function controllerAssetEdges(text, files) {
   const manifest = JSON.parse(text);
   if (!Array.isArray(manifest.profiles)) throw new Error('Controller profile declarations are missing');
   const edges = new Map();
+  const addPath = (path, suffix) => {
+    if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\')
+      || path.split('/').some(part => part === '..' || part === '' || part === '.') || !path.endsWith(suffix)) {
+      throw new Error('Controller asset path cannot be classified');
+    }
+    const asset = `public/xr-controllers/${path}`;
+    if (!files.has(asset)) throw new Error('Declared controller asset is missing');
+    edges.set(asset, true);
+  };
   for (const profile of manifest.profiles) {
     if (!profile || typeof profile !== 'object' || !profile.layouts || typeof profile.layouts !== 'object') {
       throw new Error('Controller layouts cannot be classified');
     }
+    addPath(profile.profilePath, '.json');
     for (const side of ['left', 'right']) {
       const layout = profile.layouts[side];
       if (!layout) continue;
-      const path = layout.assetPath;
-      if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\')
-        || path.split('/').some(part => part === '..' || part === '' || part === '.') || !path.endsWith('.glb')) {
-        throw new Error('Controller asset path cannot be classified');
-      }
-      const asset = `public/xr-controllers/${path}`;
-      if (!files.has(asset)) throw new Error('Declared controller asset is missing');
-      edges.set(asset, true);
+      addPath(layout.assetPath, '.glb');
     }
   }
   return edges;

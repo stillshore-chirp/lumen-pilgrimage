@@ -16,9 +16,11 @@ export class ImmersiveSession {
   private busy = false;
   private cancelled = false;
   private disposed = false;
+  private readonly prepare?: () => Promise<void>;
 
-  constructor(xr: WebXRManager) {
+  constructor(xr: WebXRManager, prepare?: () => Promise<void>) {
     this.xr = xr;
+    this.prepare = prepare;
     xr.enabled = Boolean(this.system);
     xr.setReferenceSpaceType('local-floor');
     xr.addEventListener('sessionend', this.onEnd);
@@ -77,8 +79,14 @@ export class ImmersiveSession {
         return;
       }
       this.session = session;
+      // Optional render resources are prepared after the trusted request call,
+      // before the XR frame loop. No await precedes requestSession above.
+      await this.prepare?.();
+      if (this.cancelled || this.disposed) { await session.end(); return; }
       await this.xr.setSession(session);
-      if (this.cancelled) {
+      // makeXRCompatible may restore the GL context; await the replacement shared render resources too.
+      await this.prepare?.();
+      if (this.cancelled || this.disposed) {
         await session.end();
         return;
       }

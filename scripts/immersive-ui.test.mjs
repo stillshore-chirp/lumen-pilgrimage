@@ -29,6 +29,7 @@ class FakeCanvas extends EventTarget {
   getContext() { return this.context; }
   hasAttribute(name) { return this.attributes.has(name); }
   setAttribute(name, value) { this.attributes.set(name, value); }
+  removeAttribute(name) { this.attributes.delete(name); }
 }
 function installDocument(t) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -142,7 +143,7 @@ test('actual pointer tracking loss cancels that hand before its pose recovers an
   const frame = { session: { inputSources: [left, right] }, getPose: space => space.tracked ? {
     transform: { matrix: matrix.elements, position: ray.origin, orientation },
   } : null };
-  f.menu.start(left, ray); f.menu.start(right, ray); pointers.update(frame, {}, f.menu);
+  f.menu.start(left, ray); f.menu.start(right, ray); pointers.update(frame, {}, f.menu, left);
   assert.deepEqual(lost, [left]);
   left.targetRaySpace.tracked = true;
   f.menu.select(left, ray); assert.equal(f.calls.length, 0, 'Recovered tracking cannot finish the retired press');
@@ -217,7 +218,10 @@ test('left-only controllers can step menu focus after neutral; movement stays bl
   const source = { handedness: 'left', targetRayMode: 'tracked-pointer', profiles: ['meta-quest-touch-plus'], targetRaySpace: {},
     gamepad: { mapping: 'xr-standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 6 }, () => ({ pressed: false, value: 0 })) } };
   const frame = { session: { inputSources: [source] }, getPose: () => ({}) };
-  controls.sample(frame, {}, true); source.gamepad.axes[3] = 1;
+  // The saved left movement role is preserved; only UI pointing is temporarily
+  // admitted after the missing preferred hand delay and neutral barrier.
+  for (const now of [0, 16, 300, 316, 332]) controls.sample(frame, {}, true, now);
+  source.gamepad.axes[3] = 1;
   assert.equal(controls.sample(frame, {}, true).menuStep, 1);
   assert.equal(controls.sample(frame, {}, true).menuStep, 0);
   assert.ok(controls.sample(frame, {}, false).forward === 0);
@@ -233,13 +237,120 @@ test('panel hit geometry remains gravity aligned when opened while looking downw
   assert.ok(up.distanceTo(new Vector3(0, 1, 0)) < 1e-10);
 });
 
+test('managed hit admission waits for the fully opaque uploaded generation in both actual eye callbacks without observation enabled', t => {
+  const f = fixture(t), mesh = f.menu.elements[0];
+  f.menu.managePresentation();
+  const presentation = { matrix: mesh.matrixWorld.clone(), width: 1.5, visible: true, opacity: .5,
+    epoch: 1, inputEpoch: 2, inputReady: true };
+  f.menu.applyPresentation(presentation);
+  const eyes = [{}, {}], renderer = { xr: { isPresenting: true, getCamera: () => ({ cameras: eyes }) }, getRenderTarget: () => ({ isXRRenderTarget: true }) };
+  const upload = () => mesh.material.map.onUpdate(mesh.material.map);
+  upload(); mesh.onAfterRender(renderer, {}, eyes[0]); mesh.onAfterRender(renderer, {}, eyes[1]);
+  assert.equal(f.menu.hitReady, false); f.click('test.control'); assert.equal(f.calls.length, 0);
+  f.menu.applyPresentation({ ...presentation, opacity: 1 });
+  assert.equal(f.menu.hitReady, false); upload(); mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false);
+  mesh.onAfterRender(renderer, {}, eyes[1]); assert.equal(f.menu.hitReady, true);
+  f.click('test.control'); assert.equal(f.calls.length, 1);
+  f.setRevision(3); f.menu.refresh(); assert.equal(f.menu.hitReady, false, 'old fully opaque eyes cannot authorize a new view');
+  f.menu.applyPresentation({ ...presentation, opacity: 1 }); upload();
+  mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false);
+  mesh.onAfterRender(renderer, {}, eyes[1]); assert.equal(f.menu.hitReady, true);
+  f.menu.applyPresentation({ ...presentation, visible: false, opacity: 0 });
+  assert.equal(f.menu.open, true, 'safety suspension retains logical UI ownership'); assert.equal(f.menu.visible, false); assert.equal(f.menu.hitReady, false);
+});
+
+test('the guide alone measures every glyph, paginates all thirteen meanings and keeps Back/Close/exit on every page', async t => {
+  const { immersiveGuide, IMMERSIVE_GUIDE_MEANINGS } = await import('../src/xr/ImmersiveRoles.ts');
+  const guide = immersiveGuide({ menuHand: 'right', inputMode: 'single-controller-fallback', effectivePointHand: 'right', temporaryPointer: true });
+  const f = fixture(t, { semantics: { kind: 'output' }, command: { id: 'xr.input.guide',
+    read: () => ({ label: 'VRの操作方法', value: guide, availability: { enabled: false, reason: { code: 'WAIT', message: 'トリガーとグリップを離してください。' } } }) } });
+  const context = f.menu.elements[0].material.map.image.getContext('2d'), lines = [];
+  context.fillText = value => lines.push(value);
+  f.click('xr.input.guide'); const meanings = new Set();
+  for (let page = 0; page < f.menu.diagnostics().pages; page++) {
+    const diagnostic = f.menu.diagnostics();
+    for (const id of diagnostic.guide.meaningIds) meanings.add(id);
+    for (const id of ['ui.back', 'ui.close', 'ui.exit']) assert.ok(diagnostic.targets.some(target => target.id === id));
+    if (page + 1 < diagnostic.pages) f.click('ui.next');
+  }
+  assert.deepEqual([...meanings].sort(), [...IMMERSIVE_GUIDE_MEANINGS].sort());
+  context.font = '600 48px sans-serif';
+  for (const paragraph of guide.split('\n\n')) for (const line of wrapImmersiveText(context, paragraph, 1168))
+    assert.ok(lines.includes(line), 'each measured guide line reached the actual canvas sink');
+  f.click('ui.back'); assert.equal(f.menu.diagnostics().guide, undefined);
+});
+
+test('fallback launcher waits for the current reason in both main eyes and retires an old input-epoch press', t => {
+  const f = fixture(t); f.menu.close(); f.menu.managePresentation();
+  const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
+  const reason = '左手で一時的に選択します。移動の設定は変更しません。';
+  const state = { frameId: 1, inputEpoch: 1, presentationEpoch: 1, sessionEpoch: 1, worldRevision: 1 };
+  f.menu.setMethodStatus(reason, true); f.menu.setFrameState(state); f.menu.showHint(viewer, reason);
+  const point = new Vector3().setFromMatrixPosition(new Matrix4().fromArray(f.menu.diagnostics().launcher.matrix));
+  const ray = new Ray(viewer.position.clone(), point.sub(viewer.position).normalize());
+  const eyes = [{}, {}], renderer = { xr: { isPresenting: true, getCamera: () => ({ cameras: eyes }) }, getRenderTarget: () => ({ isXRRenderTarget: true }) };
+  const notice = f.menu.elements[1]; notice.material.map.onUpdate(notice.material.map);
+  assert.equal(f.menu.testRay(ray), undefined); notice.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.testRay(ray), undefined);
+  notice.onAfterRender(renderer, {}, eyes[1]); assert.equal(f.menu.testRay(ray).id, 'ui.open');
+  const source = {}; f.menu.start(source, ray);
+  f.menu.setFrameState({ ...state, inputEpoch: 2 }); f.menu.showHint(viewer, reason);
+  assert.equal(f.menu.testRay(ray), undefined);
+  notice.onAfterRender(renderer, {}, eyes[0]); notice.onAfterRender(renderer, {}, eyes[1]);
+  assert.equal(f.menu.select(source, ray), false, 'the old start cannot open the new input epoch');
+  f.menu.start(source, ray); assert.equal(f.menu.select(source, ray), true);
+});
+
+test('visible fallback panels keep method text above the footer, wait for both real eyes, and restore feedback without an overlapping notice', t => {
+  const f = fixture(t, { disabled: true }), mesh = f.menu.elements[0], notice = f.menu.elements[1], launcher = f.menu.elements[2];
+  f.click('ui.back'); assert.equal(f.calls.length, 0, 'retain a disabled-action response before the method changes');
+  const reason = '入力方法の案内を確認してください。', lines = [], context = mesh.material.map.image.getContext('2d');
+  context.fillText = (value, x, y) => lines.push({ value, x, y });
+  context.measureText = function (value) { return { width: Array.from(value).length * Number(this.font.match(/(\d+)px/)?.[1] ?? 40) }; };
+  f.menu.managePresentation();
+  const presentation = { matrix: mesh.matrixWorld.clone(), width: 1.5, visible: true, opacity: 1, epoch: 1, inputEpoch: 1, inputReady: true };
+  f.menu.applyPresentation(presentation); f.menu.setMethodStatus(reason, true); f.menu.refresh();
+  const footerTop = Math.min(...f.menu.diagnostics().targets.filter(target => target.id.startsWith('ui.')).map(target => target.rect.y));
+  const status = lines.filter(line => line.y >= 750 && line.y < footerTop);
+  assert.ok(status.some(line => line.value === reason), 'the pending method outranks retained feedback and disabled focus');
+  assert.ok(status.every(line => line.y + 16 < footerTop), 'the internal status glyphs remain above the footer');
+  const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
+  f.menu.showHint(viewer, reason); assert.equal(notice.visible, false); assert.equal(launcher.visible, false);
+  const eyes = [{}, {}], renderer = { xr: { isPresenting: true, getCamera: () => ({ cameras: eyes }) }, getRenderTarget: () => ({ isXRRenderTarget: true }) };
+  notice.material.map.onUpdate(notice.material.map); notice.onAfterRender(renderer, {}, eyes[0]); notice.onAfterRender(renderer, {}, eyes[1]);
+  assert.equal(f.menu.hitReady, false, 'a hidden notice cannot authorize an input method');
+  mesh.material.map.onUpdate(mesh.material.map);
+  const reflection = { ...renderer, getRenderTarget: () => ({}) };
+  mesh.onAfterRender(reflection, {}, eyes[0]); mesh.onAfterRender(reflection, {}, eyes[1]); assert.equal(f.menu.hitReady, false);
+  mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false);
+  mesh.onAfterRender(renderer, {}, eyes[1]); assert.equal(f.menu.hitReady, true);
+  lines.length = 0; f.menu.refresh();
+  assert.ok(lines.some(line => line.value.includes('最初の画面です。')), 'retained disabled feedback returns after the method was really drawn');
+  assert.equal(f.menu.hitReady, true, 'feedback repaint does not deadlock the completed method gate');
+  const source = {}, ray = f.ray('test.control'); f.menu.start(source, ray); assert.equal(f.menu.feedbackKind, 'pressed');
+  f.menu.end(source); assert.equal(f.calls.length, 0); assert.equal(f.menu.feedbackKind, 'idle');
+  const nextReason = '新しい入力方法を確認してください。'; f.menu.setMethodStatus(nextReason, true); f.menu.refresh();
+  assert.equal(f.menu.hitReady, false); mesh.material.map.onUpdate(mesh.material.map);
+  mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false); mesh.onAfterRender(renderer, {}, eyes[1]);
+  assert.equal(f.menu.hitReady, true, 'a second method also admits input through the panel without a notice');
+  f.menu.applyPresentation({ ...presentation, visible: false, opacity: 0 });
+  f.menu.setMethodStatus(reason, true); f.menu.showHint(viewer, reason);
+  assert.equal(f.menu.open, true); assert.equal(notice.visible, true); assert.equal(launcher.visible, true);
+  assert.ok(notice.position.y - notice.geometry.parameters.height / 2 > launcher.position.y + launcher.geometry.parameters.height / 2,
+    'the safety notice and launcher retain a vertical gap when the panel is hidden');
+  notice.material.map.onUpdate(notice.material.map); notice.onAfterRender(renderer, {}, eyes[0]); notice.onAfterRender(renderer, {}, eyes[1]);
+  const point = new Vector3().setFromMatrixPosition(new Matrix4().fromArray(f.menu.diagnostics().launcher.matrix));
+  const closeRay = new Ray(viewer.position.clone(), point.sub(viewer.position).normalize());
+  assert.equal(f.menu.testRay(closeRay).id, 'ui.close'); f.menu.start(source, closeRay); f.menu.select(source, closeRay);
+  assert.equal(f.menu.open, false, 'fresh input can close a safety-hidden panel after its reason was drawn');
+});
+
 test('actual CoastXR rig applies posture delta, retains physical tracking, resets in place and anchors seat travel', async t => {
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   let disposeRuntime = () => {};
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   globalThis.window = new EventTarget();
-  class Element extends EventTarget { closest() { return null; } }
+  class Element extends FakeCanvas { closest() { return null; } }
   const doc = new EventTarget(); Object.assign(doc, { createElement: () => new FakeCanvas(), body: new Element(),
     activeElement: null, pointerLockElement: null, visibilityState: 'visible' });
   doc.hasFocus = () => true;
@@ -266,9 +377,13 @@ test('actual CoastXR rig applies posture delta, retains physical tracking, reset
     bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }, spawn: { x: 0, z: 0, yaw: 0, pitch: 0 },
     groundHeight: () => 0, waterLevel: () => -Infinity, flightCeiling: 10,
   });
-  const xr = new CoastXR(manager);
+  const renderer = { xr: manager, domElement: canvas }, xr = new CoastXR(renderer);
+  let sceneReads = 0;
+  const sceneObservation = { monitorHeld: false, monitorVisible: true, monitorMatrix: null, worldHeld: true,
+    worldTargets: [{ matrix: new Matrix4().makeTranslation(1, 2, 3).toArray(), visible: true }] };
   xr.bind({ scene: new Scene(), camera, controls, openMenu() {}, onMenuOpen() {}, interaction: () => null,
-    interact() {}, blocking: () => false, status: () => '' });
+    interact() {}, blocking: () => false, status: () => '', worldRevision: () => 0,
+    sceneInputObservation() { ++sceneReads; return sceneObservation; } });
   disposeRuntime = () => { xr.dispose(); controls.dispose(); };
   let rawY = 1.2;
   const rawRotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .35);
@@ -296,8 +411,53 @@ test('actual CoastXR rig applies posture delta, retains physical tracking, reset
   controls.relocate({ x: 2, z: 3, yaw: 0, pitch: 0, seatedEyeHeight: 1 }); xr.relocate();
   const seat = xr.update(frame, .016).position.clone();
   assert.ok(Math.abs(seat.y - 1) < 1e-10); assert.ok(Math.abs(seat.x - 2) < 1e-10); assert.ok(Math.abs(seat.z - 3) < 1e-10);
+  await t.test('scene values are observed only after opted-in main renders and model probes require both explicit gates', () => {
+    const frames = [], results = []; canvas.addEventListener('lumen-xr-frame-observation', event => frames.push(event.detail));
+    canvas.addEventListener('lumen-xr-model-probe-result', event => results.push(event.detail));
+    const request = detail => canvas.dispatchEvent(new CustomEvent('lumen-xr-model-probe-request', { detail }));
+    const valid = { request: 3, side: 'left', response: 'xr-standard-trigger-pressed' };
+    let probeReads = 0; const original = xr.models.probe;
+    xr.models.probe = function (...args) { ++probeReads; return original.apply(this, args); };
+    t.after(() => { xr.models.probe = original; });
+    xr.observeMainRender(renderer, 'after'); request(valid); assert.equal(sceneReads, 0); assert.equal(probeReads, 0);
+    canvas.setAttribute('data-xr-model-probe', ''); request(valid); assert.equal(probeReads, 0);
+    canvas.removeAttribute('data-xr-model-probe'); canvas.setAttribute('data-xr-observe', '');
+    request(valid); assert.equal(probeReads, 0, 'normal observation and performance mode cannot read model nodes');
+    xr.observeMainRender(renderer, 'before'); assert.equal(sceneReads, 0); assert.ok(Object.values(frames[0]).every(value => typeof value !== 'object'));
+    xr.handheldDiagnostics(); assert.equal(sceneReads, 0, 'menu diagnostics never trigger scene input reads');
+    xr.observeMainRender({ ...renderer }, 'after'); assert.equal(sceneReads, 0, 'another renderer cannot publish main-render evidence');
+    xr.observeMainRender(renderer, 'after'); assert.equal(sceneReads, 1); assert.deepEqual(frames.at(-1).sceneInput, sceneObservation);
+    canvas.setAttribute('data-xr-model-probe', '');
+    request({ ...valid, request: NaN }); request({ ...valid, node: 'arbitrary-node' }); assert.equal(probeReads, 0);
+    request(valid); assert.equal(probeReads, 1); assert.equal(results.length, 1); assert.equal(results[0].request, 3);
+    assert.equal(results[0].observation, null, 'no loaded source is unconfirmed evidence'); assert.equal(results[0].frameId, frames.at(-1).frameId);
+    canvas.removeAttribute('data-xr-observe'); xr.observeMainRender(renderer, 'after'); request(valid);
+    assert.equal(sceneReads, 1); assert.equal(probeReads, 1);
+  });
   session.visibilityState = 'visible-blurred'; session.dispatchEvent(new Event('visibilitychange'));
   assert.equal(xr.readPostureAvailability('standing').enabled, false);
+  await t.test('inactive resource requests return only whitelisted counts and stop entirely after application disposal', async () => {
+    await xr.session.stop(); const results = []; let resourceReads = 0, nodeReads = 0, frameReads = 0;
+    canvas.addEventListener('lumen-xr-model-probe-result', event => results.push(event.detail));
+    const originalResources = xr.models.probeResources, originalNode = xr.models.probe, originalFrame = xr.frameState;
+    xr.models.probeResources = function () { resourceReads++; return originalResources.call(this); };
+    xr.models.probe = function (...args) { nodeReads++; return originalNode.apply(this, args); };
+    xr.frameState = function () { frameReads++; return originalFrame.call(this); };
+    const request = detail => canvas.dispatchEvent(new CustomEvent('lumen-xr-model-probe-request', { detail }));
+    const resource = { request: 8, kind: 'resources' };
+    request(resource); assert.equal(resourceReads, 0);
+    canvas.removeAttribute('data-xr-model-probe'); canvas.setAttribute('data-xr-observe', ''); request(resource); assert.equal(resourceReads, 0);
+    canvas.setAttribute('data-xr-model-probe', '');
+    request({ ...resource, side: 'left' }); request({ request: 9, side: 'left', response: 'xr-standard-trigger-pressed' });
+    assert.equal(resourceReads, 0); assert.equal(nodeReads, 0); assert.equal(results.length, 0);
+    request(resource); assert.equal(resourceReads, 1); assert.equal(results.length, 1);
+    assert.deepEqual(results[0], { request: 8, kind: 'resources', resources: { liveSources: 0, retainedModelCache: 0,
+      owned: { activeRoots: 0, geometries: 0, materials: 0, textures: 0 }, sharedIblTargets: 0 } });
+    assert.equal(frameReads, 0, 'inactive count replies never read frame/input/session metadata');
+    assert.equal(sceneReads, 1, 'inactive count replies never read scene or UI values');
+    disposeRuntime(); disposeRuntime = () => {}; request(resource);
+    assert.equal(resourceReads, 1); assert.equal(results.length, 1, 'disposed applications have no request listener');
+  });
 });
 
 test('system keyboard reuses the live field and restores its owner on blur or session end without submitting', async t => {

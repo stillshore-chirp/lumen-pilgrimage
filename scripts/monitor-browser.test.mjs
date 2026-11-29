@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
@@ -828,6 +829,7 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     assert.equal(await hint.isVisible(), false);
     assert.equal(await mode.textContent(), initialMode);
     assert.ok(distance((await pose()).source, immersive.source) < 0.02);
+    await prepareSimulatedXRMenu(viewer);
     await exitXR(viewer);
     await viewer.waitForFunction(() => window.xrFixture.ends === 1);
     await canvas.focus();
@@ -1064,6 +1066,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       const destinations = { '中央展望デッキ': ['overlook', 'main-deck'], '中段中央（R09）': ['cinema', 'center'], '入り江の浜': ['coast', 'inlet'] };
       const [world, place] = destinations[label];
       if (inXR) {
+        await prepareSimulatedXRMenu(viewer);
         await openXRHome(viewer);
         await selectXRTarget(viewer, 'nav.travel');
         await selectXRTarget(viewer, `nav.travel.world.${world}`);
@@ -1283,6 +1286,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await xrInput({ side: 'left', axes: [0, 0] });
     await assertLiveMedia(beforeTravel);
 
+    await prepareSimulatedXRMenu(viewer);
     await openXRHome(viewer);
     await selectXRTarget(viewer, 'nav.watch');
     await selectXRTarget(viewer, 'nav.watch.sound');
@@ -1295,6 +1299,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await selectXRTarget(viewer, 'monitor.audio.toggle');
     await viewer.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.audio.toggle' && target.selected === true));
     await assertLiveMedia(beforeTravel);
+    await prepareSimulatedXRMenu(viewer);
     await openXRHome(viewer);
     await selectXRTarget(viewer, 'nav.watch');
     await selectXRTarget(viewer, 'nav.watch.display');
@@ -1314,6 +1319,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       const { requests, ends, strayDraws } = window.xrFixture;
       return { requests, ends, strayDraws };
     }), { requests: 1, ends: 0, strayDraws: 0 });
+    await prepareSimulatedXRMenu(viewer);
     await openXRHome(viewer);
     await selectXRTarget(viewer, 'nav.watch');
     await selectXRTarget(viewer, 'nav.watch.display');
@@ -1321,6 +1327,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     assert.equal(await viewer.evaluate(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.display.target:floating' && target.selected)), true);
     await assertLiveMedia(beforeTravel);
     const oldDesktopDraws = await viewer.evaluate(() => window.xrFixture.desktopDraws);
+    await prepareSimulatedXRMenu(viewer);
     await exitXR(viewer);
     inXR = false;
     await viewer.waitForFunction(before => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > before,
@@ -1758,6 +1765,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
 
     await clickController('left', 4);
     await page.waitForFunction(() => window.xrFixture.ui?.open && window.xrFixture.ui.viewId === 'home');
+    await prepareSimulatedXRMenu(page);
     const atMenu = await pose();
     await change({ side: 'left', axes: [0, -1], frames: 5 });
     const modalPose = await pose();
@@ -1784,6 +1792,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     await choose();
     await page.waitForFunction(() => window.xrFixture.hint?.includes('バルコニーの引戸を閉める'));
 
+    await prepareSimulatedXRMenu(page);
     await openXRHome(page);
     await selectXRTarget(page, 'nav.travel');
     await selectXRTarget(page, 'nav.travel.world.cinema');
@@ -1797,6 +1806,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     }, { z: seat.z, y: cinemaGroundHeight(seat.x, seat.z) + seat.seatedEyeHeight });
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '座位');
 
+    await prepareSimulatedXRMenu(page);
     await openXRHome(page);
     await selectXRTarget(page, 'nav.travel');
     await selectXRTarget(page, 'nav.travel.world.overlook');
@@ -1811,6 +1821,7 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
     }), { requests: 2, ends: 0, strayDraws: 0 });
 
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await openView(page, 'preferences.xr');
     await uiControl(page, 'xr.session.entry').waitFor();
@@ -1833,6 +1844,7 @@ test('XR quality adjusts both layer types and survives travel and desktop return
         value: window.xrFixture.layer.fixedFoveation, scale: window.xrFixture.scaleFactor,
       }));
       assert.deepEqual(await foveation(), { value: .5, scale: 1 }, layer);
+      await prepareSimulatedXRMenu(page);
       await openXRHome(page);
       await selectXRTarget(page, 'nav.preferences');
       await selectXRTarget(page, 'settings.quality');
@@ -1844,6 +1856,7 @@ test('XR quality adjusts both layer types and survives travel and desktop return
       assert.deepEqual(await foveation(), { value: .25, scale: 1 }, layer);
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
       if (layer === 'projection') {
+        await prepareSimulatedXRMenu(page);
         await openXRHome(page);
         await selectXRTarget(page, 'nav.travel');
         await selectXRTarget(page, 'nav.travel.world.coast');
@@ -1854,6 +1867,7 @@ test('XR quality adjusts both layer types and survives travel and desktop return
         assert.equal(await page.evaluate(() => window.xrFixture.requests), 1, 'travel continues the current session');
       }
       const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+      await prepareSimulatedXRMenu(page);
       await exitXR(page);
       await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws, desktopDraws);
       await page.waitForFunction(width => document.querySelector('canvas.coast-view').width === width, viewport.width);
@@ -1932,17 +1946,20 @@ test('the residence prepares the first interior view before starting projection 
       assert.deepEqual(result, { links: 0, firstUses: 0, turned: true, activation: [true] }, time);
 
       if (time === 'night') {
+        await prepareSimulatedXRMenu(page);
         await openXRHome(page);
         await selectXRTarget(page, 'nav.travel');
         await selectXRTarget(page, 'nav.travel.world.coast');
         await selectXRTarget(page, 'travel.coast.inlet');
         await page.waitForURL(address => address.searchParams.get('world') === 'coast');
+        await prepareSimulatedXRMenu(page);
         await openXRHome(page);
         assert.equal(await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled), true);
         assert.deepEqual(await page.evaluate(() => [window.xrFixture.requests, window.xrFixture.ends]), [1, 0]);
       }
 
       const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+      await prepareSimulatedXRMenu(page);
       await exitXR(page);
       await page.waitForFunction(draws => window.xrFixture.desktopDraws > draws && window.xrFixture.ends === 1, desktopDraws);
       await openView(page, 'preferences.xr');
@@ -1978,6 +1995,7 @@ test('the residence prepares the first projection XR turn without parallel shade
       };
     });
     assert.deepEqual(result, { polls: 0, links: 0, firstUses: 0, turned: true, activation: [true] });
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await openView(page, 'preferences.xr');
     await uiControl(page, 'xr.session.entry').waitFor();
@@ -2024,6 +2042,7 @@ test('residence shader timeout and completion errors require preparation retry b
       await requestXR(page);
       await page.waitForFunction(() => window.xrFixture.frames > 4 && window.xrFixture.eyePoses[320]);
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 1);
+      await prepareSimulatedXRMenu(page);
       await exitXR(page);
     } finally {
       await page.close();
@@ -2064,9 +2083,11 @@ test('residence preparation gates a denied XR retry while preserving the active 
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
     });
+    await prepareSimulatedXRMenu(page);
     await openXRHome(page);
     const active = await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled);
     assert.equal(active, true, 'Shader preparation keeps the actual immersive Exit action available');
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     assert.equal(await page.evaluate(() => window.xrFixture.requests), 2);
@@ -2451,6 +2472,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     await press('left', 5);
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
     await press('left', 5);
+    await prepareSimulatedXRMenu(page);
     await openXRHome(page);
     await selectXRTarget(page, 'nav.travel');
     await selectXRTarget(page, 'nav.travel.world.overlook');
@@ -2466,6 +2488,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     }), { requests: 2, ends: 0, strayDraws: 0 });
 
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await openView(page, 'preferences.xr');
     await startVR.waitFor();
@@ -2520,9 +2543,11 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
     });
+    await prepareSimulatedXRMenu(page);
     await openXRHome(page);
     assert.equal(await page.evaluate(() => window.xrFixture.ui.targets.find(target => target.id === 'ui.exit')?.enabled), true,
       'Shader preparation cannot block an active session from ending');
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     await openView(page, 'preferences.xr');

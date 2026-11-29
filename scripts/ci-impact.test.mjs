@@ -610,11 +610,13 @@ test('XR fixture inputs select their CPU and dedicated browser consumers', async
 
 function controllerFiles() {
   return {
-    'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ profileId: 'generic-trigger', layouts: {
+    'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ profileId: 'generic-trigger',
+      profilePath: 'profiles/generic-trigger/profile.json', layouts: {
       left: { assetPath: 'profiles/generic-trigger/left.glb' }, right: { assetPath: 'profiles/generic-trigger/right.glb' },
     } }] }),
     'public/xr-controllers/profiles/generic-trigger/left.glb': 'fixture GLB left',
     'public/xr-controllers/profiles/generic-trigger/right.glb': 'fixture GLB right',
+    'public/xr-controllers/profiles/generic-trigger/profile.json': '{}',
     'src/xr/Controller.ts': "export const manifest = '/xr-controllers/manifest.json';",
     'scripts/coast-controls.test.mjs': "import '../src/xr/Controller.ts';",
     'scripts/xr-interaction.browser.test.mjs': "import '../src/xr/Controller.ts';",
@@ -624,11 +626,13 @@ function controllerFiles() {
 
 test('XR controller manifest assets retain real consumers without unrelated worlds', async t => {
   const root = await fixture(t, controllerFiles());
-  const plan = await planAffected({ root, changedPaths: ['public/xr-controllers/profiles/generic-trigger/left.glb'] });
-  assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(plan.blockingReasons, []);
-  assert.deepEqual(selected(plan), ['build', 'harness', 'coast']);
-  assert.deepEqual(browser(plan), ['xr-ui-browser']);
+  for (const name of ['left.glb', 'profile.json']) {
+    const plan = await planAffected({ root, changedPaths: [`public/xr-controllers/profiles/generic-trigger/${name}`] });
+    assert.deepEqual(plan.fallbackReasons, []);
+    assert.deepEqual(plan.blockingReasons, []);
+    assert.deepEqual(selected(plan), ['build', 'harness', 'coast']);
+    assert.deepEqual(browser(plan), ['xr-ui-browser']);
+  }
 });
 
 test('deleted XR controller profiles preserve old manifest consumers', async t => {
@@ -660,7 +664,8 @@ test('XR controller notices and intake tools select provenance checks without re
 test('invalid XR controller manifest paths require conservative checks', async t => {
   for (const assetPath of ['../../outside.glb', '/outside.glb', 'profiles//left.glb']) {
     const root = await fixture(t, { ...controllerFiles(),
-      'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ layouts: { left: { assetPath } } }] }),
+      'public/xr-controllers/manifest.json': JSON.stringify({ profiles: [{ profilePath: 'profiles/generic-trigger/profile.json',
+        layouts: { left: { assetPath } } }] }),
     });
     const plan = await planAffected({ root, changedPaths: ['public/xr-controllers/manifest.json'] });
     assert.ok(plan.fallbackReasons.length > 0, assetPath);
