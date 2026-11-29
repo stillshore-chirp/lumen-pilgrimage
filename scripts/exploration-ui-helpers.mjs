@@ -247,7 +247,11 @@ export async function openRemoteDevice(page, { room, category, section }) {
 }
 
 export async function selectXRTarget(page, id, { side = 'right' } = {}) {
-  await page.waitForFunction(() => Boolean(window.xrFixture?.ui));
+  const readyForSelection = () => {
+    const ui = window.xrFixture?.ui;
+    return ui && !ui.handheld.rearming && (!ui.open || ui.handheld.hitReady);
+  };
+  await page.waitForFunction(readyForSelection);
   if (!id.startsWith('ui.') && !(await page.evaluate(id => window.xrFixture.ui.targets.some(target => target.id === id), id))) {
     for (let previous = 0; previous < 24 && await page.evaluate(() => window.xrFixture.ui.page > 0); previous += 1) {
       await selectXRTarget(page, 'ui.previous', { side });
@@ -258,8 +262,16 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
       && { enabled: window.xrFixture.ui.targets.find(target => target.id === id).enabled }, id);
     if (id === 'ui.open' || target) {
       assert.ok(id === 'ui.open' || target.enabled, 'The selected XR action is available');
+      await page.waitForFunction(readyForSelection);
       const beforeEyes = await page.evaluate(async ({ id, side }) => {
         const fixture = window.xrFixture;
+        const ui = fixture.ui;
+        if (!ui || ui.handheld.rearming || (ui.open && !ui.handheld.hitReady)) {
+          throw new Error('XR selection readiness changed before the input');
+        }
+        if (id !== 'ui.open' && !ui.targets.some(target => target.id === id && target.enabled)) {
+          throw new Error('XR selection target changed before the input');
+        }
         const before = fixture.uiMainDraw?.mainEyeDraws?.slice() ?? [0, 0];
         fixture.aimAtTarget({ id, side });
         await fixture.mutate({ select: true, side });

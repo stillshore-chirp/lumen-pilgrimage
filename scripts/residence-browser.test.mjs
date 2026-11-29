@@ -970,7 +970,7 @@ test('tea room fusuma moves, stops passage when closed, and leaves the window cu
 test('the residence menu opens individual controls and keeps remote and wall controls in sync', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
   const trigger = page.locator('[data-ui-entry]');
-  const menu = residenceDialog(page, '操作');
+  const menu = residenceDialog(page, 'メニュー');
   const remote = uiControl(menu, 'nav.equipment');
   const directory = residenceDialog(page, '設備を使う');
   const livingChoice = uiControl(directory, 'nav.device.lighting-LD');
@@ -1201,7 +1201,7 @@ test('the residence remote directory keeps its bounds when changing equipment ca
   assert.ok(await devices().first().evaluate(element => element === document.activeElement));
   await page.keyboard.press('Escape');
   await directory.waitFor({ state: 'hidden' });
-  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(element => element === document.activeElement));
   assert.deepEqual(errors, []);
 });
 
@@ -1213,8 +1213,8 @@ test('the residence plan selects real rooms and keeps the individual device loca
     .map(script => new URL(script.src).pathname));
   assert.ok(entryScripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
   assert.ok(entryScripts.every(path => !path.includes('@vite/client')), 'The acceptance page must use preview, not dev modules');
-  await button(page, '操作').click();
-  await button(residenceDialog(page, '操作'), '設備を使う').click();
+  await page.locator('[data-ui-entry]').click();
+  await button(residenceDialog(page, 'メニュー'), '設備を使う').click();
   const directory = residenceDialog(page, '設備を使う');
   const room = directory.getByLabel('部屋', { exact: true });
   const focusEnds = await directory.evaluate(element => {
@@ -1357,7 +1357,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   assert.ok(await button(lights, '図を拡大').evaluate(element => element === document.activeElement));
   assert.ok(await lights.evaluate(element => element.scrollWidth <= element.clientWidth));
   await page.keyboard.press('Escape');
-  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(element => element === document.activeElement));
   const previousDocument = await page.evaluate(() => {
     window.previousResidencePanel = document.querySelector('#exploration-ui-dialog [data-ui-control^="residence.control."]');
     return { timeOrigin: performance.timeOrigin };

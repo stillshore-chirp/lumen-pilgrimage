@@ -1089,8 +1089,13 @@ test('sound settings align and follow fast travel without starting audio on a fr
 
   function sliderLayout() {
     return ['settings.sound.master', 'settings.sound.level.footsteps', 'settings.sound.level.birds'].map(id => {
-      const { x, width } = document.querySelector(`[data-ui-control="${id}"]`).getBoundingClientRect();
-      return { x, width };
+      const input = document.querySelector(`[data-ui-control="${id}"]`);
+      const row = input.closest('.exploration-control'), value = input.parentElement;
+      const label = row.querySelector('label'), output = value.querySelector('output');
+      const rect = node => { const box = node.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom }; };
+      return { id, ...rect(input), row: rect(row), label: rect(label), value: rect(value), output: rect(output),
+        gap: Number.parseFloat(getComputedStyle(value).columnGap), labelMatches: label.htmlFor === input.id };
     });
   }
   async function goTo(label, world) {
@@ -1114,19 +1119,37 @@ test('sound settings align and follow fast travel without starting audio on a fr
     assert.equal(await steps.count(), 1, 'The detailed view exposes one authoritative footsteps slider');
     assert.equal(await steps.inputValue(), '100');
     const desktop = await page.evaluate(sliderLayout);
-    assert.ok(desktop.every(track => track.width > 0 && Math.abs(track.width - desktop[0].width) <= 1), JSON.stringify(desktop));
-    assert.equal(new Set(desktop.map(track => Math.round(track.x))).size, 2, 'Desktop controls align within the two design columns');
     const actions = await uiControl(shell, 'settings.sound.environment').evaluate(node => {
       const buttons = [node, document.querySelector('[data-ui-control="settings.sound.footsteps"]')];
-      return buttons.map(button => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height }));
+      const rect = element => { const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width, height: box.height, right: box.right }; };
+      return buttons.map(button => ({ ...rect(button), value: rect(button.parentElement),
+        row: rect(button.closest('.exploration-control')) }));
     });
-    assert.ok(actions.every(action => Math.abs(action.width - desktop[0].width) <= 1 && action.height >= 44));
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'coast-sound-settings-desktop-geometry.json'), JSON.stringify({ desktop, actions }, null, 2) + '\n');
+    assert.ok(desktop.every(track => track.width > 0 && Math.abs(track.width - desktop[0].width) <= 1), JSON.stringify(desktop));
+    assert.equal(new Set(desktop.map(track => Math.round(track.x))).size, 1, 'Range inputs align within the shared value column');
+    assert.ok(desktop.every(track => track.labelMatches && Math.abs(track.label.x - desktop[0].label.x) <= 1
+      && track.label.right <= track.value.x + 1 && Math.abs(track.value.x - desktop[0].value.x) <= 1),
+    'Each real label is linked to its range and stays in the aligned non-overlapping label column');
+    assert.ok(desktop.every(track => Math.abs(track.x - track.value.x) <= 1 && track.height >= 44
+      && Math.abs(track.right + track.gap - track.output.x) <= 1 && Math.abs(track.output.right - track.value.right) <= 1
+      && Math.abs(track.value.right - track.row.right) <= 1), 'Range input plus its real output fills its value column');
+    assert.ok(actions.every(action => Math.abs(action.width - action.value.width) <= 1 && action.height >= 44
+      && Math.abs(action.x - action.value.x) <= 1 && Math.abs(action.value.x - action.row.x) <= 1
+      && Math.abs(action.value.right - action.row.right) <= 1), 'Each toggle fills its own full row and retains its original target minimum');
     await capture(page, 'coast-sound-settings-desktop');
 
     for (const size of [{ width: 375, height: 740 }, { width: 667, height: 375 }]) {
       await page.setViewportSize(size);
       const compact = await page.evaluate(sliderLayout);
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, `coast-sound-settings-${size.width}-geometry.json`), JSON.stringify(compact, null, 2) + '\n');
       assert.ok(compact.every(track => track.x === compact[0].x && track.width === compact[0].width));
+      assert.ok(compact.every(track => track.labelMatches && track.label.bottom <= track.value.y + 1
+        && Math.abs(track.x - track.value.x) <= 1 && Math.abs(track.value.x - track.row.x) <= 1
+        && Math.abs(track.right + track.gap - track.output.x) <= 1 && Math.abs(track.output.right - track.value.right) <= 1
+        && Math.abs(track.value.right - track.row.right) <= 1 && track.height >= 44),
+      'At compact widths the linked label stacks above a complete, equal-width range/output row');
       assert.ok(compact[0].width > 0 && compact[0].width <= size.width - 24);
       assert.equal(await shell.evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
       if (size.width > size.height) {
@@ -1675,6 +1698,9 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await arrive('西テラス', 'overlook', 'west-terrace', 'night');
     await arrive('東テラス', 'overlook', 'east-terrace', 'night');
     await openPurpose(page, 'travel');
+    await uiControl(dialog, 'nav.travel.world.overlook').click();
+    await requireView(page, 'travel');
+    await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'places');
     assert.equal(await dialog.locator('[data-ui-command-status="travel.overlook.east-terrace"]').textContent(), '直近の移動先');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });

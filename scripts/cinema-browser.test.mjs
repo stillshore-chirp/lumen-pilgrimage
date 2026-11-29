@@ -568,6 +568,26 @@ test('screen-linked room light uses shared controls, saved values and a paused l
 test('screen-linked room light edits the same percentage through the simulated XR shared range', { timeout }, async t => {
   const { page, errors } = await openCinema(t, Boolean(output), true);
   const observation = { simulated: true, phase: 'starting', admission: null, edited: null };
+  observation.selections = [];
+  async function observeSelection(target, moment) {
+    const row = await page.evaluate(({ target, moment }) => {
+      const ui = window.xrFixture.ui, hand = ui?.handheld;
+      return { target, moment, at: performance.now(), viewId: ui?.viewId, viewRevision: ui?.viewRevision,
+        worldRevision: ui?.worldRevision, epoch: ui?.epoch, page: ui?.page, textureVersion: ui?.textureVersion,
+        uploadedVersion: ui?.uploadedVersion, hitReady: hand?.hitReady ?? ui?.hitReady, rearming: hand?.rearming,
+        selectedTarget: hand?.targetId ?? ui?.targetId, inputEpoch: hand?.inputEpoch,
+        presentationEpoch: hand?.presentationEpoch, sessionEpoch: hand?.sessionEpoch,
+        fullOpacityEpoch: ui?.fullOpacityEpoch, fullOpacityEyeEpochs: ui?.fullOpacityEyeEpochs?.slice(),
+        mainEyeDraws: ui?.mainEyeDraws?.slice(), targetPresent: ui?.targets.some(row => row.id === target) ?? false };
+    }, { target, moment });
+    observation.selections.push(row);
+    if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
+  }
+  async function observedSelect(target) {
+    await observeSelection(target, 'before');
+    try { await selectXRTarget(page, target); }
+    finally { await observeSelection(target, 'after'); }
+  }
   try {
     await startXR(page);
     observation.phase = 'admission';
@@ -576,22 +596,24 @@ test('screen-linked room light edits the same percentage through the simulated X
       open: window.xrFixture.ui.open, eyeReady: Boolean(window.xrFixture.eyePoses[320]) }));
     observation.phase = 'shared-edit';
     await prepareSimulatedXRMenu(page); await openXRHome(page);
-    await selectXRTarget(page, 'nav.environment'); await selectXRTarget(page, 'nav.environment.lighting');
-    await selectXRTarget(page, screenLightId);
-    await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await observedSelect('nav.environment'); await observedSelect('nav.environment.lighting');
+    await observedSelect(screenLightId);
+    await observedSelect(`${screenLightId}:increase:0`);
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.05);
-    await selectXRTarget(page, `${screenLightId}:decrease:0`);
+    await observedSelect(`${screenLightId}:decrease:0`);
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
     const edited = await page.evaluate(() => ({ label: window.cinemaProbe.screenLightText, gain: window.cinemaProbe.screenLightStrength,
       rangeTarget: window.xrFixture.ui.targets.find(target => target.id === 'cinema.screen-light.strength:range:0') }));
     observation.edited = edited;
     assert.match(edited.label, /100%/); assert.equal(edited.gain, 1); assert.equal(edited.rangeTarget.enabled, true);
-    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'ui.close');
+    await observedSelect('ui.back'); await observedSelect('ui.close');
     await page.waitForFunction(() => window.xrFixture.ui.handheld.rearming === false);
     await prepareSimulatedXRMenu(page); await openXRHome(page);
-    await selectXRTarget(page, 'nav.watch'); await selectXRTarget(page, 'nav.watch.screening');
-    await selectXRTarget(page, screenLightId); await selectXRTarget(page, `${screenLightId}:increase:0`);
-    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'cinema.screen-light.reset');
+    await observedSelect('nav.watch'); await observedSelect('nav.watch.screening');
+    await page.waitForFunction(() => window.xrFixture.ui?.viewId === 'watch.screening');
+    assert.equal(await page.evaluate(() => window.xrFixture.ui.viewId), 'watch.screening', 'the cold shared command actually reaches the screening view before editing gain');
+    await observedSelect(screenLightId); await observedSelect(`${screenLightId}:increase:0`);
+    await observedSelect('ui.back'); await observedSelect('cinema.screen-light.reset');
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
     await exitXR(page); await openView(page, 'watch.screening');
     assert.equal(await uiControl(page, screenLightId).inputValue(), '100'); assert.deepEqual(errors, []);
