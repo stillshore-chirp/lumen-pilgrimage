@@ -1,4 +1,4 @@
-import { closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
@@ -668,7 +668,7 @@ test('desktop C renders a continuous posture transition without changing tracked
     await checkTransition('reverse-up', reversal, standing.position[1]);
 
     before = await mark('menu-down'); await page.keyboard.press('c');
-    await page.getByRole('button', { name: '操作', exact: true }).click();
+    await page.locator('[data-ui-entry]').click();
     await endpoint(lowY);
     await checkTransition('menu-down', before, lowY);
     evidence.menuDuringTransition = await page.evaluate(lowY => window.posturePresentation.frames.some(row =>
@@ -965,7 +965,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(await page.evaluate(() => window.coastProbe.decoded), beforeSwitch.decoded);
 
     await closeWorkspace(page);
-    await page.getByRole('button', { name: '見回す' }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     await page.keyboard.press('Space');
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 0.45, start.y);
@@ -1042,7 +1042,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       await page.keyboard.up('c');
     }
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
     await page.locator('[data-ui-entry]').waitFor();
     await capture(page, 'lagoon-flight');
 
@@ -1251,7 +1251,7 @@ for (const [world, place, start, end] of [
     await page.locator('canvas.coast-view').focus();
     if (world === 'cinema') {
       await page.keyboard.press('c');
-      await page.getByText('歩行', { exact: true }).waitFor();
+      await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
     }
 
     const fullVolume = await sample(() => walkTo(page, ...end));
@@ -1460,6 +1460,23 @@ test('both worlds accept the first movement key when the browser finishes focusi
       assert.equal(await page.evaluate(() => document.activeElement === document.body
         && document.hasFocus() && document.pointerLockElement === null), true);
 
+      await openPurpose(page, 'preferences');
+      await closeWorkspace(page);
+      assert.equal(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement), true,
+        'The real Close action returns focus to the scene without a test refocus');
+      const closeState = await page.evaluate(() => ({ hasFocus: document.hasFocus(), visible: document.visibilityState,
+        active: document.activeElement?.tagName, locked: Boolean(document.pointerLockElement),
+        menu: document.querySelector('#exploration-ui-dialog').open, camera: window.startupCameraPosition }));
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, `coast-menu-close-${scene ? 'overlook' : 'coast'}.json`), JSON.stringify(closeState, null, 2) + '\n');
+      assert.equal(closeState.hasFocus && closeState.visible === 'visible' && !closeState.locked && !closeState.menu, true);
+      await page.keyboard.press('f');
+      await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '自由飛行');
+      await page.keyboard.press('f');
+      await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '歩行');
+      const jumpStart = await page.evaluate(() => window.startupCameraPosition[2]);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(y => window.startupCameraPosition[2] > y + .1, jumpStart);
+      await page.waitForFunction(y => Math.abs(window.startupCameraPosition[2] - y) < .001, jumpStart);
       const spawn = await page.evaluate(() => window.startupCameraPosition);
       await page.keyboard.press('c');
       await page.waitForFunction(([x, z, y]) => {
@@ -1601,7 +1618,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     assert.ok(coastNight > 5 && coastDay - coastNight > 65, `${coastDay} → ${coastNight}`);
     await capture(page, 'lagoon-night');
 
-    await page.getByRole('button', { name: '見回す' }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await page.keyboard.press('t');
     await requireView(page, 'travel');
@@ -1644,7 +1661,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     }
 
     await arrive('中央展望デッキ', 'overlook', 'main-deck', 'night');
-    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
     await openView(page, 'environment.overview');
     assert.equal(await time.inputValue(), 'night');
     await closeWorkspace(page);
@@ -1668,7 +1685,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await capture(page, 'overlook-east-day');
 
     await arrive('入り江の浜', 'coast', 'inlet', 'day');
-    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
     await openView(page, 'environment.overview');
     assert.equal(await time.inputValue(), 'day');
     assert.deepEqual(errors, []);
@@ -1904,7 +1921,7 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
 
     const canvas = page.locator('canvas.coast-view');
     await setQuality(page, 'high');
-    await page.getByRole('button', { name: '見回す', exact: true }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await canvas.dispatchEvent('mousemove', { movementX: -666, movementY: 192 });
     await page.waitForFunction(() => {
@@ -1914,7 +1931,7 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
     });
     const landscape = '.coast-ui { visibility: hidden; }';
     await capture(page, 'inlet-shore-ledge-day', landscape);
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
     await page.waitForFunction(() => document.pointerLockElement === null);
     await setTime(page, 'night');
     await page.waitForURL(address => address.searchParams.get('time') === 'night');
@@ -1936,11 +1953,11 @@ test('retired expedition URLs open exploration without exposing the old entry', 
   const page = await newPage();
   try {
     await page.goto(`${url}?scene=expedition`, { waitUntil: 'commit' });
-    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
 
     await page.goto(`${url}?scene=expedition&world=overlook`, { waitUntil: 'commit' });
-    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
   } finally {
     await page.close();

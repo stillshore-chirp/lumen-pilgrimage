@@ -1,4 +1,4 @@
-import { setQuality, setWorldLighting } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, setQuality, setWorldLighting } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -77,7 +77,7 @@ export function installFacilityProbe({ freezeTime = false } = {}) {
 }
 
 export async function waitForFacility(page) {
-  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => Boolean(window.atriumFacilityProbe?.view));
 }
 
@@ -87,7 +87,7 @@ export async function settleFacilityFrames(page) {
 }
 
 export async function aimFacilityView(page, yaw, pitch = 0) {
-  await page.getByRole('button', { name: '見回す', exact: true }).click();
+  await resumeExploration(page);
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   try {
     await page.evaluate(({ yaw, pitch }) => {
@@ -100,7 +100,7 @@ export async function aimFacilityView(page, yaw, pitch = 0) {
     }, { yaw, pitch });
     await settleFacilityFrames(page);
   } finally {
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
   }
   const view = await page.evaluate(() => window.atriumFacilityProbe.view);
   assert.ok(Math.abs(view.direction[0] + Math.sin(yaw) * Math.cos(pitch)) < .003
@@ -113,7 +113,7 @@ export async function walkFacilityTo(page, x, z) {
   const start = await page.evaluate(() => window.atriumFacilityProbe.view.position);
   if (Math.hypot(x - start[0], z - start[2]) < .15) return;
   await aimFacilityView(page, Math.atan2(start[0] - x, start[2] - z));
-  await page.getByRole('button', { name: '見回す', exact: true }).click();
+  await resumeExploration(page);
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   await page.keyboard.down('w');
   try {
@@ -123,7 +123,7 @@ export async function walkFacilityTo(page, x, z) {
     }, { x, z }, { timeout: 180_000 });
   } finally {
     await page.keyboard.up('w');
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
   }
   await settleFacilityFrames(page);
   const end = await page.evaluate(() => window.atriumFacilityProbe.view.position);

@@ -1,5 +1,5 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
-import { closeWorkspace, exitXR, openView, openXRHome, selectXRTarget, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, exitXR, openView, openXRHome, selectXRTarget, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -236,7 +236,7 @@ function action(page, name) {
 
 async function goToLake(page, options = '') {
   await page.goto(`${origin}/?world=lake${options}`, { waitUntil: 'commit' });
-  await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => Boolean(window.lakeProbe.camera));
 }
 
@@ -269,12 +269,12 @@ async function sampleBrightness(page, buffer, region) {
 }
 
 async function withPointerLock(page, inspect) {
-  await action(page, '見回す').click();
+  await resumeExploration(page);
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   try {
     await inspect();
   } finally {
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
     await page.waitForFunction(() => document.pointerLockElement === null
       && !document.querySelector('#app')?.classList.contains('coast-locked'));
   }
@@ -576,10 +576,10 @@ test('the indoor window bays and back wall bound walking, with time retained acr
 
     await setTime(page, 'night');
     await travel(page, '丘陵展望台', '中央展望デッキ');
-    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
     assert.match(page.url(), /time=night/);
     await travel(page, '湖畔の広間', '広間の中央');
-    await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '湖畔の広間' }).waitFor({ state: 'attached' });
     assert.match(page.url(), /time=night/);
     assert.deepEqual(errors, []);
   });
@@ -990,7 +990,7 @@ test('lake environment settings update the scene, persist, and fit a short lands
   await elevation('月').fill('25');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.matches('[data-ui-entry]'));
+  await page.waitForFunction(() => document.activeElement?.matches('canvas.coast-view'));
   if (screenshots) await capture(page, 'lake-environment-day');
 
   await setTime(page, 'night');

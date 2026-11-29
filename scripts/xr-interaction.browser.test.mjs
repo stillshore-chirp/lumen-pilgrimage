@@ -86,7 +86,7 @@ async function newPage(t, { world = 'coast', place = 'inlet', layerType = 'proje
     + (measure ? `(${installXRHandheldMeasurement.toString()})(${JSON.stringify({ ...sampling, geometry: measure !== 'response' })});` : '');
   await page.addInitScript({ content: init });
   await page.goto(`${origin}/?world=${world}&place=${place}&time=night`, { waitUntil: 'commit' });
-  await page.locator('[data-ui-movement]').waitFor();
+  await page.locator('[data-ui-movement]').waitFor({ state: 'attached' });
   pageRoles.set(page, activeMenuHand);
   pagePointers.set(page, activeMenuHand === 'left' ? 'right' : 'left'); pageSampling.set(page, sampling);
   await openView(page, 'preferences.xr'); await uiControl(page, 'xr.menu.hand').selectOption(activeMenuHand);

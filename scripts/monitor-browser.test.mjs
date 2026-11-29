@@ -1,6 +1,6 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { installSyntheticCapture, observePeers, observeVideoTextures, requestPairing, waitForVideo, scheduleAVSyncSource, stopAVSyncSource, startAVSyncObservation, stopAVSyncObservation } from './monitor-browser-fixtures.mjs';
-import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setWorldLighting, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setWorldLighting, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -770,9 +770,9 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     assert.equal(await edit.getAttribute('aria-pressed'), 'false');
     await closeWorkspace(viewer);
     await viewer.bringToFront();
-    await button(viewer, '見回す').click();
+    await resumeExploration(viewer);
     await viewer.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
-    await viewer.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(viewer);
 
     await button(sender, '共有を停止').click();
     await openView(viewer, 'watch.source');
@@ -1192,7 +1192,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       await viewer.waitForURL(address => address.searchParams.get('world') === world
         && address.searchParams.get('place') === place && address.searchParams.get('time') === 'day');
       const title = { cinema: '映画館シアター（大）', coast: '入り江と山道', residence: '都心の70階住戸' };
-      await viewer.locator('.exploration-world').filter({ hasText: title[world] }).waitFor();
+      await viewer.locator('.exploration-world').filter({ hasText: title[world] }).waitFor({ state: 'attached' });
       await viewer.waitForFunction(() => document.activeElement === document.querySelector('.coast-view'));
       assert.equal(await viewer.locator('.coast-view').count(), 1);
       if (!inXR) await openView(viewer, 'watch.display');
@@ -1786,7 +1786,7 @@ test('a secure browser without immersive support labels VR as unavailable and ke
     assert.equal(await vr.textContent(), 'VRを開始');
     assert.match(await workspace(page).locator('[data-ui-reason="xr.session.entry"]').textContent(), /没入型VRを利用できません/);
     await closeWorkspace(page);
-    await button(page, '見回す').click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   } finally {
     await page.close();

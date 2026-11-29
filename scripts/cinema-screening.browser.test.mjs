@@ -134,7 +134,7 @@ async function openCinema(t, xr = false) {
   await page.addInitScript(instrumentScreening);
   if (xr) await page.addInitScript(installSimulatedXR);
   await page.goto(`${origin}/?world=cinema&time=night`);
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => window.cinemaScreeningTest && window.cinemaScreeningTest.lamps);
   return { page, errors };
 }
@@ -286,9 +286,9 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.equal(Number(await slider.inputValue()), explicitPauseAt, 'a seat change retains the playback cursor');
   await ensureDialogClosed(dialog);
   await travel(page, '入り江の浜', 'coast', 'inlet');
-  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
   await travel(page, '中段中央（R09）', 'cinema', 'center');
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   await ensureDialogOpen(page, dialog);
   assert.equal(Number(await slider.inputValue()), explicitPauseAt, 'world travel restores the selected files and cursor');
   const restoredOutputOffset = await page.evaluate(() => window.cinemaScreeningTest.outputs.length);

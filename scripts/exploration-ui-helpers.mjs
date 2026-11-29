@@ -84,7 +84,7 @@ export async function requireView(page, viewIds) {
 
 export async function openWorkspace(page) {
   const shell = workspace(page);
-  if (!(await shell.isVisible())) await page.getByRole('button', { name: '操作', exact: true }).click();
+  if (!(await shell.isVisible())) await page.locator('[data-ui-entry]').click();
   await shell.waitFor({ state: 'visible' });
   return shell;
 }
@@ -100,6 +100,20 @@ export async function openHome(page) {
     await back.click();
   }
   assert.fail('The bounded route stack did not reach Home');
+}
+
+/** Use the visible Home action so requestPointerLock retains the trusted click. */
+export async function resumeExploration(page) {
+  await openHome(page);
+  await page.locator('[data-ui-look]').click();
+}
+
+/** A test-owned external unlock now opens Home; close it through the normal UI. */
+export async function finishPointerLook(page) {
+  await page.evaluate(() => document.exitPointerLock());
+  await page.waitForFunction(() => document.pointerLockElement === null
+    && document.querySelector('#exploration-ui-dialog')?.open === true);
+  await closeWorkspace(page);
 }
 
 export async function openPurpose(page, purpose) {
@@ -150,8 +164,10 @@ export async function closeWorkspace(page) {
 
 export async function travelTo(page, { world, place, time, destinationLabel }) {
   let shell = await openPurpose(page, 'travel');
+  await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'worlds');
   await uiControl(shell, `nav.travel.world.${world}`).click();
   shell = await requireView(page, 'travel');
+  await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'places');
   const destination = uiControl(shell, `travel.${world}.${place}`);
   if (destinationLabel) {
     const text = await destination.getAttribute('aria-label') ?? await destination.textContent();

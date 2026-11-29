@@ -7,7 +7,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
-import { exitXR, setQuality, setWorldLighting, startXR } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, exitXR, setQuality, setWorldLighting, startXR } from './exploration-ui-helpers.mjs';
 import {
   aimFacilityView, installFacilityProbe, settleFacilityFrames, waitForFacility, walkFacilityTo,
 } from './atrium-facility-views.mjs';
@@ -266,7 +266,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
     const initialShadow = await waitForShadow(page, 512);
     await walkFacilityTo(page, -2.7, 2.2);
     await aimFacilityView(page, Math.PI, 0);
-    await button(page, '見回す').click();
+    await resumeExploration(page);
     await page.waitForFunction(() => Boolean(document.pointerLockElement));
     await page.keyboard.down('w');
     try {
@@ -275,7 +275,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
       await settleFacilityFrames(page);
     } finally {
       await page.keyboard.up('w');
-      await page.evaluate(() => document.exitPointerLock());
+      await finishPointerLook(page);
     }
     const desktop = await page.evaluate(() => window.atriumFacilityProbe.view.position);
     assert.ok(desktop[2] <= 2.66, 'walking and jumping cannot enter the garden or pass its visible glass');

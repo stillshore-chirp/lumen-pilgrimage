@@ -1,4 +1,4 @@
-import { exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,7 +106,7 @@ async function openCinema(t, captureScreenshots = Boolean(output), simulatedXR =
   await page.addInitScript(observeCinema, captureScreenshots);
   if (simulatedXR) await page.addInitScript(installSimulatedXR);
   await page.goto(`${origin}/?world=cinema&time=night`);
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => document.hasFocus() && window.cinemaProbe.position);
   return { page, errors };
 }
@@ -165,10 +165,10 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   const initial = await page.evaluate(() => window.cinemaProbe.position);
   assert.ok(Math.abs(initial[1] - 4.400) < .01);
   assert.ok(Math.abs(initial[2] - 33.45) < .01);
-  await page.getByText('座位', { exact: true }).waitFor();
+  await page.getByText('座位', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 33.22);
   await page.keyboard.press('c');
-  await page.getByText('歩行', { exact: true }).waitFor();
+  await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'd', () => window.cinemaProbe.position[0] > 6.42);
   await holdKey(page, 's', () => window.cinemaProbe.position[2] > 51);
   assert.ok(Math.abs((await page.evaluate(() => window.cinemaProbe.position))[1] - 9.040) < .09);
@@ -181,7 +181,7 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await screenshot(page, 'accessible');
   await page.keyboard.press('c');
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 29.82);
-  await button(page, '見回す').click();
+  await resumeExploration(page);
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   const rotation = Math.atan2(-12.715, 31.75);
   await page.locator('canvas.coast-view').evaluate((canvas, movementX) => {
@@ -199,13 +199,13 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await holdKey(page, 'w', () => window.cinemaProbe.position[0] < -19.60);
   assert.ok((await page.evaluate(() => window.cinemaProbe.position))[0] >= -19.66,
     'the west auditorium boundary blocks walking through the exit');
-  await page.evaluate(() => document.exitPointerLock());
+  await finishPointerLook(page);
   await page.waitForFunction(() => !document.querySelector('.coast')?.classList.contains('coast-locked'));
   assert.equal(new URL(page.url()).searchParams.get('world'), 'cinema', 'releasing pointer lock keeps the current world');
   await travel(page, '入り江の浜', 'inlet', 'coast');
-  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
   await travel(page, '中段中央（R09）', 'center');
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   assert.deepEqual(errors, []);
 });
 
@@ -233,7 +233,7 @@ test('cinema can jump, fly over seat backs and land below the auditorium ceiling
   await closeWorkspace(page);
   await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(() => window.cinemaProbe.position[1] < 6);
-  await page.getByText('歩行', { exact: true }).waitFor();
+  await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 33.98);
   assert.deepEqual(errors, []);
 });
