@@ -142,5 +142,6 @@ export function blocksAtriumCafe(x: number, z: number, foot = 0): boolean {
   const inside = (a: number, b: number, w: number, l: number, margin: number) =>
     u > a - margin && u < a + w + margin && d > b - margin && d < b + l + margin;
   if (inside(...ATRIUM_CAFE_PLAN.service, .18)) return true;
-  return ATRIUM_CAFE_BAY.fixtures.some(item => inside(...item.rect, .16));
+  return ATRIUM_CAFE_BAY.fixtures.some(item => item.type !== 'table' && item.type !== 'seat' && item.type !== 'bench'
+    && inside(...item.rect, .16));
 }

@@ -17,7 +17,6 @@ const ceilingFootprints = [
   }))),
   ...RESIDENCE_TEA_CEILING_PARTS.map(({ rect, bottom }) => ({ rect, height: bottom })),
 ];
-const balconyFloor = RESIDENCE_ROOMS.filter(room => room.id === 'BL').flatMap(room => room.rectangles);
 const bounds = {
   minX: Math.min(...floor.map(rect => rect[0])) - 1,
   maxX: Math.max(...floor.map(rect => rect[2])) + 1,
@@ -61,12 +60,9 @@ function overlapsWalker([west, south, east, north]: ResidenceRect, e: number, n:
   return gapEast * gapEast + gapNorth * gapNorth < WALKER_RADIUS_SQUARED;
 }
 
-export function createResidenceNavigation(spawn: CoastPose, furnitureFootprints: readonly ResidenceRect[],
+export function createResidenceNavigation(spawn: CoastPose, bodyObstacles: readonly ResidenceRect[],
   balconyOpen: () => boolean, doors: Pick<ResidenceDoors, 'blocksWalking'> = createResidenceDoors()): CoastNavigation {
-  const balconyFurniture = furnitureFootprints.filter(([west, south, east, north]) => balconyFloor.some(
-    rect => contains(rect, west, south) && contains(rect, east, north),
-  ));
-  const obstacles = [...permanentObstacles, ...balconyFurniture];
+  const obstacles = [...permanentObstacles, ...bodyObstacles];
 
   return {
     bounds, spawn, groundHeight: residenceFloorHeight,

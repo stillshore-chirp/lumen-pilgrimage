@@ -1,7 +1,7 @@
 import type { CoastNavigation } from '../../CoastControls';
 import {
-  ATRIUM_BOUNDS, ATRIUM_CAFE, ATRIUM_CAFE_CHAIRS, ATRIUM_CAFE_PLANTERS, ATRIUM_CAFE_TABLES,
-  ATRIUM_DESTINATIONS, ATRIUM_ELEVATOR, ATRIUM_LEVELS, ATRIUM_SCULPTURE, ATRIUM_SOFA, ATRIUM_WALK_LEVEL,
+  ATRIUM_BOUNDS, ATRIUM_CAFE, ATRIUM_CAFE_PLANTERS,
+  ATRIUM_DESTINATIONS, ATRIUM_ELEVATOR, ATRIUM_LEVELS, ATRIUM_SCULPTURE, ATRIUM_WALK_LEVEL,
   atriumDeckContains, atriumStairDistance, atriumStairHeight, atriumUpperStairHeight,
 } from './atriumLayout';
 import { ATRIUM_TENANT_ISLANDS } from './atriumTenantPlan';
@@ -56,19 +56,11 @@ function insideElevator(x: number, z: number): boolean {
 }
 
 function hitsGroundFurnishing(x: number, z: number): boolean {
-  const acrossSofa = Math.abs(x - ATRIUM_SOFA.x);
-  const alongSofa = z - ATRIUM_SOFA.z;
-  const sofa = acrossSofa < ATRIUM_SOFA.width / 2 + 0.12
-    && ((alongSofa < -0.30 && alongSofa > -0.78) || (acrossSofa > ATRIUM_SOFA.width / 2 - 0.28
-      && alongSofa > -0.50 && alongSofa < 0.53));
   const sculpture = Math.hypot(x - ATRIUM_SCULPTURE.x, z - ATRIUM_SCULPTURE.z) < ATRIUM_SCULPTURE.radius + 0.17;
   const cafeX = x - ATRIUM_CAFE.x;
   const cafeZ = z - ATRIUM_CAFE.z;
-  const cafe = ATRIUM_CAFE_TABLES.some(table =>
-      ((cafeX - table.x) / (table.width / 2 + .16)) ** 2 + ((cafeZ - table.z) / (table.depth / 2 + .16)) ** 2 < 1)
-    || ATRIUM_CAFE_CHAIRS.some(chair => Math.hypot(cafeX - chair.x, cafeZ - chair.z) < .44)
-    || ATRIUM_CAFE_PLANTERS.some(planter => Math.hypot(cafeX - planter.x, cafeZ - planter.z) < .52);
-  return sofa || sculpture || cafe;
+  const planters = ATRIUM_CAFE_PLANTERS.some(planter => Math.hypot(cafeX - planter.x, cafeZ - planter.z) < .52);
+  return sculpture || planters;
 }
 
 function hitsDisplayIsland(x: number, z: number): boolean {

@@ -43,9 +43,15 @@ test('entrance dogleg and the full 1.80 m customer aisle remain clear after furn
   }
   assert.equal(blocked(2, 4), true, 'service work band is visibly separated from the customer route');
   assert.equal(blocked(2, 17), true, 'closed stock room is not customer space');
-  for (const item of bay.fixtures.filter(item => item.type === 'table' || item.type === 'seat')) {
+  for (const item of bay.fixtures.filter(item => ['table', 'seat', 'bench'].includes(item.type))) {
     const [u, d, w, l] = item.rect;
-    assert.equal(blocked(u + w / 2, d + l / 2), true, `${item.id} collision follows its footprint`);
+    for (const across of [.2, .5, .8]) for (const along of [.2, .5, .8]) {
+      const x = u + w * across, z = d + l * along;
+      assert.equal(blocked(x, z), false, `${item.id} admits the body throughout its footprint`);
+      const [worldX, , worldZ] = atriumCafeWorldPoint(x, z);
+      assert.equal(nav.supportAt(worldX, worldZ, 1.5), 0, `${item.id} does not support the body`);
+      assert.ok(nav.ceilingHeight(worldX, worldZ, 0) > 1.9, `${item.id} does not add an underside ceiling`);
+    }
   }
 });
 

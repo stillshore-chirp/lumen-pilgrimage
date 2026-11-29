@@ -166,7 +166,13 @@ test('cinema room follows the drawing and each seat can reach the longitudinal a
     const b = CINEMA_AISLES[place.bank + 1].x;
     const aisle = Math.abs(a - place.x) < Math.abs(b - place.x) ? a : b;
     clearRoute(place, { x: aisle, z: place.z });
-    if (place.kind === 'seat') assert.ok(cinemaNavigation.blocksWalking(place.x, place.z + .29, place.y));
+    for (const dx of [-.40, 0, .40]) for (const dz of [0, .29, .45]) {
+      const x = place.x + dx, z = place.z + dz;
+      const floor = cinemaGroundHeight(x, z);
+      assert.equal(cinemaNavigation.blocksWalking(x, z, floor), false, `${place.id}: chair admits the body`);
+      assert.equal(cinemaNavigation.groundHeight(x, z), floor, `${place.id}: chair cannot raise the floor`);
+      assert.equal(cinemaNavigation.blocksFlight(x, z, floor + .50), false, `${place.id}: low flight remains clear`);
+    }
   }
 });
 
@@ -209,13 +215,13 @@ test('cinema destinations start on the corresponding deck and face the center of
   }
 });
 
-test('chair backs support landing and the ceiling follows the baffles and side coffers', () => {
+test('chair backs admit walking and landing while the ceiling follows the baffles and side coffers', () => {
   const { x, z } = CINEMA_DESTINATIONS[0];
   const floor = cinemaGroundHeight(x, z);
-  const chairTop = cinemaNavigation.groundHeight(x, z + .29);
-  assert.ok(chairTop > floor + 1 && chairTop < floor + 1.12);
-  assert.equal(cinemaNavigation.blocksWalking(x, z + .29, floor), true);
-  assert.equal(cinemaNavigation.blocksWalking(x, z + .29, chairTop), false);
+  assert.equal(cinemaNavigation.groundHeight(x, z + .29), cinemaGroundHeight(x, z + .29));
+  assert.equal(cinemaNavigation.blocksWalking(x, z + .29, floor), false);
+  assert.equal(cinemaNavigation.blocksWalking(x, CINEMA_SCREEN.z + .57, floor), true,
+    'screen-front boundary stays closed');
   assert.equal(cinemaNavigation.blocksWalking(x, z, floor), false);
   assert.equal(cinemaNavigation.ceilingHeight(x, z), CINEMA_ROOM_HEIGHT);
   for (const [cx, cy, cz, , height] of CINEMA_CEILING_COFFERS) {

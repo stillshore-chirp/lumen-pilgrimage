@@ -50,7 +50,7 @@ function cast(scene, position, direction, far = 100) {
   return ray.intersectObject(scene, true);
 }
 
-test('one physical shop prototype joins floor, entrance, finite fixtures and exact solid top support', () => {
+test('one physical shop prototype keeps table drawing and body passage separate from solid fixtures', () => {
   const entrance = tenantWorldPoint(bay, 2.05, 0);
   for (const offset of [-.22, -.0001, 0, .0001, .22]) {
     assert.equal(walking.blocksWalking(entrance.x - offset, entrance.z, 0), false,
@@ -60,10 +60,10 @@ test('one physical shop prototype joins floor, entrance, finite fixtures and exa
   const p = tenantWorldPoint(bay, table.rect[0] + .10, table.rect[1] + .10);
   const hit = cast(root, [p.x, 1.1, p.z], [0, -1, 0])[0];
   close(hit.point.y, table.height, 'the actual flat top exists');
-  close(walking.supportAt(p.x, p.z, 1.1), hit.point.y, 'support matches the generated top');
-  assert.equal(walking.blocksWalking(p.x, p.z, .4), true, 'a body cannot cross the table volume');
+  close(walking.supportAt(p.x, p.z, 1.1), 0, 'the body remains supported by the sales floor');
+  assert.equal(walking.blocksWalking(p.x, p.z, .4), false, 'a body crosses the table volume');
   assert.equal(walking.blocksWalking(p.x, p.z, table.height), false, 'there is no infinite column above its top');
-  close(walking.ceilingAt(p.x, p.z, 0), table.height - .08, 'its real underside constrains a body below it');
+  close(walking.ceilingAt(p.x, p.z, 0), bay.ceiling, 'the tabletop does not constrain the head from below');
   const curtain = tenantWorldPoint(bay, 4.205, 6.285);
   assert.ok(walking.ceilingAt(curtain.x, curtain.z, 0) < 1.15,
     'the cloth above its small floor gap blocks both standing and crouching bodies');
@@ -89,6 +89,42 @@ const whole = new Group();
 await buildAtriumRetail(whole, null);
 await buildAtriumFrontCommons(whole, null);
 const allWalking = createAtriumTenantWalking(whole);
+
+test('every planned table and seat leaves body volumes, floor support and head clearance unchanged', () => {
+  whole.updateMatrixWorld(true);
+  const architecture = createAtriumTenantWalking();
+  const fixtures = ATRIUM_TENANTS.filter(store => store.id !== 'R2').flatMap(store => store.fixtures
+    .filter(item => ['table', 'seat', 'bench'].includes(item.type))
+    .map(item => ({ tenantId: store.id, id: item.id, points: [.2, .5, .8].flatMap(a => [.2, .5, .8]
+      .map(b => tenantWorldPoint(store, item.rect[0] + item.rect[2] * a, item.rect[1] + item.rect[3] * b))) })));
+  for (const store of ATRIUM_FRONT_TENANTS) for (const id of ['frontTable', 'middleDisplay']) {
+    const item = store.fixtures[id];
+    fixtures.push({ tenantId: `front-${store.id}`, id, points: [.2, .5, .8].flatMap(a => [.2, .5, .8]
+      .map(b => atriumFrontTenantPoint(store, item.u + item.width * a, item.d + item.depth * b))) });
+  }
+  assert.equal(fixtures.length, 18, 'all 14 generic table/seat fixtures and four front-store tables are covered');
+  for (const fixture of fixtures) {
+    const isolated = new Group();
+    whole.traverse(object => {
+      const registration = object.userData.atriumTenantWalkFixture;
+      if (!object.isMesh || registration?.tenantId !== fixture.tenantId || registration.fixtureId !== fixture.id) return;
+      const mesh = object.clone(false);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(object.matrixWorld);
+      isolated.add(mesh);
+    });
+    assert.ok(isolated.children.length > 0, `${fixture.tenantId}/${fixture.id}: actual rendered fixture exists`);
+    const snapshot = createAtriumTenantWalking(isolated);
+    for (const { x, z } of fixture.points) for (const foot of [0, .4, 1.4]) {
+      assert.equal(snapshot.blocksWalking(x, z, foot), architecture.blocksWalking(x, z, foot),
+        `${fixture.tenantId}/${fixture.id}: no body obstruction at foot ${foot}`);
+      assert.equal(snapshot.supportAt(x, z, foot + .025), architecture.supportAt(x, z, foot + .025),
+        `${fixture.tenantId}/${fixture.id}: no body support at foot ${foot}`);
+      assert.equal(snapshot.ceilingAt(x, z, foot), architecture.ceilingAt(x, z, foot),
+        `${fixture.tenantId}/${fixture.id}: no head constraint at foot ${foot}`);
+    }
+  }
+});
 
 const genericRoutes = ATRIUM_TENANTS.filter(store => store.id !== 'R2').map(store => {
   const approach = store.side === 'rear' ? -(store.plane - 60) - .5 : -.5;
@@ -200,7 +236,7 @@ test('actual horizontal mesh faces, including goods, agree with support without 
   });
   let checked = 0;
   for (const store of ATRIUM_TENANTS.filter(store => store.id !== 'R2')) {
-    for (const fixture of store.fixtures.filter(item => ['table', 'case', 'counter', 'seat'].includes(item.type))) {
+    for (const fixture of store.fixtures.filter(item => ['case', 'counter'].includes(item.type))) {
       const [u, d, w, l] = fixture.rect;
       const p = tenantWorldPoint(store, u + w * .28, d + l * .28);
       ray.set(new Vector3(p.x, 1.55, p.z), new Vector3(0, -1, 0)); ray.far = 1.55;
@@ -211,10 +247,10 @@ test('actual horizontal mesh faces, including goods, agree with support without 
       checked++;
     }
   }
-  assert.ok(checked >= 30, `actual rendered support faces checked: ${checked}`);
+  assert.ok(checked >= 20, `non-table case/counter support faces checked: ${checked}`);
 });
 
-test('a normal jump lands on an actual low table and returns to the sales floor without a vertical tunnel', () => {
+test('a normal jump crosses an actual low table and lands on the sales floor', () => {
   const browser = controlsBrowser(), camera = new PerspectiveCamera();
   const controls = new CoastControls(camera, browser.canvas, { onMovementChange() {}, onLockChange() {}, onLockError() {} }, navigation);
   try {
@@ -229,12 +265,36 @@ test('a normal jump lands on an actual low table and returns to the sales floor 
     browser.window.dispatch('keyup', { code: 'KeyW' });
     for (let frame = 0; frame < 80; frame++) controls.update(1 / 60);
     assert.ok(camera.position.z < start.z - .20, `the jump advances above the finite table edge: from ${start.z} to ${camera.position.z}, y=${camera.position.y}`);
-    close(camera.position.y, .85 + 1.65, 'the foot rests on the real tabletop');
+    close(camera.position.y, 1.65, 'the body lands on the sales floor through the tabletop');
     browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyS' });
     for (let frame = 0; frame < 32; frame++) controls.update(1 / 60);
     browser.window.dispatch('keyup', { code: 'KeyS' });
     for (let frame = 0; frame < 50; frame++) controls.update(1 / 60);
     close(camera.position.y, 1.65, 'walking back returns to the supported sales floor');
+  } finally { controls.dispose(); browser.restore(); }
+});
+
+test('keyboard and XR cross a rendered table without a raised floor or an underside head barrier', () => {
+  const browser = controlsBrowser(), camera = new PerspectiveCamera();
+  const controls = new CoastControls(camera, browser.canvas,
+    { onMovementChange() {}, onLockChange() {}, onLockError() {} }, navigation);
+  try {
+    for (const mode of ['keyboard', 'xr']) {
+      const start = tenantWorldPoint(bay, 4.15, 2.95);
+      const end = tenantWorldPoint(bay, 6.15, 2.95);
+      controls.relocate({ ...start, yaw: 0, pitch: 0 });
+      if (mode === 'keyboard') browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+      for (let frame = 0; frame < 52; frame++) {
+        if (mode === 'xr') controls.updateXR(1 / 60,
+          { forward: 1, right: 0, vertical: 0, jump: false, dive: false, flight: false },
+          { yaw: 0, headOffset: new Vector3(-.10, -1.05, -.10) });
+        else controls.update(1 / 60);
+      }
+      browser.window.dispatch('keyup', { code: 'KeyW' });
+      assert.ok(Math.hypot(camera.position.x - end.x, camera.position.z - end.z) < .10,
+        `${mode} traverses the real table from side to side`);
+      close(camera.position.y, 1.65, `${mode} stays on the sales floor`);
+    }
   } finally { controls.dispose(); browser.restore(); }
 });
 

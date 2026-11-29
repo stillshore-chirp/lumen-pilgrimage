@@ -448,12 +448,13 @@ function addBalcony(model: FurnitureModel, m: ResidenceMaterials, flax: MeshStan
   ]) {
     foliage(planter, m.cabinetry, leaves[0], leaves[1], x, .268, z, height, spread, seed);
   }
-  model.footprint(21.30, 11.86, .85, .44);
+  model.footprint(21.30, 11.86, .85, .44, true);
 }
 
 export function createResidenceFurniture(materials: ResidenceMaterials): {
   group: FurnitureModel['group'];
   obstacles: readonly ResidenceRect[];
+  bodyObstacles: readonly ResidenceRect[];
   appliances: ReturnType<typeof addServiceFurniture>;
   shoji: ReturnType<typeof addTeaRoom>;
   theater: ReturnType<typeof addResidenceTheater>;
@@ -482,7 +483,8 @@ export function createResidenceFurniture(materials: ResidenceMaterials): {
   const theater = addResidenceTheater(model, materials);
   model.group.add(theater.screen);
   model.finish();
-  return { group: model.group, obstacles: model.obstacles, appliances, shoji, theater, dispose() {
+  return { group: model.group, obstacles: model.obstacles, bodyObstacles: model.bodyObstacles,
+    appliances, shoji, theater, dispose() {
     appliances.dispose();
     shoji.dispose();
     theater.screen.geometry.dispose();

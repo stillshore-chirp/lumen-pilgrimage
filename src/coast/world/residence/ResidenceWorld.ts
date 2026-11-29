@@ -85,7 +85,7 @@ export async function loadResidenceScene(): Promise<ExplorationScene> {
   let previous = 0;
   let invokeNearby: (() => void | { openSection: string }) | undefined;
   const navigation = createResidenceNavigation(findDestination('residence', 'living-window')!,
-    furniture.obstacles, () => door >= 0.96, shell.doors);
+    furniture.bodyObstacles, () => door >= 0.96, shell.doors);
   shell.setBalconyDoor(door);
   function updateDoorLighting() {
     for (const { id } of RESIDENCE_DOORWAYS) lighting.setDoorOpenness(id, shell.doors.openness(id));
