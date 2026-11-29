@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MonitorReceiver, MonitorSender, monitorVideoBitrate } from '../src/monitor/monitorSession.ts';
+import { preserveMonitorOpusStereo } from '../src/monitor/monitorAudioNegotiation.ts';
 
 class Track extends EventTarget {
   readyState = 'live';
@@ -37,6 +38,8 @@ function installTransport(t) {
     iceGatheringState = 'new';
     connectionState = 'new';
     remoteDescription = null;
+    localDescription = null;
+    signalingState = 'stable';
     transceivers = [];
 
     constructor(options) {
@@ -51,10 +54,14 @@ function installTransport(t) {
 
     async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
     async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
-    async setRemoteDescription(description) { this.remoteDescription = description; }
+    async setRemoteDescription(description) {
+      this.remoteDescription = description;
+      this.signalingState = description.type === 'offer' ? 'have-remote-offer' : 'stable';
+    }
 
     async setLocalDescription(description) {
       this.localDescription = description;
+      this.signalingState = description.type === 'offer' ? 'have-local-offer' : 'stable';
       this.iceGatheringState = 'gathering';
     }
 
@@ -73,7 +80,7 @@ function installTransport(t) {
       this.dispatchEvent(new Event('connectionstatechange'));
     }
 
-    close() { this.setConnectionState('closed'); }
+    close() { this.signalingState = 'closed'; this.setConnectionState('closed'); }
   }
 
   for (const [name, value] of [['RTCPeerConnection', Peer], ['MediaStream', Stream]]) {
@@ -901,3 +908,215 @@ test('per-frame timing storage is bounded and does not invent unsupported ages',
   assert.equal(result.captureToDisplayGrowthMsPerSecond, undefined);
   assert.equal(result.mediaTimeRegressions, undefined);
 });
+
+const opusFixture = (ending = '\r\n', trailing = true) => [
+  'v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111 0', 'a=sendrecv',
+  'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 minptime=10;useinbandfec=1',
+  'a=rtpmap:0 PCMU/8000', 'a=mid:fixture-audio', 'a=msid:fixture-stream fixture-track',
+  'a=ice-ufrag:fixture', 'a=ice-pwd:fixture-only', 'a=fingerprint:sha-256 fixture',
+  'a=setup:actpass', 'a=candidate:fixture',
+].join(ending) + (trailing ? ending : '');
+
+test('compatibility Opus offer and answer preferences are directional, normalized and idempotent', () => {
+  const input = opusFixture().replace('minptime=10;useinbandfec=1',
+    'minptime=10; sprop-stereo=0;useinbandfec=1;stereo=0;sprop-stereo=invalid;stereo=invalid');
+  const offer = preserveMonitorOpusStereo(input, 'offer');
+  assert.ok(offer.includes('minptime=10; sprop-stereo=1;useinbandfec=1;stereo=0;stereo=invalid'));
+  assert.equal((offer.match(/sprop-stereo=/g) ?? []).length, 1);
+  assert.equal(preserveMonitorOpusStereo(offer, 'offer'), offer);
+  const answer = preserveMonitorOpusStereo(input, 'answer');
+  assert.ok(answer.includes('minptime=10; sprop-stereo=0;useinbandfec=1;stereo=1;sprop-stereo=invalid'));
+  assert.equal((answer.match(/(?<!sprop-)stereo=/g) ?? []).length, 1);
+  assert.equal(preserveMonitorOpusStereo(answer, 'answer'), answer);
+  assert.equal(input.includes('sprop-stereo=1'), false, 'the original description string stays unchanged');
+  const malformedTarget = opusFixture().replace('minptime=10;useinbandfec=1', 'stereo;useinbandfec=1;STEREO = -1');
+  assert.ok(preserveMonitorOpusStereo(malformedTarget, 'answer').includes('a=fmtp:111 stereo=1;useinbandfec=1'));
+});
+
+test('Opus fmtp insertion preserves line endings, trailing state, candidates and unrelated media bytes', () => {
+  for (const ending of ['\r\n', '\n', '\r']) for (const trailing of [false, true]) {
+    const input = opusFixture(ending, trailing);
+    const output = preserveMonitorOpusStereo(input, 'offer');
+    assert.equal(output, input.replace('a=fmtp:111 minptime=10;useinbandfec=1', 'a=fmtp:111 minptime=10;useinbandfec=1;sprop-stereo=1'));
+    const noFormat = ['v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2'].join(ending) + (trailing ? ending : '');
+    const expected = ['v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 stereo=1']
+      .join(ending) + (trailing ? ending : '');
+    const added = preserveMonitorOpusStereo(noFormat, 'answer');
+    assert.equal(added, expected);
+    assert.equal(preserveMonitorOpusStereo(added, 'answer'), added);
+  }
+});
+
+test('multiple audio sections and advertised Opus payloads are matched exactly without touching video or other codecs', () => {
+  const input = [
+    'v=0', 'm=video 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 stereo=0',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111 112 113 0', 'a=sendrecv',
+    'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 useinbandfec=1',
+    'a=rtpmap:112 OPUS/48000/2', 'a=rtpmap:113 multiopus/48000/6', 'a=fmtp:113 num_streams=4',
+    'a=rtpmap:0 PCMU/8000', 'a=fmtp:0 fixture=1',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 114', 'a=recvonly', 'a=rtpmap:114 opus/48000/2',
+    'm=audio 0 UDP/TLS/RTP/SAVPF 115', 'a=rtpmap:115 opus/48000/2',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 0', 'a=rtpmap:116 opus/48000/2', 'a=rtpmap:0 PCMU/8000',
+  ].join('\r\n');
+  const offer = preserveMonitorOpusStereo(input, 'offer');
+  assert.equal((offer.match(/sprop-stereo=1/g) ?? []).length, 2);
+  assert.ok(offer.startsWith('v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 stereo=0\r\n'));
+  for (const line of ['a=fmtp:113 num_streams=4', 'a=fmtp:0 fixture=1', 'a=rtpmap:114 opus/48000/2\r\nm=audio 0']) assert.ok(offer.includes(line));
+  for (const payload of [114, 115, 116]) assert.equal(offer.includes(`a=fmtp:${payload} `), false);
+  const answer = preserveMonitorOpusStereo(input, 'answer');
+  assert.equal((answer.match(/a=fmtp:(?:111|112|114) .*stereo=1/g) ?? []).length, 3);
+  assert.equal(preserveMonitorOpusStereo(offer, 'offer'), offer);
+  assert.equal(preserveMonitorOpusStereo(answer, 'answer'), answer);
+});
+
+test('session direction, inactive sections and ambiguous codec declarations remain conservative', () => {
+  const basic = opusFixture();
+  assert.equal(preserveMonitorOpusStereo(basic.replace('a=sendrecv', 'a=recvonly'), 'offer'), basic.replace('a=sendrecv', 'a=recvonly'));
+  assert.equal(preserveMonitorOpusStereo(basic.replace('a=sendrecv', 'a=sendonly'), 'answer'), basic.replace('a=sendrecv', 'a=sendonly'));
+  for (const type of ['offer', 'answer']) {
+    const inactive = basic.replace('a=sendrecv', 'a=inactive');
+    assert.equal(preserveMonitorOpusStereo(inactive, type), inactive);
+    const duplicate = basic.replace('a=rtpmap:111 opus/48000/2', 'a=rtpmap:111 opus/48000/2\r\na=rtpmap:111 PCMU/8000');
+    assert.equal(preserveMonitorOpusStereo(duplicate, type), duplicate);
+    const formatDuplicate = basic.replace('a=fmtp:111 minptime=10;useinbandfec=1', 'a=fmtp:111 minptime=10\r\na=fmtp:111 useinbandfec=1');
+    assert.equal(preserveMonitorOpusStereo(formatDuplicate, type), formatDuplicate);
+  }
+  const inherited = basic.replace('v=0\r\n', 'v=0\r\na=recvonly\r\n').replace('a=sendrecv\r\n', '');
+  assert.equal(preserveMonitorOpusStereo(inherited, 'offer'), inherited);
+  assert.ok(preserveMonitorOpusStereo(inherited, 'answer').includes('stereo=1'));
+  for (const unchanged of ['', 'v=0', basic.replace('opus/48000/2', 'opus/48000/1'), basic.replace('opus/48000/2', 'multiopus/48000/6')]) {
+    assert.equal(preserveMonitorOpusStereo(unchanged, 'answer'), unchanged);
+  }
+});
+
+test('sender applies only the local Opus expectation and preserves generated and remote descriptions', async t => {
+  const peers = installTransport(t);
+  const { calls, publish } = installSignaling(t);
+  const generated = opusFixture().replace('a=sendrecv', 'a=sendonly').replace('useinbandfec=1', 'useinbandfec=1;stereo=0');
+  t.mock.method(RTCPeerConnection.prototype, 'createOffer', async () => ({ type: 'offer', sdp: generated }));
+  const states = [];
+  const sender = new MonitorSender({ onState(state) { states.push(state); } }); t.after(() => sender.stop());
+  await sender.start(new Stream([new Track('video'), new Track('audio')]), { available: true, output: 'both' });
+  publish({ phase: 'pending', verification: '123456' });
+  await until(() => states.at(-1).phase === 'approval', 'sender did not reach approval');
+  await sender.decide(true);
+  await until(() => peers[0]?.iceGatheringState === 'gathering', 'sender did not apply a local offer');
+  const submitted = preserveMonitorOpusStereo(generated, 'offer');
+  assert.equal(peers[0].localDescription.sdp, submitted);
+  assert.equal(generated.includes('sprop-stereo'), false);
+  peers[0].finishIce(); await until(() => calls.some(call => call.action === 'offer'), 'sender did not signal gathered offer');
+  const gathered = submitted + '\r\na=candidate:local';
+  assert.equal(peers[0].localDescription.sdp, gathered);
+  assert.equal(calls.find(call => call.action === 'offer').payload.description.sdp, gathered);
+  assert.equal(generated.includes('sprop-stereo'), false, 'the generated original is retained');
+  const remote = opusFixture().replace('useinbandfec=1', 'useinbandfec=1;stereo=0');
+  publish({ answer: { type: 'answer', sdp: remote } });
+  await until(() => peers[0].remoteDescription !== null, 'sender did not apply remote answer');
+  assert.equal(peers[0].remoteDescription.sdp, remote, 'remote stereo=0 must not be overridden');
+});
+
+test('receiver applies only the local Opus receive preference and preserves generated and remote descriptions', async t => {
+  const peers = installTransport(t);
+  const remote = opusFixture().replace('a=sendrecv', 'a=sendonly').replace('useinbandfec=1', 'useinbandfec=1;stereo=0;sprop-stereo=1');
+  const { calls } = installSignaling(t, { phase: 'approved', offer: { type: 'offer', sdp: remote } });
+  const generated = opusFixture().replace('a=sendrecv', 'a=recvonly');
+  t.mock.method(RTCPeerConnection.prototype, 'createAnswer', async () => ({ type: 'answer', sdp: generated }));
+  const receiver = new MonitorReceiver({ onState() {}, onStream() {} }); t.after(() => receiver.disconnect());
+  await receiver.connect('AAAA-BBBB-CCCC');
+  await until(() => peers[0]?.iceGatheringState === 'gathering', 'receiver did not apply a local answer');
+  assert.equal(peers[0].remoteDescription.sdp, remote);
+  const submitted = preserveMonitorOpusStereo(generated, 'answer');
+  assert.equal(peers[0].localDescription.sdp, submitted);
+  assert.equal(peers[0].localDescription.sdp.includes('sprop-stereo=1'), false);
+  peers[0].finishIce(); await until(() => calls.some(call => call.action === 'answer'), 'receiver did not signal gathered answer');
+  const gathered = submitted + '\r\na=candidate:local';
+  assert.equal(peers[0].localDescription.sdp, gathered);
+  assert.equal(calls.find(call => call.action === 'answer').payload.description.sdp, gathered);
+  assert.equal(generated.includes('stereo=1'), false, 'the generated original is retained');
+});
+
+
+test('a rejected unchanged non-Opus local description is not retried', async t => {
+  const peers = installTransport(t);
+  const remote = opusFixture().replace('a=sendrecv', 'a=sendonly');
+  const { calls } = installSignaling(t, { phase: 'approved', offer: { type: 'offer', sdp: remote } });
+  const generated = { type: 'answer', sdp: 'v=0' };
+  t.mock.method(RTCPeerConnection.prototype, 'createAnswer', async () => generated);
+  let attempts = 0;
+  t.mock.method(RTCPeerConnection.prototype, 'setLocalDescription', async description => {
+    attempts++;
+    assert.equal(description, generated);
+    throw new DOMException('fixture rejection', 'OperationError');
+  });
+  const states = [];
+  const receiver = new MonitorReceiver({ onState(state) { states.push(state); }, onStream() {} });
+  t.after(() => receiver.disconnect());
+  await receiver.connect('AAAA-BBBB-CCCC');
+  await until(() => states.at(-1).phase === 'failed', 'rejection did not terminate safely');
+  assert.equal(attempts, 1);
+  assert.equal(peers[0].connectionState, 'closed');
+  assert.equal(peers[0].remoteDescription.sdp, remote);
+  assert.equal(calls.some(call => call.action === 'answer'), false);
+});
+
+for (const role of ['sender', 'receiver']) test(`${role} retries a rejected compatibility description once with the exact generated original`, async t => {
+  const peers = installTransport(t);
+  const { calls, publish } = installSignaling(t, role === 'receiver' ? { phase: 'approved', offer: { type: 'offer', sdp: 'v=0' } } : {});
+  const generated = { type: role === 'sender' ? 'offer' : 'answer', sdp: opusFixture().replace('a=sendrecv', role === 'sender' ? 'a=sendonly' : 'a=recvonly') };
+  t.mock.method(RTCPeerConnection.prototype, role === 'sender' ? 'createOffer' : 'createAnswer', async () => generated);
+  const apply = RTCPeerConnection.prototype.setLocalDescription, attempts = [];
+  t.mock.method(RTCPeerConnection.prototype, 'setLocalDescription', async function(description) {
+    attempts.push(description);
+    if (attempts.length === 1) throw new DOMException('fixture compatibility rejection', 'OperationError');
+    assert.equal(description, generated);
+    await apply.call(this, description);
+  });
+  const states = [], options = { onState(state) { states.push(state); }, onStream() {} };
+  const session = role === 'sender' ? new MonitorSender(options) : new MonitorReceiver(options);
+  t.after(() => role === 'sender' ? session.stop() : session.disconnect());
+  if (role === 'sender') {
+    await session.start(new Stream([new Track('video'), new Track('audio')]), { available: true, output: 'both' });
+    publish({ phase: 'pending', verification: '123456' });
+    await until(() => states.at(-1).phase === 'approval', 'sender approval missing');
+    await session.decide(true);
+  } else await session.connect('AAAA-BBBB-CCCC');
+  await until(() => peers[0]?.iceGatheringState === 'gathering', 'original fallback did not gather ICE');
+  assert.equal(attempts.length, 2);
+  assert.notEqual(attempts[0].sdp, generated.sdp);
+  assert.equal(peers[0].localDescription, generated);
+  peers[0].finishIce();
+  await until(() => calls.some(call => call.action === generated.type), 'original fallback was not signaled');
+  assert.equal(calls.find(call => call.action === generated.type).payload.description.sdp, peers[0].localDescription.sdp);
+  assert.equal(peers.length, 1, 'fallback never allocates another peer or capture');
+});
+
+for (const mutation of ['signaling', 'unexpected-entry', 'local-sdp', 'local-type', 'closed', 'abort', 'fallback-rejected'])
+  test(`compatibility fallback is bounded and rejects unsafe ${mutation} changes`, async t => {
+    const peers = installTransport(t);
+    const { calls } = installSignaling(t, { phase: 'approved', offer: { type: 'offer', sdp: 'v=0' } });
+    const generated = { type: 'answer', sdp: opusFixture().replace('a=sendrecv', 'a=recvonly') };
+    t.mock.method(RTCPeerConnection.prototype, 'createAnswer', async () => {
+      if (mutation === 'unexpected-entry') peers[0].signalingState = 'have-local-offer';
+      return generated;
+    });
+    let attempts = 0;
+    const states = [];
+    const receiver = new MonitorReceiver({ onState(state) { states.push(state); }, onStream() {} });
+    t.after(() => receiver.disconnect());
+    t.mock.method(RTCPeerConnection.prototype, 'setLocalDescription', async function(description) {
+      attempts++;
+      if (mutation === 'signaling') this.signalingState = 'stable';
+      if (mutation === 'local-sdp') this.localDescription = { type: 'answer', sdp: 'fixture state change' };
+      if (mutation === 'local-type') this.localDescription = { type: 'offer', sdp: '' };
+      if (mutation === 'closed') this.close();
+      if (mutation === 'abort') receiver.disconnect();
+      if (attempts === 2) assert.equal(description, generated);
+      throw new DOMException('fixture rejection', 'OperationError');
+    });
+    await receiver.connect('AAAA-BBBB-CCCC');
+    await until(() => ['failed', 'ended'].includes(states.at(-1).phase), 'unsafe rejection did not terminate');
+    assert.equal(attempts, mutation === 'fallback-rejected' ? 2 : 1);
+    assert.equal(peers[0].connectionState, 'closed');
+    assert.equal(calls.some(call => call.action === 'answer'), false);
+    assert.ok(states.every(state => !state.detail.includes('fixture rejection')), 'UA exception content is not displayed');
+  });

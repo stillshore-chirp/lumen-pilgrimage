@@ -422,7 +422,7 @@ moduleの準備を意図的に保留し、音が出ている従来経路から�
 
 moduleが同contextのcacheで準備済みの場合も、実UIの `start()` →完了をawait→音声を有効化する順序で確認します。確実な静音ticketの検証と交換は同じmodule完了microtask内で同期的に行い、専用fadeを待つgateだけを非同期にして、最初の明示音声オンで交換後にmasterの80ms fadeが始まることを、同じsource/contextとともにCPU・実ブラウザーで別々に確認します。
 
-rendererへ届いた実6chの保持は、OS取得からWebRTCまでの6ch伝送の証明ではありません。標準Opusのmono/stereo制約と、送信前・選択codec・受信実PCMの各観測を分けます。工学的な波形・実出力の判定と、levelをそろえた直接の聴取で確認する台詞の前方定位、panの狭まり、金属的な尾、chorus、pumping、低域過剰も分けます。人間の聴取、物理機器/HMD、実render-thread CPUの未確認はそのまま記録し、所有者端末の確認待ちを開発の新しいgateへ追加しません。
+rendererへ届いた実6chの保持は、OS取得からWebRTCまでの6ch伝送の証明ではありません。標準Opusのmono/stereo制約と、送信前・選択codec・受信実PCMの各観測を分けます。RTCのstereo確認には左右で異なる既知toneを送り、sourceの実2chと受信PCMの左右のtone帰属・差分・相関を照合し、2ch配列の複製monoを除外します。UA生成の原description保持と、local適用前のoffer `sprop-stereo`・answer `stereo` だけの限定差分を確認します。補正拒否時は取消・signaling state・localDescriptionを照合し、安全な場合だけ原文一度fallback、不確実な状態や再失敗では既存cleanupとなることを確認します。受信した明示的な対向 `stereo=0` を上書きしない対照、旧clientとの従来交渉、映像・ICE・認証・msid・共有trackの維持を含めます。選択codec、実入力数、同じ音量/modeと観測窓、UA版・条件を記録します。この方式のJSEP非準拠という区分は、UAの動作成功で標準準拠へ変わるものではありません。最小UA probeの左右分離と実製品のfull RTCを別々に確認し、他UAの未確認を残します。宣言は必要なparameterの有無・差分の要約として確認し、raw SDPを公開診断へ含めません。独立左右の到着後にspeaker feedを評価し、同相のdualmonoでは後方差分が0になる対照も維持します。交渉条件を変えた結果を、変更前のRTC成功や直接Buffer6の結果へ混ぜません。工学的な波形・実出力の判定と、levelをそろえた直接の聴取で確認する台詞の前方定位、panの狭まり、金属的な尾、chorus、pumping、低域過剰も分けます。人間の聴取、物理機器/HMD、実render-thread CPUの未確認はそのまま記録し、所有者端末の確認待ちを開発の新しいgateへ追加しません。
 
 ### 映像面の安定性と遅延の切り分け
 

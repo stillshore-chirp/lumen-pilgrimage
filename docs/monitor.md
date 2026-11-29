@@ -170,7 +170,7 @@ POST /api/virtual-monitor/join
 
 ## 映像の滑らかさと計測
 
-画面取得は `frameRate: { ideal: 60, max: 60 }` を要求し、映像トラックの `contentHint` を対応時に `motion`、送信用 encoding の `maxFramerate` を60にします。動きを優先するため、帯域や処理負荷が不足する場合はブラウザーが解像度・画質を下げることがあります。送信用の `maxBitrate` は開始時の入力画素数×入力fps（最大60）×0.1bit/pixel/frameを2〜12Mbpsに収めた工学的な上限とします（720p60で約5.53Mbps）。最低送信量を強制せず、ネットワーク・CPUに応じた適応を維持します。この予算は画質や到達fpsの保証値ではありません。固定ビットレート、フレーム補間、SDPの書き換えは行いません。
+画面取得は `frameRate: { ideal: 60, max: 60 }` を要求し、映像トラックの `contentHint` を対応時に `motion`、送信用 encoding の `maxFramerate` を60にします。動きを優先するため、帯域や処理負荷が不足する場合はブラウザーが解像度・画質を下げることがあります。送信用の `maxBitrate` は開始時の入力画素数×入力fps（最大60）×0.1bit/pixel/frameを2〜12Mbpsに収めた工学的な上限とします（720p60で約5.53Mbps）。最低送信量を強制せず、ネットワーク・CPUに応じた適応を維持します。この予算は画質や到達fpsの保証値ではありません。固定ビットレート、フレーム補間は行わず、映像のSDPは変更しません。
 
 60fpsは目標であり、取得元が15/30fps、OS・ブラウザー・encoder・通信・描画に制約がある場合に60fpsへ変換するものではありません。[Screen Capture 5.4・5.4.1](https://www.w3.org/TR/screen-capture/#constrainable-properties) は取得元と制約による間引きを定義し、追加フレームの生成を認めていません。[Content Hints 3.2・4.3](https://www.w3.org/TR/mst-content-hint/#video-content-hints) の `motion` はフレームレート保持を優先する助言です。[WebRTCのencoding設定](https://www.w3.org/TR/webrtc/#dom-rtcrtpencodingparameters-maxframerate) の値も上限であり、到達保証ではありません。
 
@@ -276,6 +276,12 @@ AudioContextの生成・resumeは音声を開始する利用者操作から先�
 待機中のmode変更、時計未進行、suspended/interruptedなどで確認が成立しなければ、旧枝を保持して所有する専用Gainだけを復帰させます。利用者のmode音量を上書きせず、無期限には待ちません。状態は `fallback`・`reason='transition'`・入力数nullとして切替保留と再試行方法を表示します。停止・source/ワールド交換時はAbortSignalで待機timerとticketを退役します。8msは実際のwall時間や無音区間の上限保証ではなく、[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
 
 rendererへ実6chが届いたときの保持と、共有元OSからの5.1伝送は別の契約です。[単一Opus stream](https://www.rfc-editor.org/rfc/rfc6716.html#section-2.1.2)はmono/stereoで、標準の[Opus RTP payload](https://www.rfc-editor.org/rfc/rfc7587.html#section-7)の `opus/48000/2` は独立6chを表しません。送信前・codec・受信PCMを確認せず、元OSの5.1が全行程で保存されたとは案内しません。上流で失われた独立チャンネルをupmixで復元するものではありません。直接出力、性能、聴感と伝送の確認は[検証手順](verification.md#住戸の6スピーカー音声処理)へ分けます。
+
+Opusのstereo交渉では、UAが生成した原descriptionを保持したうえで、送信offerのOpus fmtpの `sprop-stereo=1`、視聴answerの `stereo=1` だけをlocal適用前に限定補正するUA互換workaroundを使います。[RFC7587 §6.1・§7.1](https://www.rfc-editor.org/rfc/rfc7587.html#section-6.1)では、前者は送信側がstereoを生成し得るという宣言、後者は受信側のstereo希望で、どちらも未指定時は0です。受信した対向descriptionの明示的な `stereo=0` は上書きしません。映像・ICE・認証・msid・共有trackはこの補正で変えません。
+
+[JSEP RFC9429 §5.4](https://www.rfc-editor.org/rfc/rfc9429.html#section-5.4)は生成SDPをlocal適用前に変更することを禁じ、[§5.5](https://www.rfc-editor.org/rfc/rfc9429.html#section-5.5)もlocal descriptionが生成内容と同一であることを要求します。このlocal補正はその要件に準拠しないworkaroundです。対象UAの限定probeで送信用コピーだけの補正では実左右分離が得られず、local補正で分離を得たことを採用理由とし、標準APIでの設定保証や他UA互換とは主張しません。限定probeの合格と、実製品の全RTC経路の確認も分けます。
+
+補正descriptionのlocal適用をUAが拒否した場合だけ、取消されていない同じ接続・peerが生存し、signaling stateがofferではstable、answerではhave-remote-offerのまま、localDescriptionのtypeとSDPも適用前から不変であることを確認して、保持した原descriptionで一度再試行します。確認できない場合や再試行も失敗した場合は、既存の接続失敗・解放処理へ戻します。ICE収集やその後のシグナリング失敗ではlocal適用をやり直しません。ICE後のpeer.localDescriptionは追加のwire補正をせず送ります。対応範囲は実PCMを確認したUA版・条件に限り、Chromiumでの確認を他UAへ広げません。これは独立6chへの伝送拡張ではなく、左右の実信号の保証でもありません。`opus/48000/2`、track metadataや受信配列が2chであることだけでは、複製monoを除外できません。
 
 ## 表示面、配置、WebXR
 
