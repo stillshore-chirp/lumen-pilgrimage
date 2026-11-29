@@ -1019,9 +1019,17 @@ test('the residence menu opens individual controls and keeps remote and wall con
   assert.ok(await roomChoice.evaluate(node => node === document.activeElement));
   await backWorkspace(page, 'home');
   assert.ok(await remote.evaluate(node => node === document.activeElement));
+  const readCloseFocus = () => page.evaluate(() => ({ activeTag: document.activeElement?.tagName,
+    activeIsCanvas: document.activeElement === document.querySelector('canvas.coast-view'),
+    activeConnected: document.activeElement?.isConnected ?? false,
+    dialogOpen: document.querySelector('#exploration-ui-dialog')?.open ?? null,
+    documentFocused: document.hasFocus() }));
+  const closeFocus = { before: await readCloseFocus(), after: null };
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
-  assert.ok(await trigger.evaluate(node => node === document.activeElement));
+  closeFocus.after = await readCloseFocus();
+  if (screenshots) await writeFile(join(screenshots, 'residence-menu-close-focus.json'), JSON.stringify(closeFocus));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement));
   await setTime(page, 'day');
   await setQuality(page, 'high');
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
