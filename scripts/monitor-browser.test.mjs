@@ -3517,7 +3517,7 @@ test('native residence upmix preserves discrete six channels and measured stereo
         const start = rate, end = rate * 2;
         const outputs = Array.from({ length: 6 }, (_, c) => rendered.getChannelData(c).slice(start, end));
         const refs = [6, 7].map(c => rendered.getChannelData(c).slice(start, end));
-        const original = buffer.getChannelData(channel < count ? channel : 0).slice(start, end);
+        const original = buffer.getChannelData(kind === 'hard-right' ? 1 : channel < count ? channel : 0).slice(start, end);
         const metrics = { rate, kind, channel, frequency, frames: end - start,
           peaks: outputs.map(peak), rms: outputs.map(rms), finite: outputs.every(data => data.every(Number.isFinite)),
           rearRSSDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(outputs[2])),
@@ -3845,6 +3845,7 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
       const sender = await newPage(), viewer = await newPage();
       try {
         await sender.addInitScript(installSyntheticCapture);
+        await sender.addInitScript(observePeers);
         await sender.addInitScript(({ channels }) => {
           const capture = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
           navigator.mediaDevices.getDisplayMedia = async options => {
