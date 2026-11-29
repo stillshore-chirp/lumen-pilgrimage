@@ -224,7 +224,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "2dcf78bc1f260cf4b75927286b9ca852fd05048a51c13978b79485eebcb5e8e8"
+      "sha256": "ed537c9b914d0396668791a5b225894d1c1bbda133e5cf3c8cb2a887fbfb0f0e"
     },
     {
       "path": "src/coast/world/residence/residenceAcousticGeometry.ts",
@@ -312,7 +312,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceFurniture.ts",
-      "sha256": "172a58d9833f942097c80cb9ae86ad75f386da4ed4c90576a2d36651fe9850c0"
+      "sha256": "b611a863391661c01908948a56deb3d395a633f55c8cb0f3e5f1a0ab308b36f0"
     },
     {
       "path": "src/coast/world/residence/residenceFurnitureCloth.ts",
@@ -328,7 +328,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceFurnitureModel.ts",
-      "sha256": "be841a89647527f4ba32a3af4d5dab9d051c70f9f0fbbf0818390697b29852cf"
+      "sha256": "5ef54905d9f3fad9bffabd5f5ccf26ff62c0af3a5413e3738b8c0233c663e2b0"
     },
     {
       "path": "src/coast/world/residence/residenceLightField.ts",
@@ -352,7 +352,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceNavigation.ts",
-      "sha256": "e91cf2c12ab7b2ff558426411fe395d9787c85873bd3ebe137a1f051125dfbf6"
+      "sha256": "45dc3f96a46b032a5a6c3c7da9585e99f35a82cb2abb689b939c43df5553169d"
     },
     {
       "path": "src/coast/world/residence/residenceNeighborhood.ts",
@@ -498,7 +498,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "2dcf78bc1f260cf4b75927286b9ca852fd05048a51c13978b79485eebcb5e8e8"
+      "sha256": "ed537c9b914d0396668791a5b225894d1c1bbda133e5cf3c8cb2a887fbfb0f0e"
     },
     {
       "path": "src/monitor/monitorCommands.ts",

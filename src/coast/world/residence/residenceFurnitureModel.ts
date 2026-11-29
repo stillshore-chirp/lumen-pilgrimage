@@ -8,7 +8,9 @@ type Point = readonly [x: number, y: number, z: number];
 
 export class FurnitureModel {
   readonly group = new THREE.Group();
+  // Lighting keeps all footprints; only explicitly solid fixtures obstruct the body.
   readonly obstacles: ResidenceRect[] = [];
+  readonly bodyObstacles: ResidenceRect[] = [];
   private readonly batches = new Map<THREE.Group, Map<THREE.Material, THREE.BufferGeometry[]>>();
   private readonly geometries = new Set<THREE.BufferGeometry>();
   private readonly finishes = new Set<THREE.Material>();
@@ -29,8 +31,10 @@ export class FurnitureModel {
     return new FurniturePiece(east, north, heading, (geometry, material) => this.add(geometry, material));
   }
 
-  footprint(west: number, south: number, width: number, depth: number): void {
-    this.obstacles.push([west, south, west + width, south + depth]);
+  footprint(west: number, south: number, width: number, depth: number, blocksBody = false): void {
+    const rect: ResidenceRect = [west, south, west + width, south + depth];
+    this.obstacles.push(rect);
+    if (blocksBody) this.bodyObstacles.push(rect);
   }
 
   tone(base: THREE.MeshStandardMaterial, color: number): THREE.MeshStandardMaterial {

@@ -35,7 +35,7 @@ after(() => {
 });
 
 const spawn = findDestination('residence', 'living-window');
-const navigation = open => createResidenceNavigation(spawn, furniture.obstacles, () => open);
+const navigation = open => createResidenceNavigation(spawn, furniture.bodyObstacles, () => open);
 const blocked = (nav, e, n, foot = 0) => nav.blocksWalking(e, -n, foot);
 
 function assertClearRoute(nav, points) {
@@ -531,7 +531,7 @@ function doorwayCentre({ wall, opening }, offset = 0) {
 test('every dwelling door stays level, blocks walking when closed and reopens from both sides', () => {
   const poses = new Map();
   const doors = createResidenceDoors(({ id }, pose) => poses.set(id, pose));
-  const nav = createResidenceNavigation(spawn, furniture.obstacles, () => false, doors);
+  const nav = createResidenceNavigation(spawn, furniture.bodyObstacles, () => false, doors);
   assert.equal(RESIDENCE_DOORWAYS.length, 14);
   assert.equal(new Set(RESIDENCE_DOORWAYS.map(({ id }) => id)).size, RESIDENCE_DOORWAYS.length);
   for (const doorway of RESIDENCE_DOORWAYS) {
@@ -572,7 +572,7 @@ test('the foyer pocket door protects its threshold while the living and kitchen 
     const { doors } = shell;
     const gallery = RESIDENCE_DOORWAYS.find(({ id }) => id === 'foyer-gallery');
     const { wall, opening } = gallery;
-    const nav = createResidenceNavigation(spawn, furniture.obstacles, () => false, doors);
+    const nav = createResidenceNavigation(spawn, furniture.bodyObstacles, () => false, doors);
     const frame = shell.group.getObjectByName('Foyer pocket frame');
     const leaf = shell.group.getObjectByName('Foyer pocket door');
     assert.ok(frame && leaf);
@@ -674,9 +674,9 @@ test('the tea-room fusuma moves an opaque shadow-casting leaf in the shell', () 
   }
 });
 
-test('only the sliding door opens onto the balcony and its furniture still blocks walking', () => {
+test('only the sliding door opens onto the balcony while its chair passes the body and its planter stays solid', () => {
   let doorOpen = false;
-  const nav = createResidenceNavigation(spawn, furniture.obstacles, () => doorOpen);
+  const nav = createResidenceNavigation(spawn, furniture.bodyObstacles, () => doorOpen);
   const { e, nFrom, nTo } = RESIDENCE_BALCONY_DOOR;
   const centre = (nFrom + nTo) / 2;
   assert.equal(blocked(nav, e, centre), true);
@@ -685,7 +685,11 @@ test('only the sliding door opens onto the balcony and its furniture still block
   assert.equal(blocked(nav, e, nFrom - 0.18), true);
   assert.equal(blocked(nav, e, nTo + 0.18), true);
   assert.equal(blocked(nav, e, nFrom + 0.11), true);
-  assert.equal(blocked(nav, 21.36, 15), true);
+  assert.equal(blocked(nav, 21.36, 15), false, 'the balcony chair admits the body');
+  assertClearRoute(nav, [[21.10, 15], [21.36, 15], [21.98, 15]]);
+  assert.deepEqual(furniture.bodyObstacles, [[21.30, 11.86, 21.30 + .85, 11.86 + .44]]);
+  assert.ok(furniture.obstacles.some(([west, south]) => west === 21.02 && south === 14.68),
+    'the chair footprint remains available to lighting');
   assert.equal(blocked(nav, 21.725, 12.08), true);
 });
 

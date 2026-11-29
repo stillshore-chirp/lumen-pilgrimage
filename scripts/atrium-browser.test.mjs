@@ -1,12 +1,13 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { closeWorkspace, exitXR, expectSoundState, openView, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
+import { ATRIUM_TENANTS, tenantWorldPoint } from '../src/coast/world/atrium/atriumTenantPlan.ts';
 
 const screenshotDirectory = process.env.ATRIUM_SCREENSHOTS;
 const chromeChannel = process.env.COAST_CHROME_CHANNEL || undefined;
@@ -426,3 +427,113 @@ test('night lighting changes the rendered atrium from lower and upper viewpoints
   }
   assert.deepEqual(errors, []);
 });
+
+
+for (const simulatedXR of [false, true]) {
+  test(`atrium furniture admits the sofa and registered L1 table and retains fixed glazing (${simulatedXR ? 'XR' : 'desktop'})`,
+    { timeout }, async t => {
+      const { page, errors } = await newPage(t);
+      if (simulatedXR) await page.addInitScript(installSimulatedXR);
+      await page.goto(`${origin}/?world=atrium&place=lounge`, { waitUntil: 'commit' });
+      await waitForAtrium(page);
+      assert.equal(await workspace(page).isVisible(), false);
+      await page.locator('canvas.coast-view').focus();
+      assert.ok(Math.abs((await camera(page)).y - 1.20) < .02, 'arrival retains the sofa eye height');
+      if (simulatedXR) {
+        await startXR(page);
+        await page.waitForFunction(() => window.xrFixture.ui?.open === false
+          && window.xrFixture.ui.handheld?.rearming === false
+          && window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+        await page.evaluate(() => window.xrFixture.mutate({ head: { x: .10, z: .08 } }));
+      }
+      const admission = simulatedXR ? await page.evaluate(() => {
+        const fixture = window.xrFixture, ui = fixture.ui, hand = ui.handheld;
+        return { frames: fixture.frames, open: ui.open, rearming: hand.rearming,
+          sceneInputReady: hand.sceneInputReady, inputEpoch: hand.inputEpoch,
+          presentationEpoch: hand.presentationEpoch, rawHead: { ...fixture.head } };
+      }) : null;
+      await page.evaluate(xr => {
+        const trace = window.atriumProbe.furnitureTrace = { active: true, points: [], xr };
+        const sample = () => {
+          if (!trace.active) return;
+          const fixture = window.xrFixture;
+          const eyes = xr ? [fixture.eyePoses[0], fixture.eyePoses[320]] : null;
+          const p = eyes ? [0, 1, 2].map((_, i) => (eyes[0][['x', 'y', 'z'][i]] + eyes[1][['x', 'y', 'z'][i]]) / 2)
+            : ['x', 'y', 'z'].map(axis => window.atriumProbe.camera[axis]);
+          const yaw = eyes ? eyes[0].yaw - fixture.head.yaw : 0;
+          const body = eyes ? [p[0] - Math.cos(yaw) * fixture.head.x - Math.sin(yaw) * fixture.head.z,
+            p[1], p[2] + Math.sin(yaw) * fixture.head.x - Math.cos(yaw) * fixture.head.z] : p.slice();
+          trace.current = { head: p, body };
+          if (trace.points.length < 3600) trace.points.push(trace.current);
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }, simulatedXR);
+      async function move(key, axes, axis, threshold, direction, settle = false) {
+        if (simulatedXR) {
+          await page.waitForFunction(() => window.xrFixture.ui.open === false && !window.xrFixture.ui.handheld.rearming);
+          await page.evaluate(axes => window.xrFixture.mutate({ side: 'left', axes, frames: 1 }), axes);
+        } else await page.keyboard.down(key);
+        try {
+          await page.waitForFunction(({ axis, threshold, direction }) =>
+            direction * (window.atriumProbe.furnitureTrace.current.body[axis] - threshold) > 0,
+          { axis, threshold, direction });
+          if (settle) {
+            const stopped = await page.evaluate(async () => {
+              const advance = async () => {
+                let elapsed = 0, previous = performance.now();
+                while (elapsed < 400) {
+                  const now = await new Promise(requestAnimationFrame);
+                  elapsed += Math.min(now - previous, 50); previous = now;
+                }
+              };
+              await advance();
+              const first = window.atriumProbe.furnitureTrace.current.body;
+              await advance();
+              const last = window.atriumProbe.furnitureTrace.current.body;
+              return Math.hypot(last[0] - first[0], last[2] - first[2]);
+            });
+            assert.ok(stopped < .025, 'the retained boundary stops ongoing input');
+          }
+        } finally {
+          if (simulatedXR) await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, 0], frames: 1 }));
+          else await page.keyboard.up(key);
+        }
+      }
+      // The lounge looks toward +Z: W goes toward the concourse and D into the west shop.
+      await move('w', [0, -1], 2, -28.7, 1);
+      const sofaStart = await page.evaluate(() => window.atriumProbe.furnitureTrace.points.length);
+      await move('s', [0, 1], 2, -30.55, -1);
+      const sofa = await page.evaluate(start => window.atriumProbe.furnitureTrace.points.slice(start), sofaStart);
+      assert.ok(sofa.some(({ body }) => Math.abs(body[2] + 29.7) < .20 && Math.abs(body[0] + 2.7) < .12),
+        'the body crosses the sofa, rather than following the aisle around it');
+      for (const { body } of sofa) assert.ok(Math.abs(body[1] - 1.20) < .04, 'the sofa supplies no body support');
+      const bay = ATRIUM_TENANTS.find(item => item.id === 'L1');
+      const table = bay.fixtures.find(item => item.id === 'L1-03');
+      const entry = tenantWorldPoint(bay, 2.05, 0);
+      const start = tenantWorldPoint(bay, 4.15, 2.95);
+      const end = tenantWorldPoint(bay, 6.15, 2.95);
+      await move('w', [0, -1], 2, entry.z, 1);
+      await move('d', [1, 0], 0, start.x, -1);
+      await move('s', [0, 1], 2, start.z, -1);
+      const tableStart = await page.evaluate(() => window.atriumProbe.furnitureTrace.points.length);
+      await move('s', [0, 1], 2, end.z, -1);
+      const crossing = await page.evaluate(start => window.atriumProbe.furnitureTrace.points.slice(start), tableStart);
+      const top = tenantWorldPoint(bay, table.rect[0] + table.rect[2] / 2, table.rect[1] + table.rect[3] / 2);
+      assert.ok(crossing.some(({ body }) => Math.abs(body[0] - top.x) < table.rect[3] / 2
+        && Math.abs(body[2] - top.z) < table.rect[2] / 2), 'the real registered L1-03 table footprint is crossed');
+      for (const { body } of crossing) assert.ok(Math.abs(body[1] - 1.20) < .04,
+        'the registered table does not lift the body above the shop floor');
+      await move('a', [-1, 0], 0, -12, 1, true);
+      const glass = await page.evaluate(() => window.atriumProbe.furnitureTrace.current);
+      assert.ok(glass.head[0] < -11.4 && glass.head[0] > -12,
+        'fixed storefront glazing outside the real entrance still stops the rendered head');
+      await page.evaluate(() => { window.atriumProbe.furnitureTrace.active = false; });
+      if (screenshotDirectory) {
+        await writeFile(join(screenshotDirectory, `atrium-furniture-${simulatedXR ? 'xr' : 'desktop'}.json`),
+          JSON.stringify({ simulatedXR, admission, sofa, table: { id: table.id, crossing }, glass }, null, 2));
+        await capture(page, `atrium-furniture-${simulatedXR ? 'xr' : 'desktop'}`);
+      }
+      assert.deepEqual(errors, []);
+    });
+}

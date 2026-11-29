@@ -22,6 +22,13 @@ type StoreGeometry = { volumes: Volume[]; tops: TopFace[] };
 export const ATRIUM_TENANT_BODY_CLEARANCE = .20;
 const EPSILON = 1e-6;
 const REGISTRATION = 'atriumTenantWalkFixture';
+const bodyPassThroughFixtures = new Set(ATRIUM_TENANTS.flatMap(bay => bay.fixtures
+  .filter(fixture => fixture.type === 'table' || fixture.type === 'seat' || fixture.type === 'bench')
+  .map(fixture => `${bay.id}/${fixture.id}`)));
+// Both front stores build these two fixtures with table(), including their displayed goods.
+for (const store of ATRIUM_FRONT_TENANTS) for (const id of ['frontTable', 'middleDisplay']) {
+  bodyPassThroughFixtures.add(`front-${store.id}/${id}`);
+}
 
 /** Register only children produced by one explicitly identified fixture operation. */
 export function registerTenantWalkFixture(
@@ -192,7 +199,8 @@ export function createAtriumTenantWalking(root?: Object3D) {
   root?.traverse(object => {
     if (!(object instanceof Mesh)) return;
     const registration = object.userData[REGISTRATION] as Registration | undefined;
-    if (!registration || registration.tenantId === 'R2') return;
+    if (!registration || registration.tenantId === 'R2'
+      || bodyPassThroughFixtures.has(`${registration.tenantId}/${registration.fixtureId}`)) return;
     let store = stores.get(registration.tenantId);
     if (!store) stores.set(registration.tenantId, store = { volumes: [], tops: [] });
     object.geometry.computeBoundingBox();

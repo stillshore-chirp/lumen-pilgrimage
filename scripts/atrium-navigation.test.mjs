@@ -19,7 +19,8 @@ const hooks = registerHooks({
   },
 });
 const {
-  ATRIUM_BOUNDS, ATRIUM_DESTINATIONS, ATRIUM_GALLERY_EDGE, ATRIUM_REAR_GALLERY,
+  ATRIUM_BOUNDS, ATRIUM_CAFE, ATRIUM_CAFE_CHAIRS, ATRIUM_CAFE_PLANTERS, ATRIUM_CAFE_TABLES,
+  ATRIUM_DESTINATIONS, ATRIUM_GALLERY_EDGE, ATRIUM_REAR_GALLERY, ATRIUM_SCULPTURE, ATRIUM_SOFA,
   ATRIUM_STAIR_LENGTH, ATRIUM_UPPER_STAIR, ATRIUM_UPPER_STAIR_LENGTH, ATRIUM_WALK_LEVEL,
   atriumStairDistance, atriumStairFrame, atriumStairHeight, atriumStairPoint,
   atriumUpperStairHeight, atriumUpperStairPoint,
@@ -344,6 +345,49 @@ test('keyboard walking and jumping stop at the display case edge', () => {
     controls.dispose();
     browser.cleanup();
   }
+});
+
+test('common sofa and every cafe table/chair admit the body while sculpture and planters stay solid', () => {
+  const points = [
+    ...[-.4, 0, .4].flatMap(dz => [-1, 0, 1].map(dx => ({ x: ATRIUM_SOFA.x + dx, z: ATRIUM_SOFA.z + dz }))),
+    ...[...ATRIUM_CAFE_TABLES, ...ATRIUM_CAFE_CHAIRS].map(item => ({ x: ATRIUM_CAFE.x + item.x, z: ATRIUM_CAFE.z + item.z })),
+  ];
+  for (const { x, z } of points) {
+    assert.equal(atriumNavigation.blocksWalking(x, z, 0), false, `common furniture admits the body at (${x},${z})`);
+    assert.equal(atriumNavigation.supportAt(x, z, 1.5), 0, 'furniture does not become a body support');
+    assert.ok(atriumNavigation.ceilingHeight(x, z, 0) > 1.9, 'furniture adds no low head ceiling');
+  }
+  assert.equal(atriumNavigation.blocksWalking(ATRIUM_SCULPTURE.x, ATRIUM_SCULPTURE.z, 0), true);
+  for (const planter of ATRIUM_CAFE_PLANTERS) {
+    assert.equal(atriumNavigation.blocksWalking(ATRIUM_CAFE.x + planter.x, ATRIUM_CAFE.z + planter.z, 0), true);
+  }
+});
+
+test('keyboard and XR with a low forward head cross the sofa and retain the sculpture boundary', () => {
+  const browser = createBrowser(), camera = new PerspectiveCamera();
+  const controls = createControls(browser, camera);
+  try {
+    for (const mode of ['keyboard', 'xr']) {
+      const move = frames => {
+        if (mode === 'keyboard') browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+        for (let frame = 0; frame < frames; frame++) {
+          if (mode === 'xr') controls.updateXR(1 / 60,
+            { forward: 1, right: 0, vertical: 0, jump: false, dive: false, flight: false },
+            { yaw: 0, headOffset: new Vector3(0, -1.05, -.18) });
+          else controls.update(1 / 60);
+        }
+        browser.window.dispatch('keyup', { code: 'KeyW' });
+      };
+      controls.relocate({ x: ATRIUM_SOFA.x, z: ATRIUM_SOFA.z + 1, yaw: 0, pitch: 0 });
+      move(54);
+      assert.ok(camera.position.z < ATRIUM_SOFA.z - .85, `${mode} crosses the back and seat without relocation`);
+      assert.ok(Math.abs(camera.position.y - controls.eyeHeight) < .002, `${mode} keeps FL0 support`);
+      controls.relocate({ x: ATRIUM_SCULPTURE.x, z: ATRIUM_SCULPTURE.z + 2, yaw: 0, pitch: 0 });
+      move(100);
+      assert.ok(camera.position.z > ATRIUM_SCULPTURE.z + ATRIUM_SCULPTURE.radius,
+        `${mode} still stops at the sculpture boundary`);
+    }
+  } finally { controls.dispose(); browser.cleanup(); }
 });
 
 test('keyboard and XR follow the main stair with heading feedback for at least 650 frames', () => {
