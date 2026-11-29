@@ -56,7 +56,7 @@ flowchart TD
 | `read()` / `UICommand.read()` | phase、表示先、音声の希望・実効状態、対応可否、固定の失敗案内・回復先。 | コード・確認番号・入力下書き・役割トークンは含めません。上映素材の失敗も、汎用状態にはファイル名を含まないcode/messageを返します。 |
 | `readPairingDisplay()` / `readSensitiveForUI()` | 接続コード、確認番号、ファイル名を含み得る上映失敗の詳細。 | 専用のDOM/XR表示だけが読みます。汎用snapshot、route、catalog、診断、ログ、保存領域には渡しません。役割トークンはこのUI経路にも出しません。 |
 | sensitive入力欄 | 同じlive inputにある送信前の一時入力。 | 入力中には接続せず、明示的な「接続」のsubmit時だけ読み、送信後・view切替・Close時に消去します。 |
-| 計測結果 | `MonitorVideoMeasurement`のfps、期間、寸法、制限理由と欠測。 | SDP、ICEアドレス、トラック名を含まない数値診断です。視聴viewのstatus要素と配信ページは、同じsafe結果を`data-monitor-video-measurement`へJSONとして投影します。コード等の機微表示とは別経路です。 |
+| 計測結果 | `MonitorVideoMeasurement`のfps、期間、寸法、処理時間・フレーム間隔・表示予定までの推定時間の集計、制限理由と欠測。 | SDP、ICEアドレス、トラック名を含まない数値診断です。視聴viewのstatus要素と配信ページは、同じsafe結果を`data-monitor-video-measurement`へJSONとして投影します。コード等の機微表示とは別経路です。 |
 
 通常の描画で継続的に`getStats()`を採取せず、計測は明示commandで開始します。UI上の結果文、機械読取り用の数値、実画面/HMDでの知覚・更新速度は別の証拠です。
 
@@ -177,6 +177,34 @@ POST /api/virtual-monitor/join
 接続中の「映像の滑らかさを計測」は、前面のページで3秒間、`getStats()` の累積カウンター差と各統計の時刻差から fps を求めます。配信側は取得元 `media-source.frames`・encoder `framesEncoded`・送信 `framesSent`、視聴側は受信 `framesReceived`・デコード `framesDecoded` を分けます。視聴側の「映像フレーム更新」は `requestVideoFrameCallback` の `presentedFrames` の差（先頭観測の1枚を含む）を、更新が止まった時間も含む全観測区間の単調時計の経過時間で割ります。観測窓の終了時にcallbackを取り消して分子を固定し、その後の最終統計取得の待機中は加算しません。表示面の開始・終了カウンターも取得時の値で固定します。RTC統計は各timestampの差、映像更新は `presentationDurationMs`、表示面は `surfaceDurationMs` を使うため、各層の期間を区別します。初回callbackまでの待ちや主スレッドの処理遅延により、実際のcompositor更新より少なく観測される場合があります。これは video の compositor 提出であり、Three.js の描画回数、HMDの走査や実画面のフレームレートではありません。「景観描画」は浮遊面・テレビ面を主カメラ（XRでは左右の目）で実際にdrawした回数、「景観への映像供給」はrVFC対応時に限り、`Texture.onUpdate` でupload APIへの提出を確認した新しいVideoTextureのversionを、そのdrawに使った回数として測ります。主表示先と異なるrender target、反射・影・副カメラを除き、同じ描画tickの複数passと左右の目は重複計上しません。映画館の専用投影shaderや非表示中はこの面の計測対象外として「未取得」にします。rVFC非対応ではThreeのfallbackが同じ映像を描画毎に再提出できるため、描画・uploadのfpsは保持し、新映像の供給fpsだけを「未取得」にします。未対応を0fpsや再提出のfpsへ置き換えません。version更新、upload API提出、main draw提出、compositor更新を分けます。raw診断の `uploadFps` は共有texture全体へのAPI提出であり、反射などを除いたmain描画のfpsとは別です。`onUpdate` もGPUでの転送完了や実画面の走査完了を保証しません。景観側は同じVideoTextureを更新し、別の30fps制限を加えていません。hiddenのvideoに対する `VideoPlaybackQuality` のDOM表示/dropカウンターは、3D映像面の表示数を表さないため補完には使いません。診断でもこの組み合わせは未対応として扱います。観測方法はThree.js 0.184.0の `VideoTexture`・`WebGLTextures`・`WebGLRenderer` 実装と、[onAfterRender](https://threejs.org/docs/pages/Object3D.html#onAfterRender)・[Texture.version](https://threejs.org/docs/pages/Texture.html#version) の契約を照合しています。
 
 カウンター欠測、統計IDの変更、リセットは0fpsへ置き換えず「未取得」とします。背景化した区間は結果を採用せず再計測を案内します。診断は利用者の操作時だけ行い、SDP、ICEアドレス、トラック名を診断結果へ出しません。原典は [WebRTC Statistics 8.5・8.8・8.13](https://www.w3.org/TR/webrtc-stats/) と [Video Frame Callback 2.2](https://wicg.github.io/video-rvfc/#video-frame-callback-metadata) です。[計測実装](../src/monitor/monitorVideoMetrics.ts)・[表示面のdraw観測](../src/monitor/monitorObject.ts)・[検証手順](verification.md#仮想モニターの実機確認)を参照してください。
+
+### 処理時間、フレームの古さと間隔
+
+平均fpsが同じでも、古い映像を一定間隔で受け取る場合と、新しい映像が不規則に届く場合があります。fpsから遅延や入力の正確さを確定せず、[計測実装](../src/monitor/monitorVideoMetrics.ts)は同じ明示計測で次の値を分けて返します。RTCの時間カウンターは秒をミリ秒へ換算します。
+
+| 診断値 | 計算と単位 | 観測範囲 |
+| --- | --- | --- |
+| `encodeMs` | `1000 × ΔtotalEncodeTime / ΔframesEncoded`、ms/frame | 送信側の符号化平均。 |
+| `packetSendWaitMs` | `1000 × ΔtotalPacketSendDelay / ΔpacketsSent`、ms/packet | RTP packetizerからOS socketへ渡すまでのローカル待ち。ネットワーク全体の時間ではありません。 |
+| `jitterBufferMs`、`jitterBufferTargetMs`、`jitterBufferMinimumMs` | 各delayの差分を `ΔjitterBufferEmittedCount` で割り1000倍、ms/frame | 実際・目標・最小の受信buffer時間の平均。設定した待ち時間と実際の待ち時間を区別します。 |
+| `receiveToDecodeMs` | `1000 × ΔtotalProcessingDelay / ΔframesDecoded`、ms/frame | フレームの最初のRTP packet受信から復号完了まで。 |
+| `decodeMs` | `1000 × ΔtotalDecodeTime / ΔframesDecoded`、ms/frame | 受信側の復号平均。 |
+| `freezeCount`、`freezeDurationMs` | RTC観測窓の回数差分と `1000 × ΔtotalFreezesDuration` | ブラウザーがfreezeと分類した区間。回数/秒ではなく、停止が観測窓を越える場合の全時間を表すものでもありません。 |
+
+同じ統計ID・種類、増加したtimestamp、有限かつ非減少のカウンター、正の分母を持つ行だけを使います。複数行は有効な分子・分母をそれぞれ合算して平均し、行ごとの平均を単純平均しません。有効な0ms・0回は保持し、欠測・リセット・分母0とは分けます。受信から復号までの時間にはbufferや復号の区間が重なるため、これらを足して端から端の遅延としません。定義は[WebRTC Statistics §8.5・8.8](https://www.w3.org/TR/webrtc-stats/)を参照します。
+
+| rVFCの診断値 | 計算と単位 | 限界 |
+| --- | --- | --- |
+| `frameIntervalP50Ms/P95Ms/MaxMs` | 隣り合う `presentationTime` の正の差、ms | compositorへ提出されたフレーム間隔。callbackを取り逃すと、その間も含む観測になります。 |
+| `callbackGapMaxMs`、`missedVideoFrameCallbacks` | callback実行の最大間隔、msと、隣接 `presentedFrames` 差から求める未観測枚数 | 主スレッド側の観測間隔と未観測枚数。映像自体のdrop原因とは断定しません。 |
+| `captureToDisplayEstimateP50Ms/P95Ms/MaxMs` | `expectedDisplayTime − captureTime`、ms | 遠隔の取得時刻は時計同期によるbest-effort推定。Three.js主描画やGPU完了・物理表示までの実測ではありません。 |
+| `captureToDisplayGrowthMsPerSecond` | 最後と最初の上記推定値の差 ÷ `presentationTime` の経過、ms/s | 観測窓の両端による増減。回帰直線や全区間の最大増加率ではありません。 |
+| `receiveToDisplayP95Ms`、`frameProcessingP95Ms` | `expectedDisplayTime − receiveTime` と `processingDuration × 1000`、ms | 前者のreceiveは最後のpacket到着。後者は復号以外の変換・stagingを含む場合があります。RTCの最初のpacketからの処理時間とは起点が異なります。 |
+| `mediaTimeRegressions` | 有効な隣接 `mediaTime` が減少した回数 | 同値は逆行へ数えません。有効な比較がなければ未取得です。 |
+
+分位点は有効値を昇順にしたnearest-rank方式です。`timingSamples` は有効callback数、`frameIntervalSamples`・`captureToDisplaySamples`・`receiveToDisplaySamples`・`frameProcessingSamples` はそれぞれの集計標本数です。各分布は先頭の有効4096標本まで保持し、`timingSampleLimit` に上限を返します。上限到達後の分布・最大値は観測窓全体を代表せず、先頭部分の結果として扱います。callback数と古さの増減の両端は引き続き更新します。任意の時刻が欠ける場合や差が非有限・負になる場合は、その標本を採用せず0で補いません。標本数が異なる分布を同じ被覆として比較しません。
+
+[rVFCの定義とbest-effort条件](https://wicg.github.io/video-rvfc/#video-frame-callback-metadata)に従い、取得から表示予定までの推定、videoのcompositor提出、映像textureのupload API提出、主カメラのdraw、GPU完了、画面/HMDの物理提示を別の観測点として扱います。raw時刻・media PTS・RTP timestamp・frame IDを結果へ返さず、数値集計だけを既存の診断経路へ渡します。常設の観測や新たなフレーム待ち行列は追加しません。取消、共有元変更、背景化、観測窓終了の扱いは既存の計測寿命に従います。
 
 ## 画面と音声
 
