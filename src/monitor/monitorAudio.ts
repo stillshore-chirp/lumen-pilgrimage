@@ -661,8 +661,8 @@ export class MonitorAudio {
           return level.silentAt(level.version, now) || graph.master.silentAt(graph.master.version, now);
         };
         // Mode/mute flags may already change while their audible ramps are still running.
-        if (silent()) return Promise.resolve({ valid: silent, finish: () => {} });
-        if (!audible()) return Promise.resolve(null);
+        if (silent()) return { valid: silent, finish: () => {} };
+        if (!audible()) return null;
         // This gate is independent of the user's mode fade. Wall time is only a wakeup request.
         attach.fadeTo(0, context.currentTime, .005);
         const version = attach.version;

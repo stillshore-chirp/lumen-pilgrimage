@@ -1513,3 +1513,32 @@ test('revision02 same-count smooth steering keeps fixed bass, Float32 fold, boun
     await writeFile(process.env.MONITOR_SURROUND_REVISION_EVIDENCE, JSON.stringify({ candidate: 'kappa=.1;r=.25', rows }, null, 2) + '\n');
   }
 });
+
+test('explicit audio-on uses the UI await-start/enable ordering with a fulfilled module cache', async t => {
+  const { audio, contexts } = setup(t);
+  let release, loads = 0;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => {
+    ++loads; return new Promise(resolve => { release = resolve; });
+  });
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const context = contexts[0], source = context.sources[0], master = context.gains[0];
+  context.currentTime = 10.2; audio.setEnabled(false); context.currentTime = 10.202;
+  release(); await flushModule();
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  assert.equal(nodes.length, 0);
+  context.currentTime = 10.3;
+  assert.equal(automationAt(master.gain, context.currentTime), 0);
+  // Match MonitorView.toggleAudio: start in the trusted action, then enable after await.
+  const start = audio.start();
+  await start;
+  audio.setEnabled(true);
+  await flushModule();
+  assert.equal(nodes.length, 1, 'the first explicit audio-on must attach before the UI starts its master fade');
+  assert.equal(audio.getSurroundProcessing().phase, 'ready');
+  assert.equal(loads, 1, 'the fulfilled same-context module is reused');
+  assert.equal(audio.getMode(), 'surround');
+  assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+  assert.ok(source.connections.includes(nodes[0]));
+  assert.deepEqual(master.gain.events.at(-1), ['ramp', .5625, 10.38]);
+});

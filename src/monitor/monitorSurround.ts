@@ -65,7 +65,8 @@ function createLegacy(context: AudioContext, source: AudioNode, outputs: readonl
 /** Own only channel processing. The world retains spatialization and the caller its media and levels. */
 export function createMonitorSurroundRouting(context: AudioContext, source: AudioNode,
   outputs: readonly AudioNode[], initial: MonitorSurroundLegacy, onUnavailable: () => void = () => {},
-  beforeAttach: (signal: AbortSignal) => Promise<MonitorSurroundAttach | null> = () => Promise.resolve({ valid: () => true, finish: () => {} })): MonitorSurroundRouting {
+  beforeAttach: (signal: AbortSignal) => MonitorSurroundAttach | null | Promise<MonitorSurroundAttach | null>
+    = () => ({ valid: () => true, finish: () => {} })): MonitorSurroundRouting {
   let legacy: MonitorSurroundLegacy | null = initial;
   let node: AudioWorkletNode | null = null;
   let splitter: ChannelSplitterNode | null = null;
@@ -103,7 +104,9 @@ export function createMonitorSurroundRouting(context: AudioContext, source: Audi
     state = { phase: 'pending', inputChannels: null };
     void loadModule(context).then(async () => {
       if (!active()) return;
-      const ticket = await beforeAttach(lifetime.signal);
+      const prepared = beforeAttach(lifetime.signal);
+      // A proven-silent ticket must splice in this microtask, before an awaiting UI enables master audio.
+      const ticket = prepared && 'then' in prepared ? await prepared : prepared;
       if (!active()) { ticket?.finish(); return; }
       if (!ticket || !ticket.valid()) {
         ticket?.finish();

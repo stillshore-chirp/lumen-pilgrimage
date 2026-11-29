@@ -420,6 +420,8 @@ npm run measure:ui -- --run --root /absolute/path/to/built-snapshot --output /tm
 
 moduleの準備を意図的に保留し、音が出ている従来経路からの遅い交換も確認します。mode音量と切替専用Gainを別に追い、専用5msの下降・復帰のschedule、8ms指定timerのwake、交換直前のaudio時計終端・予約version・同枝同mode・runningの再確認を記録します。module解決前にmode変更やmuteを開始し、旧mode/masterのgainがまだ非0の間はフラグだけで交換せず、旧枝と予約を保持することも確認します。mode/masterのtarget0とaudio時計の終端到達で静音を確認した後は、明示startで即時準備できることを別に検査します。待機中のmode変更、runningのまま時計未進行、suspended/interruptedでは旧枝と利用者のmode遷移を保ち、内部の切替保留stateをsource/CPUと照合したうえで、音声オンかつsurround選択時の音声詳細には保留案内が反映され、stereo選択中・音声オフでは現在のmode・音声状態が表示されることを区別して確認します。停止・source/ワールド交代時のtimer/ticket取消と、明示的なsurround選択/音声開始でだけ再試行し、tick・正規化・resumeだけでは再試行しないことも含めます。制御したnative比較では、sourceと耳元の実PCMを2msごとの全channel RMS包絡へ変換し、切替前の安定区間の中央値の半分未満となる連続区間の最長を50ms以下とする事前の工学条件で判定します。切替前・交換・復帰後を含む窓がなければ未取得とし、8ms指定そのものを実無音時間の上限としません。この局所条件を任意の機器や負荷での保証へ広げません。
 
+moduleが同contextのcacheで準備済みの場合も、実UIの `start()` →完了をawait→音声を有効化する順序で確認します。確実な静音ticketの検証と交換は同じmodule完了microtask内で同期的に行い、専用fadeを待つgateだけを非同期にして、最初の明示音声オンで交換後にmasterの80ms fadeが始まることを、同じsource/contextとともにCPU・実ブラウザーで別々に確認します。
+
 rendererへ届いた実6chの保持は、OS取得からWebRTCまでの6ch伝送の証明ではありません。標準Opusのmono/stereo制約と、送信前・選択codec・受信実PCMの各観測を分けます。工学的な波形・実出力の判定と、levelをそろえた直接の聴取で確認する台詞の前方定位、panの狭まり、金属的な尾、chorus、pumping、低域過剰も分けます。人間の聴取、物理機器/HMD、実render-thread CPUの未確認はそのまま記録し、所有者端末の確認待ちを開発の新しいgateへ追加しません。
 
 ### 映像面の安定性と遅延の切り分け
