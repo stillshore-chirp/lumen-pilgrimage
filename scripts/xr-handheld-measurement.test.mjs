@@ -38,14 +38,23 @@ function setup(options = {}) {
   const state = { frameId: 1, inputEpoch: 4, presentationEpoch: 5, sessionEpoch: 1, worldRevision: 2,
     open: true, panelVisible: true, opacity: 1, hitReady: true, textureVersion: 1, uploadedVersion: 1,
     feedback: 'idle', targetId: null, semanticRevision: 1, targets: [{ id: 'settings.sound.environment', selected: false }] };
-  const dispatch = (type, value) => canvas.dispatchEvent(Object.assign(new Event(type), { detail: { ...state, ...value } }));
+  const panel = context.document.createElement('canvas');
+  const dispatch = (type, value) => (type === 'lumen-xr-menu-observation' ? panel : canvas)
+    .dispatchEvent(Object.assign(new Event(type), { detail: { ...state, ...value } }));
   const eye = number => { gl.bindFramebuffer(gl.FRAMEBUFFER, main); gl.viewport(number * width, 0, width, height); };
-  const menu = detail => dispatch('lumen-xr-menu-observation', { phase: 'draw', ...detail, handheld: { ...state, ...detail } });
-  if (!options.skipRegistration) for (let i = 0; i < 2; i++) { eye(i); gl.drawElements(); menu({}); }
+  const menu = (detail = {}) => {
+    const handheld = { ...state, ...detail }; delete handheld.open; delete handheld.targets;
+    delete handheld.textureVersion; delete handheld.uploadedVersion; delete handheld.worldRevision;
+    dispatch('lumen-xr-menu-observation', { phase: 'draw', ...detail, handheld });
+  };
   const frame = (phase, detail) => dispatch('lumen-xr-frame-observation', { phase, ...detail });
+  if (!options.skipRegistration) {
+    eye(0); frame('before'); for (let i = 0; i < 2; i++) { eye(i); gl.drawElements(); } frame('after');
+    frame('before'); for (let i = 0; i < 2; i++) { eye(i); gl.drawElements(); menu({}); } frame('after');
+  }
   const matrix = number => runInContext(`new Float32Array(16).fill(${number})`, context);
-  const next = () => { ++context.window.xrFixture.frames; state.frameId++; state.textureVersion++; state.uploadedVersion++; };
-  return { context, api, canvas, gl, main, state, eye, menu, frame, matrix, next, input: context.fireInput };
+  const next = () => { ++context.window.xrFixture.frames; state.frameId++; state.textureVersion++; state.uploadedVersion++; frame('before'); };
+  return { context, api, canvas, panel, gl, main, state, eye, menu, frame, matrix, next, input: context.fireInput };
 }
 
 test('self-contained collector requires synthetic fixture and excludes arbitrary text from output', () => {
@@ -72,7 +81,7 @@ test('HTML namespace canvas connects main events and keeps namespace this/argume
   h.api.arm({ operation: 'menu-open', role: 'left' });
   h.input({ kind: 'button', button: 4, pressed: true }); h.next();
   for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
-  assert.equal(h.api.read().sample.status, 'complete');
+  h.frame('after'); assert.equal(h.api.read().sample.status, 'complete');
 });
 
 test('geometry observation records actual getPose calls without rewriting pose or hiding reference mismatch', async () => {
@@ -95,11 +104,11 @@ test('open requires actual positive-opacity same-frame stereo draws and keeps fu
   h.eye(0); h.gl.drawElements(); h.menu({ opacity: .2, hitReady: false });
   assert.equal(h.api.read().sample.status, 'missing');
   h.eye(1); h.gl.drawArrays(); h.menu({ opacity: .2, hitReady: false });
-  let result = h.api.read().sample;
+  h.frame('after'); let result = h.api.read().sample;
   assert.equal(result.status, 'complete'); assert.equal(result.fullOpacity.at, null); assert.equal(result.hitReady.at, null);
   assert.equal(result.nativeEventTiming, null); assert.ok(result.response.delayMs > 0);
   h.next(); for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
-  result = h.api.finish(token).sample;
+  h.frame('after'); result = h.api.finish(token).sample;
   assert.ok(result.fullOpacity.at > result.response.at && result.hitReady.at >= result.fullOpacity.at);
   assert.throws(() => h.api.finish(token), /stale/);
 });
@@ -115,7 +124,7 @@ test('close uses actual world submissions to registered target and ignores READ/
   h.eye(1); h.gl.drawArraysInstanced();
   assert.equal(h.api.read().sample.status, 'missing', 'Both actual eyes need the current after-state boundary');
   h.frame('after', closed);
-  assert.equal(h.api.read().sample.status, 'complete'); assert.equal(h.api.read().sample.closeAfter, true);
+  h.frame('after'); assert.equal(h.api.read().sample.status, 'complete'); assert.equal(h.api.read().sample.closeAfter, true);
 });
 
 test('close cannot combine old/new epochs, mixed frames or an unregistered replacement target', () => {
@@ -136,7 +145,7 @@ test('hover and confirmation require their semantic feedback and an uploaded cha
     for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ ...changed, uploadedVersion: 1 }); }
     assert.equal(h.api.read().sample.status, 'missing');
     for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu(changed); }
-    assert.equal(h.api.read().sample.status, 'complete');
+    h.frame('after'); assert.equal(h.api.read().sample.status, 'complete');
   }
 });
 
@@ -147,10 +156,11 @@ test('second matching input invalidates one event sample instead of mixing event
 });
 
 test('fixture session ordinals and product session epochs retain their separate meanings', () => {
-  const h = setup(); h.menu({ sessionEpoch: 42 });
+  const h = setup(); h.state.sessionEpoch = 42; h.frame('before');
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); } h.frame('after');
   h.api.arm({ operation: 'menu-open', role: 'left' }); h.input({ kind: 'button', button: 4, pressed: true, sessionEpoch: 7 });
   h.next(); for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ sessionEpoch: 42 }); }
-  const result = h.api.read().sample;
+  h.frame('after'); const result = h.api.read().sample;
   assert.equal(result.status, 'complete'); assert.equal(result.input.fixtureSessionEpoch, 7); assert.equal(result.response.sessionEpoch, 42);
 });
 
@@ -225,7 +235,7 @@ test('cold open registers only a matching before/after main stereo target withou
   h.frame('after', closed);
   const token = h.api.arm({ operation: 'menu-open', role: 'left' }); h.input({ kind: 'button', button: 4, pressed: true }); h.next();
   for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ opacity: .2 }); }
-  assert.equal(h.api.finish(token).sample.status, 'complete');
+  h.frame('after'); assert.equal(h.api.finish(token).sample.status, 'complete');
 });
 
 test('cold registration rejects off-boundary, one-eye, mixed-target and changed-epoch submissions', () => {
@@ -256,6 +266,83 @@ test('confirmation requires the exact observed target boolean change and ignores
     assert.equal(h.api.read().sample.status, 'missing');
   }
   for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({ targets: [{ id: targetId, selected: true }] }); }
-  assert.equal(h.api.read().sample.status, 'complete');
+  h.frame('after'); assert.equal(h.api.read().sample.status, 'complete');
   assert.equal(h.api.read().sample.expectedSelected, true);
+});
+
+test('separate UI canvas accepts root menu fields only within the actual main GL frame', () => {
+  const h = setup(); assert.notEqual(h.panel, h.canvas);
+  h.api.arm({ operation: 'menu-open', role: 'left' }); h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
+  h.frame('after'); assert.equal(h.api.read().sample.status, 'complete', 'Root open and root texture versions join the distinct 2D surface to actual stereo draws');
+});
+
+test('separate UI callbacks reject absent boundaries, stale draws, foreign epochs and offscreen targets', () => {
+  for (const failure of ['outside-boundary', 'no-draw', 'mixed-epoch', 'offscreen', 'one-eye']) {
+    const h = setup(); h.api.arm({ operation: 'menu-open', role: 'left' });
+    h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+    if (failure === 'outside-boundary') h.frame('after');
+    for (let eye = 0; eye < (failure === 'one-eye' ? 1 : 2); eye++) {
+      h.eye(eye);
+      if (failure === 'offscreen') h.gl.bindFramebuffer(h.gl.DRAW_FRAMEBUFFER, {});
+      if (failure !== 'no-draw') h.gl.drawElements();
+      h.menu(failure === 'mixed-epoch' ? { inputEpoch: h.state.inputEpoch + 1 } : {});
+    }
+    assert.equal(h.api.read().sample.status, 'missing', failure);
+  }
+});
+
+test('a second observed main GL context invalidates the ambiguous surface join', () => {
+  const h = setup(); h.api.arm({ operation: 'menu-open', role: 'left' });
+  h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+  const canvas = h.context.document.createElement('canvas'), gl = runInContext('new WebGL2RenderingContext()', h.context);
+  gl.canvas = canvas; gl.viewport(0, 0, 320, 480);
+  canvas.dispatchEvent(Object.assign(new Event('lumen-xr-frame-observation'), { detail: { ...h.state, phase: 'before' } }));
+  for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
+  const result = h.api.read().sample;
+  assert.equal(result.status, 'invalid'); assert.equal(result.reason, 'ambiguous-main-context');
+});
+
+test('invented nested open or texture fields cannot replace missing production root values', () => {
+  for (const missing of ['open', 'textureVersion', 'uploadedVersion', 'worldRevision']) {
+    const h = setup(); h.api.arm({ operation: 'menu-open', role: 'left' });
+    h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+    const detail = { ...h.state, phase: 'draw', handheld: { ...h.state } }; delete detail[missing];
+    for (let eye = 0; eye < 2; eye++) {
+      h.eye(eye); h.gl.drawElements();
+      h.panel.dispatchEvent(Object.assign(new Event('lumen-xr-menu-observation'), { detail }));
+    }
+    assert.equal(h.api.read().sample.status, 'missing', missing);
+  }
+});
+
+test('root menu fields and nested handheld state must share the same actual frame and epochs', () => {
+  for (const field of ['frameId', 'inputEpoch', 'presentationEpoch', 'sessionEpoch']) {
+    const h = setup(); h.api.arm({ operation: 'menu-open', role: 'left' });
+    h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+    const detail = { ...h.state, phase: 'draw', handheld: { ...h.state }, [field]: h.state[field] + 1 };
+    for (let eye = 0; eye < 2; eye++) {
+      h.eye(eye); h.gl.drawElements();
+      h.panel.dispatchEvent(Object.assign(new Event('lumen-xr-menu-observation'), { detail }));
+    }
+    assert.equal(h.api.read().sample.status, 'missing', field);
+  }
+});
+
+test('all response stages require the matching after-main boundary after actual stereo UI draws', () => {
+  for (const failure of ['no-after', 'wrong-frame', 'wrong-epoch', 'changed-framebuffer']) {
+    const h = setup(); h.api.arm({ operation: 'menu-open', role: 'left' });
+    h.input({ kind: 'button', button: 4, pressed: true }); h.next();
+    for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); }
+    let result = h.api.read().sample;
+    assert.equal(result.status, 'missing'); assert.equal(result.response.at, null);
+    assert.equal(result.fullOpacity.at, null); assert.equal(result.hitReady.at, null);
+    if (failure === 'changed-framebuffer') h.gl.bindFramebuffer(h.gl.DRAW_FRAMEBUFFER, {});
+    if (failure !== 'no-after') h.frame('after', failure === 'wrong-frame' ? { frameId: h.state.frameId + 1 }
+      : failure === 'wrong-epoch' ? { inputEpoch: h.state.inputEpoch + 1 } : {});
+    assert.equal(h.api.read().sample.status, 'missing', failure);
+    h.next(); for (let eye = 0; eye < 2; eye++) { h.eye(eye); h.gl.drawElements(); h.menu({}); } h.frame('after');
+    result = h.api.read().sample; assert.equal(result.status, 'complete');
+    assert.equal(result.response.mainAfter, true); assert.equal(result.fullOpacity.mainAfter, true); assert.equal(result.hitReady.mainAfter, true);
+  }
 });

@@ -14,7 +14,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
   const referenceAudit = { viewerPoseCalls: 0, inputPoseCalls: 0, mismatches: 0, unknown: 0 };
   let referenceSequence = 0, lastViewerReference;
   let programOrdinal = 0, targetOrdinal = 0, uploadSequence = 0, drawSequence = 0, sampleSequence = 0;
-  let registered = null, latest = null, latestTargets = new Map(), sample = null, disposed = false;
+  let registered = null, registrationSession = null, ambiguousMain = false, latest = null, latestMenu = null, latestTargets = new Map(), sample = null, disposed = false;
   const finite = value => Number.isFinite(value) ? value : null;
   const id = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value) ? value : null;
   const stateOf = value => ({ frameId: finite(value.frameId), inputEpoch: finite(value.inputEpoch),
@@ -31,8 +31,8 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     let state = contexts.get(context);
     if (!state) {
       state = { context, program: null, drawTarget: null, targetOrdinal: 0, x: 0, y: 0, width: 0, height: 0,
-        lastDrawTarget: null, lastDrawEye: -1, lastDrawFrame: null,
-        boundary: null, cold: null, eyes: [0, 1].map(() => ({ count: 0, at: null, fixtureFrame: null, targetOrdinal: null, selectedFrame: null,
+        lastDrawTarget: null, lastDrawEye: -1, lastDrawFrame: null, lastDrawSequence: 0,
+        boundary: null, boundaryDrawStart: 0, cold: null, eyes: [0, 1].map(() => ({ count: 0, at: null, fixtureFrame: null, targetOrdinal: null, selectedFrame: null,
           pair: false, matrices: matrixNames.map(() => ({ known: false, values: new Float32Array(16), frame: null })) })) };
       contexts.set(context, state);
       if (context.canvas) canvasContexts.set(context.canvas, state);
@@ -81,14 +81,14 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     });
   }
   const newStage = () => ({ frameId: null, fixtureFrame: null, inputEpoch: null, presentationEpoch: null,
-    sessionEpoch: null, worldRevision: null, textureVersion: null, leftAt: null, rightAt: null });
+    sessionEpoch: null, worldRevision: null, textureVersion: null, leftAt: null, rightAt: null, mainAfter: false });
   const acceptEye = (stage, state, eye, at) => {
-    if (stage.leftAt !== null && stage.rightAt !== null) return;
+    if (stage.leftAt !== null && stage.rightAt !== null && stage.mainAfter) return;
     if (stage.frameId !== state.frameId || !sameEpoch(stage, state) || stage.textureVersion !== state.textureVersion) {
       stage.frameId = state.frameId; stage.fixtureFrame = fixture.frames + 1;
       stage.inputEpoch = state.inputEpoch; stage.presentationEpoch = state.presentationEpoch;
       stage.sessionEpoch = state.sessionEpoch; stage.worldRevision = state.worldRevision;
-      stage.textureVersion = state.textureVersion; stage.leftAt = stage.rightAt = null;
+      stage.textureVersion = state.textureVersion; stage.leftAt = stage.rightAt = null; stage.mainAfter = false;
     }
     if (eye === 0 && stage.leftAt === null) stage.leftAt = at;
     if (eye === 1 && stage.rightAt === null) stage.rightAt = at;
@@ -116,22 +116,19 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
   const recordMenu = (context, detail) => {
     // Menu state is nested; the renderer boundary has its own scalar schema.
     if (!detail.handheld) return;
-    const state = stateOf(detail.handheld), eye = eyeOf(context);
+    const state = stateOf(detail.handheld), root = stateOf(detail), eye = eyeOf(context);
+    state.open = detail.open === true;
     state.worldRevision = finite(detail.worldRevision); state.textureVersion = finite(detail.textureVersion);
     state.uploadedVersion = finite(detail.uploadedVersion);
-    if (eye < 0 || !validState(state)) return;
+    if (!validState(root) || !validState(state) || root.frameId !== state.frameId || !sameEpoch(root, state)) return;
+    if (ambiguousMain || eye < 0 || !validState(state) || registered?.context !== context || registered.target !== context.drawTarget) return;
+    if (!context.boundary || context.boundary.frameId !== state.frameId || !sameEpoch(context.boundary, state)) return;
     if (context.lastDrawEye !== eye || context.lastDrawTarget !== context.drawTarget
-      || context.lastDrawFrame !== fixture.frames + 1) return;
-    latest = state;
+      || context.lastDrawFrame !== fixture.frames + 1 || context.lastDrawSequence <= context.boundaryDrawStart) return;
+    latest = state; latestMenu = state;
     latestTargets = new Map((Array.isArray(detail.targets) ? detail.targets : []).flatMap(target =>
-      id(target.id) && typeof target.selected === 'boolean' ? [[id(target.id), target.selected]] : []));
+      target && id(target.id) && typeof target.selected === 'boolean' ? [[id(target.id), target.selected]] : []));
     if (sample?.operation === 'trigger-confirm') state.selected = latestTargets.get(sample.targetId);
-    if (!sample) {
-      if (!registered || registered.context !== context || registered.target !== context.drawTarget) {
-        registered = { context, target: context.drawTarget, ordinal: ++targetOrdinal, eyes: [false, false] };
-      }
-      registered.eyes[eye] = true; context.targetOrdinal = registered.ordinal;
-    }
     if (!active(state) || sample.operation === 'menu-close' || !matches(state)) return;
     if (registered?.context !== context || registered.target !== context.drawTarget) { sample.invalid = 'main-target-changed'; return; }
     const draw = context.eyes[eye];
@@ -145,14 +142,32 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
   const recordBoundary = (context, detail) => {
     if (!['before', 'after'].includes(detail.phase)) return;
     const state = stateOf(detail); if (!validState(state)) return;
+    if (registrationSession !== fixture.session) {
+      registrationSession = fixture.session; registered = null; ambiguousMain = false; latestMenu = null; latestTargets.clear();
+    }
     latest = state;
-    if (detail.phase === 'before') { context.boundary = state; context.cold = null; }
+    if (registered && registered.context !== context) {
+      ambiguousMain = true; if (sample) sample.invalid = 'ambiguous-main-context';
+    }
+    if (detail.phase === 'before') { context.boundary = state; context.boundaryDrawStart = drawSequence; context.cold = null; }
     else {
       const cold = context.cold;
-      if (!registered && !sample && cold && cold.eyes.every(Boolean) && cold.frameId === state.frameId
+      if (!sample && cold && cold.eyes.every(Boolean) && cold.frameId === state.frameId
         && sameEpoch(cold, state) && context.boundary?.frameId === state.frameId && sameEpoch(context.boundary, state)) {
-        registered = { context, target: cold.target, ordinal: ++targetOrdinal, eyes: [true, true] };
-        context.targetOrdinal = registered.ordinal;
+        if (registered && registered.context !== context) ambiguousMain = true;
+        if (!ambiguousMain && (!registered || registered.target !== cold.target)) {
+          registered = { context, target: cold.target, ordinal: ++targetOrdinal, eyes: [true, true] };
+          context.targetOrdinal = registered.ordinal;
+          for (const eye of context.eyes) {
+            eye.fixtureFrame = null; eye.targetOrdinal = null; eye.selectedFrame = null; eye.pair = false;
+            for (const matrix of eye.matrices) { matrix.known = false; matrix.frame = null; matrix.reason = 'main-target-not-yet-observed'; }
+          }
+        }
+      }
+      if (sample && registered?.context === context && registered.target === context.drawTarget
+        && context.boundary?.frameId === state.frameId && sameEpoch(context.boundary, state)) {
+        for (const stage of [sample.response, sample.fullOpacity, sample.hitReady])
+          if (stage.frameId === state.frameId && sameEpoch(stage, state) && stage.leftAt !== null && stage.rightAt !== null) stage.mainAfter = true;
       }
       if (sample?.operation === 'menu-close' && active(state) && matches(state)
         && sample.response.frameId === state.frameId && sameEpoch(sample.response, state)
@@ -161,7 +176,12 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     }
   };
   const listen = element => {
-    const menu = event => { const context = canvasContexts.get(element); if (context && event.detail?.phase === 'draw') recordMenu(context, event.detail); };
+    const menu = event => {
+      // The UI texture is painted on a different 2D canvas from the main GL surface.
+      // Only the uniquely registered active main boundary can join that draw callback.
+      const context = canvasContexts.get(element) ?? (!ambiguousMain ? registered?.context : null);
+      if (context && event.detail?.phase === 'draw') recordMenu(context, event.detail);
+    };
     const frame = event => { const context = canvasContexts.get(element); if (context) recordBoundary(context, event.detail ?? {}); };
     element.addEventListener('lumen-xr-menu-observation', menu); element.addEventListener('lumen-xr-frame-observation', frame);
     canvasListeners.set(element, [menu, frame]);
@@ -206,15 +226,16 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     const result = original.apply(this, arguments), context = contextFor(this), eye = eyeOf(context);
     if (fixture.session && eye >= 0) {
       context.lastDrawTarget = context.drawTarget; context.lastDrawEye = eye; context.lastDrawFrame = fixture.frames + 1;
+      context.lastDrawSequence = ++drawSequence;
       const state = context.boundary;
-      if (!registered && !sample && validState(state)) {
+      if (!sample && validState(state)) {
         if (!context.cold || context.cold.frameId !== state.frameId || !sameEpoch(context.cold, state) || context.cold.target !== context.drawTarget)
           context.cold = { ...state, target: context.drawTarget, eyes: [false, false] };
         context.cold.eyes[eye] = true;
       }
     }
     if (fixture.session && registered?.context === context && registered.target === context.drawTarget && eye >= 0) {
-      const draw = context.eyes[eye]; ++audit.draws; ++draw.count; ++drawSequence;
+      const draw = context.eyes[eye]; ++audit.draws; ++draw.count;
       draw.at = performance.now(); draw.fixtureFrame = fixture.frames + 1; draw.targetOrdinal = registered.ordinal;
       if (geometry) observeMatrices(context, eye);
       const state = context.boundary;
@@ -255,7 +276,7 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     });
   }
   const readStage = stage => {
-    const both = stage.leftAt !== null && stage.rightAt !== null;
+    const both = stage.leftAt !== null && stage.rightAt !== null && stage.mainAfter;
     return { ...stage, at: both ? Math.max(stage.leftAt, stage.rightAt) : null,
       delayMs: both && sample?.input ? Math.max(stage.leftAt, stage.rightAt) - sample.input.at : null };
   };
@@ -272,12 +293,14 @@ export function installXRHandheldMeasurement({ eyeWidth = 320, eyeHeight = 480, 
     arm({ operation, role, targetId = null, expectedSelected = null, trial = 0 }) {
       if (disposed || sample) throw new Error('XR measurement is not ready to arm');
       if (!operations.includes(operation) || !['left', 'right'].includes(role) || !Number.isSafeInteger(trial) || trial < 0 || trial > 20) throw new Error('Unknown XR sample');
-      if (!registered?.eyes.every(Boolean) || !validState(latest)) throw new Error('Actual main stereo target has not been registered');
+      if (ambiguousMain || !registered?.eyes.every(Boolean) || !validState(latest)) throw new Error('Actual main stereo target has not been registered');
       if (['hover-feedback', 'trigger-confirm'].includes(operation) && !id(targetId)) throw new Error('A canonical target is required');
-      if (operation === 'trigger-confirm' && (typeof expectedSelected !== 'boolean' || typeof latestTargets.get(targetId) !== 'boolean'
+      if (operation === 'trigger-confirm' && (!latestMenu || latestMenu.frameId !== latest.frameId || !sameEpoch(latestMenu, latest) || !latestMenu.open
+        || typeof expectedSelected !== 'boolean' || typeof latestTargets.get(targetId) !== 'boolean'
         || latestTargets.get(targetId) === expectedSelected)) throw new Error('An observed boolean target change is required');
       sample = { token: ++sampleSequence, operation, role, trial, targetId: id(targetId), expectedSelected, inputSide: operation.startsWith('menu-') ? role : role === 'left' ? 'right' : 'left',
-        beforeFrameId: latest.frameId, beforeTextureVersion: latest.textureVersion ?? -1,
+        beforeFrameId: latest.frameId, beforeTextureVersion: latestMenu && latestMenu.sessionEpoch === latest.sessionEpoch
+          && latestMenu.worldRevision === latest.worldRevision ? latestMenu.textureVersion ?? -1 : -1,
         worldRevision: latest.worldRevision, sessionEpoch: latest.sessionEpoch, input: null,
         response: newStage(), fullOpacity: newStage(), hitReady: newStage(), closeAfter: false, invalid: null };
       return sample.token;
