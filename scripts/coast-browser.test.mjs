@@ -1,4 +1,6 @@
-import { closeWorkspace, expectSoundState, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -426,6 +428,293 @@ async function canvasBrightness(canvas, area) {
 }
 
 const skyBrightness = canvas => canvasBrightness(canvas, [0.35, 0.16, 0.30, 0.15]);
+
+function observePosturePresentation() {
+  const probe = { phase: 'loading', frames: [], xrFrames: [], inputs: [], latest: null, image: null, imageBand: null };
+  window.posturePresentation = probe;
+  let epoch = 0, frameAt = 0;
+  const tick = at => { ++epoch; frameAt = at; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  window.addEventListener('keydown', event => {
+    if (event.code === 'KeyC' && !event.repeat) probe.inputs.push({ phase: probe.phase,
+      at: performance.now(), trusted: event.isTrusted, code: event.code });
+  }, true);
+  const states = new WeakMap(), locations = new WeakMap(), programs = new WeakMap();
+  let serial = 0;
+  const state = gl => {
+    if (!states.has(gl)) states.set(gl, { program: null, target: null, viewport: null });
+    return states.get(gl);
+  };
+  const prototype = WebGL2RenderingContext.prototype;
+  const locate = prototype.getUniformLocation, use = prototype.useProgram;
+  const bind = prototype.bindFramebuffer, viewport = prototype.viewport;
+  const matrix = prototype.uniformMatrix4fv, vector = prototype.uniform3f;
+  prototype.getUniformLocation = function (program, name) {
+    const location = locate.call(this, program, name);
+    if (!programs.has(program)) programs.set(program, { serial: ++serial });
+    if (location) locations.set(location, { program, name });
+    return location;
+  };
+  prototype.useProgram = function (program) { state(this).program = program; return use.call(this, program); };
+  prototype.bindFramebuffer = function (target, framebuffer) {
+    if (target === this.FRAMEBUFFER || target === this.DRAW_FRAMEBUFFER) state(this).target = framebuffer;
+    return bind.call(this, target, framebuffer);
+  };
+  prototype.viewport = function (x, y, width, height) {
+    state(this).viewport = [x, y, width, height];
+    return viewport.call(this, x, y, width, height);
+  };
+  prototype.uniformMatrix4fv = function (location, transpose, value, ...range) {
+    const field = locations.get(location);
+    if (field && ['viewMatrix', 'projectionMatrix'].includes(field.name)) {
+      const offset = range[0] ?? 0;
+      programs.get(field.program)[field.name] = Array.from(value).slice(offset, offset + 16);
+    }
+    return matrix.call(this, location, transpose, value, ...range);
+  };
+  prototype.uniform3f = function (location, x, y, z) {
+    const field = locations.get(location);
+    if (field?.name === 'cameraPosition') programs.get(field.program).cameraPosition = [x, y, z];
+    return vector.call(this, location, x, y, z);
+  };
+  const observe = gl => {
+    const current = state(gl), record = programs.get(current.program);
+    const v = record?.viewMatrix, p = record?.projectionMatrix, vp = current.viewport;
+    if (!v || !p || !vp || p[11] !== -1 || !frameAt) return;
+    const xr = window.xrFixture.requests > window.xrFixture.ends;
+    const near = p[14] / (p[10] - 1);
+    const desktopMain = !xr && current.target === null && vp[0] === 0 && vp[1] === 0
+      && vp[2] === gl.drawingBufferWidth && vp[3] === gl.drawingBufferHeight
+      && (Math.abs(near - .12) < .0001 || Math.abs(near - .20) < .0001);
+    const xrEye = xr && vp[1] === 0 && vp[2] === 320 && vp[3] === 480;
+    if (!desktopMain && !xrEye) return;
+    const position = [0, 1, 2].map(axis => -(v[axis * 4] * v[12]
+      + v[axis * 4 + 1] * v[13] + v[axis * 4 + 2] * v[14]));
+    const listener = window.coastProbe.context?.listener;
+    const row = { epoch, at: frameAt, observedAt: performance.now(), phase: probe.phase,
+      position, view: [...v], projection: [...p], viewport: [...vp],
+      drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], defaultTarget: current.target === null,
+      cssViewport: [innerWidth, innerHeight], canvasCSS: [gl.canvas.clientWidth, gl.canvas.clientHeight], dpr: devicePixelRatio,
+      program: record.serial, cameraUniform: record.cameraPosition ? [...record.cameraPosition] : null,
+      listener: listener ? [listener.positionX.value, listener.positionY.value, listener.positionZ.value] : null,
+      menuOpen: Boolean(document.querySelector('#exploration-ui-dialog')?.open),
+      movement: document.querySelector('[data-ui-movement]')?.textContent };
+    const target = desktopMain ? probe.frames : probe.xrFrames;
+    const previous = target.at(-1);
+    // Many materials upload the same camera in a frame; keep one main row (or one row per XR eye).
+    const sameFrame = xrEye ? target.findLastIndex(value => value.epoch === epoch && value.viewport[0] === vp[0])
+      : previous?.epoch === epoch ? target.length - 1 : -1;
+    if (sameFrame >= 0) target[sameFrame] = row; else target.push(row);
+    if (target.length > 1600) target.shift();
+    if (desktopMain) probe.latest = row;
+    if (desktopMain && probe.imageBand && !probe.image && position[1] > probe.imageBand[0]
+      && position[1] < probe.imageBand[1]) {
+      probe.image = { phase: probe.phase, epoch, at: frameAt, pending: true };
+      queueMicrotask(() => {
+        try {
+          // The microtask runs after the entire synchronous renderer call, not after this first material draw.
+          probe.image.completedAt = performance.now();
+          probe.image.completedEpoch = probe.latest.epoch;
+          probe.image.completedPosition = [...probe.latest.position];
+          probe.image.fullFrameDefaultTarget = state(gl).target === null;
+          probe.image.pixelSize = [gl.canvas.width, gl.canvas.height];
+          probe.image.scope = 'Canvas backing-buffer image after the complete main render; standing/low screenshots include the CSS page';
+          probe.image.png = gl.canvas.toDataURL('image/png');
+        }
+        catch { probe.image.failed = true; }
+        probe.image.pending = false;
+      });
+    }
+  };
+  for (const name of ['drawElements', 'drawArrays']) {
+    const draw = prototype[name];
+    prototype[name] = function (...args) { const result = draw.apply(this, args); observe(this); return result; };
+  }
+}
+
+test('desktop C renders a continuous posture transition without changing tracked XR eyes', { timeout }, async () => {
+  const page = await newPage();
+  const evidence = { scope: 'Actual main-draw camera and listener; logical foot/physics have separate Controls CPU evidence',
+    walkingScope: 'Two real input paths and finite rendered positions only; equal standing/crouched/Shift speeds are the unchanged Controls unit contract, not ratios between different terrain samples',
+    transitions: [], walking: [], samplingCriteria: { durationMs: 180, endpointM: .001,
+      monotonicM: .0001, intermediateCount: 3, intermediateSpacingM: .002,
+      timingTolerance: 'Two observed frame intervals; not input latency', frameStep: '1.5*.5*dt/180+.002' } };
+  const snapshot = () => page.evaluate(() => window.posturePresentation.latest);
+  const mark = phase => page.evaluate(phase => {
+    window.posturePresentation.phase = phase;
+    return structuredClone(window.posturePresentation.latest);
+  }, phase);
+  const endpoint = y => page.waitForFunction(y => Math.abs(window.posturePresentation.latest.position[1] - y) < .001,
+    y, { timeout: 4000 });
+  const save = async () => {
+    if (!screenshotDirectory) return;
+    const observed = await page.evaluate(() => {
+      const { image, ...values } = window.posturePresentation;
+      return { ...values, intermediateImage: image ? { ...image, png: undefined } : null };
+    });
+    await writeFile(join(screenshotDirectory, 'coast-posture-presentation.json'), JSON.stringify({ ...evidence, observed }, null, 2) + '\n');
+  };
+  const checkTransition = async (phase, before, target, { timing = true } = {}) => {
+    const samples = await page.evaluate(({ phase, before }) => [before,
+      ...window.posturePresentation.frames.filter(row => row.phase === phase && row.at > before.at)], { phase, before });
+    const direction = Math.sign(target - before.position[1]);
+    const middle = samples.filter(row => direction * (row.position[1] - before.position[1]) > .002
+      && direction * (target - row.position[1]) > .002);
+    const distinct = middle.filter((row, i) => i === 0 || Math.abs(row.position[1] - middle[i - 1].position[1]) > .002);
+    // Only successive, actually observed phase frames define the frame allowance.
+    // The static height reference may precede a screenshot or a protocol round trip.
+    const phaseFrames = samples.slice(1);
+    const gaps = phaseFrames.slice(1).map((row, i) => row.at - phaseFrames[i].at);
+    const firstChanged = samples.find(row => Math.abs(row.position[1] - before.position[1]) > .0001);
+    const final = samples.find(row => Math.abs(row.position[1] - target) < .001);
+    const result = { phase, from: before.position[1], target, samples: samples.length, distinctMiddle: distinct.length,
+      firstChangedAt: firstChanged?.at ?? null, endpointAt: final?.at ?? null,
+      changedToEndpointMs: firstChanged && final ? final.at - firstChanged.at : null,
+      maximumFrameGapMs: gaps.length ? Math.max(...gaps) : null, input: await page.evaluate(phase =>
+        window.posturePresentation.inputs.find(row => row.phase === phase), phase) };
+    evidence.transitions.push(result);
+    await save();
+    assert.ok(firstChanged && final && distinct.length >= 3, 'Real intermediate main frames must be measured; missing samples cannot pass');
+    assert.equal(result.input?.trusted, true, 'The transition begins with a real browser C key');
+    for (const [i, row] of samples.entries()) {
+      assert.ok(row.position.every(Number.isFinite) && row.defaultTarget, 'Finite default-target main camera');
+      assert.ok(direction * (row.position[1] - before.position[1]) >= -.0001
+        && direction * (target - row.position[1]) >= -.0001, 'The ordinary transition has no overshoot');
+      if (row.listener) assert.ok(Math.hypot(...row.position.map((value, axis) => value - row.listener[axis])) < .001,
+        'The rendered and audio-listener positions use the same presentation view');
+      if (row.cameraUniform) assert.ok(Math.hypot(...row.position.map((value, axis) => value - row.cameraUniform[axis])) < .001,
+        'Main shader cameraPosition agrees with the observed view matrix');
+      if (i === 0) continue;
+      const change = row.position[1] - samples[i - 1].position[1];
+      assert.ok(direction * change >= -.0001, 'The ordinary one-direction transition is monotonic');
+      assert.ok(Math.abs(change) <= 1.5 * .5 * (row.at - samples[i - 1].at) / 180 + .002,
+        'Frame displacement respects the smoothstep maximum slope');
+    }
+    if (timing) assert.ok(result.maximumFrameGapMs !== null
+      && Math.abs(result.changedToEndpointMs - 180) <= 2 * result.maximumFrameGapMs + 2,
+      'Transition duration uses observed raw frame time, separate from input latency');
+  };
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript({ content: `(${installSimulatedXR.toString()})({layerType:'projection'});`
+      + `(${installBrowserProbes.toString()})();(${observePosturePresentation.toString()})();` });
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.posturePresentation.latest && document.hasFocus());
+    await toggleSound(page, 'environment', { from: false });
+    await page.waitForFunction(() => window.coastProbe.context?.state === 'running');
+    await closeWorkspace(page);
+    await page.locator('canvas.coast-view').focus();
+    await page.waitForFunction(() => {
+      const row = window.posturePresentation.latest;
+      return row.listener && Math.hypot(...row.position.map((value, axis) => value - row.listener[axis])) < .001;
+    });
+    const standing = await snapshot(), lowY = standing.position[1] - .5;
+    if (screenshotDirectory) await page.evaluate(([a, b]) => { window.posturePresentation.imageBand = [a, b]; }, [lowY + .12, lowY + .38]);
+    await capture(page, 'coast-posture-standing');
+    const downBefore = await mark('down'); await page.keyboard.press('c'); await endpoint(lowY);
+    await checkTransition('down', downBefore, lowY);
+    await capture(page, 'coast-posture-low');
+    let before = await mark('up'); await page.keyboard.press('c'); await endpoint(standing.position[1]);
+    await checkTransition('up', before, standing.position[1]);
+
+    before = await mark('reverse-down'); await page.keyboard.press('c');
+    await page.waitForFunction(y => {
+      const current = window.posturePresentation.latest.position[1]; return current < y - .08 && current > y - .4;
+    }, standing.position[1], { timeout: 4000 });
+    const reversal = await mark('reverse-up'); await page.keyboard.press('c'); await endpoint(standing.position[1]);
+    evidence.reversal = { from: before, at: reversal };
+    await save();
+    assert.ok(reversal.position[1] < standing.position[1] - .08 && reversal.position[1] > lowY + .1,
+      'The second real C key reverses an unfinished transition');
+    await checkTransition('reverse-up', reversal, standing.position[1]);
+
+    before = await mark('menu-down'); await page.keyboard.press('c');
+    await page.getByRole('button', { name: '操作', exact: true }).click();
+    await endpoint(lowY);
+    await checkTransition('menu-down', before, lowY);
+    evidence.menuDuringTransition = await page.evaluate(lowY => window.posturePresentation.frames.some(row =>
+      row.phase === 'menu-down' && row.menuOpen && row.position[1] > lowY + .002), lowY);
+    await save();
+    assert.equal(evidence.menuDuringTransition, true, 'A genuinely open menu does not freeze the unfinished visual transition');
+    await closeWorkspace(page); await page.locator('canvas.coast-view').focus();
+    await page.keyboard.press('c'); await endpoint(standing.position[1]);
+
+    await mark('reduced-mid'); await page.keyboard.press('c');
+    await page.waitForFunction(y => window.posturePresentation.latest.position[1] < y - .05
+      && window.posturePresentation.latest.position[1] > y - .45, standing.position[1]);
+    evidence.reducedMotion = { before: await snapshot(), changedAt: await page.evaluate(() => performance.now()) };
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await endpoint(lowY);
+    evidence.reducedMotion.after = await snapshot();
+    await save();
+    assert.ok(evidence.reducedMotion.after.at - evidence.reducedMotion.changedAt < 180,
+      'Changing reduced-motion during the transition retires the remaining visual interpolation');
+    await page.keyboard.press('c'); await endpoint(standing.position[1]);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    for (const posture of ['standing', 'crouch']) {
+      if (posture === 'crouch') {
+        const walkingStandingY = (await snapshot()).position[1];
+        await page.keyboard.press('c'); await endpoint(walkingStandingY - .5);
+      }
+      await mark(`walk-${posture}`);
+      const from = await snapshot();
+      await page.keyboard.down('a');
+      try { await page.waitForFunction(at => window.posturePresentation.latest.at >= at + 400, from.at); }
+      finally { await page.keyboard.up('a'); }
+      const to = await snapshot();
+      evidence.walking.push({ posture, from, to, speed: Math.hypot(to.position[0] - from.position[0],
+        to.position[2] - from.position[2]) / ((to.at - from.at) / 1000) });
+    }
+    await save();
+    assert.ok(evidence.walking.every(row => row.speed > .2 && row.to.position.every(Number.isFinite)),
+      'Both real walking inputs advance with finite rendered positions; speed equality is covered by the Controls unit');
+
+    await travelTo(page, { world: 'overlook', place: 'main-deck', destinationLabel: '中央展望デッキ' });
+    await page.waitForFunction(() => window.posturePresentation.latest.movement === '歩行');
+    evidence.worldReset = await snapshot();
+    await requestXR(page);
+    await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false
+      && window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+    const menu = await prepareSimulatedXRMenu(page);
+    await openXRHome(page); await selectXRTarget(page, 'nav.preferences');
+    await selectXRTarget(page, 'nav.preferences.controls');
+    await selectXRTarget(page, 'exploration.posture');
+    await page.evaluate(() => { window.posturePresentation.phase = 'xr-low'; });
+    evidence.xrBefore = await page.evaluate(() => ({ head: { ...window.xrFixture.head }, eyes: structuredClone(window.xrFixture.eyePoses) }));
+    await selectXRTarget(page, 'exploration.posture:crouch');
+    evidence.xrAfter = await page.evaluate(() => ({ head: { ...window.xrFixture.head }, eyes: structuredClone(window.xrFixture.eyePoses) }));
+    await save();
+    assert.deepEqual(evidence.xrAfter.head, evidence.xrBefore.head, 'Virtual posture does not modify the supplied tracked head');
+    for (const eye of [0, 320]) assert.ok(Math.abs(evidence.xrAfter.eyes[eye].y - evidence.xrBefore.eyes[eye].y + .5) < .002,
+      'The simulated tracked XR eye keeps the existing half-metre virtual posture endpoint');
+    const lowEyes = await page.evaluate(() => structuredClone(window.xrFixture.eyePoses));
+    await page.evaluate(async () => { await window.xrFixture.mutate({ frames: 20 }); });
+    const heldEyes = await page.evaluate(() => structuredClone(window.xrFixture.eyePoses));
+    evidence.xrTransitionFrames = await page.evaluate(() => window.posturePresentation.xrFrames.filter(row => row.phase === 'xr-low'));
+    await save();
+    assert.ok(evidence.xrTransitionFrames.length >= 4, 'Both actual synthetic eye draws were observed');
+    for (const row of evidence.xrTransitionFrames) {
+      const eye = row.viewport[0], beforeY = evidence.xrBefore.eyes[eye].y, afterY = evidence.xrAfter.eyes[eye].y;
+      assert.ok(Math.min(Math.abs(row.position[1] - beforeY), Math.abs(row.position[1] - afterY)) < .002,
+        'Every sampled XR eye is at an immediate endpoint, without desktop intermediate offsets');
+    }
+    for (const eye of [0, 320]) assert.ok(Math.abs(heldEyes[eye].y - lowEyes[eye].y) < .0001,
+      'No desktop visual residual is added to stationary tracked XR eyes');
+    await exitXR(page);
+    await menu.restore();
+    // exitXR already observes session end; its last XR UI snapshot is no longer updated.
+    await page.waitForFunction(() => window.posturePresentation.latest.phase === 'xr-low');
+    evidence.desktopAfterXR = await snapshot();
+    if (screenshotDirectory) {
+      const image = await page.evaluate(() => window.posturePresentation.image);
+      if (image?.png) await writeFile(join(screenshotDirectory, 'coast-posture-intermediate.png'), Buffer.from(image.png.split(',')[1], 'base64'));
+      assert.ok(image?.png && !image.failed && image.fullFrameDefaultTarget && image.completedEpoch === image.epoch,
+        'The intermediate image is the completed native main frame, captured after the whole render call');
+    }
+  } finally {
+    try { await save(); } finally { await page.close(); }
+  }
+});
 
 test('the coast renders, wades, dives, flies, spatializes audio, and resets rendering quality', { timeout }, async t => {
   const page = await newPage();

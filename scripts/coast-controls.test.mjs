@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { getEventListeners } from 'node:events';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Scene, Triangle, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Scene, Triangle, Vector2, Vector3 } from 'three';
 import { createDesktopGrabOcclusion } from '../src/coast/desktopGrabOcclusion.ts';
 import { blocksPavilionFlight, pavilionDomeProfile, PAVILION_DOME } from '../src/coast/world/overlook/overlookPavilionPlan.ts';
 import {
@@ -1237,4 +1237,140 @@ test('explicit posture preserves support and seat height, rejects water/air and 
     assert.ok(Math.abs(controls.requestPosture('standing').eyeHeightDelta - .65) < 1e-10);
     assert.ok(Math.abs(controls.requestPosture('crouch').eyeHeightDelta + .65) < 1e-10);
   } finally { controls.dispose(); browser.cleanup(); }
+});
+
+function createPostureViewFixture(patch = {}) {
+  const browser = createBrowser(), camera = new PerspectiveCamera(), view = new PerspectiveCamera();
+  const controls = createControls(browser, camera, {}, {
+    bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+    spawn: { x: 0, z: 0, yaw: 0, pitch: 0 }, groundHeight: () => 0, flightCeiling: 20, ...patch,
+  });
+  return { browser, camera, view, controls,
+    read() { controls.copyDesktopView(view); return view.position.y; },
+    cleanup() { controls.dispose(); browser.cleanup(); },
+  };
+}
+
+test('desktop posture view is continuous on reversal while body support and posture results stay immediate', () => {
+  const f = createPostureViewFixture();
+  try {
+    const initial = f.read();
+    const result = f.controls.requestPosture('crouch');
+    assert.equal(result.changed, true);
+    assert.ok(Math.abs(result.eyeHeightDelta + .5) < 1e-12);
+    assert.equal(f.controls.eyeHeight, 1.15);
+    assert.equal(f.camera.position.y, 1.15);
+    assert.equal(f.camera.position.y - f.controls.eyeHeight, 0);
+    assert.equal(f.controls.isGrounded, true);
+    assert.equal(f.read(), initial, 'logical posture change does not jump the desktop view');
+    f.controls.updateDesktopView(.06);
+    const reversedAt = f.read();
+    assert.ok(reversedAt > 1.15 && reversedAt < initial);
+    const geometry = new BoxGeometry(.08, .08, .08), material = new MeshBasicMaterial();
+    const target = new Mesh(geometry, material), pointer = new Vector2(), ray = new Raycaster();
+    try {
+      target.position.copy(f.view.position).addScaledVector(f.view.getWorldDirection(new Vector3()), 2);
+      target.updateMatrixWorld(true);
+      ray.setFromCamera(pointer, f.view);
+      assert.equal(ray.intersectObject(target).length, 2, 'the displayed centre ray hits the real mesh in the intermediate view');
+      f.camera.updateMatrixWorld(true);
+      ray.setFromCamera(pointer, f.camera);
+      assert.equal(ray.intersectObject(target).length, 0, 'the logical camera ray misses because its height has already changed');
+    } finally { geometry.dispose(); material.dispose(); }
+    f.controls.requestPosture('standing');
+    assert.equal(f.read(), reversedAt, 'reversal starts at the current displayed height');
+    f.controls.updateDesktopView(.09);
+    assert.ok(f.read() > reversedAt && f.read() < initial);
+    f.controls.updateDesktopView(.09);
+    assert.equal(f.read(), initial, 'finite duration finishes at the exact body height');
+    f.camera.rotation.set(.3, .7, 0);
+    f.camera.fov = 74; f.camera.updateProjectionMatrix();
+    f.controls.copyDesktopView(f.view);
+    assert.ok(f.view.quaternion.equals(f.camera.quaternion), 'event-time copy uses the latest look rotation');
+    assert.ok(f.view.projectionMatrix.equals(f.camera.projectionMatrix));
+    assert.ok(f.view.getWorldPosition(new Vector3()).equals(f.view.position));
+  } finally { f.cleanup(); }
+});
+
+test('posture duration follows elapsed seconds across frame partitions and finishes while movement is paused', () => {
+  const at = deltas => {
+    const f = createPostureViewFixture();
+    try {
+      f.controls.requestPosture('crouch');
+      // No movement update: an open menu must not leave presentation halfway through a change.
+      for (const dt of deltas) f.controls.updateDesktopView(dt);
+      return f.read();
+    } finally { f.cleanup(); }
+  };
+  assert.ok(Math.abs(at([.09]) - at(Array(9).fill(.01))) < 1e-12);
+  assert.ok(Math.abs(at([.03, .03, .03]) - 1.4) < 1e-12);
+  assert.equal(at([.18]), 1.15);
+  assert.equal(at(Array(18).fill(.01)), 1.15);
+  assert.equal(at([2]), 1.15, 'a long frame settles instead of inheriting the physics time cap');
+  assert.equal(at([NaN, Infinity, -.1]), 1.65, 'invalid or negative elapsed time cannot move the view');
+});
+
+test('descending visual head waits at a foot-dependent low opening until it fits', () => {
+  const f = createPostureViewFixture({
+    // The head lies above this region; selecting by head height would incorrectly return Infinity.
+    ceilingHeight: (_x, z, foot) => z < -.1 && foot < .05 ? 1.5 : Infinity,
+  });
+  try {
+    f.controls.requestPosture('crouch');
+    f.browser.window.dispatch('keydown', { target: f.browser.canvas, code: 'KeyW' });
+    f.controls.update(.02);
+    assert.equal(f.camera.position.z, 0, 'the crouched body cannot carry the still-high view through the opening');
+    f.controls.updateDesktopView(.09);
+    f.controls.update(.02);
+    assert.equal(f.camera.position.z, 0);
+    f.controls.updateDesktopView(.06);
+    f.controls.update(.02);
+    assert.ok(f.camera.position.z < -.1, 'movement resumes as soon as the visible head fits');
+    assert.ok(f.read() <= 1.25, 'presentation preserves the opening clearance');
+    assert.equal(f.camera.position.y - f.controls.eyeHeight, 0);
+    const blocked = f.controls.requestPosture('standing');
+    assert.equal(blocked.changed, false);
+    assert.equal(blocked.reason.code, 'POSTURE_HEAD_BLOCKED');
+    f.controls.updateDesktopView(.03);
+    assert.equal(f.read(), 1.15);
+  } finally { f.cleanup(); }
+});
+
+test('posture presentation cannot survive water, jumping, flight, relocation, reduced motion or XR entry', () => {
+  let water = -Infinity;
+  const f = createPostureViewFixture({ waterLevel: () => water });
+  const begin = () => {
+    water = -Infinity;
+    f.controls.relocate({ x: 0, z: 0, yaw: 0, pitch: 0 });
+    f.controls.requestPosture('crouch');
+    assert.equal(f.read(), 1.65);
+  };
+  try {
+    begin(); water = .5;
+    assert.equal(f.read(), f.camera.position.y);
+    begin();
+    f.browser.window.dispatch('keydown', { target: f.browser.canvas, code: 'Space' });
+    f.controls.update(.02);
+    assert.equal(f.controls.isGrounded, false);
+    assert.equal(f.read(), f.camera.position.y);
+    begin(); f.controls.toggleFlight();
+    assert.equal(f.read(), f.camera.position.y);
+    begin(); f.controls.relocate({ x: 2, z: 3, yaw: 1, pitch: 0, seatedEyeHeight: 1 });
+    assert.equal(f.read(), 1);
+    assert.equal(f.view.position.x, 2); assert.equal(f.view.position.z, 3);
+    begin(); f.controls.updateDesktopView(.02, true);
+    assert.equal(f.read(), 1.15);
+    begin(); f.controls.setDesktopInputEnabled(false);
+    assert.equal(f.read(), 1.15);
+    f.controls.setDesktopInputEnabled(true);
+    assert.equal(f.read(), 1.15, 'return from XR has no old desktop offset');
+    begin();
+    f.controls.updateXR(0, { forward: 0, right: 0, vertical: 0, jump: false, dive: false, flight: false },
+      { yaw: 0, headOffset: new Vector3() });
+    assert.equal(f.read(), 1.15);
+    f.controls.requestPosture('standing', { headOffset: new Vector3() });
+    assert.equal(f.read(), 1.65, 'XR posture requests retain their immediate rig-height contract');
+    begin(); f.controls.dispose();
+    assert.equal(f.read(), f.camera.position.y);
+  } finally { f.cleanup(); }
 });

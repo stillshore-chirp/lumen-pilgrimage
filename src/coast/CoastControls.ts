@@ -86,6 +86,8 @@ const MAX_FLIGHT_HEIGHT = 255;
 const GAMEPAD_DEADZONE = 0.16;
 const XR_WALK_SPEED = 2.7;
 const XR_FLIGHT_SPEED = 6;
+// A short desktop presentation transition, independent of body posture and XR tracking.
+const POSTURE_VIEW_SECONDS = 0.18;
 
 // Input identity lives beside the bindings and movement rules consumed below.
 // Catalog generation reads these definitions, never a controller or scene state.
@@ -147,6 +149,9 @@ export class CoastControls {
   private previousGamepadDive = false;
   private pointerLockRequestPending = false;
   private desktopInputEnabled = true;
+  private postureViewOffset = 0;
+  private postureViewFrom = 0;
+  private postureViewTime = 0;
   private disposed = false;
 
   constructor(camera: PerspectiveCamera, canvas: HTMLCanvasElement, callbacks: CoastControlCallbacks,
@@ -220,7 +225,15 @@ export class CoastControls {
     const previous = this.eyeHeight;
     const posture = next === 'standing' ? 'walk' : 'crouch';
     if (this.posture === posture) return { changed: false, posture: next, eyeHeightDelta: 0 };
+    const previousViewOffset = this.postureViewOffset;
+    const previousY = this.camera.position.y;
     this.setPosture(posture);
+    if (this.desktopInputEnabled && !view) {
+      // Preserve the currently displayed height, including when a request reverses mid-transition.
+      this.postureViewOffset = previousViewOffset - (this.camera.position.y - previousY);
+      this.postureViewFrom = this.postureViewOffset;
+      this.postureViewTime = 0;
+    }
     this.updateMovementMode();
     return { changed: true, posture: this.viewPosture, eyeHeightDelta: this.eyeHeight - previous };
   }
@@ -248,6 +261,7 @@ export class CoastControls {
   }
 
   private placeCamera(pose: CoastPose): void {
+    this.cancelPostureView();
     const x = this.clampX(pose.x);
     const z = this.clampZ(pose.z);
     this.posture = pose.seatedEyeHeight === undefined ? 'walk' : 'crouch';
@@ -265,6 +279,7 @@ export class CoastControls {
   toggleFlight(): void {
     if (this.disposed || this.navigation.allowFlight === false) return;
 
+    this.cancelPostureView();
     this.flying = !this.flying;
     this.setPosture('walk');
     this.verticalVelocity = 0;
@@ -284,8 +299,48 @@ export class CoastControls {
   }
 
   setDesktopInputEnabled(enabled: boolean): void {
+    this.cancelPostureView();
     this.desktopInputEnabled = enabled;
     this.releaseInput();
+  }
+
+  /** Advance presentation even while menus pause movement. dt is uncapped frame time in seconds. */
+  updateDesktopView(dt: number, reducedMotion = false): void {
+    if (reducedMotion || !this.canAnimatePostureView()) {
+      this.cancelPostureView();
+      return;
+    }
+    if (this.postureViewOffset === 0) return;
+    const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    this.postureViewTime = Math.min(POSTURE_VIEW_SECONDS, this.postureViewTime + elapsed);
+    const t = this.postureViewTime / POSTURE_VIEW_SECONDS;
+    this.postureViewOffset = this.postureViewFrom * (1 - t * t * (3 - 2 * t));
+    if (t === 1) this.cancelPostureView();
+  }
+
+  /** One desktop camera for rendering, interaction rays and the listener; never mutate the body camera. */
+  copyDesktopView(target: PerspectiveCamera): void {
+    if (!this.canAnimatePostureView() || !this.desktopHeadFits(
+      this.camera.position.x, this.camera.position.z, this.camera.position.y - this.eyeHeight,
+    )) this.cancelPostureView();
+    target.copy(this.camera, false);
+    target.position.y += this.postureViewOffset;
+    target.updateMatrixWorld(true);
+  }
+
+  private canAnimatePostureView(): boolean {
+    const { x, z } = this.camera.position;
+    return !this.disposed && this.desktopInputEnabled && this.isGrounded
+      && this.waterLevel(x, z) - this.navigation.groundHeight(x, z) <= WADE_DEPTH;
+  }
+
+  private cancelPostureView(): void {
+    this.postureViewOffset = this.postureViewFrom = this.postureViewTime = 0;
+  }
+
+  private desktopHeadFits(x: number, z: number, foot: number): boolean {
+    if (this.postureViewOffset === 0) return true;
+    return !this.headBlocked(x, foot + this.eyeHeight + this.postureViewOffset, z, foot);
   }
 
   requestLock(): void {
@@ -320,6 +375,7 @@ export class CoastControls {
 
   updateXR(dt: number, input: CoastXRMovement, view: XRView): void {
     if (this.disposed) return;
+    this.cancelPostureView();
     const delta = this.frameDelta(dt);
     if (input.flight) this.toggleFlight();
     if (input.jump && !this.flying) this.jumpQueued = true;
@@ -362,6 +418,7 @@ export class CoastControls {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelPostureView();
     this.clearInput();
 
     window.removeEventListener('keydown', this.handleKeyDown);
@@ -566,6 +623,7 @@ export class CoastControls {
       this.requestPosture(this.posture === 'walk' ? 'crouch' : 'standing', offset ? { headOffset: offset } : undefined);
     }
     const jumping = this.jumpQueued && onSupport && depth < swimInput.depth;
+    if (jumping) this.cancelPostureView();
     this.jumpQueued = false;
     const fallSpeed = jumping ? jumpInput.speed : this.verticalVelocity;
     const nextVelocity = Math.max(-MAX_FALL_SPEED, fallSpeed - GRAVITY * dt);
@@ -599,6 +657,7 @@ export class CoastControls {
   }
 
   private setPosture(posture: 'walk' | 'crouch'): void {
+    this.cancelPostureView();
     if (posture === this.posture) return;
     const foot = this.camera.position.y - this.eyeHeight;
     const { x, z } = this.camera.position;
@@ -742,6 +801,8 @@ export class CoastControls {
       const nextFoot = followSupport ? rise < -walkableRise ? previousFoot : height : footAtStep;
       if (this.navigation.blocksWalking?.(x, z, nextFoot, previousFoot)
         || nextFoot + this.eyeHeight > this.ceilingY(x, z, nextFoot)) return false;
+      // The body is already crouched, but the descending desktop view must also fit the opening.
+      if (!offset && !this.desktopHeadFits(x, z, nextFoot)) return false;
       if (followSupport ? rise > walkableRise : height > footAtStep + FOOT_CLEARANCE) return false;
       if (!this.headCanFollow(position.x, previousFoot + this.eyeHeight, position.z,
         x, nextFoot + this.eyeHeight, z, offset)) return false;
@@ -776,13 +837,13 @@ export class CoastControls {
     return retreating && this.headBlocked(x + offset.x, y + offset.y, z + offset.z);
   }
 
-  private headBlocked(x: number, y: number, z: number): boolean {
+  private headBlocked(x: number, y: number, z: number, ceilingFoot = y - CAMERA_SURFACE_CLEARANCE): boolean {
     const foot = y - CAMERA_SURFACE_CLEARANCE;
     const blocked = this.flying && this.navigation.blocksFlight
       ? this.navigation.blocksFlight(x, z, y, CAMERA_SURFACE_CLEARANCE)
       : this.navigation.blocksWalking?.(x, z, foot) === true;
     return this.clampX(x) !== x || this.clampZ(z) !== z || foot < this.navigation.groundHeight(x, z)
-      || y > this.ceilingY(x, z, foot) || blocked;
+      || y > this.ceilingY(x, z, ceilingFoot) || blocked;
   }
 
   private limitHeadY(position: Vector3, targetY: number, offset?: Vector3): number {

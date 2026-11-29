@@ -103,6 +103,8 @@ export class CoastApp {
   private readonly audio: ExplorationAudio;
   private readonly audioControls: ExplorationSoundController;
   private readonly camera: PerspectiveCamera;
+  private readonly desktopCamera = new PerspectiveCamera();
+  private readonly reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly defaultFov: number;
   private readonly canvasLabel: string;
   private readonly ui: HTMLElement;
@@ -185,12 +187,13 @@ export class CoastApp {
     } catch { /* FOV remains adjustable for this page. */ }
     this.camera.updateProjectionMatrix();
     this.grabOccluded = createDesktopGrabOcclusion(this.world.scene);
-    this.desktopGrab = new DesktopGrab(this.camera, this.world.grabTargets, this.grabOccluded);
+    this.desktopGrab = new DesktopGrab(this.desktopCamera, this.world.grabTargets, this.grabOccluded);
     this.runtimeBindings = createExplorationRuntimeBindings<CoastApp, PerspectiveCamera>({
       start: previous => this.startRuntime(previous),
       look: () => { if (!this.renderer.xr.isPresenting && !this.sceneInputBlocked()) this.controls.requestLock(); },
       grab: () => {
         if (this.desktopGrabBlocked()) return true;
+        this.desktopViewer;
         this.refreshGrabHintAt = 0;
         return this.desktopGrab.toggle(this.monitor?.grabTarget);
       },
@@ -213,6 +216,7 @@ export class CoastApp {
       onLockError: () => this.showTravelStatus('視点操作を開始できませんでした。「見回す」をもう一度押してください。'),
     }, loaded.navigation);
     this.controls.relocate(destination);
+    this.desktopViewer;
     this.lockView = this.runtimeBindings.look;
     this.audioControls = createExplorationSoundController({ worldId: this.worldId, audio: this.audio,
       onMasterVolume: master => this.monitor?.setMasterVolume(master) });
@@ -377,11 +381,15 @@ export class CoastApp {
 
   private sceneInputBlocked(): boolean { return this.uiHost?.active === true || this.monitor?.blocksSceneInput === true || Boolean(this.seatTransition?.active) || this.loadingTravel; }
   private sceneDialogOpen(): boolean { return this.uiHost.active; }
-  private interactionLabel(viewer = this.camera): string | null {
+  private get desktopViewer(): PerspectiveCamera {
+    this.controls.copyDesktopView(this.desktopCamera);
+    return this.desktopCamera;
+  }
+  private interactionLabel(viewer = this.desktopViewer): string | null {
     if (this.sceneInputBlocked()) return null;
     return this.interaction?.label(viewer.position, viewer.getWorldDirection(this.forward)) ?? null;
   }
-  private invokeInteraction(viewer = this.camera): boolean {
+  private invokeInteraction(viewer = this.desktopViewer): boolean {
     if (!this.interaction || !this.interactionLabel(viewer)) return false;
     const action = this.interaction.invoke();
     if (action && 'openSection' in action) this.uiHost.open({ kind: 'device', sectionId: action.openSection, entry: 'local' }, this.renderer.domElement);
@@ -398,7 +406,8 @@ export class CoastApp {
   }
 
   private monitorBinding(): MonitorViewBinding {
-    return { scene: this.world.scene, camera: this.camera, createSpatialAudio: this.world.monitorAudio,
+    const app = this;
+    return { scene: this.world.scene, get camera() { return app.desktopViewer; }, createSpatialAudio: this.world.monitorAudio,
       audioQuality: () => this.quality, worldAudioOutputs: this.world.monitorAudioOutputs,
       canUseSceneInput: () => !this.sceneInputBlocked(), releaseInput: () => this.controls.releaseInput(),
       releaseDesktopGrab: target => this.desktopGrab.release(target) };
@@ -499,7 +508,7 @@ export class CoastApp {
       this.lastPlaceId = placeId;
       this.replaceUrl(decision.url);
     };
-    if (!this.seatTransition || (!this.renderer.xr.isPresenting && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    if (!this.seatTransition || (!this.renderer.xr.isPresenting && this.reducedMotionQuery.matches)) {
       relocate();
       return;
     }
@@ -646,15 +655,18 @@ export class CoastApp {
   }
 
   private readonly render = (now: number, frame?: XRFrame): void => {
-    const dt = this.lastFrame === 0 ? 0 : Math.min((now - this.lastFrame) / 1000, 0.05);
+    const frameSeconds = this.lastFrame === 0 ? 0 : Math.max(0, (now - this.lastFrame) / 1000);
+    const dt = Math.min(frameSeconds, 0.05);
     this.lastFrame = now;
     this.elapsed += dt;
     this.audioControls.refreshRuntime();
     this.uiHost.tick(now);
     const immersive = this.renderer.xr.isPresenting;
     if (!immersive && !this.sceneInputBlocked()) this.controls.update(dt);
+    this.controls.updateDesktopView(frameSeconds, immersive || this.reducedMotionQuery.matches);
     this.seatTransition?.update(dt);
-    const viewer = this.xr.update(frame, dt);
+    const xrViewer = this.xr.update(frame, dt);
+    const viewer = immersive ? xrViewer : this.desktopViewer;
     if (!immersive) this.desktopGrab.update();
     const allowGrab = this.xr.sceneInputReady && !this.xr.isGrabbingWorldObject && !this.sceneDialogOpen()
       && !this.loadingTravel && !this.seatTransition?.active;
@@ -671,15 +683,15 @@ export class CoastApp {
     this.up.copy(viewer.up).applyQuaternion(viewer.quaternion);
     const movement = this.controls.currentMovement;
     this.audio.update(viewer.position, this.forward, this.up, this.elapsed,
-      viewer !== this.camera && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
+      immersive && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
       this.camera.position);
     this.world.prepareRender?.(this.renderer, viewer);
     this.xr.observeMainRender(this.renderer, 'before');
-    this.renderer.render(this.world.scene, immersive ? this.xr.camera : this.camera);
+    this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
     this.xr.observeMainRender(this.renderer, 'after');
     if (this.residenceShaders && this.xrSupported) {
       const state = this.residenceShaders.state;
-      this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : this.camera);
+      this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : viewer);
       if (state !== this.residenceShaders.state) this.uiHost.refresh();
     }
   };
