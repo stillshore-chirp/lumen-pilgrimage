@@ -1,4 +1,4 @@
-import { closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
@@ -668,7 +668,7 @@ test('desktop C renders a continuous posture transition without changing tracked
     await checkTransition('reverse-up', reversal, standing.position[1]);
 
     before = await mark('menu-down'); await page.keyboard.press('c');
-    await page.getByRole('button', { name: '操作', exact: true }).click();
+    await page.locator('[data-ui-entry]').click();
     await endpoint(lowY);
     await checkTransition('menu-down', before, lowY);
     evidence.menuDuringTransition = await page.evaluate(lowY => window.posturePresentation.frames.some(row =>
@@ -965,7 +965,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(await page.evaluate(() => window.coastProbe.decoded), beforeSwitch.decoded);
 
     await closeWorkspace(page);
-    await page.getByRole('button', { name: '見回す' }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     await page.keyboard.press('Space');
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 0.45, start.y);
@@ -1042,7 +1042,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       await page.keyboard.up('c');
     }
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
     await page.locator('[data-ui-entry]').waitFor();
     await capture(page, 'lagoon-flight');
 
@@ -1089,8 +1089,13 @@ test('sound settings align and follow fast travel without starting audio on a fr
 
   function sliderLayout() {
     return ['settings.sound.master', 'settings.sound.level.footsteps', 'settings.sound.level.birds'].map(id => {
-      const { x, width } = document.querySelector(`[data-ui-control="${id}"]`).getBoundingClientRect();
-      return { x, width };
+      const input = document.querySelector(`[data-ui-control="${id}"]`);
+      const row = input.closest('.exploration-control'), value = input.parentElement;
+      const label = row.querySelector('label'), output = value.querySelector('output');
+      const rect = node => { const box = node.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom }; };
+      return { id, ...rect(input), row: rect(row), label: rect(label), value: rect(value), output: rect(output),
+        gap: Number.parseFloat(getComputedStyle(value).columnGap), labelMatches: label.htmlFor === input.id };
     });
   }
   async function goTo(label, world) {
@@ -1114,19 +1119,37 @@ test('sound settings align and follow fast travel without starting audio on a fr
     assert.equal(await steps.count(), 1, 'The detailed view exposes one authoritative footsteps slider');
     assert.equal(await steps.inputValue(), '100');
     const desktop = await page.evaluate(sliderLayout);
-    assert.ok(desktop.every(track => track.width > 0 && Math.abs(track.width - desktop[0].width) <= 1), JSON.stringify(desktop));
-    assert.equal(new Set(desktop.map(track => Math.round(track.x))).size, 2, 'Desktop controls align within the two design columns');
     const actions = await uiControl(shell, 'settings.sound.environment').evaluate(node => {
       const buttons = [node, document.querySelector('[data-ui-control="settings.sound.footsteps"]')];
-      return buttons.map(button => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height }));
+      const rect = element => { const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width, height: box.height, right: box.right }; };
+      return buttons.map(button => ({ ...rect(button), value: rect(button.parentElement),
+        row: rect(button.closest('.exploration-control')) }));
     });
-    assert.ok(actions.every(action => Math.abs(action.width - desktop[0].width) <= 1 && action.height >= 44));
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'coast-sound-settings-desktop-geometry.json'), JSON.stringify({ desktop, actions }, null, 2) + '\n');
+    assert.ok(desktop.every(track => track.width > 0 && Math.abs(track.width - desktop[0].width) <= 1), JSON.stringify(desktop));
+    assert.equal(new Set(desktop.map(track => Math.round(track.x))).size, 1, 'Range inputs align within the shared value column');
+    assert.ok(desktop.every(track => track.labelMatches && Math.abs(track.label.x - desktop[0].label.x) <= 1
+      && track.label.right <= track.value.x + 1 && Math.abs(track.value.x - desktop[0].value.x) <= 1),
+    'Each real label is linked to its range and stays in the aligned non-overlapping label column');
+    assert.ok(desktop.every(track => Math.abs(track.x - track.value.x) <= 1 && track.height >= 44
+      && Math.abs(track.right + track.gap - track.output.x) <= 1 && Math.abs(track.output.right - track.value.right) <= 1
+      && Math.abs(track.value.right - track.row.right) <= 1), 'Range input plus its real output fills its value column');
+    assert.ok(actions.every(action => Math.abs(action.width - action.value.width) <= 1 && action.height >= 44
+      && Math.abs(action.x - action.value.x) <= 1 && Math.abs(action.value.x - action.row.x) <= 1
+      && Math.abs(action.value.right - action.row.right) <= 1), 'Each toggle fills its own full row and retains its original target minimum');
     await capture(page, 'coast-sound-settings-desktop');
 
     for (const size of [{ width: 375, height: 740 }, { width: 667, height: 375 }]) {
       await page.setViewportSize(size);
       const compact = await page.evaluate(sliderLayout);
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, `coast-sound-settings-${size.width}-geometry.json`), JSON.stringify(compact, null, 2) + '\n');
       assert.ok(compact.every(track => track.x === compact[0].x && track.width === compact[0].width));
+      assert.ok(compact.every(track => track.labelMatches && track.label.bottom <= track.value.y + 1
+        && Math.abs(track.x - track.value.x) <= 1 && Math.abs(track.value.x - track.row.x) <= 1
+        && Math.abs(track.right + track.gap - track.output.x) <= 1 && Math.abs(track.output.right - track.value.right) <= 1
+        && Math.abs(track.value.right - track.row.right) <= 1 && track.height >= 44),
+      'At compact widths the linked label stacks above a complete, equal-width range/output row');
       assert.ok(compact[0].width > 0 && compact[0].width <= size.width - 24);
       assert.equal(await shell.evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
       if (size.width > size.height) {
@@ -1251,7 +1274,7 @@ for (const [world, place, start, end] of [
     await page.locator('canvas.coast-view').focus();
     if (world === 'cinema') {
       await page.keyboard.press('c');
-      await page.getByText('歩行', { exact: true }).waitFor();
+      await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
     }
 
     const fullVolume = await sample(() => walkTo(page, ...end));
@@ -1460,6 +1483,23 @@ test('both worlds accept the first movement key when the browser finishes focusi
       assert.equal(await page.evaluate(() => document.activeElement === document.body
         && document.hasFocus() && document.pointerLockElement === null), true);
 
+      await openPurpose(page, 'preferences');
+      await closeWorkspace(page);
+      assert.equal(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement), true,
+        'The real Close action returns focus to the scene without a test refocus');
+      const closeState = await page.evaluate(() => ({ hasFocus: document.hasFocus(), visible: document.visibilityState,
+        active: document.activeElement?.tagName, locked: Boolean(document.pointerLockElement),
+        menu: document.querySelector('#exploration-ui-dialog').open, camera: window.startupCameraPosition }));
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, `coast-menu-close-${scene ? 'overlook' : 'coast'}.json`), JSON.stringify(closeState, null, 2) + '\n');
+      assert.equal(closeState.hasFocus && closeState.visible === 'visible' && !closeState.locked && !closeState.menu, true);
+      await page.keyboard.press('f');
+      await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '自由飛行');
+      await page.keyboard.press('f');
+      await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '歩行');
+      const jumpStart = await page.evaluate(() => window.startupCameraPosition[2]);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(y => window.startupCameraPosition[2] > y + .1, jumpStart);
+      await page.waitForFunction(y => Math.abs(window.startupCameraPosition[2] - y) < .001, jumpStart);
       const spawn = await page.evaluate(() => window.startupCameraPosition);
       await page.keyboard.press('c');
       await page.waitForFunction(([x, z, y]) => {
@@ -1601,7 +1641,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     assert.ok(coastNight > 5 && coastDay - coastNight > 65, `${coastDay} → ${coastNight}`);
     await capture(page, 'lagoon-night');
 
-    await page.getByRole('button', { name: '見回す' }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await page.keyboard.press('t');
     await requireView(page, 'travel');
@@ -1644,7 +1684,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     }
 
     await arrive('中央展望デッキ', 'overlook', 'main-deck', 'night');
-    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
     await openView(page, 'environment.overview');
     assert.equal(await time.inputValue(), 'night');
     await closeWorkspace(page);
@@ -1658,6 +1698,9 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await arrive('西テラス', 'overlook', 'west-terrace', 'night');
     await arrive('東テラス', 'overlook', 'east-terrace', 'night');
     await openPurpose(page, 'travel');
+    await uiControl(dialog, 'nav.travel.world.overlook').click();
+    await requireView(page, 'travel');
+    await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'places');
     assert.equal(await dialog.locator('[data-ui-command-status="travel.overlook.east-terrace"]').textContent(), '直近の移動先');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
@@ -1668,7 +1711,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await capture(page, 'overlook-east-day');
 
     await arrive('入り江の浜', 'coast', 'inlet', 'day');
-    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
     await openView(page, 'environment.overview');
     assert.equal(await time.inputValue(), 'day');
     assert.deepEqual(errors, []);
@@ -1904,7 +1947,7 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
 
     const canvas = page.locator('canvas.coast-view');
     await setQuality(page, 'high');
-    await page.getByRole('button', { name: '見回す', exact: true }).click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await canvas.dispatchEvent('mousemove', { movementX: -666, movementY: 192 });
     await page.waitForFunction(() => {
@@ -1914,7 +1957,7 @@ test('captures the inlet spray in daylight and at night from the east coastal wa
     });
     const landscape = '.coast-ui { visibility: hidden; }';
     await capture(page, 'inlet-shore-ledge-day', landscape);
-    await page.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(page);
     await page.waitForFunction(() => document.pointerLockElement === null);
     await setTime(page, 'night');
     await page.waitForURL(address => address.searchParams.get('time') === 'night');
@@ -1936,11 +1979,11 @@ test('retired expedition URLs open exploration without exposing the old entry', 
   const page = await newPage();
   try {
     await page.goto(`${url}?scene=expedition`, { waitUntil: 'commit' });
-    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
 
     await page.goto(`${url}?scene=expedition&world=overlook`, { waitUntil: 'commit' });
-    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+    await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
     assert.equal(await page.getByRole('link', { name: '従来のゲームへ' }).count(), 0);
   } finally {
     await page.close();

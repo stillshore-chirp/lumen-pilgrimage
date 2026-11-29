@@ -97,7 +97,7 @@ export function createAdapter(kind) {
       }, null, { timeout: 10000 });
     } else if (original.id === 'monitor-open') {
       await closeWorkspace(page);
-      route('watch.source', () => openPurpose(page, 'watch'));
+      route('watch.source', () => openView(page, 'watch.source'));
       complete = () => uiControl(workspace(page), 'monitor.connect.code').waitFor({ state: 'visible', timeout: 10000 });
     } else if (original.id === 'residence-menu-open') {
       await closeWorkspace(page);
@@ -133,6 +133,7 @@ export function createAdapter(kind) {
       },
       mapping: { adapter: 'current', semanticOperation: original.id,
         timedNavigation: spec.target === '.coast-ui' ? 'all native interactions required to reach the task view' : 'local native control',
+        ...(original.id === 'monitor-open' ? { sharingPreparation: 'Cold tasks click the visible sharing action inside timed invoke; warm tasks retain the direct route. Initial route feedback and sharing-control completion are separate observations.' } : {}),
         asyncCompletion: Boolean(complete), ...(nativeChoice ? { nativeSelect: nativeChoice.mapping } : {}) },
     };
   }

@@ -108,6 +108,8 @@ export class ExplorationViews {
   private planLabel = '';
   private plan: ReturnType<typeof createResidenceControlPlan> | undefined;
   private monitorBound: MonitorView | undefined;
+  // A cold task keeps its presented targets until an explicit ready action.
+  private monitorPreparationPending = false;
   private scale = 100;
   private route: UIRoute | undefined;
 
@@ -129,24 +131,29 @@ export class ExplorationViews {
 
   build(route: UIRoute, host: ExplorationUIHost): UIViewModel {
     this.host = host;
+    const enteredRoute = this.route !== route;
     this.route = route;
     host.element.style.setProperty('--ui-scale', String(this.scale / 100));
     this.bindMonitor();
     let title = '', id = '', controls: readonly UICommand[] = [], status: readonly string[] = [];
-    const breadcrumb: string[] = ['操作'];
+    const breadcrumb: string[] = ['メニュー'];
     let back: (() => void) | undefined;
     const select = (ids: readonly string[]) => this.registry.select(ids);
     if (route.kind === 'home') {
-      title = '操作'; id = 'home';
+      title = 'メニュー'; id = 'home';
       controls = select(['nav.travel', 'nav.watch', 'nav.environment', 'nav.equipment', 'nav.preferences']);
       status = [this.context.status()].filter(Boolean);
     } else if (route.kind === 'travel') {
       title = '移動する'; id = 'travel'; breadcrumb.push(title);
-      const selected = route.worldId ?? this.context.worldId;
-      const world = EXPLORATION_WORLDS.find(item => item.id === selected);
-      controls = select([...EXPLORATION_WORLDS.map(item => `nav.travel.world.${item.id}`),
-        ...(world?.places.map(place => `travel.${world.id}.${place.id}`) ?? [])]);
-      status = [world?.label ?? '', this.context.status()].filter(Boolean);
+      const world = EXPLORATION_WORLDS.find(item => item.id === route.worldId);
+      if (world) {
+        title = world.label; breadcrumb.push(world.label);
+        controls = select(world.places.map(place => `travel.${world.id}.${place.id}`));
+        status = ['到着する場所を選んでください。', this.context.status()].filter(Boolean);
+      } else {
+        controls = select(EXPLORATION_WORLDS.map(item => `nav.travel.world.${item.id}`));
+        status = ['ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。', this.context.status()].filter(Boolean);
+      }
     } else if (route.kind === 'environment') {
       title = '音・環境を整える'; id = `environment.${route.page}`; breadcrumb.push(title);
       const sound = this.context.sound.read();
@@ -176,6 +183,7 @@ export class ExplorationViews {
       title = '映像を見る'; breadcrumb.push(title);
       const page = route.kind === 'watch' ? route.page : route.task === 'screening-files' ? 'screening' : 'source';
       const monitor = this.context.monitor();
+      if (enteredRoute) this.monitorPreparationPending = !monitor;
       const connected = monitor?.read().connection.active === true;
       const shown = page === 'source' && connected ? 'session' : page;
       id = `watch.${shown}`;
@@ -183,7 +191,7 @@ export class ExplorationViews {
         controls = select(watchControls.screening.filter(id => id !== 'cinema.error.detail'
           || ['cinema.material-open-failed', 'cinema.playback-failed'].includes(this.context.cinema?.readScreening().status.code ?? '')));
         if (this.context.cinema) status = [this.context.cinema.readScreening().status.message, cinemaScreenLightHint];
-      } else if (!monitor) {
+      } else if (!monitor || this.monitorPreparationPending) {
         controls = select(['monitor.prepare']);
       } else {
         const state = monitor.read();
@@ -309,14 +317,14 @@ export class ExplorationViews {
     this.nav('nav.equipment', '設備を使う', () => ({ kind: 'equipment', page: this.remoteRoom ? 'devices' : 'rooms', roomId: this.remoteRoom }), ['residence.remote.open'],
       () => c.sections.length ? available : unavailable('equipment.world-unavailable', 'この場所には遠隔操作できる住戸設備がありません。', 'nav.travel.world.residence'), home);
     this.nav('nav.preferences', '表示・操作', { kind: 'preferences', page: 'display' }, [], undefined, home);
-    const travelRoutes: UIRoute[] = [{ kind: 'travel' }, ...EXPLORATION_WORLDS.map(world => ({ kind: 'travel' as const, worldId: world.id }))];
+    const travelRoutes: UIRoute[] = [{ kind: 'travel' }];
     for (const world of EXPLORATION_WORLDS) {
       this.nav(`nav.travel.world.${world.id}`, world.label, { kind: 'travel', worldId: world.id }, [], undefined,
         [...travelRoutes, ...(world.id === 'residence' ? [{ kind: 'equipment' as const, page: 'rooms' as const }, { kind: 'equipment' as const, page: 'devices' as const }] : [])]);
-      for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, place.label,
+      for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, `${place.label}へ移動`,
         () => { c.travel(world.id, place.id); this.host.close(); }, () => ({
           status: world.id === c.worldId && place.id === c.lastPlace() ? '直近の移動先' : undefined,
-        }), [{ kind: 'travel', worldId: world.id }, ...(world.id === c.worldId ? [{ kind: 'travel' as const }] : [])]);
+        }), [{ kind: 'travel', worldId: world.id }]);
     }
     const overview: UIRoute[] = [{ kind: 'environment', page: 'overview' }];
     this.nav('nav.environment.sound', '種類別の音量', { kind: 'environment', page: 'sound' }, ['help.sound.channels'], undefined, overview);
@@ -334,8 +342,14 @@ export class ExplorationViews {
     if (c.cinema) this.nav('nav.watch.screening', '上映素材と場内設定', { kind: 'watch', page: 'screening' }, ['cinema.panel'], undefined,
       watchRoutes.filter(route => route.page !== 'screening'));
     this.action('watch.close', '探索へ戻る', () => this.host.close(), () => ({}), watchRoutesFor('watch.close'), []);
-    this.action('monitor.prepare', '視聴操作を準備しています', () => c.reloadMonitor(), () => ({
-      label: c.monitorFailed() ? '視聴操作を再読み込み' : '視聴操作を準備しています',
+    this.action('monitor.prepare', '視聴操作を準備しています', () => {
+      if (c.monitor() && this.monitorPreparationPending) {
+        this.monitorPreparationPending = false;
+        this.host.refresh();
+      } else c.reloadMonitor();
+    }, () => ({
+      label: c.monitor() && this.monitorPreparationPending ? '共有操作を開く'
+        : c.monitorFailed() ? '視聴操作を再読み込み' : '視聴操作を準備しています',
       availability: c.monitorLoading() ? unavailable('monitor.loading', '視聴操作を準備しています。') : available,
       busy: c.monitorLoading(),
     }), [...watchRoutes, ...preparationRoutes], []);

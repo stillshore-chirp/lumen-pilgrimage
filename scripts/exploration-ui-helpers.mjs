@@ -84,7 +84,7 @@ export async function requireView(page, viewIds) {
 
 export async function openWorkspace(page) {
   const shell = workspace(page);
-  if (!(await shell.isVisible())) await page.getByRole('button', { name: '操作', exact: true }).click();
+  if (!(await shell.isVisible())) await page.locator('[data-ui-entry]').click();
   await shell.waitFor({ state: 'visible' });
   return shell;
 }
@@ -100,6 +100,20 @@ export async function openHome(page) {
     await back.click();
   }
   assert.fail('The bounded route stack did not reach Home');
+}
+
+/** Use the visible Home action so requestPointerLock retains the trusted click. */
+export async function resumeExploration(page) {
+  await openHome(page);
+  await page.locator('[data-ui-look]').click();
+}
+
+/** A test-owned external unlock now opens Home; close it through the normal UI. */
+export async function finishPointerLook(page) {
+  await page.evaluate(() => document.exitPointerLock());
+  await page.waitForFunction(() => document.pointerLockElement === null
+    && document.querySelector('#exploration-ui-dialog')?.open === true);
+  await closeWorkspace(page);
 }
 
 export async function openPurpose(page, purpose) {
@@ -124,11 +138,24 @@ export async function openTask(page, { purpose, steps = [], view }) {
   return shell;
 }
 
+async function openSharingControls(shell) {
+  const preparation = uiControl(shell, 'monitor.prepare');
+  if (await preparation.count() === 0) return;
+  // This is the new visible workflow action, not a resource-ready shortcut or retry.
+  await preparation.and(shell.getByRole('button', { name: '共有操作を開く', exact: true })).click();
+  await preparation.waitFor({ state: 'detached' });
+}
+
 export async function openView(page, view) {
   const shell = workspace(page);
-  if (await shell.isVisible() && await currentView(page) === view) return requireView(page, view);
   const [purpose, pageId] = view.split('.');
+  const sharing = purpose === 'watch' && ['source', 'session', 'display', 'sound'].includes(pageId);
+  if (await shell.isVisible() && await currentView(page) === view) {
+    if (sharing) await openSharingControls(shell);
+    return requireView(page, view);
+  }
   await openPurpose(page, purpose);
+  if (sharing) await openSharingControls(shell);
   if (await currentView(page) !== view) {
     assert.ok(pageId, 'A child view has an explicit shared navigation command');
     await uiControl(shell, `nav.${purpose}.${pageId}`).click();
@@ -150,8 +177,10 @@ export async function closeWorkspace(page) {
 
 export async function travelTo(page, { world, place, time, destinationLabel }) {
   let shell = await openPurpose(page, 'travel');
+  await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'worlds');
   await uiControl(shell, `nav.travel.world.${world}`).click();
   shell = await requireView(page, 'travel');
+  await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'places');
   const destination = uiControl(shell, `travel.${world}.${place}`);
   if (destinationLabel) {
     const text = await destination.getAttribute('aria-label') ?? await destination.textContent();
@@ -231,7 +260,11 @@ export async function openRemoteDevice(page, { room, category, section }) {
 }
 
 export async function selectXRTarget(page, id, { side = 'right' } = {}) {
-  await page.waitForFunction(() => Boolean(window.xrFixture?.ui));
+  const readyForSelection = () => {
+    const ui = window.xrFixture?.ui;
+    return ui && !ui.handheld.rearming && (!ui.open || ui.handheld.hitReady);
+  };
+  await page.waitForFunction(readyForSelection);
   if (!id.startsWith('ui.') && !(await page.evaluate(id => window.xrFixture.ui.targets.some(target => target.id === id), id))) {
     for (let previous = 0; previous < 24 && await page.evaluate(() => window.xrFixture.ui.page > 0); previous += 1) {
       await selectXRTarget(page, 'ui.previous', { side });
@@ -242,8 +275,16 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
       && { enabled: window.xrFixture.ui.targets.find(target => target.id === id).enabled }, id);
     if (id === 'ui.open' || target) {
       assert.ok(id === 'ui.open' || target.enabled, 'The selected XR action is available');
+      await page.waitForFunction(readyForSelection);
       const beforeEyes = await page.evaluate(async ({ id, side }) => {
         const fixture = window.xrFixture;
+        const ui = fixture.ui;
+        if (!ui || ui.handheld.rearming || (ui.open && !ui.handheld.hitReady)) {
+          throw new Error('XR selection readiness changed before the input');
+        }
+        if (id !== 'ui.open' && !ui.targets.some(target => target.id === id && target.enabled)) {
+          throw new Error('XR selection target changed before the input');
+        }
         const before = fixture.uiMainDraw?.mainEyeDraws?.slice() ?? [0, 0];
         fixture.aimAtTarget({ id, side });
         await fixture.mutate({ select: true, side });

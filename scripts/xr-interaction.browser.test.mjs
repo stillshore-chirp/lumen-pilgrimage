@@ -86,7 +86,7 @@ async function newPage(t, { world = 'coast', place = 'inlet', layerType = 'proje
     + (measure ? `(${installXRHandheldMeasurement.toString()})(${JSON.stringify({ ...sampling, geometry: measure !== 'response' })});` : '');
   await page.addInitScript({ content: init });
   await page.goto(`${origin}/?world=${world}&place=${place}&time=night`, { waitUntil: 'commit' });
-  await page.locator('[data-ui-movement]').waitFor();
+  await page.locator('[data-ui-movement]').waitFor({ state: 'attached' });
   pageRoles.set(page, activeMenuHand);
   pagePointers.set(page, activeMenuHand === 'left' ? 'right' : 'left'); pageSampling.set(page, sampling);
   await openView(page, 'preferences.xr'); await uiControl(page, 'xr.menu.hand').selectOption(activeMenuHand);
@@ -173,7 +173,14 @@ async function tap(page, id, { side = pointHand(page), fraction = .5, draw = tru
 }
 async function view(page, purpose, child) {
   await openXRHome(page); await selectXRTarget(page, `nav.${purpose}`);
-  if (purpose === 'watch') await page.waitForFunction(() => !window.xrFixture.ui.targets.some(target => target.id === 'monitor.prepare'));
+  if (purpose === 'watch' && child !== 'screening' && await target(page, 'monitor.prepare')) {
+    await page.waitForFunction(() => {
+      const action = document.querySelector('[data-ui-control="monitor.prepare"]');
+      return action?.textContent === '共有操作を開く' && !action.disabled;
+    });
+    await selectXRTarget(page, 'monitor.prepare');
+    await page.waitForFunction(() => !window.xrFixture.ui.targets.some(target => target.id === 'monitor.prepare'));
+  }
   if (child) await selectXRTarget(page, `nav.${purpose}.${child}`);
 }
 async function travel(page, world, place) {

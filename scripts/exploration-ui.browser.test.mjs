@@ -97,8 +97,8 @@ async function newPage(t, { world = 'coast', viewport = { width: 1280, height: 8
   page.on('pageerror', () => errors.push('page error'));
   await page.addInitScript(installInputProbe);
   await page.goto(`${origin}/?world=${world}&time=night`, { waitUntil: 'commit' });
-  await page.locator('[data-ui-entry]').waitFor();
-  await page.waitForFunction(() => Boolean(window.explorationUIProbe.camera && window.explorationUIProbe.viewRotation));
+  await page.locator('[data-ui-entry]').waitFor({ timeout: 45_000 });
+  await page.waitForFunction(() => Boolean(window.explorationUIProbe.camera && window.explorationUIProbe.viewRotation), undefined, { timeout: 45_000 });
   const scripts = await page.locator('script[src]').evaluateAll(nodes => nodes.map(node => new URL(node.src).pathname));
   assert.ok(scripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the built product entry');
   assert.ok(scripts.every(path => !path.includes('@vite/client')), 'Do not substitute development modules');
@@ -184,6 +184,22 @@ async function capture(page, name, details, { physicalSurface = false } = {}) {
   }
 }
 
+async function menuTypography(page) {
+  return workspace(page).locator('.exploration-action [data-ui-control], button[data-ui-control]').evaluateAll(nodes => {
+    const canvas = document.createElement('canvas'), context = canvas.getContext('2d');
+    return nodes.filter(node => node.getClientRects().length).map(node => {
+      const style = getComputedStyle(node), rect = node.getBoundingClientRect();
+      context.font = style.font;
+      const ink = context.measureText(node.textContent.trim());
+      return { id: node.dataset.uiControl, fontSizeCSS: Number.parseFloat(style.fontSize),
+        canvasInkHeightCSS: ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent,
+        inkMetric: 'Canvas measureText with computed DOM font; screenshot is the direct visual evidence',
+        dpr: devicePixelRatio, width: rect.width, height: rect.height,
+        hit: node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
+    });
+  });
+}
+
 async function assertLayout(page) {
   const shell = workspace(page);
   const layout = await shell.evaluate(element => {
@@ -217,6 +233,152 @@ async function assertLayout(page) {
   return layout;
 }
 
+test('native Escape owns one menu transition, repeats, cancel and actual pointer lock without a permanent HUD', { timeout }, async t => {
+  const { page, errors } = await newPage(t);
+  const shell = workspace(page), entry = page.locator('[data-ui-entry]'), canvas = page.locator('canvas.coast-view');
+  await page.evaluate(() => {
+    const dialog = document.querySelector('#exploration-ui-dialog');
+    const rows = []; window.menuInputEvidence = rows;
+    for (const type of ['keydown', 'keyup', 'cancel', 'pointerlockchange']) document.addEventListener(type, event => {
+      if (type.startsWith('key') && event.key !== 'Escape') return;
+      const row = { type, at: performance.now(), trusted: event.isTrusted, repeat: Boolean(event.repeat),
+        open: dialog.open, locked: document.pointerLockElement !== null,
+        target: event.target?.tagName ?? null, defaultPrevented: event.defaultPrevented };
+      rows.push(row);
+      queueMicrotask(() => { row.afterOpen = dialog.open; row.afterLocked = document.pointerLockElement !== null;
+        row.defaultPrevented = event.defaultPrevented; });
+    }, true);
+    new MutationObserver(records => {
+      for (const record of records) if (record.attributeName === 'open') rows.push({ type: 'dialog-open-attribute',
+        at: performance.now(), open: dialog.open, locked: document.pointerLockElement !== null });
+    }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  });
+  const save = async name => capture(page, name, { events: await page.evaluate(() => window.menuInputEvidence), metrics: await metrics(page),
+    scope: 'Browser trusted automation and real pointer-lock state; physical OS Escape is not measured' });
+  try {
+    const scenery = await entry.evaluate(node => {
+      const box = node.getBoundingClientRect(), hud = node.closest('[data-ui-hud]');
+      return { text: node.textContent, box: { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height },
+        viewport: [innerWidth, innerHeight], onlyEntry: hud.children.length === 1 && hud.firstElementChild === node,
+        hiddenContext: [...document.querySelectorAll('.exploration-world,[data-ui-movement],.exploration-session-summary')]
+          .every(item => !item.getClientRects().length), hit: node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
+    });
+    await capture(page, 'ui-menu-closed-scenery', { scenery });
+    assert.equal(scenery.text, 'メニュー Esc'); assert.equal(scenery.onlyEntry && scenery.hiddenContext && scenery.hit, true);
+    assert.ok(scenery.box.x > scenery.viewport[0] / 2 && scenery.box.bottom < scenery.viewport[1] / 2);
+    assert.ok(scenery.box.width >= 44 && scenery.box.height >= 44);
+    await page.keyboard.down('Escape');
+    await requireView(page, 'home');
+    await page.keyboard.down('Escape'); // Repeated real keydown, without keyup, must not cancel the new dialog.
+    await page.keyboard.up('Escape'); await frames(page);
+    await save('ui-menu-escape-held');
+    assert.equal(await currentView(page), 'home');
+    assert.equal(await page.evaluate(() => window.menuInputEvidence.filter(row => row.type === 'dialog-open-attribute' && row.open).length), 1);
+    assert.equal(await page.evaluate(() => window.menuInputEvidence.some(row => row.type === 'keydown' && row.repeat && row.trusted)), true);
+    await page.keyboard.press('Escape'); await shell.waitFor({ state: 'hidden' });
+    await save('ui-menu-native-cancel');
+    assert.equal(await canvas.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.evaluate(() => window.menuInputEvidence.some(row => row.type === 'cancel' && row.trusted)), true);
+    for (const method of ['delivered-key', 'external-unlock']) {
+      await openHome(page);
+      const begin = await page.evaluate(() => window.menuInputEvidence.length);
+      await page.locator('[data-ui-look]').click();
+      await page.waitForFunction(() => document.pointerLockElement === document.querySelector('canvas.coast-view'));
+      assert.equal(await entry.isVisible(), false, 'Actual pointer lock hides the remaining scene entry');
+      assert.equal(await shell.isVisible(), false);
+      if (method === 'delivered-key') await page.keyboard.press('Escape');
+      else await page.evaluate(() => document.exitPointerLock()); // Browser API external-unlock simulation, not physical Escape.
+      await requireView(page, 'home');
+      await page.waitForFunction(() => document.pointerLockElement === null);
+      const events = await page.evaluate(begin => window.menuInputEvidence.slice(begin), begin);
+      await capture(page, `ui-menu-lock-${method}`, { events, method, physicalOSEscape: 'not-measured' });
+      assert.equal(events.filter(row => row.type === 'dialog-open-attribute' && row.open).length, 1,
+        'The delivered key/internal release or external unlock opens Home exactly once');
+      assert.equal(await entry.isVisible(), true);
+      await closeWorkspace(page);
+      assert.equal(await canvas.evaluate(node => node === document.activeElement), true);
+      assert.equal(await page.evaluate(() => document.pointerLockElement === null), true, 'Close does not request pointer lock');
+    }
+    assert.deepEqual(errors, []);
+  } finally { await save('ui-menu-input-final'); }
+});
+
+test('real staged travel accepts held clicks and keyboard and finishes at a supported standing destination', { timeout: 120_000 }, async t => {
+  const { page, errors } = await newPage(t);
+  const evidence = [];
+  await page.evaluate(() => {
+    window.menuTravelEvents = [];
+    for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup']) document.addEventListener(type, event => {
+      const target = event.target?.closest?.('[data-ui-control]');
+      if (!target || !/^(nav\.travel|travel\.)/.test(target.dataset.uiControl)) return;
+      const row = { type, at: performance.now(), trusted: event.isTrusted, command: target.dataset.uiControl,
+        key: event.key === 'Enter' ? 'Enter' : null, connectedAtDispatch: target.isConnected };
+      window.menuTravelEvents.push(row);
+      queueMicrotask(() => { row.connectedAfterDispatch = target.isConnected; row.defaultPrevented = event.defaultPrevented; });
+    }, true);
+  });
+  const press = async (target, mode) => {
+    assert.equal(await target.isVisible(), true); assert.equal(await target.isEnabled(), true);
+    if (mode === 'keyboard') { await target.focus(); await page.keyboard.press('Enter'); }
+    else {
+      const box = await target.boundingBox(); assert.ok(box);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      try { await page.waitForTimeout(mode === 'held200' ? 200 : 300); }
+      finally { await page.mouse.up(); }
+    }
+  };
+  try {
+    for (const trial of [
+      { world: 'coast', place: 'inlet', label: '入り江と山道', mode: 'held200' },
+      { world: 'overlook', place: 'main-deck', label: '丘陵展望台', mode: 'slow300', x: -7, z: -20.9 },
+      { world: 'overlook', place: 'east-terrace', label: '丘陵展望台', mode: 'keyboard', x: 29, z: -21.2 },
+    ]) {
+      let shell = await openPurpose(page, 'travel');
+      assert.equal(await shell.locator('[data-ui-travel-stage]').getAttribute('data-ui-travel-stage'), 'worlds');
+      assert.equal(await shell.locator('[data-ui-control^="travel."]').count(), 0, 'World selection does not mix arrival actions into the list');
+      const before = new URL(page.url());
+      await press(uiControl(shell, `nav.travel.world.${trial.world}`), trial.mode);
+      shell = await requireView(page, 'travel');
+      await page.waitForFunction(() => document.querySelector('[data-ui-travel-stage]')?.dataset.uiTravelStage === 'places');
+      assert.equal(await shell.locator('[data-ui-control^="nav.travel.world."]').count(), 0);
+      assert.equal(new URL(page.url()).search, before.search, 'Selecting a world alone does not travel');
+      const destination = uiControl(shell, `travel.${trial.world}.${trial.place}`);
+      assert.match(await destination.textContent(), /へ移動$/);
+      await capture(page, `ui-travel-${trial.mode}-places`, { trial, before: { world: before.searchParams.get('world'), place: before.searchParams.get('place') } });
+      await press(destination, trial.mode);
+      await page.waitForURL(url => url.searchParams.get('world') === trial.world && url.searchParams.get('place') === trial.place
+        && url.searchParams.get('time') === 'night', { timeout: 30_000 });
+      await workspace(page).waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.querySelector('canvas.coast-view') === document.activeElement);
+      await page.waitForFunction(() => window.explorationUIProbe.camera?.every(Number.isFinite));
+      if (trial.x !== undefined) await page.waitForFunction(({ x, z }) => {
+        const camera = window.explorationUIProbe.camera; return Math.hypot(camera[0] - x, camera[2] - z) < .02;
+      }, trial);
+      await openHome(page);
+      await page.locator('.exploration-world').filter({ hasText: trial.label }).waitFor();
+      assert.equal(await page.locator('[data-ui-movement]').textContent(), '歩行');
+      const pose = await page.evaluate(() => window.explorationUIProbe.camera);
+      await frames(page, 6);
+      const supported = await page.evaluate(() => window.explorationUIProbe.camera);
+      const row = { ...trial, pose, supported, events: await page.evaluate(() => window.menuTravelEvents.splice(0)), world: new URL(page.url()).searchParams.get('world'),
+        place: new URL(page.url()).searchParams.get('place'), time: new URL(page.url()).searchParams.get('time') };
+      evidence.push(row); await capture(page, `ui-travel-${trial.mode}-arrived`, { evidence });
+      assert.ok(pose.every(Number.isFinite) && supported.every(Number.isFinite));
+      assert.ok(Math.abs(pose[1] - supported[1]) < .01, 'The rendered eye is stable on arrival support, not an early pending snapshot');
+      await closeWorkspace(page);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    const pending = await page.evaluate(() => ({ events: window.menuTravelEvents, camera: window.explorationUIProbe.camera,
+      view: document.querySelector('[data-ui-view]')?.dataset.uiView,
+      stage: document.querySelector('[data-ui-travel-stage]')?.dataset.uiTravelStage,
+      open: document.querySelector('#exploration-ui-dialog')?.open, focused: document.activeElement?.tagName,
+      world: new URL(location.href).searchParams.get('world'), place: new URL(location.href).searchParams.get('place') }));
+    await capture(page, 'ui-travel-final', { evidence, pending });
+  }
+});
+
 test('the shared workspace follows purposes, Back and Close with native names and restored focus', { timeout }, async t => {
   const { page, errors } = await newPage(t, { world: 'residence' });
   for (const purpose of ['travel', 'watch', 'environment', 'equipment', 'preferences']) {
@@ -225,7 +387,7 @@ test('the shared workspace follows purposes, Back and Close with native names an
     assert.ok(view.startsWith(purpose), 'The purpose opens its own task');
     await backWorkspace(page, 'home');
     await closeWorkspace(page);
-    assert.equal(await page.locator('[data-ui-entry]').evaluate(node => document.activeElement === node), true);
+    assert.equal(await page.locator('canvas.coast-view').evaluate(node => document.activeElement === node), true);
   }
   assert.deepEqual(errors, []);
 });
@@ -253,8 +415,7 @@ test('the open workspace owns keyboard and gamepad input while native Tab stays 
   assert.equal(await first.evaluate(node => node === document.activeElement), true);
   await page.keyboard.press('Escape');
   await shell.waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('[data-ui-entry]').evaluate(node => document.activeElement === node), true);
-  await page.locator('canvas.coast-view').focus();
+  assert.equal(await page.locator('canvas.coast-view').evaluate(node => document.activeElement === node), true);
   await page.keyboard.down('w');
   try { await page.waitForFunction(previous => window.explorationUIProbe.camera.some((value, index) => Math.abs(value - previous[index]) > .05), before); }
   finally { await page.keyboard.up('w'); }
@@ -279,7 +440,7 @@ test('Back restores its frame while the global entry opens Home and sound values
   assert.ok(Math.abs(await shell.locator('[data-ui-view]').evaluate(node => node.scrollTop) - scroll) <= 1);
   await page.keyboard.press('Escape');
   await shell.waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('[data-ui-entry]').evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement), true);
   await page.locator('[data-ui-entry]').click();
   await requireView(page, 'home');
   await openView(page, 'environment.sound');
@@ -294,6 +455,15 @@ test('purpose views reflow at 4K CSS size and narrow low-height layouts without 
   for (const size of [{ width: 3840, height: 2160 }, { width: 1920, height: 1080 },
     { width: 960, height: 540 }, { width: 667, height: 375 }, { width: 320, height: 300 }]) {
     await page.setViewportSize(size);
+    if (size.width === 3840) {
+      await openHome(page);
+      const typography = await menuTypography(page);
+      await capture(page, 'ui-menu-4k-css-home', { metrics: await metrics(page), typography });
+      assert.ok(typography.length === 5 && typography.every(row => row.fontSizeCSS >= 40 && row.width >= 48 && row.height >= 48),
+        'CSS4K Home uses measured 40px primary text and full-size purpose targets');
+      assert.ok(typography.every(row => row.canvasInkHeightCSS >= 36), 'Computed-font ink metrics retain the predeclared 4K body-height target');
+      await closeWorkspace(page);
+    }
     for (const purpose of ['travel', 'watch', 'environment', 'equipment', 'preferences']) {
       await openPurpose(page, purpose);
       const layout = await assertLayout(page);
@@ -360,6 +530,16 @@ test('DPR emulation preserves controls in a 4K-equivalent rendering surface', { 
   const { page, errors } = await newPage(t, {
     world: 'residence', viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
   });
+  await openHome(page);
+  const typography = await menuTypography(page);
+  await capture(page, 'ui-menu-dpr2-home', { metrics: await metrics(page), typography });
+  assert.ok(typography.length === 5 && typography.every(row => row.fontSizeCSS >= 20 && row.width >= 48 && row.height >= 48));
+  assert.ok(typography.every(row => row.canvasInkHeightCSS * row.dpr >= 36),
+    'DPR2 computed-font device ink metrics are distinct from CSS4K text size and direct screenshots');
+  for (const purpose of ['travel', 'watch', 'environment', 'preferences']) {
+    await openPurpose(page, purpose);
+    await capture(page, `ui-menu-dpr2-${purpose}`, { metrics: await metrics(page), layout: await assertLayout(page) });
+  }
   await openPurpose(page, 'equipment');
   const measured = await metrics(page);
   assert.equal(measured.dpr, 2);
@@ -377,7 +557,7 @@ test('equipment plan content is isolated across task changes and repeated equipm
   const expectedControl = { equipment: 'residence.remote.room', watch: 'nav.watch.display',
     environment: 'settings.time', preferences: 'settings.quality' };
   for (const [index, purpose] of ['equipment', 'watch', 'environment', 'preferences', 'equipment'].entries()) {
-    const shell = await openPurpose(page, purpose);
+    const shell = purpose === 'watch' ? await openView(page, 'watch.source') : await openPurpose(page, purpose);
     await uiControl(shell, expectedControl[purpose]).waitFor();
     const expectedPlans = purpose === 'equipment' ? 1 : 0;
     assert.equal(await page.locator('[data-residence-plan]').count(), expectedPlans,
@@ -580,7 +760,7 @@ test('automatic tab zoom changes the browser layout and returns to the same task
     assert.equal(await close.evaluate(node => node === document.activeElement), true, 'Tab can reach Close after Back');
     await page.keyboard.press('Enter');
     await workspace(page).waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('[data-ui-entry]').evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement), true);
   } finally { await changeZoom(1); }
   assert.deepEqual(errors, []);
 });
@@ -643,8 +823,8 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       await closeWorkspace(page);
     };
     const beginPlacement = async () => {
-      assert.equal(await page.locator('.exploration-session-bar').isVisible(), true,
-        'The connected session summary is present before editing changes the HUD presentation');
+      assert.equal(await page.locator('.exploration-session-summary').isVisible(), false,
+        'The connected session summary stays inside Home while the scenery is unobstructed');
       await openView(page, 'watch.display');
       assert.equal(await edit.getAttribute('aria-pressed'), 'false');
       await edit.click();
@@ -677,7 +857,7 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       });
       assert.equal(geometry.ownsChildren && geometry.barBeforeHud, true);
       assert.ok(geometry.bar.height > 0 && geometry.hud.height > 0);
-      assert.ok(geometry.bar.bottom <= geometry.hud.y + .5, 'The real edit scrollport does not overlap the HUD');
+      assert.ok(geometry.hud.bottom <= geometry.bar.y + .5, 'The top entry and real edit scrollport do not overlap');
       assert.ok(geometry.center.every((value, index) => value >= 0 && value < geometry.viewport[index]));
       assert.equal(geometry.hit, true, 'The entry center hits the real entry, rather than an edit-bar overlay');
       assert.ok(geometry.entry.width >= 44 && geometry.entry.height >= 44);
@@ -726,7 +906,7 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       assert.ok(distance(await point(), before) < .002, 'An input held before leaving editing does not carry into the scene');
     };
     const sceneInputWorks = async () => {
-      await canvas.focus();
+      assert.equal(await canvas.evaluate(node => node === document.activeElement), true, 'Closing restores scene input without a test refocus');
       const before = await point();
       await page.keyboard.down('w');
       try {
@@ -908,3 +1088,159 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       }
     }
   });
+
+
+test('a single held native cinema navigation click stays on its target through cold sharing readiness', { timeout: 120_000 }, async t => {
+  const observation = { scope: 'One actual mousedown before readiness, same-coordinate mouseup after readiness; no warmup/retry or DOM route invocation',
+    viewRevisionScope: 'Numeric viewRevision is not exposed by the product DOM; null is not a measured revision. Stable native identity and accepted captured click are direct evidence; source/unit revision checks remain separate.',
+    conditions: [{ viewport: { width: 320, height: 740 }, phase: 'not-started', snapshots: [] },
+      { viewport: { width: 3840, height: 2160 }, phase: 'not-started', snapshots: [] }] };
+  const persist = async () => {
+    if (evidenceDirectory) await writeFile(join(evidenceDirectory, 'ui-cold-dom-held-navigation.json'), JSON.stringify(observation));
+  };
+  for (const condition of observation.conditions) {
+    const chunk = /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/;
+    const release = Promise.withResolvers();
+    let page, ownedContext, errors, navHandle, dialogHandle, prepareHandle, focusedHandle, point, pointerDown = false;
+    condition.requested = 0; condition.cleanup = { releaseRequested: false, routeRemoved: false, contextClosed: false };
+    const route = async request => {
+      ++condition.requested;
+      try { await release.promise; await request.continue(); }
+      catch (error) { condition.routeErrorClass = error.name; throw error; }
+    };
+    async function snapshot(phase) {
+      const row = await page.evaluate(({ phase, nav, dialog, prepareRow, focused, point }) => {
+        const rectangle = node => {
+          if (!node) return null;
+          const box = node.getBoundingClientRect();
+          return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom };
+        };
+        const current = document.querySelector('[data-ui-control="nav.watch.screening"]');
+        const preparation = document.querySelector('[data-ui-control="monitor.prepare"]');
+        return { phase, at: performance.now(), viewId: document.querySelector('[data-ui-view]')?.getAttribute('data-ui-view'),
+          viewRevision: null, commandId: nav?.getAttribute('data-ui-control'),
+          target: rectangle(nav), dialog: rectangle(dialog), preparationRow: rectangle(prepareRow),
+          sameNative: Boolean(nav && nav === current), nativeConnected: nav?.isConnected ?? false, nativeDisabled: nav?.disabled ?? null,
+          sameDialog: dialog === document.querySelector('#exploration-ui-dialog'),
+          samePreparationRow: Boolean(prepareRow && preparation?.closest('.exploration-control') === prepareRow),
+          focusedTag: document.activeElement?.tagName, sameFocus: focused ? focused === document.activeElement : null,
+          focusIsTarget: Boolean(nav && document.activeElement === nav),
+          pointHitsTarget: point ? Boolean(nav?.contains(document.elementFromPoint(point.x, point.y))) : null,
+          readyControl: preparation ? { label: preparation.textContent, disabled: preparation.disabled } : null,
+          preparationMinBlockSize: prepareRow ? getComputedStyle(prepareRow).minBlockSize : null,
+          mediaPresent: [...document.querySelectorAll('video')].some(video => Boolean(video.srcObject || video.currentSrc || video.getAttribute('src'))),
+          viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+          startup: { documentReadyState: document.readyState, world: new URL(location.href).searchParams.get('world'),
+            time: new URL(location.href).searchParams.get('time'), entryAttached: Boolean(document.querySelector('[data-ui-entry]')),
+            entryHasLayoutBox: Boolean(document.querySelector('[data-ui-entry]')?.getClientRects().length),
+            canvasAttached: Boolean(document.querySelector('canvas.coast-view')),
+            drawingBuffer: [document.querySelector('canvas.coast-view')?.width ?? null, document.querySelector('canvas.coast-view')?.height ?? null],
+            loadingOrErrorPresent: Boolean(document.querySelector('.coast-error')) },
+          bodyScrollTop: document.querySelector('.exploration-workspace-body')?.scrollTop,
+          inputEvents: window.coldDOMInputs?.map(row => ({ ...row })) ?? [] };
+      }, { phase, nav: navHandle ?? null, dialog: dialogHandle ?? null, prepareRow: prepareHandle ?? null,
+        focused: focusedHandle ?? null, point: point ?? null });
+      condition.phase = phase; condition.snapshots.push(row); await persist(); return row;
+    }
+    try {
+      // Own the page before readiness checks so early acquisition failures are observable in finally.
+      // This DOM-only cinema case does not depend on the coast cameraPosition/viewMatrix probe.
+      ownedContext = await context.browser().newContext({ viewport: condition.viewport, deviceScaleFactor: 1 });
+      page = await ownedContext.newPage(); errors = [];
+      page.setDefaultTimeout(15_000);
+      page.on('pageerror', () => errors.push('page error'));
+      await page.bringToFront(); condition.phase = 'context-owned'; await persist();
+      await page.goto(`${origin}/?world=cinema&time=night`, { waitUntil: 'commit' });
+      condition.phase = 'document-committed'; await persist();
+      await page.locator('[data-ui-entry]').waitFor({ timeout: 45_000 });
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('canvas.coast-view');
+        return document.readyState !== 'loading' && canvas?.width > 0 && canvas.height > 0;
+      }, undefined, { timeout: 45_000 });
+      const scripts = await page.locator('script[src]').evaluateAll(nodes => nodes.map(node => new URL(node.src).pathname));
+      assert.ok(scripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
+      assert.ok(scripts.every(path => !path.includes('@vite/client')), 'Do not substitute development modules');
+      assert.equal(new URL(page.url()).searchParams.get('world'), 'cinema');
+      await openHome(page);
+      await workspace(page).locator('[data-ui-context] .exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+      await snapshot('cinema-home-ready');
+      await page.route(chunk, route, { times: 1 });
+      const requested = page.waitForRequest(request => /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/.test(request.url()), { timeout: 15_000 });
+      requested.catch(() => {}); // Awaited below; finally releases the request if an earlier setup step fails.
+      await openPurpose(page, 'watch'); // Real Home button; do not expand the public ready action before this press.
+      await requested;
+      const navigation = uiControl(workspace(page), 'nav.watch.screening');
+      await navigation.scrollIntoViewIfNeeded(); // Real browser scrolling; no DOM coordinates or route are rewritten.
+      navHandle = await navigation.elementHandle();
+      dialogHandle = await workspace(page).elementHandle();
+      prepareHandle = await page.locator('.exploration-control').filter({ has: uiControl(page, 'monitor.prepare') }).elementHandle();
+      const bounds = await navigation.boundingBox();
+      assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44);
+      point = condition.point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 8 };
+      await workspace(page).evaluate(dialog => {
+        window.coldDOMInputs = [];
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) dialog.addEventListener(type, event => {
+          if (window.coldDOMInputs.length >= 10) return;
+          const control = event.target.closest?.('[data-ui-control]');
+          window.coldDOMInputs.push({ type, at: performance.now(), trusted: event.isTrusted,
+            commandId: control?.getAttribute('data-ui-control') ?? null, x: event.clientX, y: event.clientY,
+            connectedAtDispatch: Boolean(control?.isConnected) });
+        }, true);
+      });
+      const busy = await snapshot('busy-before-down');
+      assert.equal(condition.requested, 1);
+      assert.equal(busy.viewId, 'watch.source');
+      assert.equal(busy.readyControl.disabled, true, 'the module is still intercepted before the real mouse press');
+      assert.equal(busy.mediaPresent, false); assert.equal(busy.pointHitsTarget, true); assert.equal(busy.nativeDisabled, false);
+      assert.ok(point.x >= 0 && point.x < busy.viewport.width && point.y >= 0 && point.y < busy.viewport.height);
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down(); pointerDown = true;
+      focusedHandle = await page.evaluateHandle(() => document.activeElement);
+      const held = await snapshot('held-before-ready');
+      assert.equal(held.focusIsTarget, true);
+      assert.equal(held.readyControl.disabled, true);
+      assert.deepEqual(held.inputEvents.map(row => row.type), ['pointerdown', 'mousedown']);
+      release.resolve();
+      await page.waitForFunction(() => {
+        const preparation = document.querySelector('[data-ui-control="monitor.prepare"]');
+        return preparation?.textContent === '共有操作を開く' && !preparation.disabled;
+      });
+      const ready = await snapshot('ready-while-held');
+      assert.equal(ready.viewId, held.viewId); assert.equal(ready.commandId, 'nav.watch.screening');
+      assert.ok(ready.sameNative && ready.nativeConnected && ready.sameDialog && ready.samePreparationRow);
+      assert.equal(ready.sameFocus, true); assert.equal(ready.focusIsTarget, true); assert.equal(ready.nativeDisabled, false);
+      assert.equal(ready.pointHitsTarget, true, 'the original bottom-inside point still hits the same enabled native target');
+      assert.equal(ready.mediaPresent, false);
+      for (const baseline of [busy, held]) for (const surface of ['target', 'dialog', 'preparationRow']) for (const key of ['x', 'y', 'width', 'height', 'right', 'bottom']) {
+        assert.ok(Math.abs(ready[surface][key] - baseline[surface][key]) <= 1,
+          `${surface}.${key} retains the original1px geometry tolerance through readiness`);
+      }
+      assert.deepEqual(ready.inputEvents.map(row => row.type), ['pointerdown', 'mousedown']);
+      pointerDown = false; await page.mouse.up(); // Exactly one release at the original unchanged pointer coordinate.
+      await requireView(page, 'watch.screening');
+      const arrival = await snapshot('screening-arrived');
+      assert.equal(arrival.viewId, 'watch.screening');
+      assert.deepEqual(arrival.inputEvents.map(row => row.type), ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+      assert.ok(arrival.inputEvents.every(row => row.trusted && row.commandId === 'nav.watch.screening' && row.connectedAtDispatch));
+      assert.ok(arrival.inputEvents.every(row => Math.abs(row.x - point.x) <= 1 && Math.abs(row.y - point.y) <= 1));
+      assert.equal(await uiControl(workspace(page), 'cinema.screen-light.strength').count(), 1);
+      assert.equal(arrival.mediaPresent, false); assert.deepEqual(errors, []);
+      condition.completed = true;
+    } finally {
+      release.resolve(); condition.cleanup.releaseRequested = true;
+      try {
+        if (page) {
+          if (pointerDown) { pointerDown = false; await page.mouse.up(); condition.cleanup.mouseReleasedAfterFailure = true; }
+          if (!page.isClosed()) await snapshot('finally');
+          await page.unroute(chunk, route); condition.cleanup.routeRemoved = true;
+        }
+      } finally {
+        try { await Promise.all([navHandle?.dispose(), dialogHandle?.dispose(), prepareHandle?.dispose(), focusedHandle?.dispose()]); }
+        finally {
+          try { if (ownedContext) { await ownedContext.close(); condition.cleanup.contextClosed = true; } }
+          finally { await persist(); }
+        }
+      }
+    }
+  }
+});

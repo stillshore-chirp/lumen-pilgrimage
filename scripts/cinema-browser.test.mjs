@@ -1,4 +1,4 @@
-import { exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,7 +106,7 @@ async function openCinema(t, captureScreenshots = Boolean(output), simulatedXR =
   await page.addInitScript(observeCinema, captureScreenshots);
   if (simulatedXR) await page.addInitScript(installSimulatedXR);
   await page.goto(`${origin}/?world=cinema&time=night`);
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => document.hasFocus() && window.cinemaProbe.position);
   return { page, errors };
 }
@@ -165,10 +165,10 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   const initial = await page.evaluate(() => window.cinemaProbe.position);
   assert.ok(Math.abs(initial[1] - 4.400) < .01);
   assert.ok(Math.abs(initial[2] - 33.45) < .01);
-  await page.getByText('座位', { exact: true }).waitFor();
+  await page.getByText('座位', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 33.22);
   await page.keyboard.press('c');
-  await page.getByText('歩行', { exact: true }).waitFor();
+  await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'd', () => window.cinemaProbe.position[0] > 6.42);
   await holdKey(page, 's', () => window.cinemaProbe.position[2] > 51);
   assert.ok(Math.abs((await page.evaluate(() => window.cinemaProbe.position))[1] - 9.040) < .09);
@@ -181,7 +181,7 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await screenshot(page, 'accessible');
   await page.keyboard.press('c');
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 29.82);
-  await button(page, '見回す').click();
+  await resumeExploration(page);
   await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   const rotation = Math.atan2(-12.715, 31.75);
   await page.locator('canvas.coast-view').evaluate((canvas, movementX) => {
@@ -199,13 +199,13 @@ test('cinema keeps its exits sealed and uses fast travel to return to the inlet'
   await holdKey(page, 'w', () => window.cinemaProbe.position[0] < -19.60);
   assert.ok((await page.evaluate(() => window.cinemaProbe.position))[0] >= -19.66,
     'the west auditorium boundary blocks walking through the exit');
-  await page.evaluate(() => document.exitPointerLock());
+  await finishPointerLook(page);
   await page.waitForFunction(() => !document.querySelector('.coast')?.classList.contains('coast-locked'));
   assert.equal(new URL(page.url()).searchParams.get('world'), 'cinema', 'releasing pointer lock keeps the current world');
   await travel(page, '入り江の浜', 'inlet', 'coast');
-  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
   await travel(page, '中段中央（R09）', 'center');
-  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor({ state: 'attached' });
   assert.deepEqual(errors, []);
 });
 
@@ -233,7 +233,7 @@ test('cinema can jump, fly over seat backs and land below the auditorium ceiling
   await closeWorkspace(page);
   await page.locator('canvas.coast-view').focus();
   await page.waitForFunction(() => window.cinemaProbe.position[1] < 6);
-  await page.getByText('歩行', { exact: true }).waitFor();
+  await page.getByText('歩行', { exact: true }).waitFor({ state: 'attached' });
   await holdKey(page, 'w', () => window.cinemaProbe.position[2] < 33.98);
   assert.deepEqual(errors, []);
 });
@@ -568,6 +568,26 @@ test('screen-linked room light uses shared controls, saved values and a paused l
 test('screen-linked room light edits the same percentage through the simulated XR shared range', { timeout }, async t => {
   const { page, errors } = await openCinema(t, Boolean(output), true);
   const observation = { simulated: true, phase: 'starting', admission: null, edited: null };
+  observation.selections = [];
+  async function observeSelection(target, moment) {
+    const row = await page.evaluate(({ target, moment }) => {
+      const ui = window.xrFixture.ui, hand = ui?.handheld;
+      return { target, moment, at: performance.now(), viewId: ui?.viewId, viewRevision: ui?.viewRevision,
+        worldRevision: ui?.worldRevision, epoch: ui?.epoch, page: ui?.page, textureVersion: ui?.textureVersion,
+        uploadedVersion: ui?.uploadedVersion, hitReady: hand?.hitReady ?? ui?.hitReady, rearming: hand?.rearming,
+        selectedTarget: hand?.targetId ?? ui?.targetId, inputEpoch: hand?.inputEpoch,
+        presentationEpoch: hand?.presentationEpoch, sessionEpoch: hand?.sessionEpoch,
+        fullOpacityEpoch: ui?.fullOpacityEpoch, fullOpacityEyeEpochs: ui?.fullOpacityEyeEpochs?.slice(),
+        mainEyeDraws: ui?.mainEyeDraws?.slice(), targetPresent: ui?.targets.some(row => row.id === target) ?? false };
+    }, { target, moment });
+    observation.selections.push(row);
+    if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
+  }
+  async function observedSelect(target) {
+    await observeSelection(target, 'before');
+    try { await selectXRTarget(page, target); }
+    finally { await observeSelection(target, 'after'); }
+  }
   try {
     await startXR(page);
     observation.phase = 'admission';
@@ -576,22 +596,24 @@ test('screen-linked room light edits the same percentage through the simulated X
       open: window.xrFixture.ui.open, eyeReady: Boolean(window.xrFixture.eyePoses[320]) }));
     observation.phase = 'shared-edit';
     await prepareSimulatedXRMenu(page); await openXRHome(page);
-    await selectXRTarget(page, 'nav.environment'); await selectXRTarget(page, 'nav.environment.lighting');
-    await selectXRTarget(page, screenLightId);
-    await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await observedSelect('nav.environment'); await observedSelect('nav.environment.lighting');
+    await observedSelect(screenLightId);
+    await observedSelect(`${screenLightId}:increase:0`);
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.05);
-    await selectXRTarget(page, `${screenLightId}:decrease:0`);
+    await observedSelect(`${screenLightId}:decrease:0`);
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
     const edited = await page.evaluate(() => ({ label: window.cinemaProbe.screenLightText, gain: window.cinemaProbe.screenLightStrength,
       rangeTarget: window.xrFixture.ui.targets.find(target => target.id === 'cinema.screen-light.strength:range:0') }));
     observation.edited = edited;
     assert.match(edited.label, /100%/); assert.equal(edited.gain, 1); assert.equal(edited.rangeTarget.enabled, true);
-    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'ui.close');
+    await observedSelect('ui.back'); await observedSelect('ui.close');
     await page.waitForFunction(() => window.xrFixture.ui.handheld.rearming === false);
     await prepareSimulatedXRMenu(page); await openXRHome(page);
-    await selectXRTarget(page, 'nav.watch'); await selectXRTarget(page, 'nav.watch.screening');
-    await selectXRTarget(page, screenLightId); await selectXRTarget(page, `${screenLightId}:increase:0`);
-    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'cinema.screen-light.reset');
+    await observedSelect('nav.watch'); await observedSelect('nav.watch.screening');
+    await page.waitForFunction(() => window.xrFixture.ui?.viewId === 'watch.screening');
+    assert.equal(await page.evaluate(() => window.xrFixture.ui.viewId), 'watch.screening', 'the cold shared command actually reaches the screening view before editing gain');
+    await observedSelect(screenLightId); await observedSelect(`${screenLightId}:increase:0`);
+    await observedSelect('ui.back'); await observedSelect('cinema.screen-light.reset');
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
     await exitXR(page); await openView(page, 'watch.screening');
     assert.equal(await uiControl(page, screenLightId).inputValue(), '100'); assert.deepEqual(errors, []);
@@ -600,5 +622,126 @@ test('screen-linked room light edits the same percentage through the simulated X
     observation.final = await page.evaluate(() => ({ gain: window.cinemaProbe.screenLightStrength,
       uiObserved: Boolean(window.xrFixture.ui), menu: window.xrFixture.ui?.viewId, rearming: window.xrFixture.ui?.handheld?.rearming })).catch(() => null);
     if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
+  }
+});
+
+
+test('a single captured cold cinema selection survives sharing readiness while the trigger remains held', { timeout }, async t => {
+  const { page, errors } = await openCinema(t, Boolean(output), true);
+  const chunk = /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/;
+  const release = Promise.withResolvers();
+  const observation = { simulated: true, completed: false, phase: 'starting', requested: 0, snapshots: [],
+    cleanup: { releaseRequested: false, routeRemoved: false, contextClosed: false },
+    scope: 'Readiness is released only after one actual selectstart is captured; no pre-selection warmup, retry or direct DOM route',
+    eyePixels: { held: null, ready: null, arrival: null,
+      unperformed: 'Existing requestStereoCapture allowlist excludes watch.* for private-media protection. No allowlist override; actual per-eye draws/epochs are saved instead.' } };
+  const route = async request => {
+    ++observation.requested;
+    try { await release.promise; await request.continue(); }
+    catch (error) { observation.routeErrorClass = error.name; throw error; }
+  };
+  async function persist() {
+    if (output) await writeFile(join(output, 'cinema-cold-held-selection.json'), JSON.stringify(observation));
+  }
+  async function snapshot(phase) {
+    const row = await page.evaluate(phase => {
+      const fixture = window.xrFixture, ui = fixture.ui, hand = ui?.handheld;
+      const target = ui?.targets.find(row => row.id === 'nav.watch.screening');
+      const prepare = document.querySelector('[data-ui-control="monitor.prepare"]');
+      const point = fixture.session?.inputSources.find(source => source.handedness === 'right');
+      return { phase, at: performance.now(), viewId: ui?.viewId, viewRevision: ui?.viewRevision,
+        worldRevision: ui?.worldRevision, epoch: ui?.epoch, textureVersion: ui?.textureVersion, uploadedVersion: ui?.uploadedVersion,
+        inputEpoch: hand?.inputEpoch, presentationEpoch: hand?.presentationEpoch, sessionEpoch: hand?.sessionEpoch,
+        fullOpacityEpoch: ui?.fullOpacityEpoch, fullOpacityEyeEpochs: ui?.fullOpacityEyeEpochs?.slice(), mainEyeDraws: ui?.mainEyeDraws?.slice(),
+        hitReady: hand?.hitReady, rearming: hand?.rearming, feedback: hand?.feedback, selectedTarget: hand?.targetId,
+        target: target ? { id: target.id, rect: { ...target.rect }, enabled: target.enabled } : null,
+        readyControl: prepare ? { label: prepare.textContent, disabled: prepare.disabled } : null,
+        rightRay: point ? Array.from(point.targetRaySpace.transform.matrix) : null,
+        sameSession: fixture.session === window.coldWatchSession, requests: fixture.requests, ends: fixture.ends,
+        mediaPresent: [...document.querySelectorAll('video')].some(video => Boolean(video.srcObject || video.currentSrc || video.getAttribute('src'))),
+        inputEvents: window.coldWatchInputs?.map(({ kind, side, sequence, sessionEpoch, at }) => ({ kind, side, sequence, sessionEpoch, at })) ?? [],
+        screeningStrengthPresent: ui?.targets.some(target => target.id === 'cinema.screen-light.strength') ?? false };
+    }, phase);
+    observation.phase = phase; observation.snapshots.push(row); await persist(); return row;
+  }
+  try {
+    await page.route(chunk, route, { times: 1 });
+    await startXR(page);
+    await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false && window.xrFixture.eyePoses[320]);
+    await page.evaluate(() => { window.coldWatchSession = window.xrFixture.session; });
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    const requested = page.waitForRequest(request => /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/.test(request.url()), { timeout: 15_000 });
+    requested.catch(() => {}); // Awaited below; finally still releases an intercepted request after setup failure.
+    await selectXRTarget(page, 'nav.watch');
+    await requested;
+    await page.waitForFunction(() => {
+      const ui = window.xrFixture.ui;
+      return ui?.viewId === 'watch.source' && ui.handheld.hitReady && !ui.handheld.rearming
+        && ui.targets.some(target => target.id === 'nav.watch.screening' && target.enabled);
+    });
+    const cold = await snapshot('cold-source-request-held');
+    assert.equal(observation.requested, 1);
+    assert.equal(cold.readyControl.disabled, true, 'the actual sharing module is still blocked, not warmed before selection');
+    assert.equal(cold.mediaPresent, false);
+    await page.evaluate(async () => {
+      const fixture = window.xrFixture;
+      fixture.aimAtTarget({ id: 'nav.watch.screening', side: 'right' });
+      await fixture.mutate({ frames: 2 });
+    });
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.targetId === 'nav.watch.screening'
+      && window.xrFixture.ui.handheld.hitReady && !window.xrFixture.ui.handheld.rearming);
+    await page.evaluate(() => {
+      window.coldWatchInputs = [];
+      window.xrFixture.observeInput(row => {
+        if (row.side === 'right' && ['selectstart', 'select', 'selectend'].includes(row.kind)) window.coldWatchInputs.push(row);
+      });
+    });
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'start' } }));
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.feedback === 'pressed'
+      && window.xrFixture.ui.handheld.targetId === 'nav.watch.screening');
+    const held = await snapshot('held-before-ready');
+    assert.equal(held.viewId, 'watch.source');
+    assert.deepEqual(held.inputEvents.map(row => row.kind), ['selectstart']);
+    assert.equal(held.readyControl.disabled, true);
+    assert.equal(held.target.enabled, true);
+    // Inject the asynchronous completion while the real Menu capture remains held.
+    release.resolve();
+    await page.waitForFunction(() => {
+      const ui = window.xrFixture.ui, prepare = document.querySelector('[data-ui-control="monitor.prepare"]');
+      return prepare?.textContent === '共有操作を開く' && !prepare.disabled
+        && ui?.uploadedVersion >= ui?.textureVersion && ui.handheld.hitReady && !ui.handheld.rearming;
+    });
+    const ready = await snapshot('ready-while-held');
+    assert.equal(ready.feedback, 'pressed', 'asynchronous readiness keeps the actual captured press');
+    assert.equal(ready.selectedTarget, 'nav.watch.screening');
+    assert.deepEqual(ready.target, held.target, 'the same enabled navigation target retains its exact real projected rectangle');
+    for (const key of ['viewId', 'viewRevision', 'worldRevision', 'epoch', 'inputEpoch', 'presentationEpoch', 'sessionEpoch', 'fullOpacityEpoch']) {
+      assert.equal(ready[key], held[key], `the captured ${key} remains valid through readiness`);
+    }
+    assert.deepEqual(ready.rightRay, held.rightRay, 'no retargeting is used to repair a held selection');
+    assert.ok(ready.mainEyeDraws.every((count, eye) => count > held.mainEyeDraws[eye]));
+    assert.deepEqual(ready.fullOpacityEyeEpochs, [ready.fullOpacityEpoch, ready.fullOpacityEpoch]);
+    assert.deepEqual(ready.inputEvents.map(row => row.kind), ['selectstart']);
+    assert.equal(ready.sameSession, true); assert.equal(ready.mediaPresent, false);
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'commit' } }));
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'end' } }));
+    await page.waitForFunction(() => window.xrFixture.ui?.viewId === 'watch.screening'
+      && window.xrFixture.ui.handheld.hitReady && window.xrFixture.ui.uploadedVersion >= window.xrFixture.ui.textureVersion);
+    const arrival = await snapshot('screening-arrived');
+    assert.deepEqual(arrival.inputEvents.map(row => row.kind), ['selectstart', 'select', 'selectend'], 'one start, one select and one end reach the independent screening route');
+    assert.equal(arrival.viewId, 'watch.screening'); assert.equal(arrival.screeningStrengthPresent, true);
+    assert.equal(arrival.sameSession, true); assert.equal(arrival.requests, 1); assert.equal(arrival.ends, 0);
+    assert.equal(arrival.mediaPresent, false); assert.deepEqual(errors, []);
+    observation.completed = true; observation.phase = 'completed';
+  } finally {
+    release.resolve(); observation.cleanup.releaseRequested = true;
+    try {
+      await snapshot('finally');
+      await page.unroute(chunk, route); observation.cleanup.routeRemoved = true;
+    } finally {
+      try { await page.context().close(); observation.cleanup.contextClosed = true; }
+      catch (error) { observation.cleanup.closeErrorClass = error.name; throw error; }
+      finally { await persist(); }
+    }
   }
 });

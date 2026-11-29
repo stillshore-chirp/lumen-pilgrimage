@@ -358,7 +358,7 @@ async function openResidence(t, place = '', inspect = false, simulatedXR = false
   const started = Date.now();
   const remaining = () => Math.max(1, 60000 - (Date.now() - started));
   await withDeadline(page.goto(address.href, { waitUntil: 'commit', timeout: 20000 }), 22000);
-  await withDeadline(page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ timeout: remaining() }), remaining() + 1000);
+  await withDeadline(page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ state: 'attached', timeout: remaining() }), remaining() + 1000);
   await withDeadline(page.bringToFront(), 5000);
   await withDeadline(page.waitForFunction(() => document.hasFocus() && window.residenceProbe.camera, null,
     { timeout: remaining() }), remaining() + 1000);
@@ -552,10 +552,10 @@ test('the residence accepts startup walking and preserves its views across time,
   await closeWorkspace(page);
 
   await travel(page, '中央展望デッキ', 'overlook', 'main-deck', 'day');
-  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
   assert.equal(new URL(page.url()).searchParams.get('time'), 'day');
   await travel(page, '住戸の玄関', 'residence', 'foyer', 'day');
-  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => {
     const pose = window.residenceProbe.camera;
     return pose && Math.hypot(pose.x - 11.8, pose.z + 14.17) < 0.22;
@@ -568,10 +568,10 @@ test('the residence accepts startup walking and preserves its views across time,
   })));
 
   await travel(page, '入り江の浜', 'coast', 'inlet', 'day');
-  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '入り江と山道' }).waitFor({ state: 'attached' });
   await setTime(page, 'night');
   await travel(page, 'リビング南窓', 'residence', 'living-window', 'night');
-  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ state: 'attached' });
   assert.equal(new URL(page.url()).searchParams.get('time'), 'night');
   assert.deepEqual(errors, []);
 });
@@ -741,7 +741,7 @@ test('room switches draw, reverse and reopen the same woven curtain panels', { t
   });
   await exposeResidenceScene(page);
   await page.goto(`${origin}/?world=residence`, { waitUntil: 'commit' });
-  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: residenceHeading }).waitFor({ state: 'attached' });
   await page.waitForFunction(() => window.curtainPanels('LD').length === 6);
   const start = await page.evaluate(() => window.curtainPanels('LD'));
   const close = button(page, 'リビングのカーテンを閉める');
@@ -970,7 +970,7 @@ test('tea room fusuma moves, stops passage when closed, and leaves the window cu
 test('the residence menu opens individual controls and keeps remote and wall controls in sync', { timeout }, async t => {
   const { page, errors } = await openResidence(t);
   const trigger = page.locator('[data-ui-entry]');
-  const menu = residenceDialog(page, '操作');
+  const menu = residenceDialog(page, 'メニュー');
   const remote = uiControl(menu, 'nav.equipment');
   const directory = residenceDialog(page, '設備を使う');
   const livingChoice = uiControl(directory, 'nav.device.lighting-LD');
@@ -1019,9 +1019,17 @@ test('the residence menu opens individual controls and keeps remote and wall con
   assert.ok(await roomChoice.evaluate(node => node === document.activeElement));
   await backWorkspace(page, 'home');
   assert.ok(await remote.evaluate(node => node === document.activeElement));
+  const readCloseFocus = () => page.evaluate(() => ({ activeTag: document.activeElement?.tagName,
+    activeIsCanvas: document.activeElement === document.querySelector('canvas.coast-view'),
+    activeConnected: document.activeElement?.isConnected ?? false,
+    dialogOpen: document.querySelector('#exploration-ui-dialog')?.open ?? null,
+    documentFocused: document.hasFocus() }));
+  const closeFocus = { before: await readCloseFocus(), after: null };
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
-  assert.ok(await trigger.evaluate(node => node === document.activeElement));
+  closeFocus.after = await readCloseFocus();
+  if (screenshots) await writeFile(join(screenshots, 'residence-menu-close-focus.json'), JSON.stringify(closeFocus));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(node => node === document.activeElement));
   await setTime(page, 'day');
   await setQuality(page, 'high');
   await openResidenceDevice(page, '照明', 'リビング・ダイニング');
@@ -1201,7 +1209,7 @@ test('the residence remote directory keeps its bounds when changing equipment ca
   assert.ok(await devices().first().evaluate(element => element === document.activeElement));
   await page.keyboard.press('Escape');
   await directory.waitFor({ state: 'hidden' });
-  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(element => element === document.activeElement));
   assert.deepEqual(errors, []);
 });
 
@@ -1213,8 +1221,8 @@ test('the residence plan selects real rooms and keeps the individual device loca
     .map(script => new URL(script.src).pathname));
   assert.ok(entryScripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
   assert.ok(entryScripts.every(path => !path.includes('@vite/client')), 'The acceptance page must use preview, not dev modules');
-  await button(page, '操作').click();
-  await button(residenceDialog(page, '操作'), '設備を使う').click();
+  await page.locator('[data-ui-entry]').click();
+  await button(residenceDialog(page, 'メニュー'), '設備を使う').click();
   const directory = residenceDialog(page, '設備を使う');
   const room = directory.getByLabel('部屋', { exact: true });
   const focusEnds = await directory.evaluate(element => {
@@ -1357,14 +1365,14 @@ test('the residence plan selects real rooms and keeps the individual device loca
   assert.ok(await button(lights, '図を拡大').evaluate(element => element === document.activeElement));
   assert.ok(await lights.evaluate(element => element.scrollWidth <= element.clientWidth));
   await page.keyboard.press('Escape');
-  assert.ok(await button(page, '操作').evaluate(element => element === document.activeElement));
+  assert.ok(await page.locator('canvas.coast-view').evaluate(element => element === document.activeElement));
   const previousDocument = await page.evaluate(() => {
     window.previousResidencePanel = document.querySelector('#exploration-ui-dialog [data-ui-control^="residence.control."]');
     return { timeOrigin: performance.timeOrigin };
   });
   await setTime(page, 'night');
   await travel(page, '中央展望デッキ', 'overlook', 'main-deck', 'night');
-  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '丘陵展望台' }).waitFor({ state: 'attached' });
   assert.equal(await page.locator('[data-residence-plan], [data-ui-view^="device:"], [data-ui-control^="residence.control."]').count(), 0);
   const replacement = await page.evaluate(previous => ({
     newDocument: performance.timeOrigin !== previous.timeOrigin,

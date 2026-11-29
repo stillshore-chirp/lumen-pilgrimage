@@ -1,5 +1,5 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
-import { closeWorkspace, exitXR, expectSoundState, openView, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, exitXR, expectSoundState, openView, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -143,7 +143,7 @@ function button(page, name) {
 }
 
 async function waitForAtrium(page) {
-  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor();
+  await page.locator('.exploration-world').filter({ hasText: '商業アトリウム' }).waitFor({ state: 'attached' });
   await page.locator('canvas.coast-view').waitFor();
   await page.waitForFunction(() => Boolean(window.atriumProbe?.camera));
 }
@@ -250,14 +250,14 @@ test('atrium starts seated, toggles posture, travels between levels, and walks o
     await travel(page, '正面通路', 'concourse', 'day');
     const concourse = await camera(page);
     assert.ok(Math.abs(concourse.y - 1.65) < 0.02);
-    await button(page, '見回す').click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     await page.keyboard.down('w');
     try {
       await page.waitForFunction(start => window.atriumProbe.camera.z < start - 0.55, concourse.z);
     } finally {
       await page.keyboard.up('w');
-      await page.evaluate(() => document.exitPointerLock());
+      await finishPointerLook(page);
     }
     const walked = await camera(page);
     assert.ok(Math.abs(walked.y - concourse.y) < 0.03);
@@ -377,7 +377,7 @@ test('atrium audio reaches the output at the seated listener and keeps footsteps
     await page.locator('canvas.coast-view').focus();
     await page.keyboard.press('c');
     await page.waitForFunction(() => Math.abs(window.atriumProbe.camera.y - 1.65) < 0.02);
-    await button(page, '見回す').click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
     const start = await camera(page);
     await page.evaluate(() => window.atriumAudioProbe.beginFootstepWindow());
@@ -386,7 +386,7 @@ test('atrium audio reaches the output at the seated listener and keeps footsteps
       await page.waitForFunction(z => window.atriumProbe.camera.z > z + 1.0, start.z);
     } finally {
       await page.keyboard.up('w');
-      await page.evaluate(() => document.exitPointerLock());
+      await finishPointerLook(page);
     }
     await page.waitForFunction(() => document.pointerLockElement === null
       && !document.querySelector('#app')?.classList.contains('coast-locked'));

@@ -1,6 +1,6 @@
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { installSyntheticCapture, observePeers, observeVideoTextures, requestPairing, waitForVideo, scheduleAVSyncSource, stopAVSyncSource, startAVSyncObservation, stopAVSyncObservation } from './monitor-browser-fixtures.mjs';
-import { closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setWorldLighting, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { finishPointerLook, resumeExploration, closeWorkspace, currentView, exitXR, openPurpose, openRemoteDevice, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setWorldLighting, setTime, toggleSound, travelTo as navigateTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -363,7 +363,8 @@ function button(page, name) {
 
 async function xrStatus(page) {
   const control = uiControl(page, 'xr.session.entry');
-  const messages = control.locator('..').locator('[role="status"][aria-live="polite"]');
+  const row = page.locator('.exploration-control').filter({ has: control });
+  const messages = row.locator('[role="status"][aria-live="polite"]');
   await messages.waitFor({ state: 'visible' });
   assert.equal(await messages.count(), 1, 'The actual VR control row exposes one polite live status');
   assert.equal(await messages.getAttribute('aria-atomic'), 'true');
@@ -770,9 +771,9 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     assert.equal(await edit.getAttribute('aria-pressed'), 'false');
     await closeWorkspace(viewer);
     await viewer.bringToFront();
-    await button(viewer, '見回す').click();
+    await resumeExploration(viewer);
     await viewer.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
-    await viewer.evaluate(() => document.exitPointerLock());
+    await finishPointerLook(viewer);
 
     await button(sender, '共有を停止').click();
     await openView(viewer, 'watch.source');
@@ -873,7 +874,7 @@ test('F carries a floating monitor on the desktop and leaves its video and sound
     for (const transition of ['another-purpose', 'close']) {
       await edit.click();
       await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
-      await button(viewer, '操作').click();
+      await viewer.locator('[data-ui-entry]').click();
       await requireView(viewer, 'home');
       if (transition === 'another-purpose') {
         await uiControl(workspace(viewer), 'nav.preferences').click();
@@ -1192,7 +1193,7 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
       await viewer.waitForURL(address => address.searchParams.get('world') === world
         && address.searchParams.get('place') === place && address.searchParams.get('time') === 'day');
       const title = { cinema: '映画館シアター（大）', coast: '入り江と山道', residence: '都心の70階住戸' };
-      await viewer.locator('.exploration-world').filter({ hasText: title[world] }).waitFor();
+      await viewer.locator('.exploration-world').filter({ hasText: title[world] }).waitFor({ state: 'attached' });
       await viewer.waitForFunction(() => document.activeElement === document.querySelector('.coast-view'));
       assert.equal(await viewer.locator('.coast-view').count(), 1);
       if (!inXR) await openView(viewer, 'watch.display');
@@ -1285,17 +1286,109 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
 
     const beforeFailure = viewer.url();
     const terrain = '**/coast-overlook/overlook-elevation.bin';
-    await viewer.route(terrain, route => route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' }),
-      { times: 1 });
+    const failedTravel = [];
+    async function observeFailedTravel(stage, trigger, name) {
+      const attempt = { name, stage, phase: 'setup', task: null, global: null };
+      failedTravel.push(attempt);
+      const release = Promise.withResolvers();
+      let focusedHandle, controlHandle;
+      const handler = async route => {
+        await release.promise;
+        await route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' });
+      };
+      await viewer.route(terrain, handler, { times: 1 });
+      const requested = viewer.waitForRequest(request => new URL(request.url()).pathname.endsWith('/coast-overlook/overlook-elevation.bin'), { timeout: 15_000 });
+      requested.catch(() => {}); // The original promise is awaited below; setup failure still releases the intercepted request.
+      try {
+        await trigger();
+        await requested;
+        attempt.phase = 'request-intercepted';
+        await openPurpose(viewer, 'travel');
+        if (stage === 'places') await uiControl(viewer, 'nav.travel.world.overlook').click();
+        await workspace(viewer).locator(`[data-ui-travel-stage="${stage}"]`).waitFor();
+        const loading = workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込んでいます' });
+        await loading.waitFor({ state: 'visible' });
+        const retainedId = stage === 'worlds' ? 'nav.travel.world.overlook' : 'travel.overlook.main-deck';
+        focusedHandle = await viewer.evaluateHandle(() => document.activeElement);
+        controlHandle = await uiControl(viewer, retainedId).elementHandle();
+        attempt.loading = await loading.evaluate(node => ({ visible: Boolean(node.getClientRects().length), text: node.textContent }));
+        attempt.focusBefore = await focusedHandle.evaluate(node => ({ connected: node.isConnected, tag: node.tagName,
+          control: node.getAttribute('data-ui-control'), active: node === document.activeElement }));
+        attempt.phase = 'task-opened-before-response';
+        if (screenshotDirectory) {
+          await writeFile(join(screenshotDirectory, 'monitor-failed-travel.json'), JSON.stringify(failedTravel));
+          await viewer.screenshot({ path: join(screenshotDirectory, `monitor-failed-travel-${name}-loading.png`) });
+        }
+        assert.ok(attempt.loading.visible && attempt.focusBefore.connected && attempt.focusBefore.active);
+        assert.ok(controlHandle, 'the existing task control is retained before releasing the response');
+        release.resolve();
+        const status = workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込めませんでした' });
+        await status.waitFor();
+        const task = attempt.task = await status.evaluate(node => ({ text: node.textContent, role: node.getAttribute('role'),
+          live: node.getAttribute('aria-live'), atomic: node.getAttribute('aria-atomic'), stage: node.closest('[data-ui-travel-stage]').dataset.uiTravelStage }));
+        attempt.stability = await viewer.evaluate(({ focused, control, id }) => ({
+          focusConnected: focused.isConnected, sameFocus: document.activeElement === focused,
+          controlConnected: control.isConnected, sameControl: document.querySelector(`[data-ui-control="${id}"]`) === control,
+        }), { focused: focusedHandle, control: controlHandle, id: retainedId });
+        attempt.phase = 'task-error-visible';
+        if (screenshotDirectory) {
+          await writeFile(join(screenshotDirectory, 'monitor-failed-travel.json'), JSON.stringify(failedTravel));
+          await viewer.screenshot({ path: join(screenshotDirectory, `monitor-failed-travel-${name}-task.png`) });
+        }
+        assert.deepEqual(attempt.stability, { focusConnected: true, sameFocus: true, controlConnected: true, sameControl: true },
+          'the later task-status update preserves actual focus and the same existing control without interaction');
+        assert.equal(task.role, 'status');
+        assert.equal(task.live, 'polite');
+        assert.equal(task.atomic, 'true');
+        assert.equal(task.stage, stage, 'the later failure is visible inside the still-open travel task');
+        await closeWorkspace(viewer);
+        const toast = viewer.locator('.exploration-travel-status');
+        await toast.waitFor({ state: 'visible' });
+        const global = attempt.global = await toast.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return { text: node.textContent, role: node.getAttribute('role'), explicitLive: node.getAttribute('aria-live'),
+            inert: Boolean(node.closest('[inert]')), rect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+            viewport: [innerWidth, innerHeight] };
+        });
+        const location = await viewer.evaluate(() => ({ world: new URL(location.href).searchParams.get('world'),
+          place: new URL(location.href).searchParams.get('place') }));
+        attempt.location = location;
+        attempt.phase = 'closed-scene-error-visible';
+        if (screenshotDirectory) {
+          await writeFile(join(screenshotDirectory, 'monitor-failed-travel.json'), JSON.stringify(failedTravel));
+          await viewer.screenshot({ path: join(screenshotDirectory, `monitor-failed-travel-${name}-global.png`) });
+        }
+        assert.match(global.text, /読み込めませんでした/);
+        assert.equal(global.role, 'status', 'the closed-scene toast has the implicit polite status role');
+        assert.equal(global.inert, false);
+        assert.ok(global.rect.left >= 0 && global.rect.right <= global.viewport[0]
+          && global.rect.top >= 0 && global.rect.bottom <= global.viewport[1]);
+      } finally {
+        release.resolve();
+        await Promise.all([focusedHandle?.dispose(), controlHandle?.dispose()]);
+        // Preserve the last reached stage even if a later feedback assertion or wait fails.
+        attempt.final = await viewer.evaluate(() => {
+          const status = document.querySelector('[data-ui-status]'), toast = document.querySelector('.exploration-travel-status');
+          const video = document.querySelector('[data-monitor-video]'), saved = window.sharedMonitor;
+          return { stage: document.querySelector('[data-ui-travel-stage]')?.getAttribute('data-ui-travel-stage'),
+            taskVisible: Boolean(status?.getClientRects().length), taskError: status?.textContent.includes('読み込めませんでした') ?? false,
+            toastVisible: Boolean(toast?.getClientRects().length), toastError: toast?.textContent.includes('読み込めませんでした') ?? false,
+            sameMedia: Boolean(saved && video === saved.video && video.srcObject === saved.stream
+              && saved.tracks.every(track => video.srcObject.getTracks().includes(track) && track.readyState === 'live')
+              && window.monitorPeers[0] === saved.peer && saved.peer.connectionState === 'connected'),
+            videoTime: video?.currentTime ?? null, audioPeak: window.monitorSound.read().find(row => row.hasStream)?.peak ?? null };
+        }).catch(() => null);
+        if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-failed-travel.json'), JSON.stringify(failedTravel));
+        await viewer.unroute(terrain, handler);
+      }
+    }
     await openView(viewer, 'watch.display');
     await uiControl(viewer, 'monitor.display.target').selectOption('floating');
     assert.equal(await uiControl(viewer, 'monitor.display.target').inputValue(), 'floating');
     assert.equal(await uiControl(viewer, 'monitor.display.edit').isEnabled(), true);
     await uiControl(viewer, 'monitor.display.edit').click();
     await viewer.locator('.exploration-edit-bar').waitFor({ state: 'visible' });
-    await selectDestination('中央展望デッキ');
-    await openPurpose(viewer, 'travel');
-    await workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込めませんでした' }).waitFor();
+    await observeFailedTravel('worlds', () => selectDestination('中央展望デッキ'), 'destination');
     assert.equal(viewer.url(), beforeFailure, 'failed target loading leaves the active world URL in place');
     await openView(viewer, 'watch.display');
     assert.equal(await uiControl(viewer, 'monitor.display.edit').getAttribute('aria-pressed'), 'false', 'Even a failed destination leaves placement safely ended');
@@ -1322,13 +1415,10 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
     await openView(viewer, 'watch.sound');
     assert.equal(await mode.inputValue(), 'spatial');
     await assertPlaybackContinues(beforeTravel);
+    assert.equal(await viewer.locator('.exploration-travel-status').textContent().then(text => text.includes('読み込めませんでした')), false, 'successful retry clears the previous travel error');
 
     const cinemaUrl = viewer.url();
-    await viewer.route(terrain, route => route.fulfill({ contentType: 'application/octet-stream', body: 'invalid terrain' }),
-      { times: 1 });
-    await viewer.evaluate(() => history.back());
-    await openPurpose(viewer, 'travel');
-    await workspace(viewer).locator('[data-ui-status]').filter({ hasText: '読み込めませんでした' }).waitFor();
+    await observeFailedTravel('places', () => viewer.evaluate(() => history.back()), 'back');
     await viewer.waitForURL(cinemaUrl);
     await viewer.evaluate(() => history.back());
     await waitForArrival('residence', 'living-theater');
@@ -1786,7 +1876,7 @@ test('a secure browser without immersive support labels VR as unavailable and ke
     assert.equal(await vr.textContent(), 'VRを開始');
     assert.match(await workspace(page).locator('[data-ui-reason="xr.session.entry"]').textContent(), /没入型VRを利用できません/);
     await closeWorkspace(page);
-    await button(page, '見回す').click();
+    await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
   } finally {
     await page.close();
@@ -2516,6 +2606,31 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     const startVR = uiControl(page, 'xr.session.entry').and(button(page, 'VRを開始'));
     const vrStatus = (await xrStatus(page));
     const canvas = page.locator('.coast-view');
+    await canvas.evaluate(canvas => {
+      const probe = window.pcvrMovement = { phase: 'admission', admission: [], frames: [], inputs: [], before: null, after: null };
+      canvas.addEventListener('lumen-xr-frame-observation', event => {
+        if (event.detail.phase !== 'after' || !['admission', 'movement'].includes(probe.phase)) return;
+        const fixture = window.xrFixture, observedHand = fixture.ui?.handheld;
+        const handCoherent = Boolean(observedHand && Number.isSafeInteger(observedHand.frameId)
+          && observedHand.frameId === event.detail.frameId && observedHand.sessionEpoch === event.detail.sessionEpoch
+          && observedHand.inputEpoch === event.detail.inputEpoch);
+        const hand = handCoherent ? observedHand : null;
+        const sources = fixture.session.inputSources.map(source => ({ side: source.handedness,
+          axes: source.gamepad?.axes.slice(), neutral: source.gamepad?.axes.every(value => value === 0)
+            && source.gamepad?.buttons.every(button => !button.pressed && button.value === 0),
+          rayTracked: source.targetRaySpace?.tracked !== false, gripTracked: source.gripSpace?.tracked !== false }));
+        const row = { observedAt: performance.now(), frameId: event.detail.frameId, fixtureFrames: fixture.frames,
+          sessionEpoch: event.detail.sessionEpoch, inputEpoch: event.detail.inputEpoch, handCoherent, handSource: 'current fixture.ui update, never previous panel mainDraw', poseEpoch: hand?.poseEpoch ?? null,
+          sceneInputReady: event.detail.sceneInputReady, menuOpen: event.detail.open,
+          dialogOpen: Boolean(document.querySelector('dialog[open]')), rearming: hand?.rearming ?? null,
+          menuHand: hand?.menuHand ?? null, sources,
+          eyes: [0, 320].map(key => { const eye = fixture.eyePoses[key];
+            return eye ? { x: eye.x, y: eye.y, z: eye.z, yaw: eye.yaw } : null; }),
+          xrRafTimestamp: null, clockScope: 'observedAt is main-render completion wall time; actual XR callback timestamp/integration dt not exposed here' };
+        const rows = probe.phase === 'admission' ? probe.admission : probe.frames;
+        rows.push(row); if (rows.length > 64) rows.shift();
+      });
+    });
     await recheck.waitFor();
     assert.match(await vrStatus.innerText(), /Meta Horizon Link.*OpenXR/);
     assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
@@ -2568,12 +2683,38 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
       await change({ side, button: index, pressed: true });
       await change({ side, button: index, pressed: false });
     };
-    const firstZ = await page.evaluate(() => window.xrFixture.eyePoses[0].z);
+    await page.waitForFunction(() => {
+      const rows = window.pcvrMovement.admission.slice(-2);
+      return rows.length === 2 && rows[0].frameId !== rows[1].frameId && rows[0].sessionEpoch === rows[1].sessionEpoch
+        && rows[0].inputEpoch === rows[1].inputEpoch && rows[0].poseEpoch === rows[1].poseEpoch
+        && rows.every(row => row.handCoherent && row.sceneInputReady && !row.menuOpen
+          && !row.dialogOpen && row.rearming === false && row.menuHand === 'left'
+          && row.sources.length === 2 && row.sources.every(source => source.neutral && source.rayTracked && source.gripTracked));
+    });
+    const firstZ = await page.evaluate(() => {
+      const fixture = window.xrFixture, probe = window.pcvrMovement, address = new URL(location.href);
+      probe.before = { at: performance.now(), firstZ: fixture.eyePoses[0].z, admittedFrames: structuredClone(probe.admission.slice(-2)),
+        route: { vr: address.searchParams.get('vr'), world: address.searchParams.get('world'), place: address.searchParams.get('place'), time: address.searchParams.get('time') } };
+      probe.phase = 'movement';
+      fixture.observeInput(row => { if (probe.phase === 'movement' && probe.inputs.length < 32) probe.inputs.push(row); });
+      return probe.before.firstZ;
+    });
     await change({ side: 'left', axes: [0, -1], frames: 8 });
     await change({ side: 'left', axes: [0, 0] });
+    await page.evaluate(() => {
+      const probe = window.pcvrMovement;
+      probe.after = { at: performance.now(), z: window.xrFixture.eyePoses[0].z,
+        deltaZ: window.xrFixture.eyePoses[0].z - probe.before.firstZ };
+      probe.phase = 'completed-movement';
+    });
     assert.ok(await page.evaluate(() => window.xrFixture.eyePoses[0].z) < firstZ - .1);
     await press('left', 5);
+    await prepareSimulatedXRMenu(page);
+    await openXRHome(page);
     assert.equal(await page.locator('[data-ui-movement]').textContent(), '自由飛行');
+    await selectXRTarget(page, 'ui.close');
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.sceneInputReady && !window.xrFixture.ui.open
+      && window.xrFixture.ui.handheld.rearming === false);
     await press('left', 5);
     await prepareSimulatedXRMenu(page);
     await openXRHome(page);
@@ -2604,6 +2745,8 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     assert.equal(await canvas.evaluate(view => view === window.pcViewerCanvas), true);
     assert.deepEqual(errors, []);
   } finally {
+    const observation = await page.evaluate(() => window.pcvrMovement ?? null).catch(() => null);
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-pcvr-movement.json'), JSON.stringify(observation));
     await page.close();
   }
 });
@@ -4421,7 +4564,7 @@ window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.c
         } else {
           assert.equal(capture.formats.length, 0);
           assert.ok(capture.feeds[0].rms > .00001 && capture.feeds[1].rms > .00001, 'module failure retains the legacy native surround route');
-          const detail = await uiControl(viewer, 'monitor.audio.toggle').locator('..').textContent();
+          const detail = await viewer.locator('.exploration-control').filter({ has: uiControl(viewer, 'monitor.audio.toggle') }).textContent();
           assert.match(detail, /自動拡張/);
         }
         await mode.selectOption('stereo');
@@ -4486,8 +4629,13 @@ function installCinemaSolidInput() {
 function observeCinemaGain() {
   const gl = WebGL2RenderingContext.prototype, locations = new WeakMap(), programs = new WeakMap();
   const probe = window.cinemaGainProbe = { gain: null, links: 0, programs: 0, textures: 0, readbacks: 0,
-    draws: 0, drawHistory: [], view: null, projection: null, mainCamera: null, lamps: null };
+    draws: 0, drawHistory: [], drawAccounting: [], drawTotals: { default: 0, tile: 0, transport: 0, other: 0 }, view: null, projection: null, mainCamera: null, lamps: null };
   let serial = 0, activeProgram = null, drawTarget = null, viewport = null;
+  const contexts = new WeakMap();
+  const contextState = context => {
+    if (!contexts.has(context)) contexts.set(context, { program: null, framebuffer: null });
+    return contexts.get(context);
+  };
   const state = program => {
     let value = programs.get(program);
     if (!value) { value = { serial: ++serial, room: false, strength: false, steps: false }; programs.set(program, value); }
@@ -4502,12 +4650,16 @@ function observeCinemaGain() {
       const owner = state(program); locations.set(location, { owner, name });
       if (name === 'cinemaScreenLightStrength') owner.room = owner.strength = true;
       if (name === 'cinemaSteps') owner.room = owner.steps = true; // Room-only marker also present in the unchanged baseline.
+      if (name === 'cinemaSamples') owner.tile = true; // Unique active tile-pass uniform.
+      if (name === 'cinemaTileColors') owner.transport = true; // Unique active transport-pass uniform.
     }
     return location;
   };
-  gl.useProgram = function (program) { activeProgram = program; return use.call(this, program); };
+  gl.useProgram = function (program) { activeProgram = program; contextState(this).program = program; return use.call(this, program); };
   gl.bindFramebuffer = function (target, framebuffer) {
-    if (target === this.FRAMEBUFFER || target === this.DRAW_FRAMEBUFFER) drawTarget = framebuffer;
+    if (target === this.FRAMEBUFFER || target === this.DRAW_FRAMEBUFFER) {
+      drawTarget = framebuffer; contextState(this).framebuffer = framebuffer;
+    }
     return bind.call(this, target, framebuffer);
   };
   gl.viewport = function (...values) { viewport = values.slice(); return setViewport.apply(this, values); };
@@ -4533,6 +4685,11 @@ function observeCinemaGain() {
     const native = gl[method];
     gl[method] = function (...args) {
       ++probe.draws;
+      const actual = contextState(this), program = actual.program && programs.get(actual.program);
+      const mainCanvas = this.canvas?.matches?.('canvas.coast-view') === true;
+      const category = !mainCanvas ? 'other' : actual.framebuffer === null ? 'default'
+        : program?.tile && !program.transport ? 'tile' : program?.transport && !program.tile ? 'transport' : 'other';
+      ++probe.drawTotals[category]; // Every observed draw belongs to exactly one bucket, including unknown draws.
       const owner = activeProgram && programs.get(activeProgram);
       if (drawTarget === null && owner?.room && owner.view && owner.projection) {
         probe.view = owner.view.slice(); probe.projection = owner.projection.slice();
@@ -4543,9 +4700,16 @@ function observeCinemaGain() {
       return native.apply(this, args);
     };
   }
-  let previous = 0;
-  const sample = () => { probe.drawHistory.push(probe.draws - previous); previous = probe.draws;
-    if (probe.drawHistory.length > 60) probe.drawHistory.shift(); requestAnimationFrame(sample); };
+  let previous = 0, previousBuckets = { ...probe.drawTotals };
+  const sample = () => {
+    const total = probe.draws - previous, buckets = Object.fromEntries(Object.entries(probe.drawTotals)
+      .map(([key, value]) => [key, value - previousBuckets[key]]));
+    probe.drawHistory.push(total); probe.drawAccounting.push({ total, ...buckets });
+    previous = probe.draws; previousBuckets = { ...probe.drawTotals };
+    if (probe.drawHistory.length > 60) probe.drawHistory.shift();
+    if (probe.drawAccounting.length > 60) probe.drawAccounting.shift();
+    requestAnimationFrame(sample);
+  };
   requestAnimationFrame(sample);
 }
 
@@ -4581,7 +4745,7 @@ async function cinemaGainFrame(page, file) {
     const world = document.querySelector('canvas.coast-view');
     return { roiErrors, projectedPoints, condition: { mainCamera: probe.mainCamera, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [canvas.width, canvas.height],
       drawingBuffer: [world.width, world.height], view: probe.view, projection: probe.projection, gain: probe.gain, lamps: probe.lamps,
-      rendererCounters: { links: probe.links, programs: probe.programs, textures: probe.textures, readbacks: probe.readbacks, drawHistory: probe.drawHistory.slice(-6) }, setterReadbacks: probe.setterReadbacks?.slice() ?? [] },
+      rendererCounters: { links: probe.links, programs: probe.programs, textures: probe.textures, readbacks: probe.readbacks, drawHistory: probe.drawHistory.slice(-6), drawAccounting: probe.drawAccounting.slice(-6) }, setterReadbacks: probe.setterReadbacks?.slice() ?? [] },
       rois: { screen: patch('screen', screen[0] - 12, screen[1] - 12, 24, 24, [0, 9.8, 0]),
         wall: patch('wall', wall[0] - 3, wall[1] - 3, 6, 6, [-19.7, 5, 8]),
         seat: patch('seat', seat[0] - 2, seat[1] - 2, 4, 4, [.39, 3.02, 27.2]),
@@ -4606,7 +4770,9 @@ async function cinemaGainPercent(page, percent) {
     node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
     const result = { percent: value, before, after: probe.readbacks,
       scope: 'Synchronous input dispatch only; ordinary quarter-second meter readbacks remain active' };
-    (probe.setterReadbacks ??= []).push(result); return result;
+    (probe.setterReadbacks ??= []).push(result);
+    probe.drawHistory.length = probe.drawAccounting.length = 0;
+    return result;
   }, percent);
   assert.equal(setter.after, setter.before, 'the gain setter adds no synchronous readback request');
   await page.waitForFunction(value => window.cinemaGainProbe.gain === value / 100, percent);
@@ -4677,6 +4843,10 @@ test('cinema screen gain changes real room pixels while one native shared pictur
       whites[quality] = {};
       for (const gain of [0, 1, 5]) {
         await cinemaGainPercent(viewer, gain * 100); await intact();
+        await viewer.waitForFunction(() => {
+          const frames = window.cinemaGainProbe.drawAccounting.slice(-6);
+          return frames.length === 6 && frames.some(row => row.tile > 0) && frames.some(row => row.tile === 0);
+        }); // Live white comparisons require both periodic phases; intentional projection-off checks do not.
         const frame = await cinemaGainFrame(viewer, `cinema-room-white-${quality}-${gain}`);
         whites[quality][gain] = frame; evidence.frames.push({ quality, color: 'white', gain, ...frame });
       }
@@ -4689,8 +4859,27 @@ test('cinema screen gain changes real room pixels while one native shared pictur
       for (const gain of [1, 5]) {
         assert.equal(cinemaPixelDifference(whites[quality][0].rois.screen.pixels, whites[quality][gain].rois.screen.pixels).maximum, 0);
         for (const counter of ['links', 'programs', 'textures']) assert.equal(whites[quality][gain].condition.rendererCounters[counter], whites[quality][0].condition.rendererCounters[counter], 'gain-only updates add no observed GL allocations or recompiles');
-        const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-        assert.equal(median(whites[quality][gain].condition.rendererCounters.drawHistory), median(whites[quality][0].condition.rendererCounters.drawHistory), 'the same static view keeps the actual per-frame draw-call count');
+        const baseFrames = whites[quality][0].condition.rendererCounters.drawAccounting;
+        const gainFrames = whites[quality][gain].condition.rendererCounters.drawAccounting;
+        const histories = [whites[quality][0], whites[quality][gain]].map(frame => frame.condition.rendererCounters.drawHistory);
+        for (const [index, frames] of [baseFrames, gainFrames].entries()) {
+          assert.equal(frames.length, 6);
+          assert.deepEqual(frames.map(frame => frame.total), histories[index], 'each accounting row matches the original same-frame total draw history');
+          for (const frame of frames) {
+            assert.ok(frame.default > 0, 'the observed main/default framebuffer actually contains draw calls');
+            assert.equal(frame.total, frame.default + frame.tile + frame.transport + frame.other, 'all actual GL draws are accounted');
+            assert.equal(frame.other, 0, 'unclassified or other-context/offscreen draws cannot be discarded');
+            assert.ok(frame.tile === 0 || frame.tile === 1);
+            assert.equal(frame.transport, frame.tile, 'the existing periodic tile and transport update occurs as a pair');
+            assert.equal(frame.default, baseFrames[0].default, 'gain keeps the same actual main/default-framebuffer draw count');
+          }
+        }
+        for (const update of [0, 1]) {
+          const baseline = baseFrames.filter(frame => frame.tile === update);
+          const changed = gainFrames.filter(frame => frame.tile === update);
+          assert.ok(baseline.length > 0 && changed.length > 0, 'both periodic transport phases are actually observed');
+          assert.ok(changed.every(frame => frame.total === baseline[0].total), 'same-quality/same-update-phase total draw count remains unchanged');
+        }
       }
     }
     await setQuality(viewer, 'light'); await cinemaGainPercent(viewer, 500);

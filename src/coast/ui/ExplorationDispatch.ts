@@ -22,7 +22,7 @@ export function resolveUIRecoveryTarget(view: UIViewModel | undefined, sourceCom
   { readonly kind: 'target'; readonly commandId: string } | Extract<UIDispatchResult, { kind: 'blocked' }> {
   if (!hasCurrentInvocation(view, sourceCommandId, invocation)) return blocked('ui.stale-invocation', '現在の画面で操作を選び直してください。');
   const command = view.controls.find(candidate => candidate.id === sourceCommandId);
-  if (!command) return blocked('ui.recovery-unavailable', '操作ホームから利用する方法を選び直してください。');
+  if (!command) return blocked('ui.recovery-unavailable', 'メニューから利用する方法を選び直してください。');
   const availability = command.read().availability;
   if (availability.enabled || !availability.reason.recoveryCommandId) return blocked('ui.recovery-unavailable', '現在の状態を確認し、操作を選び直してください。');
   return { kind: 'target', commandId: availability.reason.recoveryCommandId };

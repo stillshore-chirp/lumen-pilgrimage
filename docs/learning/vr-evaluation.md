@@ -179,7 +179,13 @@ Casiez・Roussel・Vogelの[1€原著](https://gery.casiez.net/publications/CHI
 
 画面の閉鎖通知は、利用者による終了だけでなく、初期化や場所の切替からも呼ばれる場合がある。すでに閉じた画面への通知で操作入口へfocusを移すと、その要素のキーボード規則が探索のキーを妨げ得る。終了時の破棄・入力解除と、実際に終了した画面からのfocus復帰を別条件にする。ボタンの見た目だけでなく、初期表示、再配置、画面の終了後に実際のキーがどこへ届くかを確認する。
 
+ゲーム内の操作階層では、一覧を選ぶnavigationと、世界に結果を起こすactionを区別する。例えばワールドを選ぶ段階と到着点へ移動する段階が同じ見た目で混在すると、押す前に作用を予測しにくい。[Microsoft XAG112のImplementation guidelines](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/112)は、繰返す要素の順序、意味と視覚に合うfocus移動、前画面やmain menuへ戻る経路を扱う。この原則を、ワールド一覧から到着点一覧へ進み、戻ると選択位置が復元される構造へ対応付けられる。ただし縦一覧など特定の配置の有効性は製品側で確かめる。
+
+pointer lockを使う探索では、アプリへ届くキーとブラウザーの解除操作も分ける。[Pointer Lock 2.0作業草案§8・§10](https://www.w3.org/TR/2026/WD-pointerlock-2-20260225/)はkeyboard環境の解除にEscを推奨し、focus喪失でも解除されることを定める。Escでメニューを開く設計では、keydownと解除通知を別々の開閉として二重実行せず、blurやプログラム解除からは開かないことを確認する。試験中にcanvasへfocusを与え直す準備を挟むと、閉鎖直後のキー操作を評価したことにはならない。全入力を禁じるか許すかという一律の説明ではなく、その時のfocus・入力対象・押下状態と実結果を照合する。
+
 見えている状態文の重複を減らすときは、支援技術への通知も確認する。[WAI-ARIA 1.2のstatus定義](https://www.w3.org/TR/wai-aria-1.2/#status)は、緊急の警告に当たらない補助情報を扱い、`aria-live=polite` と `aria-atomic=true` が暗黙に与えられる。状態が変わっただけで、その領域へfocusを移さない。通知領域を継続して置き、同値の文字を毎回書き直さず、理由と詳細の意味を一箇所へまとめる方法がある。role・関連ID・DOM更新の確認は、実際の支援技術で適切に読み上げられたという証拠とは別である。
+
+非同期処理の完了や失敗は、開始時の画面ではなく、通知が届いた時点の作業から知覚できる必要がある。[APGのmodal解説](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)では背景がinertとなり視認も妨げられるため、メニューを開き直す設計では現在のtask内にも状態を示す。[WAI-ARIA 1.2のstatus](https://www.w3.org/TR/wai-aria-1.2/#status)は状態変化だけでfocusを移さない設計を勧める。通知の更新を操作要素の再生成と分け、入力と選択を保持しても最新状態が読めるようにする。属性とDOMの確認は、実際の支援技術による発話の確認とは分けて評価する。準備完了で操作一覧やページ上の位置を自動変更すると、正しく捕捉した押下も旧画面の入力として退役する場合がある。状態文の更新と操作構造の展開を分け、必要な展開を明示操作にする設計では、その追加操作の負担と準備済み再入場も評価する。
 
 ### 応答を入力、処理、提示へ分ける
 
@@ -193,7 +199,7 @@ Casiez・Roussel・Vogelの[1€原著](https://gery.casiez.net/publications/CHI
 
 ### 自動入力の成立を独立した対照で確かめる
 
-操作の試験では、DOMへ値を設定する方法、ブラウザーへ入力を送る方法、物理入力機器を使う方法を区別する。キー送信APIが成功し、focusも一致していても、選択や確定が成立したとは限らない。入力先、実値、input/change、処理結果を観測し、未成立の試料を遅延0や成功へ変換しない。
+操作の試験では、DOMへ値を設定する方法、ブラウザーへ入力を送る方法、物理入力機器を使う方法を区別する。キー送信APIが成功し、focusも一致していても、選択や確定が成立したとは限らない。入力先、実値、input/change、処理結果を観測し、未成立の試料を遅延0や成功へ変換しない。別ワールドへ試験helperを流用する際は、操作対象が使える状態と特定shaderの観測条件を区別し、対象操作に必要な準備状態を実画面から確認する。
 
 アプリの不具合と自動入力の制約を切り分ける対照には、新しいdocumentへ最小HTMLだけを置く。アプリ内に部品を追加しただけでは、既存listener、modalのinert、更新処理などを除外できない。同じブラウザーと条件で対照と製品を比較し、診断応答の差替えは通常配布物の検証と分ける。連続入力の履歴や準備操作の影響も分離する。
 
@@ -204,6 +210,8 @@ Casiez・Roussel・Vogelの[1€原著](https://gery.casiez.net/publications/CHI
 CSS viewportの幅をW、devicePixelRatioをdとすると、通常の画素対応でviewportに相当するdevice pixel幅はW×dになる。ただしモニター全体の寸法、ブラウザー外枠、OS設定、実際の出力機器までこの式だけで確認したことにはならない。3D描画のbufferには別の比率rを設定でき、その幅は概ねW×rになる。例として1920 CSS px、DPR2、描画比率1.75なら、device側相当は3840 pxでも3D bufferは3360 pxである。これは寸法の計算例であり、実表示や品質の測定結果ではない。
 
 CSSOM Viewの作業草案は、viewportの寸法へ作用するpage zoomと、viewport自体を変えないvisual viewportの拡大を区別し、devicePixelRatioをpage zoomにおけるCSS pixelとdevice pixelの比として定義する。[CSSOM View §2.2・§4](https://drafts.csswg.org/cssom-view/#dom-window-devicepixelratio) 製品内の文字拡大も別の操作である。viewport縮小、DPR模擬、CSS zoom、pinch、実ブラウザーzoomを同じ検証と呼ばず、実際に取得した寸法・倍率と使用した手段を記録する。
+
+文字のCSS emと画像の字面も同じ量ではない。[Microsoft XAG101のMeasuring text size・Text size・Text scaling](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/101)はbody heightを測り、PC/VRの初期目安を1080p 18px・4K 36pxとする。例えば同じ20 CSS pxでも、DPR1と2ではdevice側相当の高さが異なり、実際の字面はフォントにも依存する。CSSの採用値、DPR、実画像の文字高を結び付け、製品のUI倍率とブラウザーzoomの効果を別に観測する。通常画面の4K値を、距離・視角・光学条件の異なるHMDの快適性の閾値へ転用しない。
 
 高解像度の評価では文字の大きさだけでなく、低いviewport、200%拡大、長いラベル、フォーカスを追うスクロール、終了操作の到達性を確認する。XRの距離と視角に関する判定はさらに別であり、通常画面のCSS pxからVRの読みやすさを保証しない。
 

@@ -31,7 +31,8 @@ export interface CoastXRMovement extends PlanarInput {
 
 export interface CoastControlCallbacks {
   onMovementChange: (movement: CoastMovement) => void;
-  onLockChange: (locked: boolean) => void;
+  /** externalUnlock describes an unrequested transition, not its browser/OS cause. */
+  onLockChange: (locked: boolean, externalUnlock?: boolean) => void;
   onLockError: () => void;
   // Returning true consumes F before the flight toggle.
   onGrabKey?: () => boolean;
@@ -148,6 +149,9 @@ export class CoastControls {
   private previousGamepadJump = false;
   private previousGamepadDive = false;
   private pointerLockRequestPending = false;
+  private pointerLocked = false;
+  private releasingPointerLock = false;
+  private pointerLockFocusLost = false;
   private desktopInputEnabled = true;
   private postureViewOffset = 0;
   private postureViewFrom = 0;
@@ -174,7 +178,8 @@ export class CoastControls {
     document.addEventListener('pointerlockerror', this.handlePointerLockError);
     this.canvas.addEventListener('mousemove', this.handleMouseMove);
     this.canvas.addEventListener('blur', this.handleCanvasBlur);
-    this.callbacks.onLockChange(document.pointerLockElement === this.canvas);
+    this.pointerLocked = document.pointerLockElement === this.canvas;
+    this.callbacks.onLockChange(this.pointerLocked);
   }
 
   get currentMovement(): CoastMovement {
@@ -273,6 +278,9 @@ export class CoastControls {
   releaseInput(): void {
     this.clearInput();
     this.syncGamepadButtons();
+    // An unlock notification is queued; mark intent before its delivery, including
+    // the interval after the browser has cleared pointerLockElement.
+    if (this.pointerLocked) this.releasingPointerLock = true;
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
 
@@ -443,6 +451,8 @@ export class CoastControls {
 
     if (this.isControlKey(event.code)) {
       event.preventDefault();
+      // A released/menu-held key must start a fresh press after input resumes.
+      if (event.repeat && !this.keys.has(event.code)) return;
       if (event.code === jumpInput.key && !event.repeat && !this.keys.has(jumpInput.key) && !this.flying) {
         this.jumpQueued = true;
       }
@@ -474,9 +484,13 @@ export class CoastControls {
 
   private readonly handlePointerLockChange = (): void => {
     const locked = document.pointerLockElement === this.canvas;
+    const externalUnlock = this.pointerLocked && !locked && !this.releasingPointerLock && !this.pointerLockFocusLost;
+    this.pointerLocked = locked;
+    this.releasingPointerLock = false;
+    if (locked) this.pointerLockFocusLost = false;
     this.pointerLockRequestPending = false;
     if (!locked) this.clearInput();
-    this.callbacks.onLockChange(locked);
+    this.callbacks.onLockChange(locked, externalUnlock);
   };
 
   private readonly handlePointerLockError = (): void => {
@@ -484,10 +498,12 @@ export class CoastControls {
   };
 
   private readonly handleWindowBlur = (): void => {
+    if (this.pointerLocked) this.pointerLockFocusLost = true;
     this.clearInput();
   };
 
   private readonly handleFocusChange = (): void => {
+    if (this.pointerLocked && (document.visibilityState === 'hidden' || !document.hasFocus())) this.pointerLockFocusLost = true;
     this.clearInput();
     this.syncGamepadButtons();
   };
