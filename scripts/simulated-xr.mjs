@@ -1,16 +1,34 @@
 export function installSimulatedXR(options = 'base') {
-  const { layerType = 'base', supported = true, profile = 'meta-quest-touch-plus' } = typeof options === 'string'
+  const { layerType = 'base', supported = true, profile = 'meta-quest-touch-plus', eyeWidth = 320, eyeHeight = 480,
+    sources = [{ side: 'left' }, { side: 'right' }], observeUI = true } = typeof options === 'string'
     ? { layerType: options } : options;
+  if (!Number.isSafeInteger(eyeWidth) || !Number.isSafeInteger(eyeHeight) || eyeWidth <= 0 || eyeHeight <= 0) {
+    throw new TypeError('Synthetic eye dimensions must be positive integers');
+  }
   const fixture = {
     supported, checks: 0, requests: 0, ends: 0, xrDraws: 0, desktopDraws: 0, strayDraws: 0, frames: 0, activations: [],
     head: { x: 0, y: 1.65, z: 0, yaw: 0, pitch: 0, roll: 0, tracked: true }, eyePoses: {},
   };
   window.xrFixture = fixture;
+  const inputObservers = new Set(), sourceOrdinals = new WeakMap();
+  let inputSequence = 0, sourceOrdinal = 0;
+  // Synthetic-only event boundary. No real device identity, text or pose is recorded.
+  fixture.observeInput = observer => {
+    inputObservers.add(observer);
+    return () => inputObservers.delete(observer);
+  };
+  function observeInput(source, kind, detail = {}) {
+    if (!inputObservers.size || !source) return;
+    if (!sourceOrdinals.has(source)) sourceOrdinals.set(source, ++sourceOrdinal);
+    const record = Object.freeze({ sequence: ++inputSequence, at: performance.now(), kind,
+      side: source.handedness, sourceOrdinal: sourceOrdinals.get(source), sessionEpoch: fixture.requests, ...detail });
+    for (const observer of inputObservers) observer(record);
+  }
   let xrContext;
   let xrColorTexture;
   let stereoCapture;
   const safeCaptureViews = new Set(['home', 'preferences.display', 'preferences.controls',
-    'environment.overview', 'environment.sound', 'environment.lighting', 'equipment.rooms', 'equipment.devices',
+    'preferences.xr', 'environment.overview', 'environment.sound', 'environment.lighting', 'equipment.rooms', 'equipment.devices',
     'device:lighting-LD:remote', 'device:lighting-LD:local']);
   // Explicit test-only readback, never part of the input/latency path. Sensitive
   // views are not eligible even when a caller mistakenly requests a capture.
@@ -20,7 +38,8 @@ export function installSimulatedXR(options = 'base') {
     if (stereoCapture) return Promise.reject(new Error('XR capture is already pending'));
     return new Promise((resolve, reject) => {
       stereoCapture = { resolve, reject, viewId: ui.viewId, viewRevision: ui.viewRevision,
-        worldRevision: ui.worldRevision, textureVersion: ui.textureVersion, eyes: [] };
+        worldRevision: ui.worldRevision, textureVersion: ui.textureVersion,
+        presentationEpoch: ui.handheld?.presentationEpoch, inputEpoch: ui.handheld?.inputEpoch, eyes: [] };
     });
   };
   function captureDraw(observation) {
@@ -30,14 +49,24 @@ export function installSimulatedXR(options = 'base') {
       || observation.worldRevision !== request.worldRevision || !safeCaptureViews.has(observation.viewId)) {
       stereoCapture = undefined; request.reject(new Error('XR capture view changed')); return;
     }
+    if (request.presentationEpoch !== undefined && (observation.handheld?.presentationEpoch !== request.presentationEpoch
+      || observation.handheld?.inputEpoch !== request.inputEpoch)) {
+      stereoCapture = undefined; request.reject(new Error('XR capture presentation changed')); return;
+    }
     if (observation.textureVersion < request.textureVersion || observation.uploadedVersion < request.textureVersion) return;
     const context = xrContext;
     const viewport = Array.from(context.getParameter(context.VIEWPORT));
-    const eye = viewport[0] === 0 ? 0 : viewport[0] === 320 ? 1 : -1;
+    const eye = viewport[0] === 0 ? 0 : viewport[0] === eyeWidth ? 1 : -1;
     if (request.frame !== fixture.frames + 1) { request.eyes = []; request.frame = fixture.frames + 1; }
     if (eye < 0 || request.eyes[eye] || !observation.mainEyeDraws?.[eye]) return;
     request.eyes[eye] = { viewport, eye, frame: request.frame, drawCount: observation.mainEyeDraws[eye],
       textureVersion: observation.textureVersion, uploadedVersion: observation.uploadedVersion };
+    if (observation.handheld) {
+      const h = observation.handheld;
+      request.eyes[eye].presentation = { frameId: h.frameId, inputEpoch: h.inputEpoch, presentationEpoch: h.presentationEpoch,
+        fullOpacityEpoch: h.fullOpacityEpoch, fullOpacityEyeEpochs: h.fullOpacityEyeEpochs?.slice(),
+        opacity: h.opacity, hitReady: h.hitReady, panelMatrix: observation.panel.matrix.slice() };
+    }
   }
   function captureFrameEnd() {
     const request = stereoCapture;
@@ -97,7 +126,7 @@ export function installSimulatedXR(options = 'base') {
   const createElement = document.createElement.bind(document);
   document.createElement = (tag, ...args) => {
     const element = createElement(tag, ...args);
-    if (tag.toLowerCase() === 'canvas') {
+    if (observeUI && tag.toLowerCase() === 'canvas') {
       element.setAttribute('data-xr-observe', '');
       element.addEventListener('lumen-xr-menu-observation', event => {
         const observation = event.detail;
@@ -136,7 +165,7 @@ export function installSimulatedXR(options = 'base') {
     return location;
   };
   gl.uniformMatrix4fv = function (location, transpose, matrix, ...rest) {
-    if (inXRFrame && viewMatrices.has(location) && matrix.length === 16) {
+    if (observeUI && inXRFrame && viewMatrices.has(location) && matrix.length === 16) {
       fixture.eyePoses[viewX] = {
         x: -(matrix[0] * matrix[12] + matrix[1] * matrix[13] + matrix[2] * matrix[14]),
         y: -(matrix[4] * matrix[12] + matrix[5] * matrix[13] + matrix[6] * matrix[14]),
@@ -149,6 +178,7 @@ export function installSimulatedXR(options = 'base') {
   };
   const fillText = CanvasRenderingContext2D.prototype.fillText;
   CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+    if (!observeUI) return fillText.call(this, text, x, y, ...rest);
     if (this.canvas.width === 960 && this.canvas.height === 680) {
       if (y === 58 && x === 34) fixture.menuTitle = text;
       if (text.startsWith('›  ')) fixture.selection = text.slice(3);
@@ -159,9 +189,9 @@ export function installSimulatedXR(options = 'base') {
     }
     return fillText.call(this, text, x, y, ...rest);
   };
-  const framebufferWidth = 640;
-  const framebufferHeight = 480;
-  const eyeViewport = ({ eye }) => ({ x: eye === 'left' ? 0 : 320, y: 0, width: 320, height: 480 });
+  const framebufferWidth = eyeWidth * 2;
+  const framebufferHeight = eyeHeight;
+  const eyeViewport = ({ eye }) => ({ x: eye === 'left' ? 0 : eyeWidth, y: 0, width: eyeWidth, height: eyeHeight });
   const Binding = layerType === 'projection' ? class {
     constructor(_session, context) {
       this.context = context;
@@ -203,20 +233,43 @@ export function installSimulatedXR(options = 'base') {
     1.3, 0, 0, 0, 0, 1.73, 0, 0, 0, 0, -1.001, -1, 0, 0, -.2, 0,
   ]);
 
+  function rigidTransform(matrix) {
+    // Preserve the supplied matrix. Standard components are derived from its
+    // Float32 values so consumers see the same pose through either interface.
+    const trace = matrix[0] + matrix[5] + matrix[10];
+    let x, y, z, w;
+    if (trace > 0) {
+      const s = Math.sqrt(trace + 1) * 2;
+      w = s / 4; x = (matrix[6] - matrix[9]) / s; y = (matrix[8] - matrix[2]) / s; z = (matrix[1] - matrix[4]) / s;
+    } else if (matrix[0] > matrix[5] && matrix[0] > matrix[10]) {
+      const s = Math.sqrt(1 + matrix[0] - matrix[5] - matrix[10]) * 2;
+      w = (matrix[6] - matrix[9]) / s; x = s / 4; y = (matrix[4] + matrix[1]) / s; z = (matrix[8] + matrix[2]) / s;
+    } else if (matrix[5] > matrix[10]) {
+      const s = Math.sqrt(1 + matrix[5] - matrix[0] - matrix[10]) * 2;
+      w = (matrix[8] - matrix[2]) / s; x = (matrix[4] + matrix[1]) / s; y = s / 4; z = (matrix[9] + matrix[6]) / s;
+    } else {
+      const s = Math.sqrt(1 + matrix[10] - matrix[0] - matrix[5]) * 2;
+      w = (matrix[1] - matrix[4]) / s; x = (matrix[8] + matrix[2]) / s; y = (matrix[9] + matrix[6]) / s; z = s / 4;
+    }
+    const length = Math.hypot(x, y, z, w);
+    return { matrix, position: { x: matrix[12], y: matrix[13], z: matrix[14], w: 1 },
+      orientation: { x: x / length, y: y / length, z: z / length, w: w / length } };
+  }
+
   function viewPose() {
     const { x, y, z, yaw, pitch, roll } = fixture.head;
     const center = new DOMMatrix().translate(x, y, z)
       .rotate(0, yaw * 180 / Math.PI, 0).rotate(pitch * 180 / Math.PI, 0, 0).rotate(0, 0, roll * 180 / Math.PI);
-    const transform = { matrix: center.toFloat32Array() };
+    const transform = rigidTransform(center.toFloat32Array());
     const views = ['left', 'right'].map((eye, index) => ({
       eye, projectionMatrix,
-      transform: { matrix: center.translate(index === 0 ? -.032 : .032, 0, 0).toFloat32Array() },
+      transform: rigidTransform(center.translate(index === 0 ? -.032 : .032, 0, 0).toFloat32Array()),
     }));
     return { transform, views };
   }
 
   function controllerSpace(handedness) {
-    const position = { x: handedness === 'left' ? -.24 : .24, y: 1.3, z: -.23 };
+    const position = handedness === 'none' ? { x: 0, y: 1.65, z: 0 } : { x: handedness === 'left' ? -.24 : .24, y: 1.3, z: -.23 };
     const orientation = { x: 0, y: 0, z: 0, w: 1 };
     const transform = {
       position, orientation,
@@ -231,19 +284,29 @@ export function installSimulatedXR(options = 'base') {
     return { transform, emulatedPosition: false, tracked: true };
   }
 
-  function controller(handedness) {
-    return {
-      handedness, targetRayMode: 'tracked-pointer', profiles: [profile],
-      gamepad: {
+  function controller(descriptor) {
+    const { side: handedness, kind = 'controller', profile: sourceProfile = profile,
+      grip = kind === 'controller', buttonCount = 7 } = typeof descriptor === 'string' ? { side: descriptor } : descriptor;
+    if (!['left', 'right', 'none'].includes(handedness) || !['controller', 'hand', 'gaze'].includes(kind)
+      || !Number.isSafeInteger(buttonCount) || buttonCount < 0) throw new TypeError('Invalid synthetic XR source');
+    const source = {
+      handedness, targetRayMode: kind === 'gaze' ? 'gaze' : 'tracked-pointer', profiles: [sourceProfile],
+      gamepad: kind === 'controller' ? {
         mapping: 'xr-standard', axes: [0, 0, 0, 0],
-        buttons: Array.from({ length: 7 }, () => ({ pressed: false, value: 0 })),
-      },
-      gripSpace: controllerSpace(handedness), targetRaySpace: controllerSpace(handedness),
+        buttons: Array.from({ length: buttonCount }, () => ({ pressed: false, value: 0 })),
+      } : undefined,
+      gripSpace: grip ? controllerSpace(handedness) : undefined, targetRaySpace: controllerSpace(handedness),
     };
+    if (kind === 'hand') source.hand = new Map(['wrist', 'index-finger-tip', 'thumb-tip'].map(jointName => {
+      const joint = controllerSpace(handedness); joint.jointName = jointName;
+      if (jointName !== 'wrist') { joint.transform.position.y += .1; joint.transform.position.x += jointName === 'thumb-tip' ? -.03 : .03; }
+      return [jointName, joint];
+    }));
+    return source;
   }
 
   class Session extends EventTarget {
-    inputSources = [controller('left'), controller('right')];
+    inputSources = sources.map(controller);
     visibilityState = 'visible';
     async requestReferenceSpace() {
       const reference = new EventTarget();
@@ -255,9 +318,11 @@ export function installSimulatedXR(options = 'base') {
     }
     makeFrame() {
       return { session: this, getViewerPose: () => fixture.head.tracked ? viewPose() : null,
-        getPose: space => space?.tracked === false ? null : space ?? null };
+        getPose: space => space?.tracked === false ? null : space ?? null,
+        getJointPose: space => !space || space.tracked === false ? null : { transform: space.transform, radius: .008 } };
     }
     dispatchInput(type, inputSource) {
+      observeInput(inputSource, type);
       const frame = this.makeFrame();
       if (type.startsWith('squeeze')) {
         frame.getViewerPose = () => { throw new DOMException('', 'InvalidStateError'); };
@@ -292,14 +357,20 @@ export function installSimulatedXR(options = 'base') {
     if (change.button !== undefined) source.gamepad.buttons[change.button] = {
       pressed: change.pressed, value: Number(change.pressed),
     };
+    if (change.button !== undefined) observeInput(source, 'button', { button: change.button, pressed: Boolean(change.pressed) });
+    if (change.axes) observeInput(source, 'axes');
     for (const name of ['gripSpace', 'targetRaySpace']) {
       const pose = change[name];
       if (!pose) continue;
       const space = source[name];
+      if (!space) throw new Error('Synthetic source does not have the requested pose space');
       if (pose.tracked !== undefined) space.tracked = pose.tracked;
+      if (pose.emulatedPosition !== undefined) space.emulatedPosition = pose.emulatedPosition;
       Object.assign(space.transform.position, pose.position);
       Object.assign(space.transform.orientation, pose.orientation);
+      observeInput(source, 'pose', { space: name });
     }
+    if (change.skipRendering !== undefined) source.skipRendering = change.skipRendering;
     if (change.select) {
       const selection = typeof change.select === 'object' ? change.select : { phase: 'click' };
       const selectedSource = session.inputSources.find(input => input.handedness === (selection.side ?? change.side ?? 'right'));
@@ -312,8 +383,8 @@ export function installSimulatedXR(options = 'base') {
     if (change.remove || change.add) {
       const removed = session.inputSources.filter(input => change.remove?.includes(input.handedness));
       session.inputSources = session.inputSources.filter(input => !removed.includes(input));
-      const added = (change.add ?? []).filter(side => !session.inputSources.some(input => input.handedness === side))
-        .map(side => controller(side));
+      const added = (change.add ?? []).filter(value => !session.inputSources.some(input => input.handedness === (typeof value === 'string' ? value : value.side)))
+        .map(controller);
       session.inputSources.push(...added);
       session.dispatchEvent(Object.assign(new Event('inputsourceschange'), { removed, added }));
     }
