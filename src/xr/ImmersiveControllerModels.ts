@@ -51,6 +51,8 @@ export function readControllerResourceProbeRequest(value: unknown): { readonly r
   return { request: item.request, kind: 'resources' };
 }
 const clamp = (value: number, low: number, high: number) => Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : 0;
+// Display-only bodies must not block world picking rays that originate at the controllers.
+const displayOnlyRaycast: Mesh['raycast'] = () => undefined;
 
 /** Mirrors the profile response semantics; thumbstick XY is bounded to its physical circle. */
 export function controllerResponseValue(plan: ControllerVisualResponse, pad: Gamepad | undefined): number | boolean {
@@ -155,6 +157,7 @@ export class ImmersiveControllerModels {
       // Geometry/textures remain source-owned; sharing between material slots is disposed once.
       scene.traverse(object => {
         if (!(object instanceof Mesh)) return;
+        object.raycast = displayOnlyRaycast;
         object.onAfterRender = (renderer, _scene, camera) => {
           if (!this.current(record) || !renderer.xr.isPresenting || !record.group.visible) return;
           const target = renderer.getRenderTarget();
@@ -172,6 +175,7 @@ export class ImmersiveControllerModels {
         record.state = 'failed';
         // A visibly simple wire proxy preserves a pose cue without claiming a device likeness.
         const proxy = new Mesh(new BoxGeometry(.025, .09, .035), new MeshBasicMaterial({ color: 0xbdd5d0, wireframe: true }));
+        proxy.raycast = displayOnlyRaycast;
         const scene = new Group(); scene.add(proxy); record.scene = scene; record.group.add(scene);
       }
     }

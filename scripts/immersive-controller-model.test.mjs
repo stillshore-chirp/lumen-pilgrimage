@@ -2,10 +2,12 @@ import './immersive-test-loader.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3, WebGLRenderTarget } from 'three';
+import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Raycaster, Scene, Vector3, WebGLRenderTarget } from 'three';
 const { validateControllerAssetManifest, validateControllerProfile, resolveControllerAsset } = await import('../src/xr/ImmersiveControllerAssets.ts');
 const { ImmersiveControllerModels, controllerResponseValue, readControllerModelProbeRequest, readControllerResourceProbeRequest } = await import('../src/xr/ImmersiveControllerModels.ts');
 const { ImmersiveModelLighting, controllerEnvironmentIntensity, createControllerStudioData } = await import('../src/xr/ImmersiveModelLighting.ts');
+const { createDesktopGrabOcclusion } = await import('../src/coast/desktopGrabOcclusion.ts');
+const { WorldXRGrab } = await import('../src/coast/WorldXRGrab.ts');
 const base = new URL('../public/xr-controllers/', import.meta.url);
 const raw = JSON.parse(await readFile(new URL('manifest.json', base), 'utf8'));
 const manifest = validateControllerAssetManifest(raw);
@@ -304,6 +306,37 @@ test('none/hand/gaze fetch no model descriptor; failed fetch leaves an explicit 
   await settled(() => f.models.diagnostics()[0].assetState === 'failed'); f.models.update(f.frame, {}, 2, [f.input]);
   assert.equal(f.models.diagnostics()[0].representation, 'primitive-proxy'); assert.equal(f.models.diagnostics()[0].visible, true);
   assert.ok(f.models.status.length); assert.equal(f.models.resourceDiagnostics().retainedModelCache, 0); f.models.dispose();
+});
+
+test('loaded device, generic and failed controller bodies never occlude real world grabs while opaque world walls still block them', async () => {
+  for (const options of [{}, { profiles: ['unverified-profile'] }, { fail: true }]) {
+    const f = await modelFixture(options); f.input.gamepad.mapping = 'xr-standard';
+    f.models.update(f.frame, {}, 1, [f.input]); await (options.fail ? f.assetFetch.promise : f.parsed.promise);
+    await settled(() => f.models.diagnostics()[0].assetState === (options.fail ? 'failed' : 'ready'));
+    f.models.update(f.frame, {}, 2, [f.input]);
+    const scene = new Scene(); scene.add(f.rig); scene.updateMatrixWorld(true);
+    const controller = f.rig.children[0].children[0].children.find(item => item.isMesh);
+    const material = controller.material, geometry = controller.geometry, displayRaycast = controller.raycast;
+    const center = controller.getWorldPosition(new Vector3()), origin = center.clone().add(new Vector3(0, 0, .2));
+    const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+    const object = new Mesh(new BoxGeometry(.1, .1, .1), new MeshStandardMaterial()); object.position.copy(center).z -= .8; scene.add(object);
+    const target = { label: 'test', object, reach: 2, xrGripAnchor: new Vector3(), floorHeight: () => 0,
+      available: () => true, hitDistance: candidate => candidate.intersectObject(object)[0]?.distance };
+    const occluded = createDesktopGrabOcclusion(scene), aim = new Matrix4().makeTranslation(origin.x, origin.y, origin.z).premultiply(f.rig.matrixWorld.clone().invert());
+    const frame = { session: f.frame.session, getPose: space => ({ transform: { matrix: space === f.input.targetRaySpace ? aim.toArray() : f.grip.toArray(),
+      position: new Vector3().setFromMatrixPosition(f.grip) } }) };
+    const grabs = () => {
+      object.position.copy(center).z -= .8; scene.updateMatrixWorld(true);
+      const grab = new WorldXRGrab(f.rig); grab.bind([target], occluded); grab.start({ inputSource: f.input, frame }, {});
+      const held = grab.isGrabbing; grab.reset(); return held;
+    };
+    controller.raycast = Mesh.prototype.raycast; assert.equal(grabs(), false, 'the opaque decoded-scene fixture reproduces the obstruction with actual Three raycasts');
+    controller.raycast = displayRaycast; assert.equal(grabs(), true, 'only the display raycast is excluded');
+    const wall = new Mesh(new BoxGeometry(.2, .2, .03), new MeshStandardMaterial()); wall.position.copy(center).z -= .4; scene.add(wall);
+    assert.equal(grabs(), false, 'opaque world geometry still blocks the target');
+    assert.equal(controller.visible, true); assert.equal(controller.material, material); assert.equal(controller.geometry, geometry);
+    f.models.dispose(); object.geometry.dispose(); object.material.dispose(); wall.geometry.dispose(); wall.material.dispose();
+  }
 });
 
 test('only the admitted raw controller pair owns models; duplicate and removed admissions never load or keep a body', async () => {
