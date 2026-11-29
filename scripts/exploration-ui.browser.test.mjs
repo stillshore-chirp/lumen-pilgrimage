@@ -1101,7 +1101,7 @@ test('a single held native cinema navigation click stays on its target through c
   for (const condition of observation.conditions) {
     const chunk = /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/;
     const release = Promise.withResolvers();
-    let page, errors, navHandle, dialogHandle, prepareHandle, focusedHandle, point, pointerDown = false;
+    let page, ownedContext, errors, navHandle, dialogHandle, prepareHandle, focusedHandle, point, pointerDown = false;
     condition.requested = 0; condition.cleanup = { releaseRequested: false, routeRemoved: false, contextClosed: false };
     const route = async request => {
       ++condition.requested;
@@ -1130,6 +1130,12 @@ test('a single held native cinema navigation click stays on its target through c
           preparationMinBlockSize: prepareRow ? getComputedStyle(prepareRow).minBlockSize : null,
           mediaPresent: [...document.querySelectorAll('video')].some(video => Boolean(video.srcObject || video.currentSrc || video.getAttribute('src'))),
           viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+          startup: { documentReadyState: document.readyState, world: new URL(location.href).searchParams.get('world'),
+            time: new URL(location.href).searchParams.get('time'), entryAttached: Boolean(document.querySelector('[data-ui-entry]')),
+            entryHasLayoutBox: Boolean(document.querySelector('[data-ui-entry]')?.getClientRects().length),
+            canvasAttached: Boolean(document.querySelector('canvas.coast-view')),
+            drawingBuffer: [document.querySelector('canvas.coast-view')?.width ?? null, document.querySelector('canvas.coast-view')?.height ?? null],
+            loadingOrErrorPresent: Boolean(document.querySelector('.coast-error')) },
           bodyScrollTop: document.querySelector('.exploration-workspace-body')?.scrollTop,
           inputEvents: window.coldDOMInputs?.map(row => ({ ...row })) ?? [] };
       }, { phase, nav: navHandle ?? null, dialog: dialogHandle ?? null, prepareRow: prepareHandle ?? null,
@@ -1137,8 +1143,27 @@ test('a single held native cinema navigation click stays on its target through c
       condition.phase = phase; condition.snapshots.push(row); await persist(); return row;
     }
     try {
-      // deviceScaleFactor forces a fresh owned context for each condition, without changing browser zoom.
-      ({ page, errors } = await newPage(t, { world: 'cinema', viewport: condition.viewport, deviceScaleFactor: 1 }));
+      // Own the page before readiness checks so early acquisition failures are observable in finally.
+      // This DOM-only cinema case does not depend on the coast cameraPosition/viewMatrix probe.
+      ownedContext = await context.browser().newContext({ viewport: condition.viewport, deviceScaleFactor: 1 });
+      page = await ownedContext.newPage(); errors = [];
+      page.setDefaultTimeout(15_000);
+      page.on('pageerror', () => errors.push('page error'));
+      await page.bringToFront(); condition.phase = 'context-owned'; await persist();
+      await page.goto(`${origin}/?world=cinema&time=night`, { waitUntil: 'commit' });
+      condition.phase = 'document-committed'; await persist();
+      await page.locator('[data-ui-entry]').waitFor({ timeout: 45_000 });
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('canvas.coast-view');
+        return document.readyState !== 'loading' && canvas?.width > 0 && canvas.height > 0;
+      }, undefined, { timeout: 45_000 });
+      const scripts = await page.locator('script[src]').evaluateAll(nodes => nodes.map(node => new URL(node.src).pathname));
+      assert.ok(scripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
+      assert.ok(scripts.every(path => !path.includes('@vite/client')), 'Do not substitute development modules');
+      assert.equal(new URL(page.url()).searchParams.get('world'), 'cinema');
+      await openHome(page);
+      await workspace(page).locator('[data-ui-context] .exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
+      await snapshot('cinema-home-ready');
       await page.route(chunk, route, { times: 1 });
       const requested = page.waitForRequest(request => /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/.test(request.url()), { timeout: 15_000 });
       requested.catch(() => {}); // Awaited below; finally releases the request if an earlier setup step fails.
@@ -1212,7 +1237,7 @@ test('a single held native cinema navigation click stays on its target through c
       } finally {
         try { await Promise.all([navHandle?.dispose(), dialogHandle?.dispose(), prepareHandle?.dispose(), focusedHandle?.dispose()]); }
         finally {
-          try { if (page) { await page.context().close(); condition.cleanup.contextClosed = true; } }
+          try { if (ownedContext) { await ownedContext.close(); condition.cleanup.contextClosed = true; } }
           finally { await persist(); }
         }
       }
