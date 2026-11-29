@@ -72,11 +72,11 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "8ee2bef0627980cfd4a7d105ef4a4bc082d480de8bc4f1d275adb52f0d6ec15e"
+      "sha256": "4ed82ef1ae315314accfd56dc5deea8c514000904e8f1b3ce87c060748a62dbe"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "c98f134e57c5808aefd8b09bf3e1ac7668c74d9b26b5f1106b607242cf61e920"
+      "sha256": "b551da4e7404fa40a91fd16073f151b44d11aa0c031ce7ece6d1df5659bd0681"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -458,11 +458,11 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "8ee2bef0627980cfd4a7d105ef4a4bc082d480de8bc4f1d275adb52f0d6ec15e"
+      "sha256": "4ed82ef1ae315314accfd56dc5deea8c514000904e8f1b3ce87c060748a62dbe"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "c98f134e57c5808aefd8b09bf3e1ac7668c74d9b26b5f1106b607242cf61e920"
+      "sha256": "b551da4e7404fa40a91fd16073f151b44d11aa0c031ce7ece6d1df5659bd0681"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",

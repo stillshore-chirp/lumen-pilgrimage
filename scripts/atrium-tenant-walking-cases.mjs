@@ -345,24 +345,36 @@ test('a real floating underside distinguishes crouching, safe posture change and
   const browser = controlsBrowser(), camera = new PerspectiveCamera();
   const controls = new CoastControls(camera, browser.canvas, { onMovementChange() {}, onLockChange() {}, onLockError() {} }, createAtriumNavigation(physical));
   const key = (type, code) => browser.window.dispatch(type, { target: browser.canvas, code });
+  const view = new PerspectiveCamera();
+  const tick = () => {
+    // Match the App's body update followed by its independent presentation clock and viewer copy.
+    controls.update(1 / 60);
+    controls.updateDesktopView(1 / 60);
+    controls.copyDesktopView(view);
+  };
   try {
     controls.relocate({ x: -13, z: -4, yaw: Math.PI, pitch: 0 });
     key('keydown', 'KeyW');
-    for (let i = 0; i < 35; i++) controls.update(1 / 60);
+    for (let i = 0; i < 35; i++) tick();
     key('keyup', 'KeyW');
     assert.ok(camera.position.z < -3.59, 'standing body stops at the real elevated underside');
-    key('keydown', 'KeyC'); controls.update(1 / 60); key('keyup', 'KeyC');
+    key('keydown', 'KeyC'); tick(); key('keyup', 'KeyC');
     close(controls.eyeHeight, 1.15, 'current posture really is crouched');
+    const waitingZ = camera.position.z;
+    assert.ok(view.position.y > 1.525 - .25, 'the descending visual head still needs clearance');
     key('keydown', 'KeyW');
-    for (let i = 0; i < 16; i++) controls.update(1 / 60);
+    for (let i = 0; i < 16; i++) {
+      tick();
+      if (i === 0) close(camera.position.z, waitingZ, 'forward movement waits for the descending visual head');
+    }
     key('keyup', 'KeyW');
     assert.ok(camera.position.z > -3.30 && camera.position.z < -2.70, `crouching passes beneath the same real underside: z=${camera.position.z}, y=${camera.position.y}`);
-    key('keydown', 'KeyC'); controls.update(1 / 60); key('keyup', 'KeyC');
+    key('keydown', 'KeyC'); tick(); key('keyup', 'KeyC');
     close(controls.eyeHeight, 1.15, 'a blocked stand-up request preserves crouching and floor contact');
     close(camera.position.y, 1.15, 'blocked posture change cannot move feet below FL0');
-    key('keydown', 'Space'); controls.update(1 / 60); key('keyup', 'Space');
+    key('keydown', 'Space'); tick(); key('keyup', 'Space');
     let highest = camera.position.y;
-    for (let i = 0; i < 60; i++) { controls.update(1 / 60); highest = Math.max(highest, camera.position.y); }
+    for (let i = 0; i < 60; i++) { tick(); highest = Math.max(highest, camera.position.y); }
     assert.ok(highest <= 1.525 - .25 + 1e-6, 'jumping below cannot pass upward through the floating solid');
     close(camera.position.y, 1.15, 'the crouching body returns to FL0');
   } finally { controls.dispose(); browser.restore(); }
