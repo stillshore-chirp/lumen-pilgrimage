@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Group, PerspectiveCamera, Scene } from 'three';
+import { collectRuntimeSnapshots, currentFeatureIds, mergeSnapshots, validateMigration } from './exploration-catalog.mjs';
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -28,6 +29,9 @@ const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { CoastControls } = await import('../src/coast/CoastControls.ts');
 const { CoastXR } = await import('../src/coast/CoastXR.ts');
 const { projectImmersiveView } = await import('../src/xr/ImmersiveProjection.ts');
+const { ImmersivePreferences } = await import('../src/xr/ImmersivePreferences.ts');
+const { ImmersiveControls } = await import('../src/xr/ImmersiveControls.ts');
+const { ImmersiveMenuAnchor } = await import('../src/xr/ImmersiveMenuAnchor.ts');
 hooks.deregister();
 
 function fixture(semantics = { kind: 'action' }) {
@@ -94,7 +98,7 @@ test('choice availability and missing gesture return their current recovery reas
   assert.equal(action.runs, 0);
 });
 
-test('production catalog registers navigation, destinations and media without reading state or private UI fields', t => {
+test('production catalog preserves the legacy bindings and separates additional XR settings without reading state or private UI fields', async t => {
   let reads = 0;
   const forbidden = () => { ++reads; throw new Error('Live state must not be read by catalog registration'); };
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -107,7 +111,7 @@ test('production catalog registers navigation, destinations and media without re
     fieldOfView: forbidden, setFieldOfView: forbidden, canFly: forbidden, flying: forbidden, toggleFlight: forbidden,
     posture: forbidden, postureAvailability: forbidden, setPosture: forbidden, travel: forbidden, lastPlace: forbidden,
     monitor: forbidden, monitorLoading: forbidden, monitorFailed: forbidden, reloadMonitor: forbidden,
-    immersive: forbidden, xrState: forbidden, toggleXR: forbidden, status: forbidden,
+    immersive: forbidden, xrInteraction: domain, xrState: forbidden, toggleXR: forbidden, status: forbidden,
   };
   for (const world of EXPLORATION_WORLDS) {
     const result = createExplorationOperationCatalog({ ...context, worldId: world.id,
@@ -122,12 +126,33 @@ test('production catalog registers navigation, destinations and media without re
     for (const id of ['nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
     assert.deepEqual(byId.get('settings.uiScale').options.map(option => option.value), ['100', '125', '150', '200']);
     assert.deepEqual(byId.get('exploration.posture').options.map(option => option.value), ['standing', 'crouch']);
+    assert.deepEqual(byId.get('xr.menu.hand').options.map(option => option.value), ['left', 'right']);
+    assert.deepEqual(byId.get('xr.menu.motion').options.map(option => option.value), ['system', 'reduced']);
+    assert.equal(byId.get('xr.input.guide').kind, 'output'); assert.equal(byId.get('xr.input.guide').invokes, false);
+    for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide']) {
+      assert.deepEqual(byId.get(id).routes, [{ kind: 'preferences', page: 'xr' }]);
+      assert.deepEqual(byId.get(id).featureBindings, []);
+    }
     assert.equal(byId.get('monitor.connect.code').sensitive, true);
     assert.equal(byId.get('monitor.connection.verification').invokes, false);
     assert.ok(byId.get('monitor.connect.local').routes.some(route => route.kind === 'browser-preparation' && route.task === 'capture'));
     assert.ok(byId.get('monitor.display.target').routes.some(route => route.kind === 'watch' && route.page === 'display'));
     JSON.stringify(result);
   }
+  const legacyIds = currentFeatureIds(JSON.parse(readFileSync(new URL('../docs/interaction-catalog.json', import.meta.url), 'utf8')));
+  assert.equal(legacyIds.length, 315, 'Additional commands must not expand the historical migration baseline');
+  const runtime = await collectRuntimeSnapshots(), merged = mergeSnapshots(runtime.snapshots);
+  assert.deepEqual(merged.issues, []);
+  const migration = validateMigration(merged, legacyIds);
+  assert.equal(migration.result, 'matched'); assert.equal(migration.covered, 315);
+  assert.deepEqual(migration.missing, []); assert.deepEqual(migration.orphans, []); assert.deepEqual(migration.duplicates, []);
+  for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide']) {
+    assert.ok(migration.additionalOperations.includes(id));
+    assert.equal(merged.operations.find(operation => operation.id === id).classification, 'additional');
+    assert.equal(legacyIds.includes(id), false);
+  }
+  assert.deepEqual(merged.operations.find(operation => operation.id === 'xr.session.entry').featureBindings,
+    [{ featureId: 'xr.session.entry' }, { featureId: 'monitor.xr.entry' }]);
   assert.equal(reads, 0);
 });
 
@@ -475,8 +500,9 @@ function sceneFocusFixture(t) {
   });
   const app = Object.assign(Object.create(CoastApp.prototype), { uiHost: host, monitor: undefined, seatTransition: undefined, loadingTravel: false });
   const xr = Object.assign(Object.create(CoastXR.prototype), { worldGrab: { bind() {}, release() {} },
-    input: { pauseMovement() {} }, rig: new Group(), camera: new PerspectiveCamera(), menu: undefined,
-    active: null, scenePresses: new Map() });
+    input: new ImmersiveControls(), menuAnchor: new ImmersiveMenuAnchor(), models: { hide() {} },
+    rig: new Group(), camera: new PerspectiveCamera(), menu: undefined,
+    active: null, scenePresses: new Set(), poseEpoch: 0 });
   return { window, document, body, canvas, entry, input, camera, controls, host, app, xr, dialog, editBar,
     bind: () => xr.bind({ scene: new Scene(), camera, controls, ui: host }),
     key: (code, target = document.activeElement) => window.dispatch('keydown', { code, target }),
@@ -689,6 +715,102 @@ function hostDOMFixture(t) {
   return { document, descendants, ButtonPort };
 }
 
+function interactionSettingsFixture(t) {
+  const preferences = new ImmersivePreferences({ storage: null, mediaQuery: null });
+  t.after(() => preferences.dispose());
+  let runtime = { menuHand: 'left', pointHand: 'right', inputMode: 'configured-controller',
+    effectivePointHand: 'right', anchor: 'hand', rearming: false, guide: '左手でメニューと移動。\n右手で選択と旋回。', availability: { enabled: true } };
+  let runtimeReads = 0, handSets = 0, motionSets = 0;
+  const port = {
+    readInteractionPreferences: () => preferences.read(),
+    readInteractionRuntime() { ++runtimeReads; return runtime; },
+    setMenuHand(hand) {
+      ++handSets; preferences.setMenuHand(hand);
+      runtime = { ...runtime, menuHand: hand, pointHand: hand === 'left' ? 'right' : 'left', rearming: true,
+        availability: { enabled: false, reason: { code: 'xr.input-rearming', message: 'ボタンを離し、スティックを中央に戻してください。' } } };
+    },
+    setMenuMotion(motion) { ++motionSets; preferences.setMenuMotion(motion); },
+  };
+  return { port, preferences, get runtime() { return runtime; }, set runtime(value) { runtime = value; },
+    get runtimeReads() { return runtimeReads; }, get handSets() { return handSets; }, get motionSets() { return motionSets; } };
+}
+
+test('the actual VR settings keep first-four priority, synchronous choices and focus without changing the task or media', t => {
+  const { document } = hostDOMFixture(t), settings = interactionSettingsFixture(t);
+  let sessionStarts = 0, mediaReads = 0, mediaChanges = 0;
+  const resources = { connection: {}, stream: {}, track: {}, audioContext: {} };
+  const monitor = { resources, read() { ++mediaReads; assert.fail('VR preferences do not inspect media state'); },
+    disconnect() { ++mediaChanges; }, setPlacementMode() { ++mediaChanges; } };
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => monitor,
+    status: () => '', xrInteraction: settings.port,
+    xrState: () => ({ label: 'VRを終了', availability: { enabled: true }, status: 'VRで探索しています。', busy: false }),
+    toggleXR() { ++sessionStarts; return Promise.resolve(); },
+  }, { restoreUiScale: false });
+  const host = new ExplorationUIHost({ canvas: {}, buildView: (route, owner) => views.build(route, owner),
+    beforeOpen() {}, beforeClose() {}, isEditing: () => false, isImmersive: () => false,
+    worldLabel: () => '海岸', movementLabel: () => '歩行', summary: () => '共有を視聴中',
+    appliedQuality: () => 'light', pendingQuality: () => undefined, lockView() {}, prepareBrowser() {},
+  });
+  t.after(() => host.dispose()); document.body.append(host.element);
+  host.openHome(); host.push({ kind: 'preferences', page: 'xr' });
+  const model = host.readView(), hand = host.controls.get('xr.menu.hand').native;
+  assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['操作', '表示・操作', 'VR']);
+  assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry',
+    'nav.preferences.display', 'nav.preferences.controls', 'nav.preferences.xr']);
+  assert.equal(model.canGoBack, true); assert.equal(hand.value, 'left'); hand.focus();
+  const invoke = (id, value, fields = {}) => {
+    const current = host.readView();
+    return host.invoke(id, value, { commandId: id, source: 'dom', gesture: 'trusted-dom', at: 1,
+      viewId: current.id, viewRevision: current.revision, worldRevision: current.worldRevision, ...fields });
+  };
+  assert.equal(invoke('xr.menu.hand', 'right').kind, 'invoked');
+  assert.equal(settings.handSets, 1); assert.equal(settings.preferences.read().menuHand, 'right');
+  assert.equal(host.readView().id, model.id); assert.equal(host.revision, model.revision);
+  assert.equal(document.activeElement, hand); assert.equal(hand.value, 'right'); assert.equal(hand.disabled, false);
+  assert.equal(host.dialog.open, true); assert.equal(host.controls.get('xr.menu.motion').native.disabled, false);
+  const guide = views.registry.get('xr.input.guide').read();
+  assert.equal(guide.busy, true); assert.equal(guide.availability, settings.runtime.availability);
+  assert.equal(guide.availability.reason.code, 'xr.input-rearming');
+  assert.equal(invoke('xr.menu.hand', 'unknown').reason.code, 'ui.invalid-choice'); assert.equal(settings.handSets, 1);
+  assert.equal(invoke('xr.menu.motion', 'reduced', { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(settings.preferences.read().menuMotion, 'reduced'); assert.equal(settings.preferences.reducedMotion, true);
+  assert.equal(settings.motionSets, 1); assert.equal(host.readView().id, model.id);
+  assert.equal(invoke('xr.menu.hand', 'left', { viewRevision: -1 }).reason.code, 'ui.stale-invocation');
+  assert.equal(settings.preferences.read().menuHand, 'right');
+  assert.equal(invoke('xr.input.guide').reason.code, 'ui.not-actionable');
+  assert.equal(sessionStarts, 0); assert.equal(mediaReads, 0); assert.equal(mediaChanges, 0); assert.equal(monitor.resources, resources);
+  host.back(); assert.equal(host.readView().id, 'home'); host.close(); assert.equal(host.active, false);
+  host.open({ kind: 'preferences', page: 'xr' });
+  assert.equal(host.controls.get('xr.menu.hand').native.value, 'right');
+  assert.equal(host.controls.get('xr.menu.motion').native.value, 'reduced');
+});
+
+test('the input guide projects one current XR snapshot and preserves each source reason without synthesizing capability', t => {
+  const settings = interactionSettingsFixture(t);
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], xrInteraction: settings.port }, { restoreUiScale: false });
+  const guide = views.registry.get('xr.input.guide'), hand = views.registry.get('xr.menu.hand');
+  const cases = [
+    { inputMode: 'configured-controller', effectivePointHand: 'right', anchor: 'hand', rearming: false, availability: { enabled: true } },
+    { inputMode: 'configured-controller', effectivePointHand: 'left', anchor: 'hand', rearming: true,
+      availability: { enabled: false, reason: { code: 'xr.rearming', message: '操作を離してから続けてください。' } } },
+    { inputMode: 'single-controller-fallback', effectivePointHand: 'left', anchor: 'viewer-fallback', rearming: false,
+      availability: { enabled: false, reason: { code: 'xr.temporary-pointer', message: '片手でメニューを操作しています。' } } },
+    { inputMode: 'hand', effectivePointHand: 'right', anchor: 'viewer-fallback', rearming: false, availability: { enabled: true } },
+    { inputMode: 'gaze', effectivePointHand: undefined, anchor: 'viewer-fallback', rearming: false, availability: { enabled: true } },
+    { inputMode: 'unavailable', effectivePointHand: undefined, anchor: 'hidden', rearming: false,
+      availability: { enabled: false, reason: { code: 'xr.no-select', message: '選択に使える入力がありません。', recoveryCommandId: 'nav.preferences.xr' } } },
+  ];
+  for (const [index, state] of cases.entries()) {
+    settings.runtime = { ...settings.runtime, ...state, guide: `入力方法${index + 1}\n保存した左右の設定は変わりません。` };
+    const reads = settings.runtimeReads, snapshot = guide.read();
+    assert.equal(settings.runtimeReads - reads, 1);
+    assert.equal(snapshot.value, settings.runtime.guide); assert.equal(snapshot.availability, state.availability);
+    assert.equal(snapshot.busy, state.rearming); assert.equal(guide.invoke, undefined);
+    assert.equal(hand.read().availability.enabled, true, 'Input loss must not prevent selecting a preferred hand');
+    assert.equal(hand.read().value, 'left', 'Temporary input capability cannot silently overwrite the saved preference');
+  }
+});
+
 test('the actual VR control owns one polite message region, preserves descriptions and does not mutate repeated messages', t => {
   const { descendants, ButtonPort } = hostDOMFixture(t);
   let current, reads = 0;
@@ -793,6 +915,7 @@ function residenceUIFixture(t) {
   const sectionLocation = { roomId: 'LD', markers: Array.from({ length: 6 }, (_, index) => [index, index, index, index]) };
   const westLocation = { roomId: 'LD', markers: [[15.36, 4.72, 15.36, 4.72]] };
   const views = new ExplorationViews({ worldId: 'residence', world: {}, sound: {}, monitor: () => undefined,
+    xrInteraction: interactionSettingsFixture(t).port,
     xrState: () => ({ label: 'VRを開始', availability: { enabled: true }, busy: false, status: '' }), toggleXR: () => Promise.resolve(),
     monitorLoading: () => false, monitorFailed: () => false, reloadMonitor() {},
     sections: [{ id: 'lighting-LD', title: 'リビング・ダイニング', category: 'lighting', location: sectionLocation, controls: [

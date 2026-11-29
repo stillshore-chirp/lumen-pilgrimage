@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -299,6 +300,7 @@ test('ordinary walking and simulated XR stop in front of the closed garden glass
     assert.equal(xrShadow.shadows.length, initialShadow.shadows.length,
       'XR left and right eyes reuse the desktop shadow map without new shadow draws');
     await capture(page, 'facility-garden-simulated-xr-boundary');
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await page.waitForFunction(() => window.xrFixture.ends === 1);
     await settleStaticShadow(page);

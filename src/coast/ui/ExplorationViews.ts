@@ -16,6 +16,7 @@ import type { createLakeKotoTransport } from '../lakeKotoTransport';
 import type { WorldLightingControl } from '../WorldLightingControl';
 import { createMonitorCommands, monitorOperationDescriptors } from '../../monitor/monitorCommands';
 import type { MonitorView } from '../../monitor/monitorView';
+import type { XRInteractionSettingsPort } from '../../xr/ImmersivePreferences';
 import { ExplorationRegistry } from './ExplorationRegistry';
 import type { ExplorationUIHost, UIExtension } from './ExplorationUIHost';
 import type {
@@ -83,6 +84,8 @@ export interface ExplorationViewContext {
   monitorFailed(): boolean;
   reloadMonitor(): void;
   immersive(): boolean;
+  readonly xrInteraction: Pick<XRInteractionSettingsPort,
+    'readInteractionPreferences' | 'readInteractionRuntime' | 'setMenuHand' | 'setMenuMotion'>;
   xrState(): { readonly label: string; readonly availability: UIAvailability; readonly status: string; readonly busy: boolean };
   toggleXR(): Promise<void>;
   status(): string;
@@ -157,8 +160,11 @@ export class ExplorationViews {
     } else if (route.kind === 'preferences') {
       title = '表示・操作'; id = `preferences.${route.page}`; breadcrumb.push(title);
       const navigation = select(preferencePages.map(page => `nav.preferences.${page}`));
-      controls = [...navigation, ...select(route.page === 'display' ? ['settings.quality', 'settings.fov', 'settings.fov.reset', 'settings.uiScale']
-        : route.page === 'xr' ? ['xr.session.entry'] : ['exploration.flight', 'exploration.posture', 'help.exploration'])];
+      if (route.page === 'xr') {
+        title = 'VR'; breadcrumb.push(title);
+        controls = [...select(['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry']), ...navigation];
+      } else controls = [...navigation, ...select(route.page === 'display' ? ['settings.quality', 'settings.fov', 'settings.fov.reset', 'settings.uiScale']
+        : ['exploration.flight', 'exploration.posture', 'help.exploration'])];
     } else if (route.kind === 'watch' || route.kind === 'browser-preparation') {
       title = '映像を見る'; breadcrumb.push(title);
       const page = route.kind === 'watch' ? route.page : route.task === 'screening-files' ? 'screening' : 'source';
@@ -384,11 +390,28 @@ export class ExplorationViews {
     this.register(posture, [{ kind: 'preferences', page: 'controls' }], undefined, 'choice',
       [{ value: 'standing', label: '標準の視点' }, { value: 'crouch', label: '低い視点' }]);
     this.output('help.exploration', '操作方法', () => 'W A S D 移動 · マウス 視点 · Esc 操作へ · Space ジャンプ · C 低い視点/水中下降 · F 掴む/置く（対象がなければ飛行） · E 近くの設備 · T 移動先。ゲームパッド: 左/右スティック、A ジャンプ、B 水中下降、Y 飛行。', [{ kind: 'preferences', page: 'controls' }]);
+    const xrRoute: UIRoute = { kind: 'preferences', page: 'xr' };
+    this.choice('xr.menu.hand', 'メニューと移動に使う手', [
+      { value: 'left', label: '左手（選択・旋回は右手）' }, { value: 'right', label: '右手（選択・旋回は左手）' },
+    ], () => c.xrInteraction.readInteractionPreferences().menuHand, value => {
+      if (value !== 'left' && value !== 'right') return;
+      c.xrInteraction.setMenuHand(value); this.host.refresh();
+    }, [xrRoute], () => available, undefined, []);
+    this.choice('xr.menu.motion', 'メニューの出現演出', [
+      { value: 'system', label: '端末設定に合わせる' }, { value: 'reduced', label: '演出を省く' },
+    ], () => c.xrInteraction.readInteractionPreferences().menuMotion, value => {
+      if (value !== 'system' && value !== 'reduced') return;
+      c.xrInteraction.setMenuMotion(value); this.host.refresh();
+    }, [xrRoute], () => available, () => ({ status: '演出を省いても、手元への追従と選択の反応は保ちます。' }), []);
+    this.register({ id: 'xr.input.guide', activation: 'none', semantics: { kind: 'output' }, read: () => {
+      const runtime = c.xrInteraction.readInteractionRuntime();
+      return { label: 'いまの操作方法', value: runtime.guide, availability: runtime.availability, busy: runtime.rearming };
+    } }, [xrRoute], []);
     this.action('xr.session.entry', 'VRを開始', () => c.toggleXR(), () => {
       const state = c.xrState();
       return { label: state.label, availability: state.availability, busy: state.busy,
         status: !state.availability.enabled && state.status === state.availability.reason.message ? undefined : state.status };
-    }, [{ kind: 'preferences', page: 'xr' }], ['xr.session.entry', 'monitor.xr.entry'], 'transient-user');
+    }, [xrRoute], ['xr.session.entry', 'monitor.xr.entry'], 'transient-user');
   }
 
   private defineResidence(): void {

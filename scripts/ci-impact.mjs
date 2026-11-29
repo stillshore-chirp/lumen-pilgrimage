@@ -12,7 +12,7 @@ const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
   coast: ['coast-controls', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
-    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input'],
+    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
     'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion', 'residence-control-catalog'],
@@ -104,6 +104,37 @@ const softwareNoticeInputs = new Set([
   'public/licenses/three-0.184.0-LICENSE.txt',
   'public/licenses/three-0.184.0.json',
 ]);
+const controllerManifestPath = 'public/xr-controllers/manifest.json';
+const controllerIntakeTool = 'scripts/prepare-xr-controller-assets.py';
+
+// GLB paths are selected from a local manifest, not ordinary JS imports. Keep
+// current and old declarations so removing a profile retains its old consumers.
+function controllerAssetEdges(text, files) {
+  const manifest = JSON.parse(text);
+  if (!Array.isArray(manifest.profiles)) throw new Error('Controller profile declarations are missing');
+  const edges = new Map();
+  const addPath = (path, suffix) => {
+    if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\')
+      || path.split('/').some(part => part === '..' || part === '' || part === '.') || !path.endsWith(suffix)) {
+      throw new Error('Controller asset path cannot be classified');
+    }
+    const asset = `public/xr-controllers/${path}`;
+    if (!files.has(asset)) throw new Error('Declared controller asset is missing');
+    edges.set(asset, true);
+  };
+  for (const profile of manifest.profiles) {
+    if (!profile || typeof profile !== 'object' || !profile.layouts || typeof profile.layouts !== 'object') {
+      throw new Error('Controller layouts cannot be classified');
+    }
+    addPath(profile.profilePath, '.json');
+    for (const side of ['left', 'right']) {
+      const layout = profile.layouts[side];
+      if (!layout) continue;
+      addPath(layout.assetPath, '.glb');
+    }
+  }
+  return edges;
+}
 
 function owner(path) {
   if (/^src\/coast\/world\/lake\/(?:koto|lakeKoto)/.test(path) || path === 'src/coast/lakeKotoTransport.ts') return 'koto';
@@ -214,7 +245,7 @@ async function previousSnapshot(root, base) {
   });
   const files = new Set(inventory.map(entry => entry.path));
   const blobs = inventory.filter(entry => entry.type === 'blob' && (/^(?:src|scripts|server)\//.test(entry.path) && codeExtension.test(entry.path)
-    || entry.path === 'assets/lake-audio/sample-manifest.json'));
+    || entry.path === 'assets/lake-audio/sample-manifest.json' || entry.path === controllerManifestPath));
   if (!blobs.length) return { sources: new Map(), files };
   const bytes = await new Promise((resolveOutput, reject) => {
     const child = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -412,6 +443,14 @@ export async function planAffected(options = {}) {
         if (typeof input.generator === 'string') audioInputs.add(input.generator);
       }
     }
+    const controllerManifests = [];
+    if (files.has(controllerManifestPath)) controllerManifests.push(await readFile(resolve(root, controllerManifestPath), 'utf8'));
+    if (previous.has(controllerManifestPath)) controllerManifests.push(previous.get(controllerManifestPath));
+    const controllerEdges = new Map();
+    for (const text of controllerManifests) for (const [path, runtime] of controllerAssetEdges(text, allFiles)) {
+      controllerEdges.set(path, runtime);
+    }
+    if (controllerManifests.length) graph.set(controllerManifestPath, controllerEdges);
     for (const path of allFiles) {
       if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs'].includes(path)) continue;
       let source;
@@ -430,12 +469,18 @@ export async function planAffected(options = {}) {
   for (const path of comparison.removedPaths) select('harness', `Removed or renamed repository link target: ${path}`);
   for (const path of comparison.changedPaths) {
     if (fullInputs.test(path)) { fallbackReasons.push(`Shared build, dependency or CI configuration changed: ${path}`); continue; }
+    const controllerInput = path.startsWith('public/xr-controllers/') || path === controllerIntakeTool;
+    if (controllerInput) {
+      select('coast', `Controller asset provenance or offline reproduction: ${path}`);
+      select('harness', `Controller asset documentation or notices: ${path}`);
+      if (path.startsWith('public/')) select('build', `Distributed controller asset: ${path}`);
+    }
     if (docs(path) && !softwareNoticeInputs.has(path)) {
       select('harness', `Documentation or reference input: ${path}`);
       if (path === 'docs/interaction-catalog.json') select('coast', `Current interaction catalog: ${path}`);
       continue;
     }
-    let classified = false;
+    let classified = controllerInput;
     for (const item of gates) if (closures.get(item.id).has(path)) {
       select(item.id, `Test dependency: ${path}`); classified = true;
     }

@@ -8,6 +8,7 @@ import {
   type ImmersiveProjection, type ImmersiveTarget, type ImmersiveUIHost,
 } from './ImmersiveProjection';
 import { ImmersiveTextInput } from './ImmersiveTextInput';
+import { IMMERSIVE_GUIDE_MEANINGS, type ImmersiveGuideMeaning } from './ImmersiveRoles';
 
 // Compatibility for callers being migrated to the common UI host.
 export interface ImmersiveMenuItem {
@@ -17,6 +18,22 @@ export interface ImmersiveMenuItem {
 }
 interface Hit { readonly id: string; readonly fraction: number; readonly distance: number }
 interface Capture { readonly id: string; readonly epoch: number; invoked: boolean }
+export interface ImmersiveMenuPresentation {
+  readonly matrix: Matrix4;
+  readonly width: number;
+  readonly visible: boolean;
+  readonly opacity: number;
+  readonly epoch: number;
+  readonly inputEpoch: number;
+  readonly inputReady: boolean;
+}
+export interface ImmersiveFrameState {
+  readonly frameId: number;
+  readonly inputEpoch: number;
+  readonly presentationEpoch: number;
+  readonly sessionEpoch: number;
+  readonly worldRevision: number;
+}
 const { width: WIDTH, height: HEIGHT } = IMMERSIVE_LAYOUT;
 const WHITE = '#f4faf8', MUTED = '#bdd5d0', INK = '#102728';
 
@@ -117,51 +134,142 @@ export class ImmersiveMenu {
   private readonly mainEyeDraws: number[] = [];
   private uploadSubmittedAt = 0;
   private uploadedVersion = -1;
+  private logicalOpen = false;
+  private managed = false;
+  private panelWidth = IMMERSIVE_LAYOUT.worldWidth as number;
+  private inputReady = true;
+  private presentationEpoch = -1;
+  private inputEpoch = -1;
+  private fullOpacityEpoch = 0;
+  private fullOpacityVersion = -1;
+  private readonly fullOpacityEyeEpochs: number[] = [];
+  private frameState?: ImmersiveFrameState;
+  private methodStatus = '';
+  private launcherOpenState = false;
+  private readonly guideRowMeanings = new Map<string, ImmersiveGuideMeaning>();
+  private runtimeRead?: () => object;
+  private requireMethodDraw = false;
+  private methodEpoch = 0;
+  private methodPanelEpoch = -1;
+  private methodPanelVersion = -1;
+  private methodNoticeEpoch = -1;
+  private noticeUploadedVersion = -1;
+  private readonly methodEyeEpochs: number[] = [];
 
   constructor() {
     this.panel.texture.onUpdate = texture => { this.uploadSubmittedAt = performance.now(); this.uploadedVersion = texture.version; };
+    this.notice.texture.onUpdate = texture => { this.noticeUploadedVersion = texture.version; };
     background(this.launcher.context, 384, 112);
     text(this.launcher.context, '操作メニュー', 28, 56, 328, 42, 1);
     this.launcher.texture.needsUpdate = true;
     this.panel.mesh.onAfterRender = (renderer, _scene, camera) => {
-      if (!renderer.xr.isPresenting) return;
+      if (!this.panel.mesh.visible || !renderer.xr.isPresenting) return;
       const destination = renderer.getRenderTarget();
       if (destination && (!('isXRRenderTarget' in destination) || destination.isXRRenderTarget !== true)) return;
       const eyes = renderer.xr.getCamera().cameras;
       const eye = eyes.indexOf(camera as typeof eyes[number]);
       if (eye < 0) return;
       this.mainEyeDraws[eye] = (this.mainEyeDraws[eye] ?? 0) + 1;
+      if (this.panel.mesh.material.opacity === 1 && this.fullOpacityVersion >= 0
+        && this.uploadedVersion >= this.fullOpacityVersion) this.fullOpacityEyeEpochs[eye] = this.fullOpacityEpoch;
+      const methodWasDrawn = this.methodDrawn;
+      if (this.methodPanelEpoch === this.methodEpoch && this.uploadedVersion >= this.methodPanelVersion
+        && this.panel.mesh.material.opacity === 1) this.methodEyeEpochs[eye] = this.methodEpoch;
+      if (!methodWasDrawn && this.methodDrawn) this.dirty = true;
       if (eye === 0) { this.lastDrawTick = performance.now(); ++this.mainDraws; }
       this.observe('draw');
     };
+    this.notice.mesh.onAfterRender = (renderer, _scene, camera) => {
+      if (!this.notice.mesh.visible || !renderer.xr.isPresenting || this.methodNoticeEpoch !== this.methodEpoch
+        || this.noticeUploadedVersion < this.notice.texture.version) return;
+      const destination = renderer.getRenderTarget();
+      if (destination && (!('isXRRenderTarget' in destination) || destination.isXRRenderTarget !== true)) return;
+      const eyes = renderer.xr.getCamera().cameras, eye = eyes.indexOf(camera as typeof eyes[number]);
+      if (eye >= 0) this.methodEyeEpochs[eye] = this.methodEpoch;
+    };
   }
   get elements() { return [this.panel.mesh, this.notice.mesh, this.launcher.mesh] as const; }
-  get open(): boolean { return this.panel.mesh.visible; }
+  get open(): boolean { return this.logicalOpen; }
+  get visible(): boolean { return this.panel.mesh.visible; }
+  get opacity(): number { return this.panel.mesh.material.opacity; }
+  get hitReady(): boolean {
+    return this.open && this.visible && this.inputReady && this.methodDrawn && (!this.managed || (this.opacity === 1
+      && this.fullOpacityVersion >= 0 && this.uploadedVersion >= this.fullOpacityVersion
+      && this.fullOpacityEyeEpochs[0] === this.fullOpacityEpoch && this.fullOpacityEyeEpochs[1] === this.fullOpacityEpoch));
+  }
+  get hasCapture(): boolean { return this.captures.size > 0; }
+  get hovered(): boolean { return this.pointerId !== undefined; }
+  get feedbackKind(): 'idle' | 'hover' | 'pressed' {
+    return [...this.captures.values()].some(capture => !capture.invoked) ? 'pressed' : this.pointerId ? 'hover' : 'idle';
+  }
+  get targetId(): string | undefined { return this.pointerId ?? (this.focusMode === 'stick' ? this.focusId : undefined); }
+  private get methodDrawn(): boolean {
+    return !this.managed || !this.requireMethodDraw || this.methodEyeEpochs[0] === this.methodEpoch && this.methodEyeEpochs[1] === this.methodEpoch;
+  }
   get usesHost(): boolean { return this.host !== undefined; }
+
+  managePresentation(): void { this.managed = true; this.panel.mesh.matrixAutoUpdate = false; }
+  bindRuntimeReader(read: () => object): void { this.runtimeRead = read; }
+  setFrameState(state: ImmersiveFrameState): void {
+    if (this.frameState?.inputEpoch !== state.inputEpoch) {
+      this.cancelPresses(); ++this.epoch;
+      if (this.requireMethodDraw) { this.methodEpoch++; this.methodEyeEpochs.length = 0; this.dirty = true; }
+    }
+    this.frameState = state;
+  }
+  applyPresentation(presentation: ImmersiveMenuPresentation): void {
+    if (this.presentationEpoch !== presentation.epoch || this.inputEpoch !== presentation.inputEpoch) {
+      this.presentationEpoch = presentation.epoch; this.inputEpoch = presentation.inputEpoch;
+      this.cancelPresses(); this.resetFullOpacity(); ++this.epoch;
+    }
+    if (this.panelWidth !== presentation.width) {
+      this.panel.mesh.geometry.dispose(); this.panelWidth = presentation.width;
+      this.panel.mesh.geometry = new PlaneGeometry(this.panelWidth, this.panelWidth * HEIGHT / WIDTH);
+    }
+    if (this.panel.mesh.parent) {
+      this.panel.mesh.parent.updateWorldMatrix(true, false);
+      this.panel.mesh.matrix.copy(this.panel.mesh.parent.matrixWorld).invert().multiply(presentation.matrix);
+    } else this.panel.mesh.matrix.copy(presentation.matrix);
+    this.panel.mesh.matrixWorldNeedsUpdate = true; this.panel.mesh.updateWorldMatrix(true, false);
+    this.panel.mesh.visible = this.open && presentation.visible;
+    if (this.panel.mesh.visible) this.notice.mesh.visible = this.launcher.mesh.visible = false;
+    this.panel.mesh.material.opacity = presentation.opacity;
+    this.inputReady = presentation.inputReady;
+    if (!this.panel.mesh.visible) { this.cancelPresses(); this.keyboard.close(); }
+    if (this.panel.mesh.visible && presentation.opacity === 1 && this.fullOpacityVersion < 0) this.fullOpacityVersion = this.panel.texture.version;
+  }
+  setMethodStatus(value: string, requireRender = false): void {
+    if (this.methodStatus !== value || this.requireMethodDraw !== requireRender) {
+      this.methodStatus = value; this.requireMethodDraw = requireRender;
+      this.methodEpoch++; this.methodEyeEpochs.length = 0; this.dirty = true;
+    }
+  }
+  private resetFullOpacity(): void { this.fullOpacityEpoch++; this.fullOpacityVersion = -1; this.fullOpacityEyeEpochs.length = 0; }
 
   bindHost(host: ImmersiveUIHost | undefined, session: XRSession | undefined, exit: () => void): void {
     if (this.host !== host) { this.cancelPresses(); this.editorId = this.detailId = undefined; this.view = undefined; }
     this.host = host; this.session = session; this.exit = exit;
   }
   showView(viewer: PerspectiveCamera): void {
-    if (!this.open) this.place(viewer);
+    if (!this.open) { if (!this.managed) this.place(viewer); this.resetFullOpacity(); }
     this.legacyItems = [];
-    this.panel.mesh.visible = true; this.notice.mesh.visible = this.launcher.mesh.visible = false;
+    this.logicalOpen = true; this.panel.mesh.visible = !this.managed; this.notice.mesh.visible = this.launcher.mesh.visible = false;
     this.refresh();
   }
   show(viewer: PerspectiveCamera, title: string, items: readonly ImmersiveMenuItem[]): void {
-    if (!this.open) this.place(viewer);
+    if (!this.open && !this.managed) this.place(viewer);
     this.legacyTitle = title; this.legacyItems = items; this.view = undefined;
-    this.page = 0; this.focusId = undefined; this.panel.mesh.visible = true;
+    this.page = 0; this.focusId = undefined; this.logicalOpen = true; this.panel.mesh.visible = !this.managed; this.resetFullOpacity();
     this.notice.mesh.visible = this.launcher.mesh.visible = false;
     ++this.epoch; this.dirty = true; this.refresh();
   }
   bringInFront(viewer: PerspectiveCamera): void { this.place(viewer); this.cancelPresses(); }
   close(): void {
-    this.remember(); this.panel.mesh.visible = false; this.notice.mesh.visible = false;
+    this.remember(); this.logicalOpen = false; this.panel.mesh.visible = false; this.notice.mesh.visible = false;
     this.legacyItems = []; this.cancelPresses(); this.keyboard.close();
     this.editorId = this.detailId = undefined; this.privateTextFingerprints.clear();
   }
+  hideSurfaces(): void { this.panel.mesh.visible = this.notice.mesh.visible = this.launcher.mesh.visible = false; this.keyboard.close(); }
   cancelPresses(): void { this.captures.clear(); this.pointerId = undefined; this.dirty = true; }
   removeSource(source: XRInputSource): void { if (this.captures.delete(source)) this.dirty = true; }
 
@@ -173,12 +281,12 @@ export class ImmersiveMenu {
       if (!view) { this.close(); return; }
       if (!this.view || this.view.id !== view.id || this.view.revision !== view.revision || this.view.worldRevision !== view.worldRevision) {
         this.keyboard.close(); this.privateTextFingerprints.clear();
-        this.remember(); this.cancelPresses(); ++this.epoch;
+        this.remember(); this.cancelPresses(); this.resetFullOpacity(); ++this.epoch;
         this.editorId = this.detailId = undefined;
         const cached = this.remembered.get(view.id); this.page = cached?.page ?? 0; this.focusId = cached?.focus;
       }
       this.view = view;
-      next = projectImmersiveView(view, this.page, this.editorId, this.detailId);
+      next = projectImmersiveView(view, this.page, this.editorId, this.detailId, this.measuredGuideRows(view));
     } else next = this.projectLegacy();
     this.page = next.page;
     this.dirty ||= projectionChanged(this.projection, next);
@@ -188,7 +296,7 @@ export class ImmersiveMenu {
     if (this.dirty) this.draw();
   }
   handle(step: number, confirm: boolean): void {
-    if (!this.open) return;
+    if (!this.hitReady) return;
     this.refresh();
     const targets = this.projection?.targets ?? [];
     if (step && targets.length) {
@@ -213,17 +321,18 @@ export class ImmersiveMenu {
   start(source: XRInputSource, ray: Ray): void {
     this.refresh();
     const hit = this.hitTest(ray);
-    const id = hit?.id ?? (this.open && this.focusMode === 'stick' ? this.focusId : undefined);
+    const id = hit?.id ?? (this.hitReady && this.focusMode === 'stick' ? this.focusId : undefined);
     if (id) { this.captures.set(source, { id, epoch: this.epoch, invoked: false }); this.dirty = true; }
   }
   select(source: XRInputSource, ray: Ray): boolean {
     this.refresh();
     const captured = this.captures.get(source);
     const hit = this.hitTest(ray);
-    const id = hit?.id ?? (this.open && this.focusMode === 'stick' ? this.focusId : undefined);
+    const id = hit?.id ?? (this.hitReady && this.focusMode === 'stick' ? this.focusId : undefined);
     if (!captured || captured.invoked || captured.epoch !== this.epoch || id !== captured.id) return false;
     captured.invoked = true;
     if (id === 'ui.open') return true;
+    if (id === 'ui.close' && !this.visible) { this.host?.close(); this.close(); return false; }
     if (id) this.activate(id, hit?.fraction ?? .5);
     this.refresh();
     return false;
@@ -231,11 +340,22 @@ export class ImmersiveMenu {
   end(source: XRInputSource): void { this.removeSource(source); }
 
   showHint(viewer: PerspectiveCamera, hint: string): void {
-    this.launcher.mesh.visible = !this.open;
-    if (!this.open) { this.placeFacing(this.launcher.mesh, viewer, -.69); this.observe('update'); }
-    this.notice.mesh.visible = Boolean(hint && !this.open);
+    const available = !this.open || !this.visible;
+    this.launcher.mesh.visible = available;
+    if (available) {
+      this.placeFacing(this.launcher.mesh, viewer, -.69);
+      if (this.launcherOpenState !== this.open) {
+        this.launcherOpenState = this.open; background(this.launcher.context, 384, 112);
+        text(this.launcher.context, this.open ? '操作を閉じる' : '操作メニュー', 28, 56, 328, 42, 1);
+        this.launcher.texture.needsUpdate = true;
+      }
+      this.observe('update');
+    }
+    // Visible menus render their method/reason in the internal status area, above the footer.
+    this.notice.mesh.visible = Boolean(hint && available);
     if (!this.notice.mesh.visible) return;
     this.placeFacing(this.notice.mesh, viewer, -.49);
+    this.methodNoticeEpoch = hint === this.methodStatus ? this.methodEpoch : -1;
     if (hint === this.hint) return;
     this.hint = hint; background(this.notice.context, WIDTH, 144);
     text(this.notice.context, hint, 30, 43, WIDTH - 60, 38, 2);
@@ -243,11 +363,22 @@ export class ImmersiveMenu {
   }
   /** Safe geometry/timing only. No labels, values, sensitive text, or fingerprints. */
   diagnostics() {
+    const guideDraw = this.detailId === 'xr.input.guide' ? { page: this.page, pages: this.projection?.pages ?? 1,
+      meaningIds: [...new Set(this.projection?.rows.flatMap(row => {
+        const meaning = this.guideRowMeanings.get(row.id); return meaning ? [meaning] : [];
+      }) ?? [])] } : undefined;
     return { open: this.open, viewId: this.projection?.viewId, viewRevision: this.projection?.viewRevision,
       worldRevision: this.projection?.worldRevision, page: this.page, pages: this.projection?.pages ?? 1,
       focusId: this.focusId, epoch: this.epoch, drawCount: this.drawCount, drawMs: this.drawMs,
       textureVersion: this.panel.texture.version, uploadedVersion: this.uploadedVersion, uploadSubmittedAt: this.uploadSubmittedAt, mainDraws: this.mainDraws, mainEyeDraws: [...this.mainEyeDraws], lastDrawAt: this.lastDrawTick,
-      panel: { width: IMMERSIVE_LAYOUT.worldWidth, height: IMMERSIVE_LAYOUT.worldWidth * HEIGHT / WIDTH,
+      ...this.frameState, panelVisible: this.visible, opacity: this.opacity, hitReady: this.hitReady,
+      fullOpacityEpoch: this.fullOpacityEpoch, fullOpacityEyeEpochs: [...this.fullOpacityEyeEpochs],
+      methodEpoch: this.methodEpoch, methodEyeEpochs: [...this.methodEyeEpochs],
+      feedback: this.feedbackKind, targetId: this.targetId,
+      guide: guideDraw,
+      handheld: this.runtimeRead ? { ...this.runtimeRead(), fullOpacityEpoch: this.fullOpacityEpoch,
+        fullOpacityEyeEpochs: [...this.fullOpacityEyeEpochs], guideDraw } : undefined,
+      panel: { width: this.panelWidth, height: this.panelWidth * HEIGHT / WIDTH,
         matrix: [...this.panel.mesh.matrixWorld.elements] },
       launcher: { matrix: [...this.launcher.mesh.matrixWorld.elements], width: .55, height: .55 * 112 / 384 },
       targets: this.projection?.targets.map(target => ({ id: target.id, rect: target.rect,
@@ -257,7 +388,10 @@ export class ImmersiveMenu {
   dispose(): void { this.close(); this.keyboard.close(); this.panel.dispose(); this.notice.dispose(); this.launcher.dispose(); }
 
   private hitTest(ray: Ray): Hit | undefined {
-    const surface = this.open ? this.panel : this.launcher;
+    if (!this.methodDrawn) return;
+    const panel = this.open && this.visible;
+    if (panel && !this.hitReady) return;
+    const surface = panel ? this.panel : this.launcher;
     if (!surface.mesh.visible) return;
     surface.mesh.updateWorldMatrix(true, false);
     this.localRay.copy(ray).applyMatrix4(this.inverse.copy(surface.mesh.matrixWorld).invert());
@@ -269,10 +403,10 @@ export class ImmersiveMenu {
     const x = (this.localPoint.x / worldWidth + .5) * surface.canvas.width;
     const y = (.5 - this.localPoint.y / worldHeight) * surface.canvas.height;
     if (x < 0 || y < 0 || x > surface.canvas.width || y > surface.canvas.height) return;
-    const target = this.open ? this.projection?.targets.find(({ rect }) => x >= rect.x && y >= rect.y && x <= rect.x + rect.width && y <= rect.y + rect.height) : undefined;
-    if (this.open && !target) return;
+    const target = panel ? this.projection?.targets.find(({ rect }) => x >= rect.x && y >= rect.y && x <= rect.x + rect.width && y <= rect.y + rect.height) : undefined;
+    if (panel && !target) return;
     this.worldPoint.copy(this.localPoint).applyMatrix4(surface.mesh.matrixWorld);
-    return { id: target?.id ?? 'ui.open', fraction: target ? (x - target.rect.x) / target.rect.width : .5,
+    return { id: target?.id ?? (this.open ? 'ui.close' : 'ui.open'), fraction: target ? (x - target.rect.x) / target.rect.width : .5,
       distance: ray.origin.distanceTo(this.worldPoint) };
   }
   private activate(id: string, fraction: number): void {
@@ -361,6 +495,29 @@ export class ImmersiveMenu {
   private remember(): void {
     if (this.view && !this.editorId && !this.detailId) this.remembered.set(this.view.id, { page: this.page, focus: this.focusId });
   }
+  private measuredGuideRows(view: UIViewModel): readonly string[] | undefined {
+    if (this.detailId !== 'xr.input.guide') return;
+    const command = view.controls.find(item => item.id === 'xr.input.guide');
+    if (!command || command.semantics.kind !== 'output') return;
+    const state = command.read();
+    this.panel.context.font = '600 48px sans-serif';
+    const rows: string[] = [];
+    this.guideRowMeanings.clear();
+    const paragraphs: { text: string; meaning?: ImmersiveGuideMeaning }[] = [{ text: state.label }];
+    if (typeof state.value === 'string') for (const [index, paragraph] of state.value.split('\n\n').entries()) {
+      paragraphs.push({ text: paragraph, meaning: IMMERSIVE_GUIDE_MEANINGS[index] });
+    }
+    if (state.status) paragraphs.push({ text: state.status });
+    if (!state.availability.enabled) paragraphs.push({ text: state.availability.reason.message });
+    for (const { text: paragraph, meaning } of paragraphs) {
+      const lines = wrapImmersiveText(this.panel.context, paragraph, 1168);
+      for (let i = 0; i < lines.length; i += 2) {
+        if (meaning) this.guideRowMeanings.set(`detail-${rows.length}`, meaning);
+        rows.push(lines.slice(i, i + 2).join('\n'));
+      }
+    }
+    return rows;
+  }
   private place(viewer: PerspectiveCamera): void { this.placeFacing(this.panel.mesh, viewer, -.12); }
   private placeFacing(mesh: Mesh, viewer: PerspectiveCamera, y: number): void {
     this.rotation.setFromQuaternion(viewer.quaternion, 'YXZ'); this.rotation.x = this.rotation.z = 0;
@@ -446,15 +603,21 @@ export class ImmersiveMenu {
         context.arc(target.rect.x + 24 + fraction * (target.rect.width - 48), trackY, 12, 0, Math.PI * 2); context.fill();
         continue;
       }
-      context.fillStyle = focused ? '#c8eddf' : '#234344'; context.beginPath();
+      const pressed = [...this.captures.values()].some(capture => capture.id === target.id && !capture.invoked);
+      context.fillStyle = pressed ? '#e0f6ed' : focused ? '#c8eddf' : '#234344'; context.beginPath();
       context.roundRect(target.rect.x, target.rect.y, target.rect.width, target.rect.height, 12); context.fill();
       text(context, target.action.kind === 'range' && target.action.delta === undefined ? '位置で調整' : target.label,
         target.rect.x + 16, target.rect.y + 27, target.rect.width - 32, target.action.kind === 'range' ? 30 : 34, 2, focused ? INK : MUTED);
     }
     const focused = projection.targets.find(target => target.id === this.focusId);
-    const status = this.feedback || (focused && !focused.availability.enabled ? focused.availability.reason.message : '') || projection.status;
+    // A new method must be drawn before its gate can open, even with retained feedback/disabled focus.
+    const status = this.requireMethodDraw && !this.methodDrawn ? this.methodStatus
+      : this.feedback || (focused && !focused.availability.enabled ? focused.availability.reason.message : '') || this.methodStatus || projection.status;
     text(context, status || 'スティックで選択・トリガーで決定 ／ ポインターでも操作できます', 32, 764, 1216, 32, 2, MUTED);
-    this.panel.texture.needsUpdate = true; this.dirty = false; ++this.drawCount; this.drawMs = performance.now() - started;
+    this.panel.texture.needsUpdate = true;
+    this.methodPanelEpoch = status === this.methodStatus ? this.methodEpoch : -1;
+    this.methodPanelVersion = this.panel.texture.version;
+    this.dirty = false; ++this.drawCount; this.drawMs = performance.now() - started;
     this.observe('update');
   }
 }

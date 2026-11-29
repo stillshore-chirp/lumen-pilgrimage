@@ -80,7 +80,8 @@ export function channelColor(value: UIValue | undefined, channel: 0 | 1 | 2, nex
 }
 
 /** Derived display data only. Sensitive readers are deliberately never called here. */
-export function projectImmersiveView(view: UIViewModel, requestedPage: number, editorId?: string, detailId?: string): ImmersiveProjection {
+export function projectImmersiveView(view: UIViewModel, requestedPage: number, editorId?: string, detailId?: string,
+  measuredGuideRows?: readonly string[]): ImmersiveProjection {
   const editor = view.controls.find(command => command.id === editorId);
   const detail = view.controls.find(command => command.id === detailId);
   const editorState = editor?.read();
@@ -90,7 +91,8 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
     const message = [detailState.label, commandValueText(detail, detailState.value), detailState.status,
       !detailState.availability.enabled ? detailState.availability.reason.message : ''].filter(Boolean).join('\n');
     // Detail text is paginated as readable paragraphs, not squeezed into a line.
-    const paragraphs = message.match(/[^\n]{1,52}|\n/g)?.filter(text => text !== '\n') ?? [];
+    const paragraphs = detail.id === 'xr.input.guide' && measuredGuideRows
+      ? measuredGuideRows : message.match(/[^\n]{1,52}|\n/g)?.filter(text => text !== '\n') ?? [];
     for (const [index, text] of paragraphs.entries()) items.push({ row: { id: `detail-${index}`, label: text, detail: '', output: true, sensitive: false }, actions: [] });
     if (!detailState.availability.enabled && detailState.availability.reason.recoveryCommandId) {
       const id = detailState.availability.reason.recoveryCommandId;

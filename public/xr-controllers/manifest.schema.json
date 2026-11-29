@@ -1,0 +1,437 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lumen-pilgrimage:xr-controller-assets:1",
+  "title": "Local XR controller asset manifest",
+  "description": "Static wire metadata. Profile identity and visual assets do not grant input capabilities.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "upstreamCommit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "sourceManifestSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "schemaPath": {
+      "const": "manifest.schema.json"
+    },
+    "intakePath": {
+      "const": "intake.json"
+    },
+    "supportedHandedness": {
+      "const": [
+        "left",
+        "right"
+      ]
+    },
+    "unsupportedHandednessPolicy": {
+      "const": "none-no-model"
+    },
+    "modelAssetBytes": {
+      "const": "unchanged"
+    },
+    "defaultUnknownProfile": {
+      "const": "generic-trigger"
+    },
+    "verifiedReportedFallbacks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reportedProfileId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "fallbackProfileIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "uniqueItems": true
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*[:\\\\]).+$"
+          },
+          "sourceGitBlobSha1": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          }
+        },
+        "required": [
+          "reportedProfileId",
+          "fallbackProfileIds",
+          "source",
+          "sourceGitBlobSha1"
+        ]
+      }
+    },
+    "selection": {
+      "const": "reported-order-then-verified-fallback"
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile"
+      },
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "notices": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*[:\\\\]).+$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "upstreamCommit",
+    "sourceManifestSha256",
+    "schemaPath",
+    "intakePath",
+    "supportedHandedness",
+    "unsupportedHandednessPolicy",
+    "modelAssetBytes",
+    "defaultUnknownProfile",
+    "verifiedReportedFallbacks",
+    "selection",
+    "profiles",
+    "notices"
+  ],
+  "$defs": {
+    "indices": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "button": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "xAxis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "yAxis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "zAxis": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "response": {
+          "type": "string"
+        },
+        "gamepadIndices": {
+          "$ref": "#/$defs/indices"
+        },
+        "componentProperty": {
+          "enum": [
+            "button",
+            "xAxis",
+            "yAxis",
+            "state"
+          ]
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "default",
+              "touched",
+              "pressed"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "valueNodeProperty": {
+          "enum": [
+            "transform",
+            "visibility"
+          ]
+        },
+        "valueNodeName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minNodeName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maxNodeName": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "component",
+        "response",
+        "gamepadIndices",
+        "componentProperty",
+        "states",
+        "valueNodeProperty",
+        "valueNodeName"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "valueNodeProperty": {
+                "const": "transform"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "minNodeName",
+              "maxNodeName"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "minNodeName"
+                  ]
+                },
+                {
+                  "required": [
+                    "maxNodeName"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assetPath": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*[:\\\\]).+$"
+        },
+        "rawBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "gitBlobSha1": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "attachObject": {
+          "const": "GLTF.scene"
+        },
+        "authoredTransform": {
+          "const": "preserve"
+        },
+        "sceneRoots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "index"
+            ]
+          },
+          "minItems": 1
+        },
+        "animationPlan": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/animation"
+          }
+        },
+        "advisoryRootNamesRead": {
+          "const": false
+        }
+      },
+      "required": [
+        "assetPath",
+        "rawBytes",
+        "sha256",
+        "gitBlobSha1",
+        "attachObject",
+        "authoredTransform",
+        "sceneRoots",
+        "animationPlan",
+        "advisoryRootNamesRead"
+      ]
+    },
+    "omission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "const": "left"
+        },
+        "component": {
+          "const": "menu"
+        },
+        "response": {
+          "const": "menu_pressed"
+        },
+        "buttonIndex": {
+          "const": 7
+        },
+        "code": {
+          "const": "APP_UNBOUND_MENU_VISUAL_NODES_MISSING"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "valueNodeName",
+                  "minNodeName",
+                  "maxNodeName"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "name"
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "side",
+        "component",
+        "response",
+        "buttonIndex",
+        "code",
+        "missing",
+        "reason"
+      ]
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "enum": [
+            "meta-quest-touch-plus",
+            "meta-quest-touch-pro",
+            "oculus-touch-v3",
+            "generic-trigger",
+            "generic-trigger-squeeze-thumbstick"
+          ]
+        },
+        "representation": {
+          "enum": [
+            "device-model",
+            "generic-proxy"
+          ]
+        },
+        "profilePath": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*[:\\\\]).+$"
+        },
+        "officialFallbackProfileIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "uniqueItems": true
+        },
+        "layouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "#/$defs/layout"
+            },
+            "right": {
+              "$ref": "#/$defs/layout"
+            }
+          },
+          "required": [
+            "left",
+            "right"
+          ]
+        },
+        "omittedAnimations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/omission"
+          },
+          "maxItems": 1
+        },
+        "excludedLayouts": {
+          "type": "array",
+          "items": {
+            "const": "none"
+          },
+          "maxItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "profileId",
+        "representation",
+        "profilePath",
+        "officialFallbackProfileIds",
+        "layouts",
+        "omittedAnimations",
+        "excludedLayouts"
+      ]
+    }
+  }
+}

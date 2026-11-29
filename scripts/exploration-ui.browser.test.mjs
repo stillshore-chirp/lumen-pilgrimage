@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -873,6 +874,7 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
               const after = await page.evaluate(() => [0, 320].map(eye => window.xrFixture.eyePoses[eye]).reduce((a, eye) =>
                 a.map((value, index) => value + [eye.x, eye.y, eye.z][index] / 2), [0, 0, 0]));
               assert.ok(distance(after, head) < .002, 'A held desktop key does not become XR locomotion');
+              await prepareSimulatedXRMenu(page);
               await exitXR(page);
             }
           }

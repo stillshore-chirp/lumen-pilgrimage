@@ -1,0 +1,322 @@
+{
+  "schemaVersion": 1,
+  "repository": "immersive-web/webxr-input-profiles",
+  "upstreamCommit": "f4992299601614adbfefd398dc8e281556bb7444",
+  "files": [
+    {
+      "path": "ATTRIBUTION.md",
+      "bytes": 7260,
+      "sha256": "c0e1988d44dda6ef332ff41be32fff7f5e98e8db885d2303046e658d9490a67b",
+      "kind": "project-attribution"
+    },
+    {
+      "path": "manifest.schema.json",
+      "bytes": 10035,
+      "sha256": "39bc83eded9ea1932b300342a0787613ed1396019f482b39f63ebb65ff2655b8",
+      "kind": "wire-schema"
+    },
+    {
+      "path": "notices/ASSETS-MIT.txt",
+      "bytes": 1094,
+      "sha256": "0ef0c87e8ffdd0681f332dc3b39f284dee2166d1f853fabc3853884fe81a6f30",
+      "kind": "license-notice-original",
+      "upstreamPath": "packages/assets/LICENSE.md",
+      "gitBlobSha1": "af9f7946cf9dac966b43c2d3d7dbd6144e7661fc"
+    },
+    {
+      "path": "notices/ASSETS-README.md",
+      "bytes": 9515,
+      "sha256": "ee52bfb5b8e1402a045a3eeb8f89cf537758f96e46d596bb292149a4d5f8bbb1",
+      "kind": "license-notice-original",
+      "upstreamPath": "packages/assets/README.md",
+      "gitBlobSha1": "f433f0c9ad944019d865af3ab559ae977a543033"
+    },
+    {
+      "path": "notices/REGISTRY-LICENSE.md",
+      "bytes": 165,
+      "sha256": "9e545b613354798b8a2acb01cc504d8fdea061c30684e3fbf0cd535a6bb59dad",
+      "kind": "license-notice-original",
+      "upstreamPath": "packages/registry/LICENSE.md",
+      "gitBlobSha1": "a7eca672654d71697e7ea74a612b158cf2434762"
+    },
+    {
+      "path": "notices/REPOSITORY-LICENSE.md",
+      "bytes": 216,
+      "sha256": "cc07f925e00fbccf304facfeb8bf94943539e252fc14b0588488f293d877c849",
+      "kind": "license-notice-original",
+      "upstreamPath": "LICENSE.md",
+      "gitBlobSha1": "32a27c21fdfa6a2b0b9660115f57bc632650d7f8"
+    },
+    {
+      "path": "notices/TRADEMARKS.txt",
+      "bytes": 421,
+      "sha256": "0bd364b69a0ff9e76c8c2034982e2864e47cfe8eab5278ea230a9c3f718839b6",
+      "kind": "license-notice",
+      "upstreamPath": "packages/assets/README.md",
+      "sourceGitBlobSha1": "f433f0c9ad944019d865af3ab559ae977a543033",
+      "transformation": "Unchanged Trademarks section extracted from the retained README"
+    },
+    {
+      "path": "notices/W3C-LICENSE.txt",
+      "bytes": 1946,
+      "sha256": "185c98a7b53bb066ed9a4cd62e75e2b9c6a69d887f8c45dc25d9ec1a991b354a",
+      "kind": "license-notice",
+      "sourceURL": "https://www.w3.org/copyright/software-license-2023/",
+      "sourceHtmlSha256": "249178c0c4809e8b79368694dcb50d1cd768e13baac054bf74621af345b7cb42",
+      "transformation": "Complete License/Disclaimers text extracted from the official HTML; no site scripts/navigation distributed"
+    },
+    {
+      "path": "profiles/generic-trigger-squeeze-thumbstick/left.glb",
+      "bytes": 1442452,
+      "sha256": "22a6f7824467aa2fe52fec8ae5eaa665f4af89ca711810bbed04f3dbe3940a32",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger-squeeze-thumbstick/left.glb",
+      "gitBlobSha1": "16abb111085324215b3e677b96f2d76ec9685232",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/generic-trigger-squeeze-thumbstick/right.glb",
+      "bytes": 1332668,
+      "sha256": "9f86b08bee52ca869298fd2c0f155697efe81df35c9f6b58c7caf343b185623d",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger-squeeze-thumbstick/right.glb",
+      "gitBlobSha1": "1787077da663bcc30601b877584f5b927b0efca2",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/generic-trigger/left.glb",
+      "bytes": 1391416,
+      "sha256": "fdfab411fdca3ae8d83844bb1e1894ac6f87afcca342bb1dc1f9a30f943b01a9",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger/left.glb",
+      "gitBlobSha1": "5b44a88087f1264a958b4da7c8569064c0d3b254",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/generic-trigger/right.glb",
+      "bytes": 1276056,
+      "sha256": "672aa1f57bba606e1dbb9014f614c1e4ebf082b7db3d8412b30900ceae2df675",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger/right.glb",
+      "gitBlobSha1": "b4c708991e5e2de89a3df2498ce278ed3624ad48",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/meta-quest-touch-plus/left.glb",
+      "bytes": 217984,
+      "sha256": "41a35b80221398d37029cbfaa9e39084ccd43e0206be72a5e8460f52e7882cb4",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-plus/left.glb",
+      "gitBlobSha1": "1bd74214ce7486fe4f21e871a437f0781cad49a8",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/meta-quest-touch-plus/right.glb",
+      "bytes": 213868,
+      "sha256": "5126d638fb1d03e05d16d8eec3b31b9588df88eaa8b42cc21b857fac3bd44916",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-plus/right.glb",
+      "gitBlobSha1": "ed0d521cba8647bc11c0b59a036be1a15676a164",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/meta-quest-touch-pro/left.glb",
+      "bytes": 297644,
+      "sha256": "5f64ff585815292bd7e35ac0db67e269cd10dd9f215f8a5f14b29de4c83819f9",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-pro/left.glb",
+      "gitBlobSha1": "df8c76b87a591afe4fb34bc5b6d0fe39b9733434",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/meta-quest-touch-pro/right.glb",
+      "bytes": 300304,
+      "sha256": "de508862ac1460814b9236441982dfe2611ac5b1002d48503186e35a09d38272",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-pro/right.glb",
+      "gitBlobSha1": "79d235dc9ec663ec3116f7fdfbb9e147d1fb606a",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/oculus-touch-v3/left.glb",
+      "bytes": 665820,
+      "sha256": "5a3015792dac074b31607e63eeb75743eac479540a36739e5f94b65335a7f88a",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/oculus-touch-v3/left.glb",
+      "gitBlobSha1": "e247b11cfea6ac5fe1c59ac4a310eafd62932294",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "profiles/oculus-touch-v3/right.glb",
+      "bytes": 665920,
+      "sha256": "18a2e651328b684d3aeeef9f16c083af1eea9c1f98f78f9da94960432c8a021b",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/oculus-touch-v3/right.glb",
+      "gitBlobSha1": "79ffc272d5af2ac2a66e8b0082ba2d9d0654da1c",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/asset-info/generic-trigger-squeeze-thumbstick.json",
+      "bytes": 80,
+      "sha256": "5d5eb4897dcf59264f8a0d3b7a5dc86c63eac16eede141f661b22637c41192a1",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger-squeeze-thumbstick/profile.json",
+      "gitBlobSha1": "5f3285bf8887e2c18f587690d84ba6cc583d9cd0",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/asset-info/generic-trigger.json",
+      "bytes": 61,
+      "sha256": "c396f2ac27a6660a836f474276c703a6b27718caa84c81bb7cf562619d1cfc19",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/generic-trigger/profile.json",
+      "gitBlobSha1": "742f2964ca2767d42f41338c2883654fa21e606a",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/asset-info/meta-quest-touch-plus.json",
+      "bytes": 62,
+      "sha256": "51813881124cfe860cbea8816da374824619046463dccadc159df3119043a328",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-plus/profile.json",
+      "gitBlobSha1": "8c876734a98ed48d8286075b2e2a2448c084d11c",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/asset-info/meta-quest-touch-pro.json",
+      "bytes": 61,
+      "sha256": "ac9c2307340e301e7196b1b924aceef7cfcd5693de2aa12e66a260935aa86fdf",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/meta-quest-touch-pro/profile.json",
+      "gitBlobSha1": "707b7b3b07fd8d72cd20c7ba5523c43d98bb3fb7",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/asset-info/oculus-touch-v3.json",
+      "bytes": 62,
+      "sha256": "c8aa11c7aa0c30dd0703c5c2a2de69a2d8189f02f82f1598ffa32a100923ddbf",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/profiles/oculus-touch-v3/profile.json",
+      "gitBlobSha1": "80ce0696dffaa49e850589e04cfaff42758d76f4",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/generation/buildAssetProfile.js",
+      "bytes": 8818,
+      "sha256": "6440ff8e4710e733e18df3ca42c4f9e3b5a58792f21ba7b26aa225a1a6ab731d",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/src/buildAssetProfile.js",
+      "gitBlobSha1": "fc581d0ead61978566a797c5522a2f159dfb1764",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/generation/buildProfilesTask.js",
+      "bytes": 2441,
+      "sha256": "cbdea7b873f9470f69eb83a5ae8b5bb25a431a6e478cf2a866e1ec6a94fa85d1",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/gulpTasks/buildProfilesTask.js",
+      "gitBlobSha1": "c5d42ff13e4b2cb9f9192bec65e00c1bbdc7d56f",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/generation/expandRegistryProfile.js",
+      "bytes": 1887,
+      "sha256": "305a75c998c2f808554baf1821873973cff4df024a042389e177a9d4e94d19a5",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/assets/src/expandRegistryProfile.js",
+      "gitBlobSha1": "d0f7fe6c39bd260ba425abce478f3b1b3cff8a90",
+      "licenseGroup": "asset-package-MIT"
+    },
+    {
+      "path": "source/official-profiles/generic-trigger-squeeze-thumbstick.json",
+      "bytes": 10871,
+      "sha256": "7feb29bdbeadd13f4fd50e3066a4db7a2277e85e4add404988e00b21343371ec",
+      "kind": "official-merged-reference",
+      "licenseGroup": "asset-package-MIT-and-registry-W3C"
+    },
+    {
+      "path": "source/official-profiles/generic-trigger.json",
+      "bytes": 2841,
+      "sha256": "e4e443f4fc0d230a233486a291d4d2e665c0d49278d42c6f82004c48edf1bbd5",
+      "kind": "official-merged-reference",
+      "licenseGroup": "asset-package-MIT-and-registry-W3C"
+    },
+    {
+      "path": "source/official-profiles/meta-quest-touch-plus.json",
+      "bytes": 11431,
+      "sha256": "154b29325e9d2768ec61e82108eff8f396576c43be86bd7ae46dfce944bcb2c6",
+      "kind": "official-merged-reference",
+      "licenseGroup": "asset-package-MIT-and-registry-W3C"
+    },
+    {
+      "path": "source/official-profiles/meta-quest-touch-pro.json",
+      "bytes": 11428,
+      "sha256": "21dea0adf49417d2da4d9bf9d5a1a9aa6348070fd8ef165a162bfa1b92d951bf",
+      "kind": "official-merged-reference",
+      "licenseGroup": "asset-package-MIT-and-registry-W3C"
+    },
+    {
+      "path": "source/official-profiles/oculus-touch-v3.json",
+      "bytes": 11413,
+      "sha256": "d0fcf96f586eb9a917bba17bd946dcd9bf7001dd790fd0ceff80df7fd3d926b8",
+      "kind": "official-merged-reference",
+      "licenseGroup": "asset-package-MIT-and-registry-W3C"
+    },
+    {
+      "path": "source/registry/generic-trigger-squeeze-thumbstick.json",
+      "bytes": 989,
+      "sha256": "f3a1773ce2a33733288785b5396c3e7c6cb22f2f6fd8bf3e8c8b996b873dff91",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/generic/generic-trigger-squeeze-thumbstick.json",
+      "gitBlobSha1": "197e7881df956b627fe177efc7c0bd3fda325709",
+      "licenseGroup": "registry-W3C"
+    },
+    {
+      "path": "source/registry/generic-trigger.json",
+      "bytes": 493,
+      "sha256": "4a60dca6472e4482d8a44edac645edc9b236776c3ed9c7749c7b891b57fa349d",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/generic/generic-trigger.json",
+      "gitBlobSha1": "bbc903133bb77d2abcb1d97e51ec67003cec1acb",
+      "licenseGroup": "registry-W3C"
+    },
+    {
+      "path": "source/registry/meta-quest-touch-plus-v2.json",
+      "bytes": 2022,
+      "sha256": "b68e289167ea0394c7ecab026289881e84d630daa67621b77e3dda03b358062a",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/meta/meta-quest-touch-plus-v2.json",
+      "gitBlobSha1": "c0ab743d4c6ff09b1f78e1846ee41165deb17388",
+      "licenseGroup": "registry-W3C"
+    },
+    {
+      "path": "source/registry/meta-quest-touch-plus.json",
+      "bytes": 1990,
+      "sha256": "55dc1c6235b0c1b1b007b9c532f4c10ddef96907c2bc560f2cb39d1c1898ed9a",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/meta/meta-quest-touch-plus.json",
+      "gitBlobSha1": "24489469173cad01df868c86a127e615754a4105",
+      "licenseGroup": "registry-W3C"
+    },
+    {
+      "path": "source/registry/meta-quest-touch-pro.json",
+      "bytes": 1989,
+      "sha256": "f7918e0b9bae0fa22eac46733a51c24cbf43cb9c3c3f6252f99ac86f25a06976",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/meta/meta-quest-touch-pro.json",
+      "gitBlobSha1": "4a27d1504d68482fe5786f2960fffdc1451f0d37",
+      "licenseGroup": "registry-W3C"
+    },
+    {
+      "path": "source/registry/oculus-touch-v3.json",
+      "bytes": 2468,
+      "sha256": "6487adbf146e47d7e75769c08ff9693ce0fa4dd98135f1eafbd412610dd9675f",
+      "kind": "upstream-original",
+      "upstreamPath": "packages/registry/profiles/oculus/oculus-touch-v3.json",
+      "gitBlobSha1": "64c6b7cd0fb9c8b4795675d04aaaca1b244345ef",
+      "licenseGroup": "registry-W3C"
+    }
+  ],
+  "adoptionDate": "2026-11-29",
+  "originalModelsUnmodified": true
+}

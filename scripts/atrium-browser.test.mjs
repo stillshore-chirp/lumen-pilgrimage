@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { closeWorkspace, exitXR, expectSoundState, openView, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -328,6 +329,7 @@ test('simulated WebXR follows the headset in view and sound and returns to the d
     assert.equal(await page.evaluate(() => window.atriumAudioProbe.contexts), 1);
 
     const desktopDraws = await page.evaluate(() => window.xrFixture.desktopDraws);
+    await prepareSimulatedXRMenu(page);
     await exitXR(page);
     await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws,
       desktopDraws);

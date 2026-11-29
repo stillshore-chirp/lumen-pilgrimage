@@ -1,3 +1,4 @@
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { exitXR, openView, startXR, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
@@ -231,6 +232,7 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   assert.ok(straightGains?.every(Number.isFinite));
   await page.waitForFunction(gains => window.cinemaScreeningTest.earGains?.some(
     (gain, index) => Math.abs(gain - gains[index]) > .05), straightGains);
+  await prepareSimulatedXRMenu(page);
   await exitXR(page);
   await page.waitForFunction(() => window.xrFixture.ends === 1);
 

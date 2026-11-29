@@ -15,38 +15,38 @@
       {
         "worldId": "atrium",
         "registration": "runtime",
-        "operations": 109,
-        "registeredCommands": 96
+        "operations": 112,
+        "registeredCommands": 99
       },
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 117,
-        "registeredCommands": 104
+        "operations": 120,
+        "registeredCommands": 107
       },
       {
         "worldId": "coast",
         "registration": "runtime",
-        "operations": 110,
-        "registeredCommands": 97
+        "operations": 113,
+        "registeredCommands": 100
       },
       {
         "worldId": "lake",
         "registration": "runtime",
-        "operations": 121,
-        "registeredCommands": 107
+        "operations": 124,
+        "registeredCommands": 110
       },
       {
         "worldId": "overlook",
         "registration": "runtime",
-        "operations": 110,
-        "registeredCommands": 97
+        "operations": 113,
+        "registeredCommands": 100
       },
       {
         "worldId": "residence",
         "registration": "runtime",
-        "operations": 344,
-        "registeredCommands": 271
+        "operations": 347,
+        "registeredCommands": 274
       },
       {
         "worldId": "sender",
@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "d7c06012d8b341cd77f015ad9a6d70392bee6093acfe2efc8df9fa814749e397"
+      "sha256": "c1af68d4e685bb33401989c072c609527b44361a40de2d3501766527c71bbb78"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "c5e384d68fd180b4c3f69d53a081f82e6df4ef54c6e85336b61f13e0f359fff5"
+      "sha256": "8ee2bef0627980cfd4a7d105ef4a4bc082d480de8bc4f1d275adb52f0d6ec15e"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "b32b0384df31d89427104f694e22cd36603026a2fde1e4b1b145eca3acaa0156"
+      "sha256": "c87a558faf3b2a2a73b103554c7996401ae9a589ddc37b1f8dabbb094d84df82"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -450,7 +450,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "c5e384d68fd180b4c3f69d53a081f82e6df4ef54c6e85336b61f13e0f359fff5"
+      "sha256": "8ee2bef0627980cfd4a7d105ef4a4bc082d480de8bc4f1d275adb52f0d6ec15e"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -466,7 +466,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "b32b0384df31d89427104f694e22cd36603026a2fde1e4b1b145eca3acaa0156"
+      "sha256": "c87a558faf3b2a2a73b103554c7996401ae9a589ddc37b1f8dabbb094d84df82"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -20709,6 +20709,260 @@
             {
               "kind": "watch",
               "page": "session"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xr.input.guide",
+      "kind": "output",
+      "surface": "readout",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": false,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xr.menu.hand",
+      "kind": "choice",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "options": [
+        {
+          "value": "left",
+          "label": "左手（選択・旋回は右手）"
+        },
+        {
+          "value": "right",
+          "label": "右手（選択・旋回は左手）"
+        }
+      ],
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xr.menu.motion",
+      "kind": "choice",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "options": [
+        {
+          "value": "system",
+          "label": "端末設定に合わせる"
+        },
+        {
+          "value": "reduced",
+          "label": "演出を省く"
+        }
+      ],
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
             }
           ]
         }
