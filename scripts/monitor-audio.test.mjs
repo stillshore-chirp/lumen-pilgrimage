@@ -942,7 +942,7 @@ test('production kernel preserves native six-channel roles and removes old-forma
   }
 });
 
-test('mono/stereo crossover keeps side bass and electrical reconstruction without duplicate low-frequency gain', () => {
+test('mono LR4 and stereo partial bass management preserve raw branches, side bass and electrical reconstruction', () => {
   for (const rate of [44_100, 48_000, 96_000]) {
     for (const frequency of [20, 80, 1000, 10_000]) {
       const signal = tone(rate, frequency);
@@ -959,6 +959,15 @@ test('mono/stereo crossover keeps side bass and electrical reconstruction withou
       assert.ok(Math.abs(ratioDb(anti[0])) < .2, 'anti-phase bass is retained in the original side channels');
       assert.equal(peak([anti[2], anti[3]]), 0);
       const stereo = renderKernel(rate, [signal, signal]).output;
+      if (frequency === 80) {
+        const rawHigh = stereo[2].map(value => value / .1);
+        const rawLow = stereo[3].map(value => value / .25);
+        const partialMain = stereo[0].map((value, i) => value + stereo[2][i] * Math.SQRT1_2);
+        assert.ok(Math.abs(ratioDb(rawHigh) + 6.0206) < .15, 'the raw H branch keeps its LR4 Fc response');
+        assert.ok(Math.abs(ratioDb(rawLow) + 6.0206) < .15, 'raw B is measured independently of its quarter-bass allocation');
+        assert.ok(Math.abs(ratioDb(partialMain) + 1.15984) < .15, 'H+.75B is a partial redirect, not a full high-pass');
+        assert.ok(Math.abs(ratioDb(stereo[3]) + 18.0618) < .15, 'the actual stereo sub sends .25B');
+      }
       const folded = stereo[0].map((value, i) => value + stereo[2][i] * Math.SQRT1_2 + stereo[3][i]);
       assert.ok(Math.abs(ratioDb(folded)) < .2, 'front center fold plus redirected bass reconstructs the input magnitude');
       assert.equal(peak(stereo.slice(4)), 0, 'coherent dual-mono never becomes rear difference');
@@ -1402,4 +1411,105 @@ test('mute before module resolution waits for proven master silence instead of t
   assert.equal(nodes.length, 1, 'completed master mute permits a safe immediate explicit preparation');
   assert.deepEqual(master.gain.events, automation);
   assert.equal(audio.getMode(), 'surround'); assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+function revisionAllpass(signal, rate) {
+  const k = Math.tan(Math.PI * 80 / rate), d = 1 + Math.SQRT2 * k + k * k;
+  const a1 = 2 * (k * k - 1) / d, a2 = (1 - Math.SQRT2 * k + k * k) / d;
+  const output = new Float64Array(signal.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < signal.length; ++i) {
+    const x = signal[i], y = a2 * x + a1 * x1 + x2 - a1 * y1 - a2 * y2;
+    output[i] = y; x2 = x1; x1 = x; y2 = y1; y1 = y;
+  }
+  return output;
+}
+
+function revisionSmoothInput(rate) {
+  const input = [new Float32Array(rate * 8), new Float32Array(rate * 8)];
+  for (let i = 0; i < input[0].length; ++i) {
+    const time = i / rate, high = .7 * Math.sin(2 * Math.PI * 733 * time), low = .3 * Math.sin(2 * Math.PI * 47 * time);
+    const direct = high + low, quadrature = .7 * Math.cos(2 * Math.PI * 733 * time) + low;
+    const stage = Math.min(3, Math.floor(time / 2));
+    const from = stage === 1 ? direct : stage === 2 ? quadrature : stage === 3 ? 0 : direct;
+    const target = stage === 1 ? quadrature : stage === 2 ? 0 : direct;
+    const progress = Math.min(1, (time - stage * 2) / .1);
+    const mix = stage ? .5 - .5 * Math.cos(Math.PI * progress) : 1;
+    input[0][i] = direct; input[1][i] = from + (target - from) * mix;
+  }
+  const scale = 10 ** (-12 / 20) / peak(input);
+  input.forEach(channel => channel.forEach((value, i) => { channel[i] = value * scale; }));
+  return input;
+}
+
+test('revision02 same-count smooth steering keeps fixed bass, Float32 fold, bounded gain changes and normal headroom', async t => {
+  const rows = [];
+  for (const rate of [44_100, 48_000, 96_000]) {
+    const input = revisionSmoothInput(rate), frames = input[0].length;
+    const mid = input[0].map((value, i) => (value + input[1][i]) * .5);
+    const rawBass = renderKernel(rate, [mid]).output[3];
+    const expectedL = revisionAllpass(input[0], rate), expectedR = revisionAllpass(input[1], rate);
+    // A settled low-level impulse gives a linear impulse-L1 bound for the C feed's first differences.
+    const impulse = new Float32Array(rate), impulseAt = Math.ceil(.02 * rate); impulse[impulseAt] = .1;
+    const impulseHigh = renderKernel(rate, [impulse]).output[2];
+    const highL1 = impulseHigh.subarray(impulseAt).reduce((sum, value) => sum + Math.abs(value) / .1, 0);
+    const kernel = new SurroundKernel(rate), output = kernelOutput(frames);
+    const sampleInput = [new Float32Array(1), new Float32Array(1)], sampleOutput = kernelOutput(1);
+    let maxRise = 0, maxFall = 0, minGain = 1, maxGain = 0, lastGain = 0, lastC0 = 0, lastCenter = 0;
+    let maxC0Step = 0, maxCenterStep = 0, maxBassError = 0, maxFoldError = 0, lastMid = 0;
+    let maxBassStep = 0, maxMidStep = 0, previousBass = 0;
+    const windows = Array.from({ length: 4 }, (_, stage) => ({ stage, frames: 0, gainSum: 0, limited: 0, bassEnergy: 0, rawBassEnergy: 0 }));
+    for (let i = 0; i < frames; ++i) {
+      sampleInput[0][0] = input[0][i]; sampleInput[1][0] = input[1][i];
+      const limitedBefore = kernel.limitedFrames;
+      kernel.process(sampleInput, sampleOutput);
+      for (let channel = 0; channel < 6; ++channel) output[channel][i] = sampleOutput[channel][0];
+      const gain = kernel.centerGain;
+      assert.ok(Number.isFinite(gain) && gain >= 0 && gain <= 1);
+      maxRise = Math.max(maxRise, gain - lastGain); maxFall = Math.max(maxFall, lastGain - gain);
+      minGain = Math.min(minGain, gain); maxGain = Math.max(maxGain, gain); lastGain = gain;
+      const currentMid = (input[0][i] + input[1][i]) * .5, c0 = .1 * gain * currentMid;
+      maxC0Step = Math.max(maxC0Step, Math.abs(c0 - lastC0)); lastC0 = c0;
+      maxCenterStep = Math.max(maxCenterStep, Math.abs(output[2][i] - lastCenter)); lastCenter = output[2][i];
+      maxMidStep = Math.max(maxMidStep, Math.abs(currentMid - lastMid)); lastMid = currentMid;
+      maxBassStep = Math.max(maxBassStep, Math.abs(output[3][i] - previousBass)); previousBass = output[3][i];
+      if (i >= kernel.rampFrames) {
+        maxBassError = Math.max(maxBassError, Math.abs(output[3][i] - .25 * rawBass[i]));
+        const foldL = output[0][i] + output[2][i] * Math.SQRT1_2 + output[3][i];
+        const foldR = output[1][i] + output[2][i] * Math.SQRT1_2 + output[3][i];
+        maxFoldError = Math.max(maxFoldError, Math.abs(foldL - expectedL[i]), Math.abs(foldR - expectedR[i]));
+      }
+      const stage = Math.min(3, Math.floor(i / (2 * rate)));
+      if (i % (2 * rate) >= rate) {
+        const window = windows[stage]; ++window.frames; window.gainSum += gain;
+        window.limited += kernel.limitedFrames - limitedBefore;
+        window.bassEnergy += output[3][i] ** 2; window.rawBassEnergy += rawBass[i] ** 2;
+      }
+    }
+    assert.equal(kernel.format, 2, 'this is a continuous same-count probe, not a format reset');
+    assert.ok(maxRise <= 1 - kernel.slowAlpha + 1e-12);
+    assert.ok(maxFall <= Math.max(1 - kernel.releaseAlpha, 1 / kernel.rampFrames) + 1e-12);
+    assert.ok(maxC0Step > 0 && maxCenterStep <= highL1 * maxC0Step + 1e-7,
+      'the C-feed difference is bounded by the stable linear HP response to its smooth input');
+    assert.ok(maxBassError <= 1e-7, 'D stays .25B(M) throughout g changes, including transitions');
+    assert.ok(maxFoldError <= 1e-6, 'Float32 fold follows the independent allpass reference sample by sample');
+    assert.ok(output.every(channel => channel.every(Number.isFinite)));
+    assert.ok(peak(output) <= .891251);
+    for (const window of windows) {
+      assert.equal(window.frames, rate, 'one-second steady windows follow one second of settling');
+      assert.ok(window.limited / window.frames < .001);
+      assert.ok(Math.abs(Math.sqrt(window.bassEnergy / window.rawBassEnergy) - .25) <= 1e-6);
+      const meanGain = window.gainSum / window.frames;
+      assert.ok(window.stage === 0 || window.stage === 3 ? meanGain > .99 : meanGain < .01);
+    }
+    rows.push({ rate, frames, sourcePeak: peak(input), source: '733Hz plus47Hz; dual/quadrature/hardpan/dual; four2s plateaus;100ms raised-cosine; no random seed',
+      observation: 'same production kernel in Node main thread, not live AudioWorklet g', minGain, maxGain, maxRise, maxFall,
+      maxC0Step, maxCenterStep, highL1, maxMidStep, maxBassStep, maxBassError, maxFoldError, peak: peak(output),
+      limitedFrames: kernel.limitedFrames, guardFrames: kernel.guardFrames, processedFrames: kernel.processedFrames, windows });
+  }
+  t.diagnostic('revision02 smooth same-count probe: fixed quarter-bass, Float32 electrical fold, gain continuity and steady headroom passed at3rates; room pumping and human listening remain separate');
+  if (process.env.MONITOR_SURROUND_REVISION_EVIDENCE) {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(process.env.MONITOR_SURROUND_REVISION_EVIDENCE, JSON.stringify({ candidate: 'kappa=.1;r=.25', rows }, null, 2) + '\n');
+  }
 });

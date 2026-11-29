@@ -126,13 +126,16 @@ class MonitorSurroundKernel {
             this.rearGain = rearTarget + (rearTarget > this.rearGain ? this.slowAlpha : this.releaseAlpha) * (this.rearGain - rearTarget);
           }
           const mid = (l + r) * .5, side = (l - r) * .5;
-          const c0 = .5 * this.centerGain * mid;
+          const c0 = .1 * this.centerGain * mid;
           const u = mid - c0 * Math.SQRT1_2;
           const high = this.highU[1].tick(this.highU[0].tick(u));
           const alignedSide = this.side.tick(side);
-          frontL = alignedSide + high; frontR = -alignedSide + high;
+          const rawBass = this.bass[1].tick(this.bass[0].tick(mid));
+          // Retain most common bass at its original front positions; share one filtered sample.
+          const front = high + .75 * rawBass;
+          frontL = alignedSide + front; frontR = -alignedSide + front;
           center = this.highC[1].tick(this.highC[0].tick(c0));
-          sub = this.bass[1].tick(this.bass[0].tick(mid));
+          sub = .25 * rawBass;
           rearL = .1 * this.rearGain * this.diffuse[2].tick(side);
           rearR = .1 * this.rearGain * this.diffuse[3].tick(-side);
         }
