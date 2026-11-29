@@ -433,11 +433,33 @@ function observePosturePresentation() {
   const probe = { phase: 'loading', frames: [], xrFrames: [], inputs: [], latest: null, image: null, imageBand: null };
   window.posturePresentation = probe;
   let epoch = 0, frameAt = 0;
-  const tick = at => { ++epoch; frameAt = at; requestAnimationFrame(tick); };
+  const pendingInputs = [];
+  const tick = at => {
+    ++epoch; frameAt = at;
+    for (const { row, event } of pendingInputs.splice(0)) {
+      row.defaultPreventedAfterDispatch = event.defaultPrevented;
+      row.afterDispatch = inputState(); row.afterDispatchFrameAt = at;
+    }
+    requestAnimationFrame(tick);
+  };
   requestAnimationFrame(tick);
+  const inputState = () => {
+    const canvas = document.querySelector('canvas.coast-view');
+    return { hasFocus: document.hasFocus(), visibility: document.visibilityState,
+      activeCanvas: document.activeElement === canvas, lockCanvas: document.pointerLockElement === canvas,
+      lockPresent: document.pointerLockElement !== null,
+      menuOpen: Boolean(document.querySelector('#exploration-ui-dialog')?.open) };
+  };
   window.addEventListener('keydown', event => {
-    if (event.code === 'KeyC' && !event.repeat) probe.inputs.push({ phase: probe.phase,
-      at: performance.now(), trusted: event.isTrusted, code: event.code });
+    if (!['KeyC', 'KeyD'].includes(event.code)) return;
+    const canvas = document.querySelector('canvas.coast-view');
+    const row = { phase: probe.phase, at: performance.now(), trusted: event.isTrusted, code: event.code,
+      targetCanvas: event.target === canvas, targetTag: event.target instanceof Element ? event.target.tagName : null,
+      repeat: event.repeat, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey,
+      beforeDispatch: inputState(), defaultPreventedBeforeDispatch: event.defaultPrevented };
+    probe.inputs.push(row);
+    // Observe after the complete native event task, rather than between capture and bubble listeners.
+    pendingInputs.push({ row, event });
   }, true);
   const states = new WeakMap(), locations = new WeakMap(), programs = new WeakMap();
   let serial = 0;
@@ -498,6 +520,7 @@ function observePosturePresentation() {
       program: record.serial, cameraUniform: record.cameraPosition ? [...record.cameraPosition] : null,
       listener: listener ? [listener.positionX.value, listener.positionY.value, listener.positionZ.value] : null,
       menuOpen: Boolean(document.querySelector('#exploration-ui-dialog')?.open),
+      inputState: inputState(),
       movement: document.querySelector('[data-ui-movement]')?.textContent };
     const target = desktopMain ? probe.frames : probe.xrFrames;
     const previous = target.at(-1);
@@ -548,10 +571,12 @@ test('desktop C renders a continuous posture transition without changing tracked
     y, { timeout: 4000 });
   const save = async () => {
     if (!screenshotDirectory) return;
-    const observed = await page.evaluate(() => {
+    const { imagePng, ...observed } = await page.evaluate(() => {
       const { image, ...values } = window.posturePresentation;
-      return { ...values, intermediateImage: image ? { ...image, png: undefined } : null };
+      return { ...values, imagePng: image?.png ?? null, intermediateImage: image ? { ...image, png: undefined } : null };
     });
+    // Preserve a completed frame before any later phase can fail and close the page.
+    if (imagePng) await writeFile(join(screenshotDirectory, 'coast-posture-intermediate.png'), Buffer.from(imagePng.split(',')[1], 'base64'));
     await writeFile(join(screenshotDirectory, 'coast-posture-presentation.json'), JSON.stringify({ ...evidence, observed }, null, 2) + '\n');
   };
   const checkTransition = async (phase, before, target, { timing = true } = {}) => {
@@ -652,25 +677,61 @@ test('desktop C renders a continuous posture transition without changing tracked
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     for (const posture of ['standing', 'crouch']) {
+      // Each trial starts on the same open, level support by ordinary travel. At yaw -.64,
+      // D400ms remains clear of the main-deck boundary, viewers, pavilion and upper deck.
+      await travelTo(page, { world: 'overlook', place: 'main-deck', destinationLabel: '中央展望デッキ' });
+      await page.waitForFunction(() => {
+        const row = window.posturePresentation.latest;
+        return document.querySelector('.exploration-world')?.textContent === '丘陵展望台'
+          && row.movement === '歩行' && Math.hypot(row.position[0] + 7, row.position[2] + 20.9) < .001
+          && Math.abs(row.position[1] - 347.65) < .001;
+      });
+      await page.locator('canvas.coast-view').focus();
       if (posture === 'crouch') {
         const walkingStandingY = (await snapshot()).position[1];
         await page.keyboard.press('c'); await endpoint(walkingStandingY - .5);
       }
       await mark(`walk-${posture}`);
+      await page.locator('canvas.coast-view').focus();
+      await page.waitForFunction(() => document.hasFocus() && document.visibilityState === 'visible'
+        && document.activeElement === document.querySelector('canvas.coast-view')
+        && !document.querySelector('#exploration-ui-dialog')?.open, undefined, { timeout: 4000 });
+      const admission = await page.evaluate(() => {
+        const canvas = document.querySelector('canvas.coast-view');
+        return { at: performance.now(), hasFocus: document.hasFocus(), visibility: document.visibilityState,
+          activeCanvas: document.activeElement === canvas, lockCanvas: document.pointerLockElement === canvas,
+          lockPresent: document.pointerLockElement !== null,
+          menuOpen: Boolean(document.querySelector('#exploration-ui-dialog')?.open) };
+      });
+      const trial = { posture, admission };
+      evidence.walking.push(trial);
+      await save();
+      assert.ok(admission.hasFocus && admission.visibility === 'visible' && admission.activeCanvas
+        && !admission.menuOpen && (!admission.lockPresent || admission.lockCanvas), 'The real walking input has an available scene owner');
       const from = await snapshot();
-      await page.keyboard.down('a');
-      try { await page.waitForFunction(at => window.posturePresentation.latest.at >= at + 400, from.at); }
-      finally { await page.keyboard.up('a'); }
+      await page.keyboard.down('d');
+      try {
+        const inputAt = await page.evaluate(phase => window.posturePresentation.inputs.findLast(row => row.phase === phase && row.code === 'KeyD')?.at, `walk-${posture}`);
+        if (Number.isFinite(inputAt)) await page.waitForFunction(at => window.posturePresentation.latest.at >= at + 400, inputAt, { timeout: 4000 });
+      } finally { await page.keyboard.up('d'); }
+      const input = await page.evaluate(phase => window.posturePresentation.inputs.findLast(row => row.phase === phase && row.code === 'KeyD'), `walk-${posture}`);
       const to = await snapshot();
-      evidence.walking.push({ posture, from, to, speed: Math.hypot(to.position[0] - from.position[0],
+      Object.assign(trial, { input, from, to, speed: Math.hypot(to.position[0] - from.position[0],
         to.position[2] - from.position[2]) / ((to.at - from.at) / 1000) });
+      await save();
+      assert.ok(input?.trusted && input.targetCanvas && !input.repeat && !input.ctrl && !input.meta && !input.alt
+        && input.defaultPreventedAfterDispatch, 'The trusted D event reaches the normal Controls keyboard path');
+      assert.ok(Math.abs(to.position[1] - (posture === 'standing' ? 347.65 : 347.15)) < .001,
+        'Both stable eye heights keep their feet on the same level346 support');
     }
     await save();
     assert.ok(evidence.walking.every(row => row.speed > .2 && row.to.position.every(Number.isFinite)),
       'Both real walking inputs advance with finite rendered positions; speed equality is covered by the Controls unit');
 
     await travelTo(page, { world: 'overlook', place: 'main-deck', destinationLabel: '中央展望デッキ' });
-    await page.waitForFunction(() => window.posturePresentation.latest.movement === '歩行');
+    await page.waitForFunction(() => window.posturePresentation.latest.movement === '歩行'
+      && Math.abs(window.posturePresentation.latest.position[1] - 347.65) < .001
+      && Math.hypot(window.posturePresentation.latest.position[0] + 7, window.posturePresentation.latest.position[2] + 20.9) < .001);
     evidence.worldReset = await snapshot();
     await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false

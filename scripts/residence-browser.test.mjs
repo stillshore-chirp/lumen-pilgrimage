@@ -1622,10 +1622,14 @@ test('captures the designed seated and balcony sightlines', { timeout, skip: !sc
     const source = await response.text();
     const prepare = 'this.world.prepareRender?.(';
     assert.ok(source.includes(prepare), 'The capture hook requires the exploration render preparation');
+    assert.ok(source.includes('copyDesktopView(') && source.includes('this.desktopCamera'),
+      'The fixed-view fixture requires the actual desktop presentation camera');
     // Draw the built scene from fixed review points on this screenshot page only.
     const { x, y, z, yaw, pitch } = eye;
     const pose = `this.camera.position.set(${x},${y},${z}),`
-      + `this.camera.rotation.set(${pitch}*Math.PI/180,${yaw}*Math.PI/180,0),`;
+      + `this.camera.rotation.set(${pitch}*Math.PI/180,${yaw}*Math.PI/180,0),`
+      // The viewer was copied earlier in this frame; synchronize this existing fixed-view fixture before drawing.
+      + 'this.controls.copyDesktopView(this.desktopCamera),';
     await route.fulfill({ response, body: source.replace(prepare, pose + prepare) });
   });
 
