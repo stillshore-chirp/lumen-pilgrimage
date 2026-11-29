@@ -2114,7 +2114,7 @@ for (const simulatedXR of [false, true]) {
           targetRaySpace: { position: { y: .7 } }, select: true }));
       } else await page.keyboard.press('e');
       await button(page, 'バルコニーの引戸を開ける').waitFor({ state: 'hidden' });
-      await move('w', [0, -1], 0, 21.10, 1);
+      await move('w', [0, -1], 0, simulatedXR ? 21.24 : 21.10, 1);
       await move('a', [-1, 0], 2, -15, -1);
       const start = await page.evaluate(() => window.residenceProbe.furnitureTrace.points.length);
       await move('w', [0, -1], 0, 21.98, 1);
