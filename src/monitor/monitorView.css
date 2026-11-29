@@ -4,3 +4,9 @@
   touch-action: none;
 }
 .monitor-editing:active { cursor: grabbing; }
+
+/* Keep the central scene available while the full placement controls stay open. */
+@media(min-width:50rem) {
+  .exploration-edit-bar { inline-size:min(24rem,40%); align-self:flex-start; }
+  .exploration-edit-bar .exploration-controls { grid-template-columns:minmax(0,1fr); }
+}

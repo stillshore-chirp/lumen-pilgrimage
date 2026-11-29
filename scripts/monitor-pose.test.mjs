@@ -394,3 +394,140 @@ test('actual Three fallback keeps static-video draws and uploads measurable but 
   assert.equal(Object.hasOwn(result, 'suppliedFps'), false, 'missing freshness is not zero or repeated upload fps');
   assert.match(describeMonitorVideo(result, 'viewer'), /景観への映像供給 未取得.*新しい映像フレームを識別できない/);
 });
+
+test('temporary video starvation releases pixels while keeping the rendered and interactive rectangle stable', t => {
+  const { monitor } = createMonitor(t);
+  const screen = monitor.group.getObjectByName('monitor-surface');
+  const statusTexture = screen.material.map;
+  const track = { readyState: 'live', enabled: true, muted: false };
+  const video = {
+    srcObject: { getVideoTracks: () => [track] }, paused: false, ended: false, error: null,
+    readyState: 2, HAVE_CURRENT_DATA: 2, videoWidth: 720, videoHeight: 1280,
+  };
+  monitor.group.position.set(4, 2, -3);
+  monitor.group.rotation.set(.2, .4, -.1);
+  monitor.group.scale.setScalar(1.7);
+  monitor.setVisible(true);
+  monitor.setVideo(video);
+  monitor.group.updateWorldMatrix(true, false);
+  const pose = monitor.group.matrixWorld.clone();
+  for (const [width, height] of [[720, 1280], [3840, 1200], [1080, 1080]]) {
+    Object.assign(video, { videoWidth: width, videoHeight: height });
+    monitor.update();
+    const fitted = screen.scale.clone();
+    const rayAt = (x, y) => {
+      screen.updateWorldMatrix(true, false);
+      const point = screen.localToWorld(new Vector3(x, y, 0));
+      const normal = new Vector3(0, 0, 1).transformDirection(screen.matrixWorld);
+      return new Raycaster(point.clone().add(normal), normal.negate());
+    };
+    const inside = rayAt(.49, .49);
+    const outsideX = rayAt(.6, 0);
+    const outsideY = rayAt(0, .6);
+    const assertBounds = () => {
+      assert.deepEqual(screen.scale.toArray(), fitted.toArray(), 'temporary starvation must preserve the fitted rectangle');
+      assert.ok(monitor.intersect(inside), 'the displayed inside corner stays interactive');
+      assert.equal(monitor.intersect(outsideX), undefined, 'outside horizontal edge must remain a miss');
+      assert.equal(monitor.intersect(outsideY), undefined, 'outside vertical edge must remain a miss');
+      monitor.group.updateWorldMatrix(true, false);
+      assert.deepEqual(monitor.group.matrixWorld.elements, pose.elements, 'video state must not move the monitor');
+    };
+    for (const interrupted of [{ muted: true }, { paused: true }, { readyState: 1 }, { videoWidth: 0, videoHeight: 0 }]) {
+      const texture = screen.material.map;
+      let disposed = false;
+      texture.addEventListener('dispose', () => { disposed = true; });
+      Object.assign('muted' in interrupted ? track : video, interrupted);
+      monitor.update();
+      assert.equal(screen.material.map, statusTexture, 'starvation must replace private video pixels with status');
+      assert.equal(screen.material.transparent, true);
+      assert.ok(disposed, 'the old VideoTexture must be released immediately');
+      assert.equal(monitor.projectedTexture, null);
+      assert.equal(monitor.surfaceFrames(), null);
+      assertBounds();
+      monitor.update();
+      assertBounds();
+      Object.assign(track, { muted: false });
+      Object.assign(video, { paused: false, readyState: 2, videoWidth: width, videoHeight: height });
+      monitor.update();
+      assert.ok(screen.material.map.isVideoTexture);
+      assert.notEqual(screen.material.map, texture, 'resuming allocates a new texture for the current pixels');
+      assert.equal(screen.material.transparent, false);
+      assertBounds();
+    }
+  }
+});
+
+test('surface dimensions retire with source lifetime and refit targets without retaining video pixels', t => {
+  const { monitor, scene } = createMonitor(t);
+  const screen = monitor.group.getObjectByName('monitor-surface');
+  const statusTexture = screen.material.map;
+  const defaultSize = screen.scale.clone();
+  const track = { readyState: 'live', enabled: true, muted: false };
+  const stream = () => ({ getVideoTracks: () => [track] });
+  const video = {
+    srcObject: stream(), paused: false, ended: false, error: null,
+    readyState: 2, HAVE_CURRENT_DATA: 2, videoWidth: 720, videoHeight: 1280,
+  };
+  const startPortrait = () => {
+    Object.assign(track, { readyState: 'live', enabled: true, muted: false });
+    Object.assign(video, { srcObject: stream(), paused: false, ended: false, error: null,
+      readyState: 2, videoWidth: 720, videoHeight: 1280 });
+    monitor.setVisible(true);
+    monitor.setVideo(video);
+    assert.ok(screen.material.map.isVideoTexture);
+    assert.ok(Math.abs(screen.scale.x / screen.scale.y - 9 / 16) < 1e-8);
+  };
+  const assertRetired = () => {
+    assert.equal(screen.material.map, statusTexture);
+    assert.equal(monitor.projectedTexture, null);
+    assert.deepEqual(screen.scale.toArray(), defaultSize.toArray());
+  };
+  startPortrait();
+  track.muted = true;
+  monitor.update();
+  const television = new Mesh(new PlaneGeometry(6, 3), new MeshBasicMaterial());
+  scene.add(television);
+  t.after(() => { television.geometry.dispose(); television.material.dispose(); });
+  monitor.setTarget(television);
+  assert.equal(screen.material.map, statusTexture);
+  assert.equal(screen.scale.y, 3);
+  assert.ok(Math.abs(screen.scale.x / screen.scale.y - 9 / 16) < 1e-8);
+  assert.equal(monitor.intersect(new Raycaster(new Vector3(0, 0, 1), new Vector3(0, 0, -1))), undefined);
+  monitor.setTarget(null);
+  assert.ok(Math.abs(screen.scale.x / screen.scale.y - 9 / 16) < 1e-8);
+  monitor.setVisible(false);
+  assertRetired();
+  assert.equal(monitor.intersect(new Raycaster(new Vector3(0, 0, 1), new Vector3(0, 0, -1))), undefined);
+  monitor.setVisible(true);
+  assertRetired();
+
+  for (const terminate of [
+    () => monitor.setVideo(null),
+    () => { video.srcObject = stream(); video.readyState = 1; monitor.update(); },
+    () => { video.ended = true; monitor.update(); },
+    () => { video.error = {}; monitor.update(); },
+    () => { track.readyState = 'ended'; monitor.update(); },
+    () => { track.enabled = false; monitor.update(); },
+  ]) {
+    startPortrait();
+    let disposed = false;
+    screen.material.map.addEventListener('dispose', () => { disposed = true; });
+    terminate();
+    assert.ok(disposed);
+    assertRetired();
+  }
+  startPortrait();
+  track.muted = true;
+  monitor.update();
+  video.srcObject = stream();
+  monitor.update();
+  assertRetired();
+  track.muted = false;
+  Object.assign(video, { videoWidth: 3840, videoHeight: 1200 });
+  monitor.update();
+  assert.ok(screen.material.map.isVideoTexture);
+  assert.ok(Math.abs(screen.scale.x / screen.scale.y - 3.2) < 1e-8);
+  const replacement = { ...video, srcObject: stream(), readyState: 1 };
+  monitor.setVideo(replacement);
+  assertRetired();
+});

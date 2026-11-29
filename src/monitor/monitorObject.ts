@@ -139,7 +139,7 @@ export class MonitorObject {
     this.group.visible = this.isFloating && visible;
     this.screen.visible = this.isFloating || visible;
     if (visible) this.update();
-    else this.clearVideoTexture();
+    else this.clearVideoTexture(true);
   }
 
   reset(camera: THREE.Camera): void {
@@ -180,7 +180,7 @@ export class MonitorObject {
 
   setVideo(video: HTMLVideoElement | null): void {
     if (this.video !== video) {
-      this.clearVideoTexture();
+      this.clearVideoTexture(true);
       this.video = video;
     }
     this.update();
@@ -190,13 +190,17 @@ export class MonitorObject {
     if (!this.isVisible) return;
 
     const video = this.video;
+    const source = video ? video.srcObject ?? video.currentSrc : null;
+    if (source !== this.videoSource) {
+      this.clearVideoTexture(true);
+      this.videoSource = source;
+    }
     if (!video || !this.hasVideoFrame(video)) {
-      this.clearVideoTexture();
+      this.clearVideoTexture(!video || !this.hasVideoSource(video));
       return;
     }
 
     const { videoWidth, videoHeight } = video;
-    const source = video.srcObject ?? video.currentSrc;
     if (this.videoTexture && source === this.videoSource
       && videoWidth === this.videoWidth && videoHeight === this.videoHeight) {
       return;
@@ -242,7 +246,8 @@ export class MonitorObject {
 
   private resizeFrame(): void {
     const { width, height } = this.target?.geometry.parameters ?? { width: SCREEN_WIDTH, height: SCREEN_HEIGHT };
-    if (!this.videoTexture) {
+    // The fitted rectangle outlives a transient loss of video pixels.
+    if (!this.videoWidth || !this.videoHeight) {
       this.screen.scale.set(width, height, 1);
       return;
     }
@@ -261,15 +266,31 @@ export class MonitorObject {
     return Boolean(source || video.currentSrc);
   }
 
-  private clearVideoTexture(): void {
-    if (!this.videoTexture) return;
+  private hasVideoSource(video: HTMLVideoElement): boolean {
+    if (video.ended || video.error) return false;
+    const source = video.srcObject;
+    if (source && 'getVideoTracks' in source) {
+      return source.getVideoTracks().some(track => track.readyState === 'live' && track.enabled);
+    }
+    return Boolean(source || video.currentSrc);
+  }
+
+  private clearVideoTexture(resetFrame = false): void {
+    if (resetFrame) {
+      this.videoSource = null;
+      this.videoWidth = 0;
+      this.videoHeight = 0;
+    }
+    if (!this.videoTexture) {
+      if (resetFrame) this.resizeFrame();
+      return;
+    }
     this.videoTexture.dispose();
     this.videoTexture = null;
     this.frameFreshnessAvailable = false;
     this.renderedTexture = null;
     this.renderedVersion = -1;
     this.uploadedVersion = -1;
-    this.videoSource = null;
     this.resizeFrame();
     this.screen.material.map = this.statusTexture;
     this.screen.material.transparent = true;

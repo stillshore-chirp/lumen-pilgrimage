@@ -773,3 +773,131 @@ test('presentation and surface windows close before a delayed final stats read',
   assert.equal(result.decodedFps, 60);
   assert.deepEqual(cancelled, [2], 'finally cleanup is idempotent after observation has closed');
 });
+
+test('pipeline delays use cumulative deltas and packet or frame weighted denominators', () => {
+  const report = rows => new Map(rows.map(row => [row.id, row]));
+  const send = (id, timestamp, framesEncoded, packetsSent, totalEncodeTime, totalPacketSendDelay) =>
+    ({ id, timestamp, type: 'outbound-rtp', kind: 'video', framesEncoded, packetsSent, totalEncodeTime, totalPacketSendDelay });
+  const receive = (timestamp, extra) => ({ id: 'receive', timestamp, type: 'inbound-rtp', kind: 'video', ...extra });
+  const before = monitorVideoSnapshot(report([send('a', 1000, 10, 100, 1, 5), send('b', 1000, 5, 10, 1, 3),
+    receive(1000, { framesDecoded: 10, jitterBufferEmittedCount: 10, jitterBufferDelay: 1,
+      jitterBufferTargetDelay: .8, jitterBufferMinimumDelay: .4, totalProcessingDelay: 2, totalDecodeTime: 1,
+      freezeCount: 2, totalFreezesDuration: .5 })]));
+  const after = monitorVideoSnapshot(report([send('a', 4000, 190, 400, 2.8, 8), send('b', 4000, 65, 110, 2.2, 5),
+    receive(4000, { framesDecoded: 190, jitterBufferEmittedCount: 210, jitterBufferDelay: 21,
+      jitterBufferTargetDelay: 16.8, jitterBufferMinimumDelay: 8.4, totalProcessingDelay: 38, totalDecodeTime: 2.8,
+      freezeCount: 3, totalFreezesDuration: .9, address: 'private-address', decoderImplementation: 'private-decoder' })]));
+  const result = monitorVideoRates(before, after);
+  assert.equal(result.encodeMs, 12.5, 'different streams are weighted by frames, not averaged equally');
+  assert.equal(result.packetSendWaitMs, 12.5, 'packet wait has packet count as its denominator');
+  assert.equal(result.jitterBufferMs, 100);
+  assert.equal(result.jitterBufferTargetMs, 80);
+  assert.equal(result.jitterBufferMinimumMs, 40);
+  assert.equal(result.receiveToDecodeMs, 200);
+  assert.ok(Math.abs(result.decodeMs - 10) < 1e-9);
+  assert.equal(result.freezeCount, 1);
+  assert.equal(result.freezeDurationMs, 400);
+  assert.equal(JSON.stringify(after).includes('private'), false);
+  for (const broken of [
+    { ...after.counters[0], packetsSent: 100, framesEncoded: 10 },
+    { ...after.counters[0], totalEncodeTime: .5, totalPacketSendDelay: 1 },
+    { ...after.counters[0], id: 'replacement' },
+    { ...after.counters[0], timestamp: 1000 },
+  ]) {
+    const missing = monitorVideoRates({ counters: [before.counters[0]] }, { counters: [broken] });
+    assert.equal(missing.encodeMs, undefined);
+    assert.equal(missing.packetSendWaitMs, undefined);
+  }
+  const unsupported = monitorVideoRates({ counters: [] }, { counters: [] });
+  assert.equal(unsupported.jitterBufferMs, undefined);
+  assert.equal(unsupported.freezeCount, undefined);
+});
+
+async function measureTimedFrames(t, metadata, durationMs = 3000) {
+  const savedPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  let now = 0;
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
+  t.after(() => Object.defineProperty(globalThis, 'performance', savedPerformance));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let callback;
+  let handle = 0;
+  let registrations = 0;
+  const video = { srcObject: {}, hidden: true,
+    requestVideoFrameCallback(next) { callback = next; ++registrations; return ++handle; },
+    cancelVideoFrameCallback() { callback = undefined; } };
+  let reads = 0;
+  const read = async () => ({ counters: [{ id: 'receive', type: 'inbound-rtp', timestamp: reads++ ? durationMs : 0,
+    framesReceived: reads === 1 ? 0 : 180, framesDecoded: reads === 1 ? 0 : 180 }] });
+  const pending = measureMonitorVideo(read, new AbortController().signal, video, durationMs);
+  await new Promise(resolve => setImmediate(resolve));
+  for (const frame of metadata) {
+    now = frame.presentationTime ?? now;
+    callback?.(now, frame);
+  }
+  now = durationMs;
+  t.mock.timers.tick(durationMs);
+  const result = await pending;
+  assert.equal(callback, undefined, 'per-frame observer is released at the end of the window');
+  assert.equal(registrations, metadata.length + 1);
+  return result;
+}
+
+test('sixty fps with old frames remains a measured latency failure and exposes no raw clocks', async t => {
+  const frames = Array.from({ length: 180 }, (_, index) => {
+    const presentationTime = (index + 1) * 1000 / 60;
+    return { presentedFrames: index + 1, presentationTime, expectedDisplayTime: presentationTime + 16,
+      mediaTime: index / 60, captureTime: presentationTime - 984, receiveTime: presentationTime - 84,
+      processingDuration: .008, rtpTimestamp: 90000 + index * 1500 };
+  });
+  const result = await measureTimedFrames(t, frames);
+  assert.equal(result.decodedFps, 60);
+  assert.equal(result.presentedFps, 60);
+  assert.equal(result.captureToDisplayEstimateP95Ms, 1000);
+  assert.equal(result.captureToDisplayEstimateMaxMs, 1000);
+  assert.ok(result.captureToDisplayEstimateP95Ms > 250, 'a low-latency bound detects failure despite sixty fps');
+  assert.equal(result.captureToDisplayGrowthMsPerSecond, 0);
+  assert.equal(result.receiveToDisplayP95Ms, 100);
+  assert.equal(result.frameProcessingP95Ms, 8);
+  assert.equal(result.captureToDisplaySamples, 180);
+  assert.equal(result.frameIntervalSamples, 179);
+  assert.ok(Math.abs(result.frameIntervalP95Ms - 1000 / 60) < 1e-9);
+  assert.equal(result.mediaTimeRegressions, 0);
+  assert.equal(result.missedVideoFrameCallbacks, 0);
+  const serialized = JSON.stringify(result);
+  for (const raw of ['captureTime', 'receiveTime', 'presentationTime', 'rtpTimestamp', 'mediaTime"', 'receive"']) {
+    assert.equal(serialized.includes(raw), false, `measurement cannot expose ${raw}`);
+  }
+  assert.match(describeMonitorVideo(result, 'viewer'), /推定95%値 1000.0ms/);
+});
+
+test('frame timing identifies growing delay, uneven cadence and missing optional clocks', async t => {
+  const result = await measureTimedFrames(t, [
+    { presentedFrames: 1, presentationTime: 1000, expectedDisplayTime: 1016, captureTime: 916, mediaTime: 1 },
+    { presentedFrames: 2, presentationTime: 1016, expectedDisplayTime: 1032, captureTime: NaN, mediaTime: 1.016 },
+    { presentedFrames: 5, presentationTime: 2000, expectedDisplayTime: 2016, captureTime: 1616, mediaTime: .5 },
+  ]);
+  assert.equal(result.captureToDisplaySamples, 2);
+  assert.equal(result.captureToDisplayGrowthMsPerSecond, 300);
+  assert.equal(result.captureToDisplayEstimateP95Ms, 400);
+  assert.equal(result.frameIntervalP95Ms, 984);
+  assert.equal(result.callbackGapMaxMs, 984);
+  assert.equal(result.missedVideoFrameCallbacks, 2);
+  assert.equal(result.mediaTimeRegressions, 1);
+  assert.equal(result.receiveToDisplaySamples, 0);
+  assert.equal(result.receiveToDisplayP95Ms, undefined);
+  assert.equal(result.frameProcessingP95Ms, undefined);
+});
+
+test('per-frame timing storage is bounded and does not invent unsupported ages', async t => {
+  const frames = Array.from({ length: 4200 }, (_, index) => ({
+    presentedFrames: index + 1, presentationTime: index / 2, expectedDisplayTime: index / 2 + 16,
+  }));
+  const result = await measureTimedFrames(t, frames);
+  assert.equal(result.timingSamples, 4200);
+  assert.equal(result.timingSampleLimit, 4096);
+  assert.equal(result.frameIntervalSamples, 4096);
+  assert.equal(result.captureToDisplaySamples, 0);
+  assert.equal(result.captureToDisplayEstimateP95Ms, undefined);
+  assert.equal(result.captureToDisplayGrowthMsPerSecond, undefined);
+  assert.equal(result.mediaTimeRegressions, undefined);
+});

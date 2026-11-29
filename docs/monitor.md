@@ -56,7 +56,7 @@ flowchart TD
 | `read()` / `UICommand.read()` | phase、表示先、音声の希望・実効状態、対応可否、固定の失敗案内・回復先。 | コード・確認番号・入力下書き・役割トークンは含めません。上映素材の失敗も、汎用状態にはファイル名を含まないcode/messageを返します。 |
 | `readPairingDisplay()` / `readSensitiveForUI()` | 接続コード、確認番号、ファイル名を含み得る上映失敗の詳細。 | 専用のDOM/XR表示だけが読みます。汎用snapshot、route、catalog、診断、ログ、保存領域には渡しません。役割トークンはこのUI経路にも出しません。 |
 | sensitive入力欄 | 同じlive inputにある送信前の一時入力。 | 入力中には接続せず、明示的な「接続」のsubmit時だけ読み、送信後・view切替・Close時に消去します。 |
-| 計測結果 | `MonitorVideoMeasurement`のfps、期間、寸法、制限理由と欠測。 | SDP、ICEアドレス、トラック名を含まない数値診断です。視聴viewのstatus要素と配信ページは、同じsafe結果を`data-monitor-video-measurement`へJSONとして投影します。コード等の機微表示とは別経路です。 |
+| 計測結果 | `MonitorVideoMeasurement`のfps、期間、寸法、処理時間・フレーム間隔・表示予定までの推定時間の集計、制限理由と欠測。 | SDP、ICEアドレス、トラック名を含まない数値診断です。視聴viewのstatus要素と配信ページは、同じsafe結果を`data-monitor-video-measurement`へJSONとして投影します。コード等の機微表示とは別経路です。 |
 
 通常の描画で継続的に`getStats()`を採取せず、計測は明示commandで開始します。UI上の結果文、機械読取り用の数値、実画面/HMDでの知覚・更新速度は別の証拠です。
 
@@ -178,6 +178,38 @@ POST /api/virtual-monitor/join
 
 カウンター欠測、統計IDの変更、リセットは0fpsへ置き換えず「未取得」とします。背景化した区間は結果を採用せず再計測を案内します。診断は利用者の操作時だけ行い、SDP、ICEアドレス、トラック名を診断結果へ出しません。原典は [WebRTC Statistics 8.5・8.8・8.13](https://www.w3.org/TR/webrtc-stats/) と [Video Frame Callback 2.2](https://wicg.github.io/video-rvfc/#video-frame-callback-metadata) です。[計測実装](../src/monitor/monitorVideoMetrics.ts)・[表示面のdraw観測](../src/monitor/monitorObject.ts)・[検証手順](verification.md#仮想モニターの実機確認)を参照してください。
 
+### 処理時間、フレームの古さと間隔
+
+平均fpsが同じでも、古い映像を一定間隔で受け取る場合と、新しい映像が不規則に届く場合があります。fpsから遅延や入力の正確さを確定せず、[計測実装](../src/monitor/monitorVideoMetrics.ts)は同じ明示計測で次の値を分けて返します。RTCの時間カウンターは秒をミリ秒へ換算します。
+
+| 診断値 | 計算と単位 | 観測範囲 |
+| --- | --- | --- |
+| `encodeMs` | `1000 × ΔtotalEncodeTime / ΔframesEncoded`、ms/frame | 送信側の符号化平均。 |
+| `packetSendWaitMs` | `1000 × ΔtotalPacketSendDelay / ΔpacketsSent`、ms/packet | RTP packetizerからOS socketへ渡すまでのローカル待ち。ネットワーク全体の時間ではありません。 |
+| `jitterBufferMs`、`jitterBufferTargetMs`、`jitterBufferMinimumMs` | 各delayの差分を `ΔjitterBufferEmittedCount` で割り1000倍、ms/frame | 実際・目標・最小の受信buffer時間の平均。設定した待ち時間と実際の待ち時間を区別します。 |
+| `receiveToDecodeMs` | `1000 × ΔtotalProcessingDelay / ΔframesDecoded`、ms/frame | フレームの最初のRTP packet受信から復号完了まで。 |
+| `decodeMs` | `1000 × ΔtotalDecodeTime / ΔframesDecoded`、ms/frame | 受信側の復号平均。 |
+| `freezeCount`、`freezeDurationMs` | RTC観測窓の回数差分と `1000 × ΔtotalFreezesDuration` | ブラウザーがfreezeと分類した区間。回数/秒ではなく、停止が観測窓を越える場合の全時間を表すものでもありません。 |
+
+同じ統計ID・種類、増加したtimestamp、有限かつ非減少のカウンター、正の分母を持つ行だけを使います。複数行は有効な分子・分母をそれぞれ合算して平均し、行ごとの平均を単純平均しません。有効な0ms・0回は保持し、欠測・リセット・分母0とは分けます。受信から復号までの時間にはbufferや復号の区間が重なるため、これらを足して端から端の遅延としません。定義は[WebRTC Statistics §8.5・8.8](https://www.w3.org/TR/webrtc-stats/)を参照します。
+
+| rVFCの診断値 | 計算と単位 | 限界 |
+| --- | --- | --- |
+| `frameIntervalP50Ms/P95Ms/MaxMs` | 隣り合う `presentationTime` の正の差、ms | compositorへ提出されたフレーム間隔。callbackを取り逃すと、その間も含む観測になります。 |
+| `callbackGapMaxMs`、`missedVideoFrameCallbacks` | callback実行の最大間隔、msと、隣接 `presentedFrames` 差から求める未観測枚数 | 主スレッド側の観測間隔と未観測枚数。映像自体のdrop原因とは断定しません。 |
+| `captureToDisplayEstimateP50Ms/P95Ms/MaxMs` | `expectedDisplayTime − captureTime`、ms | 遠隔の取得時刻は時計同期によるbest-effort推定。Three.js主描画やGPU完了・物理表示までの実測ではありません。 |
+| `captureToDisplayGrowthMsPerSecond` | 最後と最初の上記推定値の差 ÷ `presentationTime` の経過、ms/s | 観測窓の両端による増減。回帰直線や全区間の最大増加率ではありません。 |
+| `receiveToDisplayP95Ms`、`frameProcessingP95Ms` | `expectedDisplayTime − receiveTime` と `processingDuration × 1000`、ms | 前者のreceiveは最後のpacket到着。後者は復号以外の変換・stagingを含む場合があります。RTCの最初のpacketからの処理時間とは起点が異なります。 |
+| `mediaTimeRegressions` | 有効な隣接 `mediaTime` が減少した回数 | 同値は逆行へ数えません。有効な比較がなければ未取得です。 |
+
+分位点は有効値を昇順にしたnearest-rank方式です。`timingSamples` は有効callback数、`frameIntervalSamples`・`captureToDisplaySamples`・`receiveToDisplaySamples`・`frameProcessingSamples` はそれぞれの集計標本数です。各分布は先頭の有効4096標本まで保持し、`timingSampleLimit` に上限を返します。上限到達後の分布・最大値は観測窓全体を代表せず、先頭部分の結果として扱います。callback数と古さの増減の両端は引き続き更新します。任意の時刻が欠ける場合や差が非有限・負になる場合は、その標本を採用せず0で補いません。標本数が異なる分布を同じ被覆として比較しません。
+
+遠隔の `captureTime` はRTP時刻と時計同期からの推定です。同期の関連付けを変える比較では、値の利用可否や推定の成立条件も変わる可能性があるため、同じ起点・終点と標本の被覆を確認します。欠測や推定基準の変化を遅延短縮へ換算しません。開発用fixtureで取得元の実描画と受信pixel内のframe IDを対応させるcontent ageは、この推定とは別系列です。必要な時計検査が不成立なら未取得のままにし、rVFC推定で置き換えません。両者とも映像の表示予定までの評価であり、OSの実画面取得から物理提示までの実測ではありません。
+
+音画の相対時刻も映像の古さからは決まりません。開発用probeでは、同じ受信側の時計で求める映像の表示予定時刻と音声の出力時刻推定の差、取得元の映像・音声phase差による補正値、時間に伴う変化を分けます。別ページ間の時計検査が不成立でも、取得元時計を使わない受信側の原値まで同じ理由で無効とはしません。ただし受信側の原値も物理的な音画同期の校正値ではなく、補正で大きな原値のずれを合格扱いにはしません。[比較の手順と未確認範囲](verification.md#映像面の安定性と遅延の切り分け)に従います。
+
+[rVFCの定義とbest-effort条件](https://wicg.github.io/video-rvfc/#video-frame-callback-metadata)に従い、取得から表示予定までの推定、videoのcompositor提出、映像textureのupload API提出、主カメラのdraw、GPU完了、画面/HMDの物理提示を別の観測点として扱います。利用者向け診断はraw時刻・media PTS・RTP timestamp・frame IDを結果へ返さず、数値集計だけを既存の診断経路へ渡します。常設の観測や新たなフレーム待ち行列は追加しません。取消、共有元変更、背景化、観測窓終了の扱いは既存の計測寿命に従います。
+
 ## 画面と音声
 
 配信側は `getDisplayMedia()` に映像と音声を要求します。共有ダイアログが音声トラックを返さないときは映像のみで動作します。音声の出力先は次のとおりです。
@@ -194,6 +226,8 @@ POST /api/virtual-monitor/join
 
 受信側の video 要素はミュートして映像を表示し、音声は受信トラックを専用 Web Audio グラフで再生します。ブラウザーが映像再生を止めた場合は視聴操作の「映像を再生」を押します。共有音声は接続ごとにオフから始まります。「モニター音声」を押すとブラウザーの音声再生を開始し、同じボタンで開始の取り消し、オフ、再試行ができます。音声なし、または「配信元のみ」のときはボタンが「停止中」になります。同じ接続で配信元が出力先を戻すと、視聴側で選んでいたオン・オフが適用されます。モニター音量とオン・オフは環境音から独立し、ステレオまたはモニター位置に応じた空間音響を選べます。[視聴controller](../src/monitor/monitorView.ts) · [音声グラフ](../src/monitor/monitorAudio.ts)
 
+送信時のstream関連付け、受信videoへ渡すAV容器、WebAudioの出力経路は別の層です。現行方式は元の共有AV streamの関連付けと、受信側で音声・映像をまとめた再生用AV容器、専用WebAudioグラフを維持します。映像だけの推定遅延が小さくても、音声出力と音画関係の維持を確認するまで配信方式の改善とは判断しません。
+
 浮遊表示の既定は「モニター左右から」です。実際に映像を収めた面の左右縁に、描画しないL/R音源を置きます。標準のステレオ変換後に左右を離散分離するため、モノラルは両側へ入り、反相ステレオは中央でモノラル化されません。映像の縦横比、拡大、回転、移動に音源が追従します。「ヘッドホンのステレオ」では空間配置を外した左右再生を選べます。 [チャンネル処理と空間化の原典](https://www.w3.org/TR/2026/WD-webaudio-1.1-20260922/#ChannelSplitterNode) · [表示面の音源](../src/monitor/monitorObject.ts)
 
 ワールドは、浮遊表示の2音源、テレビの単点音源と6チャンネルのスピーカーを、そのワールドの音場へ接続する同期factoryを任意で供給できます。テレビの単点入力は明示的にモノラルへ変換し、6チャンネルは L・R・C・LFE・SL・SR の順を維持します。モノラル音源はC、ステレオ音源はL/Rへ入り、LFEの120Hzローパスは共有側で一度だけ適用します。音場側が距離・壁や扉・到来方向・HRTFを処理する場合、従来のPannerを直列には接続しません。factoryを供給しないワールドは左右別の空間Pannerを使い、ヘッドホンのステレオと映画館の経路はそれぞれ独立しています。
@@ -208,9 +242,19 @@ POST /api/virtual-monitor/join
 
 ## 表示面、配置、WebXR
 
-視聴側はワールド座標に映像面を置きます。未接続時と既定配置の基準寸法は 16:9 です。映像を再生すると、表示面は共有メディア本来の縦横比に合わせて枠内に収まります。初回表示または「視界の前に置き直す」では視線の前方、通常は約 3.25 m 先へ置きます。縦長画面では画面比率に合わせて距離を調整し、サイズは既定位置に対して 0.25〜5 倍に制限します。非表示にしている間も配置はそのページ内で保持され、再読み込み後には保持されません。[映像面](../src/monitor/monitorObject.ts)
+視聴側はワールド座標に映像面を置きます。未接続時と既定配置の基準寸法は 16:9 です。映像を再生すると、表示面は共有メディア本来の縦横比に合わせて枠内に収まります。
+
+同じliveかつenabledな共有元での一時的なmute・pause・current data不足・縦横寸法0では、VideoTextureを解放して映像を状態表示へ即時に置き換え、最後の有効な縦横寸法だけを保持します。描画面とrayの当たり面は同じ矩形を使い、一時的な不足で16:9へ戻しません。古い映像pixelや `projectedTexture` を保持する扱いではありません。表示先を変えた場合は、その枠へ保持した縦横比を再適合させます。
+
+非表示、明示的な切断、video要素・共有元の変更、ended・error、liveかつenabledな映像trackの消失では寸法も退役します。再開時は実際の新しい映像寸法でtextureを作り直します。浮遊面の位置・向き・一様倍率と、テレビ等の固定面を掴めない契約は変えません。
+
+初回表示または「視界の前に置き直す」では視線の前方、通常は約 3.25 m 先へ置きます。縦長画面では画面比率に合わせて距離を調整し、サイズは既定位置に対して 0.25〜5 倍に制限します。非表示にしている間も配置はそのページ内で保持され、再読み込み後には保持されません。[映像面](../src/monitor/monitorObject.ts)
 
 デスクトップの「配置を調整」はdialogを閉じ、同じhostの配置編集バーへ切り替えます。controllerの`placementMode`だけが編集状態の正本で、移動・向き・大きさに応じたドラッグと方向ボタンを用意します。位置は視点基準の左・右・上・下・近く・遠く、向きは左右・上下・傾き、大きさは一様倍率で調整します。画面の外をつかんだドラッグは始まりません。「配置を確定して戻る」またはEscapeでmodeを解除し、表示先・配置のviewと編集入口のfocusへ戻ります。別routeへの「戻る」、UI全体の閉鎖、別taskの開始、ワールド交換、XR開始時にも編集を終了します。[ドラッグ](../src/monitor/monitorDesktop.ts) · [方向・回転・倍率の代替操作](../src/monitor/monitorPlacement.ts)
+
+幅の広いデスクトップ画面では、配置編集欄を左側に寄せ、中央の映像を見ながら調整できるようにします。幅50rem以上では欄幅を `min(24rem,40%)` とし、操作を1列に並べて縦にスクロールします。すべての操作、下部のHUDと「操作」入口を保持します。狭幅では従来の配置を使い、方向ボタンによる代替操作も維持します。画面幅や利用者が移した映像位置によらず、常にドラッグ領域全体が露出することを保証する配置ではありません。[確認手順](verification.md#映像面の安定性と遅延の切り分け)
+
+共有は映像と音声の受信であり、受信側のポインターやXR rayを配信元OSのマウス・キーボード入力へ送る機能はありません。配信元でのクリックが映像へ現れるまでの時間と、受信側で映像面を選ぶ・掴む操作を区別して検証します。
 
 hostの`canUseSceneInput()`と編集状態により、操作画面・配置編集・通常の移動/掴みを排他にします。編集中のcanvas pointerは配置editorへ渡し、通常の歩行やワールドの物体掴みを同時に実行しません。共通UIを閉じた探索画面では、表示中の浮遊モニターを照準に入れ、`F`で掴めます。視点との相対位置と向きを保って移動させ、もう一度`F`を押すとワールド座標に固定します。操作画面を開く、表示先や表示状態を変える、XRを開始する際も保持を解除します。[掴み](../src/coast/DesktopGrab.ts) · [入力と表示の境界](../src/monitor/monitorView.ts)
 

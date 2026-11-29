@@ -440,7 +440,7 @@
     },
     {
       "path": "src/monitor/monitorVideoMetrics.ts",
-      "sha256": "8b5e1fe6e72d0f68d1c58c784abbdd32c9d2b1694a1a14604b21aaa37438098e"
+      "sha256": "b8dccc776cacb7b7aa8026ebdf84af6ff3a55ecae3e41efde327dbc8fe07b7bf"
     },
     {
       "path": "src/monitor/monitorView.ts",
