@@ -851,7 +851,7 @@ test('the actual VR settings keep first-four priority, synchronous choices and f
   t.after(() => host.dispose()); document.body.append(host.element);
   host.openHome(); host.push({ kind: 'preferences', page: 'xr' });
   const model = host.readView(), hand = host.controls.get('xr.menu.hand').native;
-  assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['操作', '表示・操作', 'VR']);
+  assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['メニュー', '表示・操作', 'VR']);
   assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry',
     'nav.preferences.display', 'nav.preferences.controls', 'nav.preferences.xr']);
   assert.equal(model.canGoBack, true); assert.equal(hand.value, 'left'); hand.focus();

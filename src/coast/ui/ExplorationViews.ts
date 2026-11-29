@@ -133,7 +133,7 @@ export class ExplorationViews {
     host.element.style.setProperty('--ui-scale', String(this.scale / 100));
     this.bindMonitor();
     let title = '', id = '', controls: readonly UICommand[] = [], status: readonly string[] = [];
-    const breadcrumb: string[] = ['操作'];
+    const breadcrumb: string[] = ['メニュー'];
     let back: (() => void) | undefined;
     const select = (ids: readonly string[]) => this.registry.select(ids);
     if (route.kind === 'home') {
