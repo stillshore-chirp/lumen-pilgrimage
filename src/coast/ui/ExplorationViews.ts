@@ -108,6 +108,8 @@ export class ExplorationViews {
   private planLabel = '';
   private plan: ReturnType<typeof createResidenceControlPlan> | undefined;
   private monitorBound: MonitorView | undefined;
+  // A cold task keeps its presented targets until an explicit ready action.
+  private monitorPreparationPending = false;
   private scale = 100;
   private route: UIRoute | undefined;
 
@@ -129,6 +131,7 @@ export class ExplorationViews {
 
   build(route: UIRoute, host: ExplorationUIHost): UIViewModel {
     this.host = host;
+    const enteredRoute = this.route !== route;
     this.route = route;
     host.element.style.setProperty('--ui-scale', String(this.scale / 100));
     this.bindMonitor();
@@ -180,6 +183,7 @@ export class ExplorationViews {
       title = '映像を見る'; breadcrumb.push(title);
       const page = route.kind === 'watch' ? route.page : route.task === 'screening-files' ? 'screening' : 'source';
       const monitor = this.context.monitor();
+      if (enteredRoute) this.monitorPreparationPending = !monitor;
       const connected = monitor?.read().connection.active === true;
       const shown = page === 'source' && connected ? 'session' : page;
       id = `watch.${shown}`;
@@ -187,7 +191,7 @@ export class ExplorationViews {
         controls = select(watchControls.screening.filter(id => id !== 'cinema.error.detail'
           || ['cinema.material-open-failed', 'cinema.playback-failed'].includes(this.context.cinema?.readScreening().status.code ?? '')));
         if (this.context.cinema) status = [this.context.cinema.readScreening().status.message, cinemaScreenLightHint];
-      } else if (!monitor) {
+      } else if (!monitor || this.monitorPreparationPending) {
         controls = select(['monitor.prepare']);
       } else {
         const state = monitor.read();
@@ -338,8 +342,14 @@ export class ExplorationViews {
     if (c.cinema) this.nav('nav.watch.screening', '上映素材と場内設定', { kind: 'watch', page: 'screening' }, ['cinema.panel'], undefined,
       watchRoutes.filter(route => route.page !== 'screening'));
     this.action('watch.close', '探索へ戻る', () => this.host.close(), () => ({}), watchRoutesFor('watch.close'), []);
-    this.action('monitor.prepare', '視聴操作を準備しています', () => c.reloadMonitor(), () => ({
-      label: c.monitorFailed() ? '視聴操作を再読み込み' : '視聴操作を準備しています',
+    this.action('monitor.prepare', '視聴操作を準備しています', () => {
+      if (c.monitor() && this.monitorPreparationPending) {
+        this.monitorPreparationPending = false;
+        this.host.refresh();
+      } else c.reloadMonitor();
+    }, () => ({
+      label: c.monitor() && this.monitorPreparationPending ? '共有操作を開く'
+        : c.monitorFailed() ? '視聴操作を再読み込み' : '視聴操作を準備しています',
       availability: c.monitorLoading() ? unavailable('monitor.loading', '視聴操作を準備しています。') : available,
       busy: c.monitorLoading(),
     }), [...watchRoutes, ...preparationRoutes], []);

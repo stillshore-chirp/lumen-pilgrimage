@@ -624,3 +624,124 @@ test('screen-linked room light edits the same percentage through the simulated X
     if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
   }
 });
+
+
+test('a single captured cold cinema selection survives sharing readiness while the trigger remains held', { timeout }, async t => {
+  const { page, errors } = await openCinema(t, Boolean(output), true);
+  const chunk = /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/;
+  const release = Promise.withResolvers();
+  const observation = { simulated: true, completed: false, phase: 'starting', requested: 0, snapshots: [],
+    cleanup: { releaseRequested: false, routeRemoved: false, contextClosed: false },
+    scope: 'Readiness is released only after one actual selectstart is captured; no pre-selection warmup, retry or direct DOM route',
+    eyePixels: { held: null, ready: null, arrival: null,
+      unperformed: 'Existing requestStereoCapture allowlist excludes watch.* for private-media protection. No allowlist override; actual per-eye draws/epochs are saved instead.' } };
+  const route = async request => {
+    ++observation.requested;
+    try { await release.promise; await request.continue(); }
+    catch (error) { observation.routeErrorClass = error.name; throw error; }
+  };
+  async function persist() {
+    if (output) await writeFile(join(output, 'cinema-cold-held-selection.json'), JSON.stringify(observation));
+  }
+  async function snapshot(phase) {
+    const row = await page.evaluate(phase => {
+      const fixture = window.xrFixture, ui = fixture.ui, hand = ui?.handheld;
+      const target = ui?.targets.find(row => row.id === 'nav.watch.screening');
+      const prepare = document.querySelector('[data-ui-control="monitor.prepare"]');
+      const point = fixture.session?.inputSources.find(source => source.handedness === 'right');
+      return { phase, at: performance.now(), viewId: ui?.viewId, viewRevision: ui?.viewRevision,
+        worldRevision: ui?.worldRevision, epoch: ui?.epoch, textureVersion: ui?.textureVersion, uploadedVersion: ui?.uploadedVersion,
+        inputEpoch: hand?.inputEpoch, presentationEpoch: hand?.presentationEpoch, sessionEpoch: hand?.sessionEpoch,
+        fullOpacityEpoch: ui?.fullOpacityEpoch, fullOpacityEyeEpochs: ui?.fullOpacityEyeEpochs?.slice(), mainEyeDraws: ui?.mainEyeDraws?.slice(),
+        hitReady: hand?.hitReady, rearming: hand?.rearming, feedback: hand?.feedback, selectedTarget: hand?.targetId,
+        target: target ? { id: target.id, rect: { ...target.rect }, enabled: target.enabled } : null,
+        readyControl: prepare ? { label: prepare.textContent, disabled: prepare.disabled } : null,
+        rightRay: point ? Array.from(point.targetRaySpace.transform.matrix) : null,
+        sameSession: fixture.session === window.coldWatchSession, requests: fixture.requests, ends: fixture.ends,
+        mediaPresent: [...document.querySelectorAll('video')].some(video => Boolean(video.srcObject || video.currentSrc || video.getAttribute('src'))),
+        inputEvents: window.coldWatchInputs?.map(({ kind, side, sequence, sessionEpoch, at }) => ({ kind, side, sequence, sessionEpoch, at })) ?? [],
+        screeningStrengthPresent: ui?.targets.some(target => target.id === 'cinema.screen-light.strength') ?? false };
+    }, phase);
+    observation.phase = phase; observation.snapshots.push(row); await persist(); return row;
+  }
+  try {
+    await page.route(chunk, route, { times: 1 });
+    await startXR(page);
+    await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false && window.xrFixture.eyePoses[320]);
+    await page.evaluate(() => { window.coldWatchSession = window.xrFixture.session; });
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    const requested = page.waitForRequest(request => /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/.test(request.url()), { timeout: 15_000 });
+    requested.catch(() => {}); // Awaited below; finally still releases an intercepted request after setup failure.
+    await selectXRTarget(page, 'nav.watch');
+    await requested;
+    await page.waitForFunction(() => {
+      const ui = window.xrFixture.ui;
+      return ui?.viewId === 'watch.source' && ui.handheld.hitReady && !ui.handheld.rearming
+        && ui.targets.some(target => target.id === 'nav.watch.screening' && target.enabled);
+    });
+    const cold = await snapshot('cold-source-request-held');
+    assert.equal(observation.requested, 1);
+    assert.equal(cold.readyControl.disabled, true, 'the actual sharing module is still blocked, not warmed before selection');
+    assert.equal(cold.mediaPresent, false);
+    await page.evaluate(async () => {
+      const fixture = window.xrFixture;
+      fixture.aimAtTarget({ id: 'nav.watch.screening', side: 'right' });
+      await fixture.mutate({ frames: 2 });
+    });
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.targetId === 'nav.watch.screening'
+      && window.xrFixture.ui.handheld.hitReady && !window.xrFixture.ui.handheld.rearming);
+    await page.evaluate(() => {
+      window.coldWatchInputs = [];
+      window.xrFixture.observeInput(row => {
+        if (row.side === 'right' && ['selectstart', 'select', 'selectend'].includes(row.kind)) window.coldWatchInputs.push(row);
+      });
+    });
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'start' } }));
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.feedback === 'pressed'
+      && window.xrFixture.ui.handheld.targetId === 'nav.watch.screening');
+    const held = await snapshot('held-before-ready');
+    assert.equal(held.viewId, 'watch.source');
+    assert.deepEqual(held.inputEvents.map(row => row.kind), ['selectstart']);
+    assert.equal(held.readyControl.disabled, true);
+    assert.equal(held.target.enabled, true);
+    // Inject the asynchronous completion while the real Menu capture remains held.
+    release.resolve();
+    await page.waitForFunction(() => {
+      const ui = window.xrFixture.ui, prepare = document.querySelector('[data-ui-control="monitor.prepare"]');
+      return prepare?.textContent === '共有操作を開く' && !prepare.disabled
+        && ui?.uploadedVersion >= ui?.textureVersion && ui.handheld.hitReady && !ui.handheld.rearming;
+    });
+    const ready = await snapshot('ready-while-held');
+    assert.equal(ready.feedback, 'pressed', 'asynchronous readiness keeps the actual captured press');
+    assert.equal(ready.selectedTarget, 'nav.watch.screening');
+    assert.deepEqual(ready.target, held.target, 'the same enabled navigation target retains its exact real projected rectangle');
+    for (const key of ['viewId', 'viewRevision', 'worldRevision', 'epoch', 'inputEpoch', 'presentationEpoch', 'sessionEpoch', 'fullOpacityEpoch']) {
+      assert.equal(ready[key], held[key], `the captured ${key} remains valid through readiness`);
+    }
+    assert.deepEqual(ready.rightRay, held.rightRay, 'no retargeting is used to repair a held selection');
+    assert.ok(ready.mainEyeDraws.every((count, eye) => count > held.mainEyeDraws[eye]));
+    assert.deepEqual(ready.fullOpacityEyeEpochs, [ready.fullOpacityEpoch, ready.fullOpacityEpoch]);
+    assert.deepEqual(ready.inputEvents.map(row => row.kind), ['selectstart']);
+    assert.equal(ready.sameSession, true); assert.equal(ready.mediaPresent, false);
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'commit' } }));
+    await page.evaluate(() => window.xrFixture.mutate({ select: { side: 'right', phase: 'end' } }));
+    await page.waitForFunction(() => window.xrFixture.ui?.viewId === 'watch.screening'
+      && window.xrFixture.ui.handheld.hitReady && window.xrFixture.ui.uploadedVersion >= window.xrFixture.ui.textureVersion);
+    const arrival = await snapshot('screening-arrived');
+    assert.deepEqual(arrival.inputEvents.map(row => row.kind), ['selectstart', 'select', 'selectend'], 'one start, one select and one end reach the independent screening route');
+    assert.equal(arrival.viewId, 'watch.screening'); assert.equal(arrival.screeningStrengthPresent, true);
+    assert.equal(arrival.sameSession, true); assert.equal(arrival.requests, 1); assert.equal(arrival.ends, 0);
+    assert.equal(arrival.mediaPresent, false); assert.deepEqual(errors, []);
+    observation.completed = true; observation.phase = 'completed';
+  } finally {
+    release.resolve(); observation.cleanup.releaseRequested = true;
+    try {
+      await snapshot('finally');
+      await page.unroute(chunk, route); observation.cleanup.routeRemoved = true;
+    } finally {
+      try { await page.context().close(); observation.cleanup.contextClosed = true; }
+      catch (error) { observation.cleanup.closeErrorClass = error.name; throw error; }
+      finally { await persist(); }
+    }
+  }
+});

@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "a0d12d7684bc84e62785680ca9c211a8bcf938220b772923f8d9f4c87638ab0a"
+      "sha256": "dab9c01ae230b917f7f18f50b51807014c2018964da660c4564857b0609fd908"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -474,7 +474,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "a0d12d7684bc84e62785680ca9c211a8bcf938220b772923f8d9f4c87638ab0a"
+      "sha256": "dab9c01ae230b917f7f18f50b51807014c2018964da660c4564857b0609fd908"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",

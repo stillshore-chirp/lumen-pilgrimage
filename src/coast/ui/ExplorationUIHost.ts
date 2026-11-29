@@ -538,9 +538,23 @@ export class ExplorationUIHost implements UIHostPort {
       copy.append(messages);
       valueArea.append(recovery);
     } else { copy.append(status, reason); valueArea.append(recovery); }
+    let preparationWasBusy = false;
+    let preparationExtentHeld = false;
     return { element: wrapper, native, input, output, update: command => {
       mountedView = this.currentModel;
       const state = command.read();
+      // Read once, before shortening the preparation label and hiding its reason.
+      // Keep independent targets fixed until this cold task is explicitly left.
+      if (initial.id === 'monitor.prepare' && preparationWasBusy && !state.busy && !preparationExtentHeld
+        && wrapper.isConnected && wrapper.getClientRects().length) {
+        const height = wrapper.getBoundingClientRect().height;
+        if (height > 0) {
+          wrapper.style.boxSizing = 'border-box';
+          wrapper.style.minBlockSize = `${height}px`;
+          preparationExtentHeld = true;
+        }
+      }
+      preparationWasBusy = state.busy === true;
       const kind = command.semantics.kind;
       if (caption.textContent !== state.label) caption.textContent = state.label;
       if (native instanceof HTMLButtonElement) {

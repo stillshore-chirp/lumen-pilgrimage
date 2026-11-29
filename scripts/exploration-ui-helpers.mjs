@@ -138,11 +138,24 @@ export async function openTask(page, { purpose, steps = [], view }) {
   return shell;
 }
 
+async function openSharingControls(shell) {
+  const preparation = uiControl(shell, 'monitor.prepare');
+  if (await preparation.count() === 0) return;
+  // This is the new visible workflow action, not a resource-ready shortcut or retry.
+  await preparation.and(shell.getByRole('button', { name: '共有操作を開く', exact: true })).click();
+  await preparation.waitFor({ state: 'detached' });
+}
+
 export async function openView(page, view) {
   const shell = workspace(page);
-  if (await shell.isVisible() && await currentView(page) === view) return requireView(page, view);
   const [purpose, pageId] = view.split('.');
+  const sharing = purpose === 'watch' && ['source', 'session', 'display', 'sound'].includes(pageId);
+  if (await shell.isVisible() && await currentView(page) === view) {
+    if (sharing) await openSharingControls(shell);
+    return requireView(page, view);
+  }
   await openPurpose(page, purpose);
+  if (sharing) await openSharingControls(shell);
   if (await currentView(page) !== view) {
     assert.ok(pageId, 'A child view has an explicit shared navigation command');
     await uiControl(shell, `nav.${purpose}.${pageId}`).click();

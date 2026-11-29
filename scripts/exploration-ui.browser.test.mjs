@@ -557,7 +557,7 @@ test('equipment plan content is isolated across task changes and repeated equipm
   const expectedControl = { equipment: 'residence.remote.room', watch: 'nav.watch.display',
     environment: 'settings.time', preferences: 'settings.quality' };
   for (const [index, purpose] of ['equipment', 'watch', 'environment', 'preferences', 'equipment'].entries()) {
-    const shell = await openPurpose(page, purpose);
+    const shell = purpose === 'watch' ? await openView(page, 'watch.source') : await openPurpose(page, purpose);
     await uiControl(shell, expectedControl[purpose]).waitFor();
     const expectedPlans = purpose === 'equipment' ? 1 : 0;
     assert.equal(await page.locator('[data-residence-plan]').count(), expectedPlans,
@@ -1088,3 +1088,134 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       }
     }
   });
+
+
+test('a single held native cinema navigation click stays on its target through cold sharing readiness', { timeout: 120_000 }, async t => {
+  const observation = { scope: 'One actual mousedown before readiness, same-coordinate mouseup after readiness; no warmup/retry or DOM route invocation',
+    viewRevisionScope: 'Numeric viewRevision is not exposed by the product DOM; null is not a measured revision. Stable native identity and accepted captured click are direct evidence; source/unit revision checks remain separate.',
+    conditions: [{ viewport: { width: 320, height: 740 }, phase: 'not-started', snapshots: [] },
+      { viewport: { width: 3840, height: 2160 }, phase: 'not-started', snapshots: [] }] };
+  const persist = async () => {
+    if (evidenceDirectory) await writeFile(join(evidenceDirectory, 'ui-cold-dom-held-navigation.json'), JSON.stringify(observation));
+  };
+  for (const condition of observation.conditions) {
+    const chunk = /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/;
+    const release = Promise.withResolvers();
+    let page, errors, navHandle, dialogHandle, prepareHandle, focusedHandle, point, pointerDown = false;
+    condition.requested = 0; condition.cleanup = { releaseRequested: false, routeRemoved: false, contextClosed: false };
+    const route = async request => {
+      ++condition.requested;
+      try { await release.promise; await request.continue(); }
+      catch (error) { condition.routeErrorClass = error.name; throw error; }
+    };
+    async function snapshot(phase) {
+      const row = await page.evaluate(({ phase, nav, dialog, prepareRow, focused, point }) => {
+        const rectangle = node => {
+          if (!node) return null;
+          const box = node.getBoundingClientRect();
+          return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom };
+        };
+        const current = document.querySelector('[data-ui-control="nav.watch.screening"]');
+        const preparation = document.querySelector('[data-ui-control="monitor.prepare"]');
+        return { phase, at: performance.now(), viewId: document.querySelector('[data-ui-view]')?.getAttribute('data-ui-view'),
+          viewRevision: null, commandId: nav?.getAttribute('data-ui-control'),
+          target: rectangle(nav), dialog: rectangle(dialog), preparationRow: rectangle(prepareRow),
+          sameNative: Boolean(nav && nav === current), nativeConnected: nav?.isConnected ?? false, nativeDisabled: nav?.disabled ?? null,
+          sameDialog: dialog === document.querySelector('#exploration-ui-dialog'),
+          samePreparationRow: Boolean(prepareRow && preparation?.closest('.exploration-control') === prepareRow),
+          focusedTag: document.activeElement?.tagName, sameFocus: focused ? focused === document.activeElement : null,
+          focusIsTarget: Boolean(nav && document.activeElement === nav),
+          pointHitsTarget: point ? Boolean(nav?.contains(document.elementFromPoint(point.x, point.y))) : null,
+          readyControl: preparation ? { label: preparation.textContent, disabled: preparation.disabled } : null,
+          preparationMinBlockSize: prepareRow ? getComputedStyle(prepareRow).minBlockSize : null,
+          mediaPresent: [...document.querySelectorAll('video')].some(video => Boolean(video.srcObject || video.currentSrc || video.getAttribute('src'))),
+          viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+          bodyScrollTop: document.querySelector('.exploration-workspace-body')?.scrollTop,
+          inputEvents: window.coldDOMInputs?.map(row => ({ ...row })) ?? [] };
+      }, { phase, nav: navHandle ?? null, dialog: dialogHandle ?? null, prepareRow: prepareHandle ?? null,
+        focused: focusedHandle ?? null, point: point ?? null });
+      condition.phase = phase; condition.snapshots.push(row); await persist(); return row;
+    }
+    try {
+      // deviceScaleFactor forces a fresh owned context for each condition, without changing browser zoom.
+      ({ page, errors } = await newPage(t, { world: 'cinema', viewport: condition.viewport, deviceScaleFactor: 1 }));
+      await page.route(chunk, route, { times: 1 });
+      const requested = page.waitForRequest(request => /\/assets\/monitorView-[^/]+\.js(?:\?.*)?$/.test(request.url()), { timeout: 15_000 });
+      requested.catch(() => {}); // Awaited below; finally releases the request if an earlier setup step fails.
+      await openPurpose(page, 'watch'); // Real Home button; do not expand the public ready action before this press.
+      await requested;
+      const navigation = uiControl(workspace(page), 'nav.watch.screening');
+      await navigation.scrollIntoViewIfNeeded(); // Real browser scrolling; no DOM coordinates or route are rewritten.
+      navHandle = await navigation.elementHandle();
+      dialogHandle = await workspace(page).elementHandle();
+      prepareHandle = await page.locator('.exploration-control').filter({ has: uiControl(page, 'monitor.prepare') }).elementHandle();
+      const bounds = await navigation.boundingBox();
+      assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44);
+      point = condition.point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 8 };
+      await workspace(page).evaluate(dialog => {
+        window.coldDOMInputs = [];
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) dialog.addEventListener(type, event => {
+          if (window.coldDOMInputs.length >= 10) return;
+          const control = event.target.closest?.('[data-ui-control]');
+          window.coldDOMInputs.push({ type, at: performance.now(), trusted: event.isTrusted,
+            commandId: control?.getAttribute('data-ui-control') ?? null, x: event.clientX, y: event.clientY,
+            connectedAtDispatch: Boolean(control?.isConnected) });
+        }, true);
+      });
+      const busy = await snapshot('busy-before-down');
+      assert.equal(condition.requested, 1);
+      assert.equal(busy.viewId, 'watch.source');
+      assert.equal(busy.readyControl.disabled, true, 'the module is still intercepted before the real mouse press');
+      assert.equal(busy.mediaPresent, false); assert.equal(busy.pointHitsTarget, true); assert.equal(busy.nativeDisabled, false);
+      assert.ok(point.x >= 0 && point.x < busy.viewport.width && point.y >= 0 && point.y < busy.viewport.height);
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down(); pointerDown = true;
+      focusedHandle = await page.evaluateHandle(() => document.activeElement);
+      const held = await snapshot('held-before-ready');
+      assert.equal(held.focusIsTarget, true);
+      assert.equal(held.readyControl.disabled, true);
+      assert.deepEqual(held.inputEvents.map(row => row.type), ['pointerdown', 'mousedown']);
+      release.resolve();
+      await page.waitForFunction(() => {
+        const preparation = document.querySelector('[data-ui-control="monitor.prepare"]');
+        return preparation?.textContent === '共有操作を開く' && !preparation.disabled;
+      });
+      const ready = await snapshot('ready-while-held');
+      assert.equal(ready.viewId, held.viewId); assert.equal(ready.commandId, 'nav.watch.screening');
+      assert.ok(ready.sameNative && ready.nativeConnected && ready.sameDialog && ready.samePreparationRow);
+      assert.equal(ready.sameFocus, true); assert.equal(ready.focusIsTarget, true); assert.equal(ready.nativeDisabled, false);
+      assert.equal(ready.pointHitsTarget, true, 'the original bottom-inside point still hits the same enabled native target');
+      assert.equal(ready.mediaPresent, false);
+      for (const baseline of [busy, held]) for (const surface of ['target', 'dialog', 'preparationRow']) for (const key of ['x', 'y', 'width', 'height', 'right', 'bottom']) {
+        assert.ok(Math.abs(ready[surface][key] - baseline[surface][key]) <= 1,
+          `${surface}.${key} retains the original1px geometry tolerance through readiness`);
+      }
+      assert.deepEqual(ready.inputEvents.map(row => row.type), ['pointerdown', 'mousedown']);
+      pointerDown = false; await page.mouse.up(); // Exactly one release at the original unchanged pointer coordinate.
+      await requireView(page, 'watch.screening');
+      const arrival = await snapshot('screening-arrived');
+      assert.equal(arrival.viewId, 'watch.screening');
+      assert.deepEqual(arrival.inputEvents.map(row => row.type), ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+      assert.ok(arrival.inputEvents.every(row => row.trusted && row.commandId === 'nav.watch.screening' && row.connectedAtDispatch));
+      assert.ok(arrival.inputEvents.every(row => Math.abs(row.x - point.x) <= 1 && Math.abs(row.y - point.y) <= 1));
+      assert.equal(await uiControl(workspace(page), 'cinema.screen-light.strength').count(), 1);
+      assert.equal(arrival.mediaPresent, false); assert.deepEqual(errors, []);
+      condition.completed = true;
+    } finally {
+      release.resolve(); condition.cleanup.releaseRequested = true;
+      try {
+        if (page) {
+          if (pointerDown) { pointerDown = false; await page.mouse.up(); condition.cleanup.mouseReleasedAfterFailure = true; }
+          if (!page.isClosed()) await snapshot('finally');
+          await page.unroute(chunk, route); condition.cleanup.routeRemoved = true;
+        }
+      } finally {
+        try { await Promise.all([navHandle?.dispose(), dialogHandle?.dispose(), prepareHandle?.dispose(), focusedHandle?.dispose()]); }
+        finally {
+          try { if (page) { await page.context().close(); condition.cleanup.contextClosed = true; } }
+          finally { await persist(); }
+        }
+      }
+    }
+  }
+});
