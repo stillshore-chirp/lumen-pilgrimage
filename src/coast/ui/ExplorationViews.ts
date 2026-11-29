@@ -11,6 +11,10 @@ import {
 import { createResidenceControlPlan } from '../ResidenceControlPlan';
 import { RESIDENCE_ROOMS, type ResidenceControlLocation } from '../world/residence/residencePlan';
 import { cinemaLightingModes, describeCinemaOperations, type CinemaControls } from '../world/cinema/CinemaControls';
+import {
+  CINEMA_SCREEN_LIGHT_STRENGTH_DEFAULT, CINEMA_SCREEN_LIGHT_STRENGTH_MIN,
+  CINEMA_SCREEN_LIGHT_STRENGTH_MAX, CINEMA_SCREEN_LIGHT_STRENGTH_STEP,
+} from '../world/cinema/cinemaScreenLightStrength';
 import { lakeAngleControls, lakeToggleControls, type LakeSettings } from '../world/lake/lakeSettings';
 import type { createLakeKotoTransport } from '../lakeKotoTransport';
 import type { WorldLightingControl } from '../WorldLightingControl';
@@ -30,6 +34,8 @@ const unavailable = (code: string, message: string, recoveryCommandId?: string):
   enabled: false, reason: { code, message, ...(recoveryCommandId ? { recoveryCommandId } : {}) },
 });
 const categoryLabels: Record<ResidenceControlCategory, string> = { lighting: '照明', curtains: 'カーテン', appliances: '家電・水栓' };
+const cinemaScreenLightControls = ['cinema.screen-light.strength', 'cinema.screen-light.reset'] as const;
+const cinemaScreenLightHint = '映像の明るさ・音量は変わりません。非常・清掃中は効果を休止します。';
 type Posture = 'standing' | 'crouch';
 type WatchPage = Extract<UIRoute, { kind: 'watch' }>['page'];
 const watchControls = {
@@ -40,7 +46,7 @@ const watchControls = {
   placement: ['monitor.placement.mode', 'monitor.placement.turn-left', 'monitor.placement.turn-right', 'monitor.placement.tilt-up', 'monitor.placement.tilt-down',
     'monitor.placement.roll-left', 'monitor.placement.roll-right', 'monitor.placement.larger', 'monitor.placement.smaller', 'monitor.placement.left', 'monitor.placement.right',
     'monitor.placement.up', 'monitor.placement.down', 'monitor.placement.near', 'monitor.placement.far', 'monitor.display.reset', 'monitor.placement.done'],
-  screening: ['cinema.mode', 'cinema.sample', 'cinema.files.open', 'cinema.playback', 'cinema.seek', 'cinema.files.close', 'cinema.error.detail'],
+  screening: ['cinema.mode', ...cinemaScreenLightControls, 'cinema.sample', 'cinema.files.open', 'cinema.playback', 'cinema.seek', 'cinema.files.close', 'cinema.error.detail'],
 } as const satisfies Record<WatchPage, readonly string[]>;
 const overviewControls = ['settings.sound.environment', 'settings.sound.master', 'settings.time'] as const;
 const preferencePages = ['display', 'controls', 'xr'] as const;
@@ -152,11 +158,12 @@ export class ExplorationViews {
       ];
       else if (route.page === 'sound') controls = select(['settings.sound.master', 'settings.sound.environment', 'settings.sound.footsteps',
         ...explorationSoundChannels(this.context.worldId).map(channel => `settings.sound.level.${channel.kind}`), 'settings.sound.resume']);
-      else if (route.page === 'lighting') controls = select(['settings.lighting.on', 'settings.lighting.off', 'settings.lighting.auto',
-        ...(this.context.cinema ? ['cinema.mode'] : [])]);
+      else if (route.page === 'lighting') controls = select([...(this.context.cinema ? ['cinema.mode', ...cinemaScreenLightControls] : []),
+        'settings.lighting.on', 'settings.lighting.off', 'settings.lighting.auto']);
       else if (route.page === 'sky') controls = select([...lakeAngleControls.map(axis => `lake.setting.${axis.key}`), 'lake.setting.moonVisible', 'lake.sky.reset']);
       else controls = select(['lake.setting.futon', 'lake.setting.lanterns', 'lake.koto']);
-      status = [sound.status, route.page === 'sky' ? '方位は広間の正面が0°、右が90°です。' : ''].filter(Boolean);
+      status = [sound.status, route.page === 'sky' ? '方位は広間の正面が0°、右が90°です。' : '',
+        route.page === 'lighting' && this.context.cinema ? cinemaScreenLightHint : ''].filter(Boolean);
     } else if (route.kind === 'preferences') {
       title = '表示・操作'; id = `preferences.${route.page}`; breadcrumb.push(title);
       const navigation = select(preferencePages.map(page => `nav.preferences.${page}`));
@@ -172,7 +179,11 @@ export class ExplorationViews {
       const connected = monitor?.read().connection.active === true;
       const shown = page === 'source' && connected ? 'session' : page;
       id = `watch.${shown}`;
-      if (!monitor) {
+      if (shown === 'screening') {
+        controls = select(watchControls.screening.filter(id => id !== 'cinema.error.detail'
+          || ['cinema.material-open-failed', 'cinema.playback-failed'].includes(this.context.cinema?.readScreening().status.code ?? '')));
+        if (this.context.cinema) status = [this.context.cinema.readScreening().status.message, cinemaScreenLightHint];
+      } else if (!monitor) {
         controls = select(['monitor.prepare']);
       } else {
         const state = monitor.read();
@@ -192,11 +203,8 @@ export class ExplorationViews {
             : state.display.placementMode === 'scale' ? ['monitor.placement.larger', 'monitor.placement.smaller']
               : ['monitor.placement.left', 'monitor.placement.right', 'monitor.placement.up', 'monitor.placement.down', 'monitor.placement.near', 'monitor.placement.far']),
           'monitor.display.reset', 'monitor.placement.done']);
-        else controls = select(watchControls.screening.filter(id => id !== 'cinema.error.detail'
-          || ['cinema.material-open-failed', 'cinema.playback-failed'].includes(this.context.cinema?.readScreening().status.code ?? '')));
         status = [state.connection.detail, state.connection.localPairingDetail,
           shown === 'sound' ? state.audio.detail : '', shown === 'placement' ? '映像面をドラッグするか、方向ボタンで調整します。完了すると視聴操作へ戻ります。' : ''].filter(Boolean);
-        if (shown === 'screening' && this.context.cinema) status = [this.context.cinema.readScreening().status.message];
       }
       if (this.context.cinema && shown !== 'screening' && !controls.some(command => command.id === 'nav.watch.screening')) {
         controls = [...controls, ...select(['nav.watch.screening'])];
@@ -436,6 +444,12 @@ export class ExplorationViews {
     const routes: readonly UIRoute[] = [{ kind: 'watch', page: 'screening' }];
     this.choice('cinema.mode', '館内の状態', cinemaLightingModes.map(([value, label]) => ({ value, label })), () => cinema.mode,
       value => { const mode = cinemaLightingModes.find(([id]) => id === value)?.[0]; if (mode) cinema.setMode(mode); }, routes);
+    const lightingRoutes: readonly UIRoute[] = [...routes, { kind: 'environment', page: 'lighting' }];
+    this.range('cinema.screen-light.strength', '映像に連動する場内光', CINEMA_SCREEN_LIGHT_STRENGTH_MIN * 100,
+      CINEMA_SCREEN_LIGHT_STRENGTH_MAX * 100, CINEMA_SCREEN_LIGHT_STRENGTH_STEP * 100, '%',
+      () => Math.round(cinema.screenLightStrength * 100), value => cinema.setScreenLightStrength(value / 100), lightingRoutes);
+    this.action('cinema.screen-light.reset', '場内光を既定（100%）に戻す',
+      () => cinema.setScreenLightStrength(CINEMA_SCREEN_LIGHT_STRENGTH_DEFAULT), () => ({}), lightingRoutes, []);
     this.action('cinema.sample', '試映を再生', () => { cinema.toggleSample(); if (cinema.samplePlaying) { void this.context.sound.startForPreview(); this.host.close(); } },
       () => ({ label: cinema.samplePlaying ? '試映を停止' : '試映を再生', availability: cinema.availability('sample-toggle') }), routes, undefined, 'transient-user');
     this.action('cinema.files.open', '上映素材を開く', () => {

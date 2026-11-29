@@ -31,6 +31,7 @@ export interface CinemaScreeningPublicState extends Omit<CinemaScreeningState, '
 }
 export interface CinemaControls {
   readonly mode: CinemaLightingMode;
+  readonly screenLightStrength: number;
   readonly samplePlaying: boolean;
   readonly canStartSample: boolean;
   readonly localScreening: CinemaScreeningState;
@@ -39,6 +40,7 @@ export interface CinemaControls {
   availability(operation: CinemaOperation): UIAvailability;
   subscribe(changed: () => void): () => void;
   setMode(mode: CinemaLightingMode): void;
+  setScreenLightStrength(value: number): void;
   toggleSample(): void;
   openScreening(files: readonly File[]): Promise<void>;
   toggleScreening(): Promise<void>;
@@ -83,6 +85,10 @@ export function describeCinemaOperations(): readonly UIOperationDescriptor[] {
     ...common, id: 'cinema.mode', kind: 'choice', surface: 'command', invokes: true,
     options: cinemaLightingModes.map(([value, label]) => ({ value, label })),
     featureBindings: cinemaLightingModes.map(([mode]) => ({ featureId: `cinema.mode.${mode}`, option: mode })),
+  }, {
+    ...common, id: 'cinema.screen-light.strength', kind: 'range', surface: 'command', invokes: true, featureBindings: [],
+  }, {
+    ...common, id: 'cinema.screen-light.reset', kind: 'action', surface: 'command', invokes: true, featureBindings: [],
   }, ...operationDefinitions.map(({ id, kind }) => ({
     ...common, id, kind, surface: 'command' as const, invokes: true, featureBindings: [{ featureId: id }],
   }))];

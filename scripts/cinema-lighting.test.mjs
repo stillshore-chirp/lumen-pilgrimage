@@ -15,6 +15,10 @@ const hooks = registerHooks({
   },
 });
 const { createCinemaLighting } = await import('../src/coast/world/cinema/cinemaLighting.ts');
+const {
+  CINEMA_SCREEN_LIGHT_STRENGTH_STORAGE_KEY, normalizeCinemaScreenLightStrength,
+  readCinemaScreenLightStrength, saveCinemaScreenLightStrength,
+} = await import('../src/coast/world/cinema/cinemaScreenLightStrength.ts');
 const { cinemaFinishes, CINEMA_WEAVE_PERIOD, CINEMA_ACOUSTIC_PATTERN } = await import('../src/coast/world/cinema/cinemaFinishes.ts');
 const { applyCinemaMetricBoxUv } = await import('../src/coast/world/cinema/cinemaMetricUv.ts');
 const { cinemaSpeakerFinishes, CINEMA_SPEAKER_GRILLE } = await import('../src/coast/world/cinema/cinemaSpeakerFinishes.ts');
@@ -39,6 +43,50 @@ function probe(transport, quality, page, column, row) {
 function sum(values, intensity = () => 1) {
   return values.reduce((total, value, index) => total + value * intensity(index), 0);
 }
+
+test('screen-light preference normalizes persisted input and tolerates unavailable storage', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let stored = null;
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem(key) { assert.equal(key, CINEMA_SCREEN_LIGHT_STRENGTH_STORAGE_KEY); return stored; },
+      setItem(key, value) { assert.equal(key, CINEMA_SCREEN_LIGHT_STRENGTH_STORAGE_KEY); stored = value; },
+    } });
+    for (const input of [null, '', 'null', 'true', '"3"', '[]', '{}', 'invalid', 'NaN', '1e309']) {
+      stored = input;
+      assert.equal(readCinemaScreenLightStrength(), 1, `invalid stored value ${input}`);
+    }
+    for (const [input, expected] of [
+      [-4, 0], [0, 0], [0.0249, 0], [0.025, 0.05], [0.35, 0.35], [1, 1],
+      [1.23, 1.25], [1.44, 1.45], [4.9749, 4.95], [4.975, 5], [5, 5], [9, 5],
+    ]) {
+      assert.equal(normalizeCinemaScreenLightStrength(input), expected);
+      stored = String(input);
+      assert.equal(readCinemaScreenLightStrength(), expected, 'stored input uses the same step grid');
+      saveCinemaScreenLightStrength(input);
+      assert.equal(stored, String(expected), 'storage uses a stable decimal representation');
+      for (let roundTrip = 0; roundTrip < 3; roundTrip++) {
+        assert.equal(readCinemaScreenLightStrength(), expected);
+        saveCinemaScreenLightStrength(readCinemaScreenLightStrength());
+        assert.equal(stored, String(expected));
+      }
+    }
+    for (const input of [NaN, Infinity, -Infinity, undefined, null, '2']) {
+      assert.equal(normalizeCinemaScreenLightStrength(input, 0.35), 0.35);
+    }
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('denied'); } });
+    assert.equal(readCinemaScreenLightStrength(), 1);
+    assert.doesNotThrow(() => saveCinemaScreenLightStrength(3));
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem() { throw new Error('read denied'); }, setItem() { throw new Error('write denied'); },
+    } });
+    assert.equal(readCinemaScreenLightStrength(), 1);
+    assert.doesNotThrow(() => saveCinemaScreenLightStrength(3));
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
+});
 
 test('cinema reference white, black floor and intra-frame contrast follow projected APL', () => {
   assert.ok(Math.abs(cinemaScreenLevels(1, 1) - 48) < 1e-12);
@@ -146,9 +194,15 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
   const frame = new Texture();
   const permanentColor = permanent.color.clone();
   const projectionWhite = cinemaProjectorWhite.value;
+  const roomShader = { uniforms: {}, fragmentShader: '', vertexShader: '' };
+  standard.onBeforeCompile(roomShader);
+  const strength = roomShader.uniforms.cinemaScreenLightStrength;
+  assert.equal(strength.value, 1);
+  assert.equal('cinemaScreenLightStrength' in shader.uniforms, false, 'the screen has no room-gain uniform');
 
   let target = null;
   let renders = 0;
+  let readbacks = 0;
   let now = 100;
   t.mock.method(performance, 'now', () => now);
   const atlases = [];
@@ -163,7 +217,7 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
       renders += 1;
       if (renders % 2 === 0) atlases.push(target);
     },
-    async readRenderTargetPixelsAsync() { return new Uint8Array(4); },
+    async readRenderTargetPixelsAsync() { readbacks++; return new Uint8Array(4); },
   };
   try {
     lights.setFrame(frame, 16 / 9);
@@ -175,6 +229,23 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
     lights.prepareRender(renderer, camera);
     assert.equal(renders, 2);
     assert.equal(cinemaSource.value, frame);
+    const readsBeforeAdjustment = readbacks;
+    const materialVersion = standard.version;
+    const heldAtlas = cinemaLightNext.value;
+    for (const value of [0, 0.5, 5, 1]) {
+      lights.setScreenLightStrength(value);
+      assert.equal(strength.value, value, 'a held frame immediately exposes the new room gain');
+      lights.prepareRender(renderer, camera);
+    }
+    assert.equal(renders, 2, 'adjustment does not regenerate the source or light atlas');
+    assert.equal(readbacks, readsBeforeAdjustment, 'adjustment adds no readback');
+    assert.equal(standard.version, materialVersion, 'adjustment does not rebuild materials');
+    assert.equal(cinemaLightNext.value, heldAtlas);
+    assert.equal(cinemaSource.value, frame);
+    assert.equal(cinemaProjectorWhite.value, projectionWhite);
+    assert.ok(permanent.color.equals(permanentColor));
+    for (const invalid of [NaN, Infinity, -Infinity]) lights.setScreenLightStrength(invalid);
+    assert.equal(strength.value, 1);
 
     now += 600;
     lights.prepareRender(renderer, camera);
@@ -201,6 +272,8 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
     assert.equal(cinemaProjectorWhite.value, projectionWhite);
     lights.setMode('emergency');
     assert.equal(cinemaLive.value, 0);
+    lights.setScreenLightStrength(5);
+    assert.equal(cinemaLive.value, 0, 'adjustment cannot revive stopped projection');
     assert.ok(cinemaLamps.value.z > 0);
     lights.prepareRender(renderer, camera);
     assert.equal(renders, 6);
@@ -221,6 +294,7 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
     for (const resource of new Set(atlases)) resource.addEventListener('dispose', () => disposals++);
     const atlasCount = new Set(atlases).size;
     lights.setQuality('high');
+    assert.equal(strength.value, 5, 'quality changes retain room gain');
     assert.equal(cinemaLive.value, 0);
     assert.notEqual(cinemaLightNext.value, old);
     assert.equal(disposals, atlasCount);
@@ -239,6 +313,8 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
     assert.equal(cinemaLightPrev.value, cinemaLightNext.value, 'resuming uses the fresh field immediately');
   } finally {
     lights.dispose();
+    lights.setScreenLightStrength(0);
+    assert.equal(strength.value, 5, 'retired lighting cannot change the gain');
     assert.ok(!scene.children.includes(lights.screen));
     geometry.dispose();
     standard.dispose();

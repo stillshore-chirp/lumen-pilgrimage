@@ -133,6 +133,13 @@ test('production catalog preserves the legacy bindings and separates additional 
       assert.deepEqual(byId.get(id).routes, [{ kind: 'preferences', page: 'xr' }]);
       assert.deepEqual(byId.get(id).featureBindings, []);
     }
+    for (const id of ['cinema.screen-light.strength', 'cinema.screen-light.reset']) {
+      assert.equal(byId.has(id), world.id === 'cinema');
+      if (world.id === 'cinema') {
+        assert.deepEqual(byId.get(id).featureBindings, []);
+        assert.deepEqual(byId.get(id).routes, [{ kind: 'watch', page: 'screening' }, { kind: 'environment', page: 'lighting' }]);
+      }
+    }
     assert.equal(byId.get('monitor.connect.code').sensitive, true);
     assert.equal(byId.get('monitor.connection.verification').invokes, false);
     assert.ok(byId.get('monitor.connect.local').routes.some(route => route.kind === 'browser-preparation' && route.task === 'capture'));
@@ -146,7 +153,7 @@ test('production catalog preserves the legacy bindings and separates additional 
   const migration = validateMigration(merged, legacyIds);
   assert.equal(migration.result, 'matched'); assert.equal(migration.covered, 315);
   assert.deepEqual(migration.missing, []); assert.deepEqual(migration.orphans, []); assert.deepEqual(migration.duplicates, []);
-  for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide']) {
+  for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'cinema.screen-light.strength', 'cinema.screen-light.reset']) {
     assert.ok(migration.additionalOperations.includes(id));
     assert.equal(merged.operations.find(operation => operation.id === id).classification, 'additional');
     assert.equal(legacyIds.includes(id), false);
@@ -734,6 +741,90 @@ function interactionSettingsFixture(t) {
   return { port, preferences, get runtime() { return runtime; }, set runtime(value) { runtime = value; },
     get runtimeReads() { return runtimeReads; }, get handSets() { return handSets; }, get motionSets() { return motionSets; } };
 }
+
+test('cinema screen light uses the same live range and reset before media preparation in desktop and XR task views', t => {
+  const { document } = hostDOMFixture(t);
+  let strength = 1, strengthSets = 0, mode = 'screening';
+  const cinema = {
+    get mode() { return mode; }, setMode(value) { mode = value; },
+    get screenLightStrength() { return strength; },
+    setScreenLightStrength(value) { strength = value; ++strengthSets; },
+    samplePlaying: false, availability: () => ({ enabled: true }),
+    readScreening: () => ({ duration: 0, position: 0, playing: false, status: { code: 'cinema.empty', message: '上映素材は未準備です。' } }),
+  };
+  const views = new ExplorationViews({ worldId: 'cinema', world: { artificialLightingMode: 'auto' },
+    sound: { read: () => ({ status: '' }) }, cinema, sections: [], monitor: () => undefined,
+    monitorLoading: () => false, monitorFailed: () => false, immersive: () => false,
+    xrInteraction: interactionSettingsFixture(t).port,
+    xrState: () => ({ label: 'VRを開始', availability: { enabled: true }, busy: false, status: '' }),
+  }, { restoreUiScale: false });
+  const host = new ExplorationUIHost({ canvas: {}, buildView: (route, owner) => views.build(route, owner),
+    beforeOpen() {}, beforeClose() {}, isEditing: () => false, isImmersive: () => false,
+    worldLabel: () => '映画館', movementLabel: () => '歩行', summary: () => '',
+    appliedQuality: () => 'light', pendingQuality: () => undefined, lockView() {}, prepareBrowser() {},
+  });
+  t.after(() => host.dispose()); document.body.append(host.element);
+  const rangeId = 'cinema.screen-light.strength', resetId = 'cinema.screen-light.reset';
+  const invoke = (id, value, fields = {}) => {
+    const view = host.readView();
+    return host.invoke(id, value, { commandId: id, source: 'dom', gesture: 'trusted-dom', at: 1,
+      viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision, ...fields });
+  };
+  host.open({ kind: 'environment', page: 'lighting' });
+  const range = views.registry.get(rangeId), native = host.controls.get(rangeId).native;
+  assert.deepEqual(host.readView().controls.slice(0, 3).map(command => command.id), ['cinema.mode', rangeId, resetId]);
+  assert.equal(native.type, 'range'); assert.equal(native.min, '0'); assert.equal(native.max, '500'); assert.equal(native.step, '5');
+  assert.equal(native.value, '100'); assert.equal(native.disabled, false);
+  assert.equal(native.getAttribute('aria-valuetext'), '100%');
+  assert.equal(host.controls.get(rangeId).output.value, '100%');
+  const caption = host.controls.get(rangeId).element.querySelector('label');
+  assert.equal(caption.textContent, '映像に連動する場内光'); assert.equal(caption.htmlFor, native.id);
+  assert.match(host.readView().status.join(' '), /映像の明るさ・音量は変わりません/);
+  native.focus(); native.valueAsNumber = 245; native.dispatch('input');
+  assert.equal(strength, 2.45); assert.equal(strengthSets, 1); assert.equal(native.value, '245');
+  assert.equal(document.activeElement, native); assert.equal(host.controls.get(rangeId).output.value, '245%');
+  let projection = projectImmersiveView(host.readView(), 0);
+  assert.equal(projection.rows.find(row => row.id === rangeId).detail, '245%');
+  assert.ok(projection.targets.some(target => target.id === resetId));
+  projection = projectImmersiveView(host.readView(), 0, rangeId);
+  assert.equal(projection.rows[0].label, '映像に連動する場内光  245%');
+  assert.equal(projection.rows[0].rangeFraction, .49);
+  assert.deepEqual(projection.targets.filter(target => target.action.kind === 'range').map(target => target.action.delta), [-5, undefined, 5]);
+  assert.equal(invoke(rangeId, 250, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(strength, 2.5); assert.equal(native.value, '250');
+  for (const value of [0, 500]) { assert.equal(invoke(rangeId, value).kind, 'invoked'); assert.equal(strength, value / 100); }
+  const previousSets = strengthSets;
+  for (const value of [-5, 505, NaN]) assert.equal(invoke(rangeId, value).reason.code, 'ui.invalid-range');
+  assert.equal(invoke(rangeId, 100, { viewRevision: -1 }).reason.code, 'ui.stale-invocation');
+  assert.equal(strengthSets, previousSets);
+  host.open({ kind: 'watch', page: 'screening' });
+  assert.equal(host.readView().controls.find(command => command.id === rangeId), range);
+  assert.deepEqual(host.readView().controls.slice(0, 3).map(command => command.id), ['cinema.mode', rangeId, resetId]);
+  assert.equal(host.controls.get(rangeId).native.value, '500');
+  assert.equal(host.controls.has('monitor.prepare'), false);
+  assert.equal(invoke('cinema.mode', 'emergency').kind, 'invoked');
+  assert.equal(strength, 5); assert.equal(host.controls.get(rangeId).native.disabled, false);
+  assert.equal(invoke(rangeId, 200).kind, 'invoked'); assert.equal(strength, 2);
+  assert.equal(invoke(resetId, undefined, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(strength, 1); assert.equal(host.controls.get(rangeId).native.value, '100');
+  assert.match(host.readView().status.join(' '), /非常・清掃中は効果を休止します/);
+  for (const page of ['source', 'display', 'sound']) {
+    host.open({ kind: 'watch', page });
+    assert.equal(host.controls.has('monitor.prepare'), true, `${page} must retain monitor preparation`);
+    assert.equal(host.controls.has(rangeId), false);
+  }
+});
+
+test('world lighting outside the cinema does not expose cinema screen-light commands', t => {
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: { read: () => ({ status: '' }) }, sections: [], monitor: () => undefined },
+    { restoreUiScale: false });
+  const view = views.build({ kind: 'environment', page: 'lighting' }, { element: { style: { setProperty() {} } }, revision: 1,
+    worldRevision: 1, close() {} });
+  assert.deepEqual(view.controls.map(command => command.id), ['settings.lighting.on', 'settings.lighting.off', 'settings.lighting.auto']);
+  assert.equal(views.registry.get('cinema.screen-light.strength'), undefined);
+  assert.equal(views.registry.get('cinema.screen-light.reset'), undefined);
+  assert.deepEqual(view.status, []);
+});
 
 test('the actual VR settings keep first-four priority, synchronous choices and focus without changing the task or media', t => {
   const { document } = hostDOMFixture(t), settings = interactionSettingsFixture(t);

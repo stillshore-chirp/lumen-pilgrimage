@@ -21,8 +21,8 @@
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 120,
-        "registeredCommands": 107
+        "operations": 122,
+        "registeredCommands": 109
       },
       {
         "worldId": "coast",
@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "c87a558faf3b2a2a73b103554c7996401ae9a589ddc37b1f8dabbb094d84df82"
+      "sha256": "a17c90b13f038ea2011517b32cf9e6eebf4f222f73f8a30e02ffae4b688658de"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -140,11 +140,15 @@
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
-      "sha256": "72b0ec3bdd3f6c1021007780bb6ddc303e0aebfdd8d8489d476606c7acf4b309"
+      "sha256": "21a39f4a2718bcd4dcc9728613c12a48c39f8e8301867ec5023e06680cd45fbd"
     },
     {
       "path": "src/coast/world/cinema/cinemaLayout.ts",
       "sha256": "b9f38511b09a70908c5a101317b29d014e959c7f8db31a853e04d131132448bb"
+    },
+    {
+      "path": "src/coast/world/cinema/cinemaScreenLightStrength.ts",
+      "sha256": "97c1d513ddec696a7f55c58039872522230c09f07390a2f770fa3a18e8b1ca5b"
     },
     {
       "path": "src/coast/world/coastAtmosphere.ts",
@@ -470,11 +474,11 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "c87a558faf3b2a2a73b103554c7996401ae9a589ddc37b1f8dabbb094d84df82"
+      "sha256": "a17c90b13f038ea2011517b32cf9e6eebf4f222f73f8a30e02ffae4b688658de"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
-      "sha256": "72b0ec3bdd3f6c1021007780bb6ddc303e0aebfdd8d8489d476606c7acf4b309"
+      "sha256": "21a39f4a2718bcd4dcc9728613c12a48c39f8e8301867ec5023e06680cd45fbd"
     },
     {
       "path": "src/coast/world/lake/lakeAndon.ts",
@@ -710,6 +714,60 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "watch",
+              "page": "screening"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cinema.screen-light.reset",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "CinemaControls",
+      "source": "src/coast/world/cinema/CinemaControls.ts#describeCinemaOperations",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            },
+            {
+              "kind": "watch",
+              "page": "screening"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cinema.screen-light.strength",
+      "kind": "range",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "CinemaControls",
+      "source": "src/coast/world/cinema/CinemaControls.ts#describeCinemaOperations",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            },
             {
               "kind": "watch",
               "page": "screening"
@@ -21109,8 +21167,8 @@
   "structuralIssues": [],
   "sourceDefinitionClosure": {
     "result": "matched",
-    "expectedOperations": 522,
-    "matchedOperations": 522,
+    "expectedOperations": 524,
+    "matchedOperations": 524,
     "issues": [],
     "evidenceBoundary": "Source-definition identity and static semantic closure only; no reader or operation is executed."
   }
