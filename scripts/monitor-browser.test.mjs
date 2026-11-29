@@ -81,12 +81,15 @@ function observeAudio() {
     const singleNodes = reachable(single, master);
     const surroundNodes = reachable(surround, master);
     const modeLevel = nodes => nodes.find(node => node instanceof GainNode && edges(node).some(edge => edge.node === master));
+    const surroundAttach = modeLevel(surroundNodes);
+    const surroundMode = surroundNodes.find(node => node instanceof GainNode && node !== surroundAttach
+      && edges(node).some(edge => edge.node === surroundAttach)) ?? surroundAttach;
     const splitter = edges(surround)[0]?.node;
     const channels = Array.from({ length: 6 }, (_, channel) => {
       const input = edges(splitter).find(edge => edge.output === channel)?.node;
       return reachable(input, master).filter(node => node instanceof PannerNode);
     });
-    return { stereo, master, spatial: modeLevel(singleNodes), surround: modeLevel(surroundNodes),
+    return { stereo, master, spatial: modeLevel(singleNodes), surround: surroundMode, surroundAttach,
       singlePanners: singleNodes.filter(node => node instanceof PannerNode), channels,
       active: reachable(source) };
   }
@@ -153,7 +156,7 @@ function observeAudio() {
           (value instanceof AudioWorkletNode || value instanceof GainNode && value.channelCount === 6)
           && edges(value)[0]?.node instanceof ChannelSplitterNode);
         return { context: entry.context, node, splitter: edges(node)[0]?.node,
-          formats: entry.workletFormats.get(node) ?? [], master: routing.master };
+          formats: entry.workletFormats.get(node) ?? [], master: routing.master, mode: routing.surround, attach: routing.surroundAttach };
       });
     },
     beginSurroundTransition() {
@@ -168,10 +171,12 @@ function observeAudio() {
         const analyser = entry.context.createAnalyser(); analyser.fftSize = 32768;
         sourceSplit.connect(analyser, channel); return analyser;
       });
-      transitionCapture = { context: entry.context, target: routing.surround.gain, automation: [], split, analysers,
+      transitionCapture = { context: entry.context, target: routing.surroundAttach.gain, automation: [], controlsAutomation: [],
+        controlTargets: new Map([[routing.surround.gain, 'mode'], [routing.master.gain, 'master']]), split, analysers,
         source, sourceSplit, sourceAnalysers, master: routing.master, started: entry.context.currentTime };
       return transitionCapture.started;
     },
+    surroundControlAutomation() { return transitionCapture.controlsAutomation.map(row => ({ ...row, args: [...row.args] })); },
     markSurroundTransitionRelease() {
       const capture = transitionCapture;
       const read = analyser => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Array.from(data); };
@@ -183,7 +188,7 @@ function observeAudio() {
       const capture = transitionCapture;
       const read = analyser => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Array.from(data); };
       const result = { started: capture.started, releaseTime: capture.releaseTime, finished: capture.context.currentTime,
-        sampleRate: capture.context.sampleRate, automation: capture.automation, baseline: capture.baseline,
+        sampleRate: capture.context.sampleRate, automation: capture.automation, controlsAutomation: capture.controlsAutomation, baseline: capture.baseline,
         pcm: { ears: capture.analysers.map(read), source: capture.sourceAnalysers.map(read) },
         scope: 'Actual scheduled mode-level ramps and bounded native PCM ring window; no render-thread CPU or physical dropout measurement' };
       capture.master.disconnect(capture.split); capture.split.disconnect(); capture.analysers.forEach(node => node.disconnect());
@@ -326,6 +331,10 @@ function observeAudio() {
       const result = original.apply(this, args);
       if (transitionCapture?.target === this && transitionCapture.automation.length < 64) {
         transitionCapture.automation.push({ method, args: [...args], observed: transitionCapture.context.currentTime });
+      }
+      const target = transitionCapture?.controlTargets.get(this);
+      if (target && transitionCapture.controlsAutomation.length < 128) {
+        transitionCapture.controlsAutomation.push({ target, method, args: [...args], observed: transitionCapture.context.currentTime });
       }
       return result;
     };
@@ -3439,6 +3448,12 @@ test('native residence upmix preserves discrete six channels and measured stereo
       const peak = values => values.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0);
       const dbRatio = (numerator, denominator) => denominator > 1e-16 ? 10 * Math.log10(Math.max(1e-30, numerator) / denominator) : null;
       const difference = (a, b) => rms(a.map((value, index) => value - b[index]));
+      const encodePCM = data => {
+        const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+        return btoa(binary);
+      };
       const configurations = [];
       async function prepare(context) {
         const module = URL.createObjectURL(new Blob([MONITOR_SURROUND_PROCESSOR_SOURCE], { type: 'text/javascript' }));
@@ -3602,28 +3617,52 @@ test('native residence upmix preserves discrete six channels and measured stereo
       const materials = createResidenceMaterials(), furniture = new FurnitureModel();
       const theater = addResidenceTheater(furniture, materials);
       furniture.finish();
-      const renderer = [];
+      const renderer = [], roomComparisons = [];
       try {
         for (const pose of [[19.99, 1.65, -3.06, 0], [18.8, 1.65, -3.06, 0], [21.1, 1.65, -2, Math.PI / 2]]) {
-          const rate = 48000, context = new OfflineAudioContext(4, rate * 2.1, rate);
+          for (const stimulus of ['six', 'mono', 'dualmono', 'hard-left', 'hard-right', 'antiphase', 'independent']) {
+          const rate = 48000, outputChannels = stimulus === 'six' ? 4 : 12;
+          const context = new OfflineAudioContext(outputChannels, rate * 2.1, rate);
           const listener = new PerspectiveCamera(); listener.position.set(...pose.slice(0, 3)); listener.rotation.y = pose[3];
           context.listener.positionX.value = pose[0]; context.listener.positionY.value = pose[1]; context.listener.positionZ.value = pose[2];
           context.listener.forwardX.value = -Math.sin(pose[3]); context.listener.forwardY.value = 0; context.listener.forwardZ.value = -Math.cos(pose[3]);
           const factory = createResidenceMonitorPlaybackFactory({ doorOpenness: () => 1, balconyDoor: () => 0 });
           const emitters = theater.speakers.map((object, channel) => ({ id: ['L', 'R', 'C', 'LFE', 'SL', 'SR'][channel], object,
             band: channel === 3 ? 'lfe' : 'fullrange' }));
-          const merger = context.createChannelMerger(4); merger.channelInterpretation = 'discrete';
+          const merger = context.createChannelMerger(outputChannels); merger.channelInterpretation = 'discrete';
           const destinations = [0, 1].map(branch => {
             const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
             const split = context.createChannelSplitter(2); destination.connect(split);
-            for (let ear = 0; ear < 2; ear++) split.connect(merger, ear, branch * 2 + ear);
+            for (let ear = 0; ear < 2; ear++) {
+              const offset = branch * (stimulus === 'six' ? 2 : 6);
+              split.connect(merger, ear, offset + ear);
+              if (stimulus !== 'six') for (const [index, low, high] of [[1, 20, 125], [2, 125, 4000]]) {
+                const input = context.createGain(); input.channelCount = 1; input.channelCountMode = 'explicit';
+                split.connect(input, ear);
+                input.connect(filter(context, 'highpass', low, -3.010299956639812))
+                  .connect(filter(context, 'lowpass', high, -3.010299956639812)).connect(merger, 0, offset + index * 2 + ear);
+              }
+            }
             return destination;
           });
           const playbacks = destinations.map(destination => factory(context, destination, emitters));
-          const source = context.createBufferSource(); source.buffer = context.createBuffer(6, rate * 2.1, rate);
+          const sourceChannels = stimulus === 'six' ? 6 : stimulus === 'mono' ? 1 : 2;
+          const source = context.createBufferSource(); source.buffer = context.createBuffer(sourceChannels, rate * 2.1, rate);
           const frequencies = [503, 701, 997, 40, 1301, 1601];
-          for (let channel = 0; channel < 6; channel++) for (let frame = 0; frame < source.buffer.length; frame++) {
-            source.buffer.getChannelData(channel)[frame] = .04 * Math.sin(2 * Math.PI * frequencies[channel] * frame / rate);
+          const lowTones = [[31, 47, 73, 101], [37, 59, 83, 113]];
+          const midTones = [[503, 733, 1091, 1601, 2347, 3169], [557, 811, 1237, 1873, 2659, 3529]];
+          const signal = (time, independent) => lowTones[independent].reduce((sum, hz) => sum + .075 * Math.sin(2 * Math.PI * hz * time), 0)
+            + midTones[independent].reduce((sum, hz) => sum + .7 / 6 * Math.sin(2 * Math.PI * hz * time), 0);
+          for (let channel = 0; channel < sourceChannels; channel++) for (let frame = 0; frame < source.buffer.length; frame++) {
+            const time = frame / rate, data = source.buffer.getChannelData(channel);
+            data[frame] = stimulus === 'six' ? .04 * Math.sin(2 * Math.PI * frequencies[channel] * time)
+              : stimulus === 'hard-left' && channel === 1 || stimulus === 'hard-right' && channel === 0 ? 0
+              : stimulus === 'antiphase' && channel === 1 ? -signal(time, 0) : signal(time, stimulus === 'independent' ? channel : 0);
+          }
+          const inputPeak = Math.max(...Array.from({ length: sourceChannels }, (_, channel) => peak(source.buffer.getChannelData(channel))));
+          if (stimulus !== 'six') for (let channel = 0; channel < sourceChannels; channel++) {
+            const data = source.buffer.getChannelData(channel);
+            for (let frame = 0; frame < data.length; frame++) data[frame] *= level / inputPeak;
           }
           const processed = await prepare(context), splitProcessed = context.createChannelSplitter(6);
           source.connect(processed).connect(splitProcessed);
@@ -3639,17 +3678,93 @@ test('native residence upmix preserves discrete six channels and measured stereo
           merger.connect(context.destination); source.start();
           const buffer = await context.startRendering();
           const candidate = [0, 1].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
-          const baseline = [2, 3].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
-          renderer.push({ sourceChannels: 6, emitterNames: theater.speakers.map(object => object.name), pose,
+          const baselineOffset = stimulus === 'six' ? 2 : 6;
+          const baseline = [0, 1].map(ear => buffer.getChannelData(baselineOffset + ear).slice(rate, rate * 2));
+          if (stimulus === 'six') renderer.push({ sourceChannels: 6, emitterNames: theater.speakers.map(object => object.name), pose,
             rms: candidate.map(rms), peak: candidate.map(peak), finite: candidate.every(data => data.every(Number.isFinite)),
             legacyDifferenceRms: candidate.map((data, ear) => difference(data, baseline[ear])),
             waveform: candidate.map(data => Array.from(data.slice(0, 8192))),
             scope: 'Real Buffer6 into production theater emitters and production residence room/HRTF renderer, separately from RTC' });
+          else {
+            const measure = channels => {
+              const powers = channels.map(energy), power = powers[0] + powers[1];
+              const cross = channels[0].reduce((sum, value, frame) => sum + value * channels[1][frame], 0);
+              return { power, rms: channels.map(rms), peak: channels.map(peak), combinedRms: Math.sqrt(power / (2 * rate)),
+                ildDb: powers.every(value => value > 1e-16) ? 10 * Math.log10(powers[0] / powers[1]) : null,
+                correlation: powers.every(value => value > 1e-16) ? cross / Math.sqrt(powers[0] * powers[1]) : null,
+                finite: channels.every(data => data.every(Number.isFinite)) };
+            };
+            const bands = {};
+            for (const [name, index] of [['full', 0], ['low20to125', 1], ['mid125to4000', 2]]) {
+              const next = [0, 1].map(ear => buffer.getChannelData(index * 2 + ear).slice(rate, rate * 2));
+              const old = [0, 1].map(ear => buffer.getChannelData(6 + index * 2 + ear).slice(rate, rate * 2));
+              const nextMetrics = measure(next), oldMetrics = measure(old);
+              bands[name] = { candidate: nextMetrics, legacy: oldMetrics,
+                powerRatioDb: nextMetrics.power > 1e-16 && oldMetrics.power > 1e-16 ? 10 * Math.log10(nextMetrics.power / oldMetrics.power) : null };
+            }
+            const mid = bands.mid125to4000;
+            roomComparisons.push({ stimulus, sourceChannels, sourceSamplePeak: level, pose,
+              sameGain: destinations[0].gain.value === destinations[1].gain.value ? destinations[0].gain.value : null,
+              window: { warmupSeconds: 1, steadySeconds: 1, startFrame: rate, endFrame: 2 * rate },
+              bandDefinition: 'Identical native two-pole Butterworth highpass and lowpass at each named edge; sloped passbands, not rectangular spectral bins',
+              bands, midIldDifferenceDb: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null ? mid.candidate.ildDb - mid.legacy.ildDb : null,
+              sameMidIldSign: mid.candidate.ildDb !== null && mid.legacy.ildDb !== null && Math.abs(mid.legacy.ildDb) > 1e-6
+                ? Math.sign(mid.candidate.ildDb) === Math.sign(mid.legacy.ildDb) : null,
+              waveform: { encoding: 'base64-native-Float32', sampleRate: rate, framesPerEar: rate,
+                littleEndian: new Uint8Array(new Uint32Array([1]).buffer)[0] === 1,
+                candidate: candidate.map(encodePCM), legacy: baseline.map(encodePCM) },
+              scope: 'Unweighted summed-ear power/RMS level proxy, not LUFS or perceived loudness; room/HRTF output and localization proxy, not human clarity judgment' });
+          }
           playbacks.forEach(playback => { playback.dispose(); playback.dispose(); });
           processed.port.close(); processed.disconnect(); source.disconnect(); legacy.disconnect(); splitLegacy.disconnect(); splitProcessed.disconnect();
+          }
         }
       } finally { theater.screen.geometry.dispose(); theater.screen.material.dispose(); furniture.dispose(); materials.dispose(); }
-      return { rows, counters, renderer, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
+      const performanceRows = [];
+      for (const rate of [44100, 48000, 96000]) for (const channels of [1, 2, 6]) {
+        const blockFrames = 128, kernel = new Kernel(rate);
+        const input = Array.from({ length: channels }, (_, channel) => Float32Array.from({ length: blockFrames },
+          (_, frame) => level * Math.sin(2 * Math.PI * (503 + channel * 198) * frame / rate)));
+        const output = Array.from({ length: 6 }, () => new Float32Array(blockFrames));
+        for (let block = 0; block < 128; block++) kernel.process(input, output);
+        const clockSteps = []; let previousClock = performance.now();
+        for (let attempt = 0; attempt < 10000 && clockSteps.length < 16; attempt++) {
+          const clock = performance.now(); if (clock > previousClock) clockSteps.push(clock - previousClock); previousClock = clock;
+        }
+        const clockStepMs = clockSteps.length ? Math.min(...clockSteps) : null;
+        const times = [];
+        for (let block = 0; block < 512; block++) {
+          const start = performance.now(); kernel.process(input, output); times.push(performance.now() - start);
+        }
+        times.sort((a, b) => a - b);
+        performanceRows.push({ rate, channels, blockFrames, samples: times.length,
+          p95Ms: times[Math.ceil(times.length * .95) - 1], maxMs: times.at(-1),
+          observedClockStepMs: clockStepMs,
+          p95ConservativeUpperMs: clockStepMs !== null ? times[Math.ceil(times.length * .95) - 1] + clockStepMs : null,
+          budgetMs: Math.min(.5, .2 * blockFrames / rate * 1000),
+          scope: 'Same production kernel on browser main thread; clock quantization retained, not real AudioWorklet render-thread CPU' });
+      }
+      const impulses = [];
+      for (const channels of [1, 2, 6]) {
+        const rate = 48000, frames = rate * 2.1, sourceFrame = Math.round(rate * 1.25);
+        const context = new OfflineAudioContext(6, frames, rate), node = await prepare(context);
+        const source = context.createBufferSource(); source.buffer = context.createBuffer(channels, frames, rate);
+        source.buffer.getChannelData(0)[sourceFrame] = level;
+        source.connect(node).connect(context.destination); source.start();
+        const rendered = await context.startRendering(), mainChannel = channels === 1 ? 2 : 0;
+        const data = rendered.getChannelData(mainChannel);
+        const first = data.findIndex(value => Math.abs(value) > 1e-8);
+        const tail = data.slice(sourceFrame, sourceFrame + Math.round(rate * .05));
+        let maximumFrame = 0;
+        for (let frame = 1; frame < tail.length; frame++) if (Math.abs(tail[frame]) > Math.abs(tail[maximumFrame])) maximumFrame = frame;
+        const total = energy(tail), centroid = total > 1e-16 ? tail.reduce((sum, value, frame) => sum + frame * value * value, 0) / total : null;
+        impulses.push({ sourceChannels: channels, rate, sourceFrame, mainChannel, firstOutputFrame: first,
+          addedBulkSamples: first >= 0 ? first - sourceFrame : null, peakLagSamples: maximumFrame, energyCentroidSamples: centroid,
+          budgetFrames: 128, first50ms: Array.from(tail),
+          scope: 'Native electrical impulse onset measures bulk scheduling/queue delay; peak/centroid include causal IIR phase, rear intentional delays and room/HRTF are separate' });
+        source.disconnect(); node.disconnect(); node.port.close();
+      }
+      return { rows, counters, renderer, roomComparisons, performanceRows, impulses, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
         renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level };
     });
     assert.ok(result.configurations.length > 30);
@@ -3687,6 +3802,32 @@ test('native residence upmix preserves discrete six channels and measured stereo
       assert.ok(row.rms.every(value => value > 1e-6), 'direct native six reaches both ears through the actual residence renderer');
       assert.ok(row.legacyDifferenceRms.every(value => value <= 1e-5), 'native six retains the old room-rendered response');
     }
+    assert.equal(result.performanceRows.length, 9);
+    for (const row of result.performanceRows) {
+      assert.notEqual(row.p95ConservativeUpperMs, null, 'missing timer resolution cannot become zero processing cost');
+      assert.ok(row.p95ConservativeUpperMs <= row.budgetMs, 'same-kernel browser-main p95 with clock-step margin respects min(.5ms,20% block duration)');
+    }
+    assert.equal(result.impulses.length, 3);
+    for (const row of result.impulses) {
+      assert.notEqual(row.addedBulkSamples, null, 'native impulse onset must be acquired');
+      assert.ok(row.addedBulkSamples >= 0 && row.addedBulkSamples <= row.budgetFrames, 'native front bulk delay remains within one 128-frame quantum budget');
+    }
+    assert.equal(result.roomComparisons.length, 18, 'three poses compare all six approved mono/stereo stimuli');
+    for (const row of result.roomComparisons) {
+      assert.equal(row.sameGain, 1);
+      assert.ok(Object.values(row.bands).every(band => band.candidate.finite && band.legacy.finite));
+      assert.notEqual(row.bands.full.powerRatioDb, null, 'missing baseline ear power cannot pass');
+      assert.ok(Math.abs(row.bands.full.powerRatioDb) <= 1, `${row.stimulus}/${row.pose}: room-output RMS level proxy stays within ±1dB`);
+      assert.notEqual(row.bands.low20to125.powerRatioDb, null, 'missing low-band baseline cannot pass');
+      assert.ok(Math.abs(row.bands.low20to125.powerRatioDb) <= 3, `${row.stimulus}/${row.pose}: room-output bass stays within ±3dB`);
+      assert.ok(row.bands.full.candidate.peak.every(value => value < 10 ** (-1 / 20)), 'actual ear samplepeak stays below -1dBFS');
+      if (row.stimulus.startsWith('hard-')) {
+        assert.notEqual(row.midIldDifferenceDb, null);
+        assert.ok(Math.abs(row.midIldDifferenceDb) <= 1, 'hardpan retains the legacy mid-band left/right level difference');
+        assert.equal(row.sameMidIldSign, true, 'hardpan retains the legacy left/right direction at the same head yaw');
+      }
+      if (row.stimulus === 'antiphase') assert.ok(row.bands.low20to125.powerRatioDb >= -3, 'antiphase bass does not acquire a deeper room-output null');
+    }
     assert.ok(result.transitions.silence.every(row => row.peak === 0), '6→1 and input0 clear native LFE and diffusion tails');
   } finally {
     if (screenshotDirectory && result) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-native.json'), `${JSON.stringify(result)}\n`);
@@ -3698,7 +3839,9 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
   const observations = [];
   try {
     for (const condition of [{ channels: 1, rejectModule: false, holdModule: false },
-      { channels: 2, rejectModule: false, holdModule: true }, { channels: 2, rejectModule: true, holdModule: false }]) {
+      { channels: 2, rejectModule: false, holdModule: true }, { channels: 2, rejectModule: true, holdModule: false },
+      { channels: 2, rejectModule: false, holdModule: true, beforeRelease: 'mode' },
+      { channels: 2, rejectModule: false, holdModule: true, beforeRelease: 'mute' }]) {
       const sender = await newPage(), viewer = await newPage();
       try {
         await sender.addInitScript(installSyntheticCapture);
@@ -3751,8 +3894,8 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
         await uiControl(viewer, 'monitor.audio.toggle').click();
         const mode = viewer.getByRole('combobox', { name: 'モニターの音響' });
         await mode.selectOption('surround');
-        let moduleTransition;
-        if (condition.holdModule) {
+        let moduleTransition, counterexample;
+        if (condition.holdModule && !condition.beforeRelease) {
           await viewer.waitForFunction(() => typeof window.monitorSound.releaseSurroundModule === 'function'
             && window.monitorSound.surroundReferences()[0]?.node instanceof GainNode
             && window.monitorSound.read().find(row => row.hasStream)?.peak > .0001);
@@ -3811,6 +3954,85 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
             assert.ok(dip.longestDipMs <= 50, 'actual source and ear PCM dips stay within 50ms');
           }
         }
+        if (condition.beforeRelease) {
+          await viewer.waitForFunction(() => typeof window.monitorSound.releaseSurroundModule === 'function'
+            && window.monitorSound.surroundReferences()[0]?.node instanceof GainNode
+            && window.monitorSound.read().find(row => row.hasStream)?.surround > .98
+            && window.monitorSound.read().find(row => row.hasStream)?.peak > .0001);
+          const began = await viewer.evaluate(() => window.monitorSound.beginSurroundTransition());
+          await viewer.waitForFunction(time => window.monitorSound.surroundReferences()[0].context.currentTime > time + .75, began);
+          const entry = await viewer.evaluate(({ beforeRelease }) => {
+            const reference = window.monitorSound.surroundReferences()[0], media = window.monitorSound.sourceReferences()[0];
+            window.upmixCounterexample = { node: reference.node, source: media.source, context: media.context,
+              stream: media.stream, tracks: media.stream.getTracks(), peer: window.monitorPeers[0] };
+            const releaseTime = window.monitorSound.markSurroundTransitionRelease();
+            // Both UI dispatch and module release occur in one task; no Playwright timing gap chooses the race.
+            if (beforeRelease === 'mode') {
+              const control = document.querySelector('[data-ui-control="monitor.audio.mode"]');
+              control.value = 'stereo'; control.dispatchEvent(new Event('change', { bubbles: true }));
+            } else document.querySelector('[data-ui-control="monitor.audio.toggle"]').click();
+            const state = { releaseTime, modeGainAtRelease: reference.mode.gain.value,
+              masterGainAtRelease: reference.master.gain.value, sameLegacyAtRelease: window.monitorSound.surroundReferences()[0].node === reference.node,
+              controlsAtRelease: window.monitorSound.surroundControlAutomation(),
+              dispatchScope: 'Synthetic DOM action through existing visible UI handler and module release in one JS task, not physical input timing' };
+            window.monitorSound.releaseSurroundModule(); return state;
+          }, condition);
+          await viewer.waitForFunction(time => window.monitorSound.surroundReferences()[0].context.currentTime > time + .3, entry.releaseTime);
+          const cancelled = await viewer.evaluate(() => {
+            const reference = window.monitorSound.surroundReferences()[0], current = window.monitorSound.sourceReferences()[0];
+            const saved = window.upmixCounterexample;
+            const detail = document.querySelector('[data-ui-command-status="monitor.audio.toggle"]')?.textContent ?? '';
+            return { sameLegacy: reference.node === saved.node && reference.node instanceof GainNode,
+              sameSource: current.source === saved.source, sameContext: current.context === saved.context,
+              sameStreamTracks: current.stream === saved.stream && current.stream.getTracks().length === saved.tracks.length
+                && current.stream.getTracks().every(track => saved.tracks.includes(track) && track.readyState === 'live'),
+              samePeer: window.monitorPeers[0] === saved.peer, attachGain: reference.attach.gain.value,
+              modeGainAfter: reference.mode.gain.value, masterGainAfter: reference.master.gain.value,
+              transitionExplanationVisible: detail.includes('自動拡張への切替を保留'),
+              pcm: window.monitorSound.finishSurroundTransition() };
+          });
+          counterexample = { kind: condition.beforeRelease, entry, cancelled,
+            explanationBoundary: 'Inactive stereo/muted UI intentionally omits surround processing detail; reason/wording are source/CPU evidence' };
+          observations.push({ counterexample });
+          assert.equal(entry.sameLegacyAtRelease, true);
+          assert.ok((condition.beforeRelease === 'mode' ? entry.modeGainAtRelease : entry.masterGainAtRelease) > 0,
+            'the counterexample is admitted only while its old audible gain is still nonzero');
+          assert.equal(cancelled.sameLegacy, true, 'module completion during a user fade keeps the old branch');
+          assert.ok(cancelled.sameSource && cancelled.sameContext && cancelled.sameStreamTracks && cancelled.samePeer,
+            'cancellation preserves the live source/context/media/peer identity');
+          assert.ok(Math.abs(cancelled.attachGain - 1) < 1e-6);
+          assert.deepEqual(cancelled.pcm.controlsAutomation, entry.controlsAtRelease, 'module completion leaves existing mode/master reservations intact');
+          assert.equal(cancelled.transitionExplanationVisible, false, 'inactive surround detail is not introduced into the stereo/muted UI');
+          const target = condition.beforeRelease === 'mode' ? 'mode' : 'master';
+          const events = entry.controlsAtRelease.filter(row => row.target === target);
+          const ramp = events.find(row => row.method === 'linearRampToValueAtTime' && row.args[0] === 0);
+          const start = events.find(row => row.method === 'setValueAtTime');
+          assert.ok(ramp && start, 'the actual user fade reservation must be observed');
+          const durationMs = (ramp.args[1] - start.args[1]) * 1000;
+          counterexample.originalFadeMs = durationMs;
+          assert.ok(Math.abs(durationMs - (condition.beforeRelease === 'mode' ? 120 : 80)) < .1,
+            'the original 120ms mode or 80ms master fade is preserved');
+          const rmsWindow = values => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length);
+          const sourceRms = cancelled.pcm.pcm.source.map(data => rmsWindow(data.slice(-4096)));
+          const earsRms = cancelled.pcm.pcm.ears.map(data => rmsWindow(data.slice(-4096)));
+          counterexample.settledSourceRms = sourceRms; counterexample.settledEarsRms = earsRms;
+          assert.ok(sourceRms.some(value => value > 1e-5), 'actual source PCM advances through cancellation');
+          if (condition.beforeRelease === 'mute') assert.ok(earsRms.every(value => value < .0001), 'the requested master mute reaches actual output PCM');
+          else assert.ok(earsRms.some(value => value > 1e-5), 'the requested stereo output remains audible');
+          // Retry only after the original audio-time fade end, through the existing explicit UI operation.
+          if (condition.beforeRelease === 'mode') await mode.selectOption('surround');
+          else await uiControl(viewer, 'monitor.audio.toggle').click();
+          await viewer.waitForFunction(() => window.monitorSound.surroundReferences()[0]?.node instanceof AudioWorkletNode
+            && window.monitorSound.read().find(row => row.hasStream)?.surround > .98
+            && window.monitorSound.read().find(row => row.hasStream)?.peak > .0001);
+          const recovered = await viewer.evaluate(() => {
+            const current = window.monitorSound.sourceReferences()[0], saved = window.upmixCounterexample;
+            return current.source === saved.source && current.context === saved.context && current.stream === saved.stream
+              && window.monitorPeers[0] === saved.peer;
+          });
+          counterexample.explicitRetryRecovered = recovered;
+          assert.equal(recovered, true, 'explicit retry reaches the real worklet without replacing source or transport');
+        }
         await viewer.waitForFunction(({ rejectModule }) => {
           const reference = window.monitorSound.surroundReferences()[0];
           const audio = window.monitorSound.read().find(row => row.hasStream);
@@ -3853,7 +4075,7 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
             windowScope: 'Unnormalized native Analyser PCM snippets, not a continuous recording or dropout counter',
             renderThreadCPU: null, dropoutCount: null };
         });
-        observations.push({ condition, moduleTransition, source: await sender.evaluate(() => ({
+        observations.push({ condition, moduleTransition, counterexample, source: await sender.evaluate(() => ({
           sourceChannels: window.upmixCapture.sourceChannels, nativeMetadataChannels: window.upmixCapture.nativeMetadataChannels,
           advertisedMetadataChannels: 6 })), capture });
         assert.ok(capture.timeProgress >= .3 && capture.feeds.every(row => row.finite) && capture.ears.every(row => row.finite));
