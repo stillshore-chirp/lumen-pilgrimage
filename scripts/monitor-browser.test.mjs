@@ -6,7 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { preview } from 'vite';
+import { createServer, preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { runXRColorProbeBrowserTests } from './xr-color-probe-browser.mjs';
 import { CINEMA_DESTINATIONS, cinemaGroundHeight } from '../src/coast/world/cinema/cinemaLayout.ts';
@@ -51,6 +51,7 @@ function observeAudio() {
   const connect = AudioNode.prototype.connect;
   const disconnect = AudioNode.prototype.disconnect;
   const contexts = [];
+  let transitionCapture = null;
   function edges(node) { return node?.context.probe.edges.get(node) ?? []; }
   function reachable(root, stop) {
     const visited = new Set();
@@ -74,8 +75,9 @@ function observeAudio() {
         && edges(node)[0]?.node instanceof ChannelSplitterNode))
       .map(node => ({ node, panners: reachable(node, master).filter(value => value instanceof PannerNode).length }))
       .filter(candidate => candidate.panners > 0).sort((a, b) => a.panners - b.panners)[0]?.node;
-    const surround = outgoing.find(node => node instanceof GainNode && node.channelCount === 6
-      && node.channelInterpretation === 'speakers' && edges(node)[0]?.node instanceof ChannelSplitterNode);
+    const surround = outgoing.find(node => (node instanceof AudioWorkletNode
+      || node instanceof GainNode && node.channelCount === 6 && node.channelInterpretation === 'speakers')
+      && edges(node)[0]?.node instanceof ChannelSplitterNode);
     const singleNodes = reachable(single, master);
     const surroundNodes = reachable(surround, master);
     const modeLevel = nodes => nodes.find(node => node instanceof GainNode && edges(node).some(edge => edge.node === master));
@@ -144,6 +146,52 @@ function observeAudio() {
         source: [source.positionX.value, source.positionY.value, source.positionZ.value],
       };
     },
+    surroundReferences() {
+      return contexts.filter(entry => entry.hasStream).map(entry => {
+        const routing = inspect(entry);
+        const node = edges(entry.sources.at(-1)).map(edge => edge.node).find(value =>
+          (value instanceof AudioWorkletNode || value instanceof GainNode && value.channelCount === 6)
+          && edges(value)[0]?.node instanceof ChannelSplitterNode);
+        return { context: entry.context, node, splitter: edges(node)[0]?.node,
+          formats: entry.workletFormats.get(node) ?? [], master: routing.master };
+      });
+    },
+    beginSurroundTransition() {
+      const entry = contexts.find(value => value.hasStream), routing = inspect(entry);
+      const split = entry.context.createChannelSplitter(2); routing.master.connect(split);
+      const analysers = [0, 1].map(channel => {
+        const analyser = entry.context.createAnalyser(); analyser.fftSize = 32768;
+        split.connect(analyser, channel); return analyser;
+      });
+      const source = entry.sources.at(-1), sourceSplit = entry.context.createChannelSplitter(2); source.connect(sourceSplit);
+      const sourceAnalysers = [0, 1].map(channel => {
+        const analyser = entry.context.createAnalyser(); analyser.fftSize = 32768;
+        sourceSplit.connect(analyser, channel); return analyser;
+      });
+      transitionCapture = { context: entry.context, target: routing.surround.gain, automation: [], split, analysers,
+        source, sourceSplit, sourceAnalysers, master: routing.master, started: entry.context.currentTime };
+      return transitionCapture.started;
+    },
+    markSurroundTransitionRelease() {
+      const capture = transitionCapture;
+      const read = analyser => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Array.from(data); };
+      capture.baseline = { ears: capture.analysers.map(read), source: capture.sourceAnalysers.map(read) };
+      capture.releaseTime = capture.context.currentTime;
+      return capture.releaseTime;
+    },
+    finishSurroundTransition() {
+      const capture = transitionCapture;
+      const read = analyser => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Array.from(data); };
+      const result = { started: capture.started, releaseTime: capture.releaseTime, finished: capture.context.currentTime,
+        sampleRate: capture.context.sampleRate, automation: capture.automation, baseline: capture.baseline,
+        pcm: { ears: capture.analysers.map(read), source: capture.sourceAnalysers.map(read) },
+        scope: 'Actual scheduled mode-level ramps and bounded native PCM ring window; no render-thread CPU or physical dropout measurement' };
+      capture.master.disconnect(capture.split); capture.split.disconnect(); capture.analysers.forEach(node => node.disconnect());
+      capture.source.disconnect(capture.sourceSplit); capture.sourceSplit.disconnect(); capture.sourceAnalysers.forEach(node => node.disconnect());
+      transitionCapture = null; return result;
+    },
+    holdSurroundModule: false,
+    rejectSurroundModule: false,
     monitorResume: 'native',
     heldResumeInUserGesture: false,
     rejectedResumeInUserGesture: false,
@@ -185,8 +233,25 @@ function observeAudio() {
       super(...args);
       this.probe = {
         context: this, analyser: this.createAnalyser(), edges: new Map(), sources: [], hasStream: false, streamSources: 0,
+        workletFormats: new Map(),
       };
       contexts.push(this.probe);
+      if (this.audioWorklet) {
+        const addModule = this.audioWorklet.addModule.bind(this.audioWorklet);
+        this.audioWorklet.addModule = (module, ...options) => {
+          if (!window.monitorSound.rejectSurroundModule && !window.monitorSound.holdSurroundModule) return addModule(module, ...options);
+          return fetch(module).then(response => response.text()).then(text => {
+            if (!text.includes("registerProcessor('monitor-surround'")) return addModule(module, ...options);
+            if (window.monitorSound.rejectSurroundModule) {
+              window.monitorSound.rejectSurroundModule = false;
+              throw new Error('Test-requested surround module rejection');
+            }
+            return addModule(module, ...options).then(() => new Promise(resolve => {
+              window.monitorSound.releaseSurroundModule = () => { window.monitorSound.holdSurroundModule = false; resolve(); };
+            }));
+          });
+        };
+      }
     }
     get state() {
       if (this.probe?.hasStream && window.monitorSound.monitorResume !== 'native') return 'suspended';
@@ -221,6 +286,14 @@ function observeAudio() {
     if (destination === this.context.destination) connect.call(this, this.context.probe.analyser);
     const result = connect.call(this, destination, ...args);
     if (destination instanceof AudioNode && this.context.probe) {
+      if (destination instanceof AudioWorkletNode && !this.context.probe.workletFormats.has(destination)) {
+        const formats = [];
+        this.context.probe.workletFormats.set(destination, formats);
+        destination.port.addEventListener('message', ({ data }) => {
+          if (data?.type === 'format' && Number.isInteger(data.channels) && formats.length < 64) formats.push(data.channels);
+        });
+        destination.port.start();
+      }
       const map = this.context.probe.edges;
       const connections = map.get(this) ?? [];
       const output = args[0] ?? 0;
@@ -247,6 +320,16 @@ function observeAudio() {
     else map.delete(this);
     return result;
   };
+  for (const method of ['setValueAtTime', 'linearRampToValueAtTime', 'cancelScheduledValues']) {
+    const original = AudioParam.prototype[method];
+    AudioParam.prototype[method] = function (...args) {
+      const result = original.apply(this, args);
+      if (transitionCapture?.target === this && transitionCapture.automation.length < 64) {
+        transitionCapture.automation.push({ method, args: [...args], observed: transitionCapture.context.currentTime });
+      }
+      return result;
+    };
+  }
 }
 
 async function newPage() {
@@ -3334,4 +3417,496 @@ test('15 30 and 60fps inputs are measured separately across the native video pip
   const high = results.find(row => row.inputFps === 60);
   const low = results.find(row => row.inputFps === 15);
   assert.ok(high.sent.framesSent > low.sent.framesSent * 2, 'the transport must preserve a materially higher rate for the 60fps source');
+});
+
+// Direct native DSP evidence complements the built application's RTC/UI cases below.
+// The source-server pattern is shared with cinema-audio.test.mjs; it does not expose App state.
+test('native residence upmix preserves discrete six channels and measured stereo bass folds', { timeout: 180_000 }, async () => {
+  const sourceServer = await createServer({ configFile: false, logLevel: 'error',
+    optimizeDeps: { include: ['three'], noDiscovery: true }, server: { host: '127.0.0.1', port: 0, watch: null } });
+  let page;
+  let result;
+  try {
+    await sourceServer.listen();
+    page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${sourceServer.httpServer.address().port}/@vite/client`);
+    result = await page.evaluate(async () => {
+      const { MONITOR_SURROUND_PROCESSOR_SOURCE, MONITOR_SURROUND_KERNEL_SOURCE } =
+        await import('/src/monitor/monitorSurroundProcessor.ts');
+      const level = 10 ** (-12 / 20);
+      const energy = values => values.reduce((sum, value) => sum + value * value, 0);
+      const rms = values => Math.sqrt(energy(values) / values.length);
+      const peak = values => values.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0);
+      const dbRatio = (numerator, denominator) => denominator > 1e-16 ? 10 * Math.log10(Math.max(1e-30, numerator) / denominator) : null;
+      const difference = (a, b) => rms(a.map((value, index) => value - b[index]));
+      const configurations = [];
+      async function prepare(context) {
+        const module = URL.createObjectURL(new Blob([MONITOR_SURROUND_PROCESSOR_SOURCE], { type: 'text/javascript' }));
+        try { await context.audioWorklet.addModule(module); } finally { URL.revokeObjectURL(module); }
+        const node = new AudioWorkletNode(context, 'monitor-surround', { numberOfInputs: 1, numberOfOutputs: 1,
+          outputChannelCount: [6], channelCountMode: 'max', channelInterpretation: 'discrete' });
+        configurations.push([node.numberOfInputs, node.numberOfOutputs, node.channelCountMode, node.channelInterpretation]);
+        return node;
+      }
+      function filter(context, type, frequency, q) {
+        const node = context.createBiquadFilter();
+        node.type = type; node.frequency.value = frequency; node.Q.value = q;
+        return node;
+      }
+      // Independent native Biquads form H4+B4, including its phase, rather than a second JS DSP implementation.
+      function referenceFold(context, input, merger, channel) {
+        for (const type of ['highpass', 'lowpass']) {
+          const first = filter(context, type, 80, -3.010299956639812);
+          const second = filter(context, type, 80, -3.010299956639812);
+          input.connect(first).connect(second).connect(merger, 0, channel);
+        }
+      }
+      async function render(rate, kind, channel = 0, frequency = 1000) {
+        const count = kind === 'six' ? 6 : kind === 'mono' ? 1 : 2;
+        const frames = Math.round(rate * 2.1);
+        const context = new OfflineAudioContext(8, frames, rate);
+        const node = await prepare(context);
+        const buffer = context.createBuffer(count, frames, rate);
+        for (let frame = 0; frame < frames; frame++) {
+          const time = frame / rate;
+          const tone = level * Math.sin(2 * Math.PI * frequency * time);
+          const right = kind === 'quadrature' ? level * Math.cos(2 * Math.PI * frequency * time)
+            : kind === 'ambience' ? level * (.6 * Math.sin(2 * Math.PI * 733 * time) + .4 * Math.sin(2 * Math.PI * 1277 * time)) : tone;
+          for (let c = 0; c < count; c++) buffer.getChannelData(c)[frame] = kind === 'silence' ? 0
+            : kind === 'six' ? c === channel ? tone : 0
+            : kind === 'hard-left' ? c === 0 ? tone : 0
+            : kind === 'hard-right' ? c === 1 ? tone : 0
+            : kind === 'antiphase' && c === 1 ? -tone : c === 1 ? right : tone;
+        }
+        if (kind === 'six') buffer.getChannelData(channel)[Math.round(rate * 1.25)] = level;
+        const source = context.createBufferSource(); source.buffer = buffer;
+        const merger = context.createChannelMerger(8); merger.channelInterpretation = 'discrete';
+        const split = context.createChannelSplitter(6);
+        source.connect(node).connect(split);
+        for (let c = 0; c < 6; c++) split.connect(merger, c, c);
+        const sourceSplit = context.createChannelSplitter(count); source.connect(sourceSplit);
+        const monoInputs = Array.from({ length: count }, (_, c) => {
+          const input = context.createGain(); input.channelCount = 1;
+          input.channelCountMode = 'explicit'; input.channelInterpretation = 'discrete';
+          sourceSplit.connect(input, c); return input;
+        });
+        if (kind === 'six') {
+          const native = channel === 3 ? filter(context, 'lowpass', 120, Math.SQRT1_2) : context.createGain();
+          monoInputs[channel].connect(native).connect(merger, 0, 6);
+        } else {
+          referenceFold(context, monoInputs[0], merger, 6);
+          referenceFold(context, monoInputs.at(-1), merger, 7);
+        }
+        merger.connect(context.destination); source.start();
+        const rendered = await context.startRendering();
+        const start = rate, end = rate * 2;
+        const outputs = Array.from({ length: 6 }, (_, c) => rendered.getChannelData(c).slice(start, end));
+        const refs = [6, 7].map(c => rendered.getChannelData(c).slice(start, end));
+        const original = buffer.getChannelData(channel < count ? channel : 0).slice(start, end);
+        const metrics = { rate, kind, channel, frequency, frames: end - start,
+          peaks: outputs.map(peak), rms: outputs.map(rms), finite: outputs.every(data => data.every(Number.isFinite)),
+          rearRSSDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(outputs[2])),
+          centerVsInputDb: dbRatio(energy(outputs[2]), energy(original)),
+          rearVsInputDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(original)) };
+        if (kind === 'six') {
+          metrics.identityError = difference(outputs[channel], refs[0]);
+          metrics.crossfeedDb = dbRatio(outputs.reduce((sum, data, c) => sum + (c === channel ? 0 : energy(data)), 0), energy(refs[0]));
+        } else if (kind === 'mono') {
+          metrics.foldError = difference(outputs[2].map((value, i) => value + outputs[3][i]), refs[0]);
+        } else {
+          metrics.foldErrors = [0, 1].map(c => difference(outputs[c].map((value, i) =>
+            value + outputs[2][i] / Math.SQRT2 + outputs[3][i]), refs[c]));
+          if (kind === 'antiphase') metrics.sideLevelDb = dbRatio(energy(outputs[0]), energy(original));
+        }
+        if (kind === 'dualmono' || kind === 'mono') {
+          metrics.bassGainDb = dbRatio(energy(outputs[3]), energy(original));
+          metrics.mainGainDb = dbRatio(energy(kind === 'mono' ? outputs[2]
+            : outputs[0].map((value, i) => value + outputs[2][i] / Math.SQRT2)), energy(original));
+        }
+        if (rate === 48000 && ['mono', 'quadrature', 'antiphase'].includes(kind) && frequency === 1000) {
+          metrics.waveform = outputs.map(data => Array.from(data.slice(0, 4096)));
+        }
+        node.port.close(); node.disconnect(); source.disconnect();
+        return metrics;
+      }
+      const rows = [];
+      for (const rate of [44100, 48000]) {
+        for (const kind of ['silence', 'mono', 'dualmono', 'hard-left', 'hard-right', 'antiphase', 'quadrature', 'ambience']) {
+          rows.push(await render(rate, kind));
+        }
+        for (let channel = 0; channel < 6; channel++) rows.push(await render(rate, 'six', channel, channel === 3 ? 80 : 1000));
+        for (const frequency of [20, 80, 160]) rows.push(await render(rate, 'dualmono', 0, frequency));
+        rows.push(await render(rate, 'antiphase', 0, 20));
+      }
+      // Cumulative counters are measured over the same production kernel's exact steady sampleframe window.
+      // These are browser-main execution statistics, not render-thread CPU measurements.
+      const Kernel = new Function(`${MONITOR_SURROUND_KERNEL_SOURCE}; return MonitorSurroundKernel;`)();
+      const counters = [];
+      for (const kind of ['mono', 'quadrature', 'hard-left']) {
+        const rate = 48000, block = 128, kernel = new Kernel(rate);
+        const inputs = Array.from({ length: kind === 'mono' ? 1 : 2 }, () => new Float32Array(block));
+        const outputs = Array.from({ length: 6 }, () => new Float32Array(block));
+        let previous, frame = 0;
+        while (frame < rate * 2) {
+          if (frame >= rate && !previous) previous = { frames: kernel.processedFrames, limited: kernel.limitedFrames, guard: kernel.guardFrames };
+          for (let i = 0; i < block; i++) {
+            inputs[0][i] = level * Math.sin(2 * Math.PI * 1000 * (frame + i) / rate);
+            if (inputs[1]) inputs[1][i] = kind === 'hard-left' ? 0 : level * Math.cos(2 * Math.PI * 1000 * (frame + i) / rate);
+          }
+          kernel.process(inputs, outputs); frame += block;
+        }
+        const frames = kernel.processedFrames - previous.frames;
+        counters.push({ kind, frames, limitedRate: (kernel.limitedFrames - previous.limited) / frames,
+          guardRate: (kernel.guardFrames - previous.guard) / frames });
+      }
+      async function transitions() {
+        const rate = 48000, context = new OfflineAudioContext(6, rate * 8, rate);
+        const node = await prepare(context); node.connect(context.destination);
+        const sources = [1, 2, 6].map(count => {
+          const source = context.createBufferSource();
+          source.buffer = context.createBuffer(count, rate * 8, rate);
+          for (let c = 0; c < count; c++) for (let i = 0; i < rate * 8; i++) {
+            source.buffer.getChannelData(c)[i] = count === 6 ? c === 3 ? level * Math.sin(2 * Math.PI * 80 * i / rate) : c === 0 ? level : 0
+              : count === 1 ? 0 : level * Math.sin(2 * Math.PI * (c ? 733 : 1000) * i / rate);
+          }
+          source.start(); return source;
+        });
+        sources[1].connect(node);
+        const changes = [];
+        let current = sources[1];
+        for (const [at, next] of [[1.5, sources[2]], [3, sources[0]], [4.5, null], [6, sources[1]]]) {
+          void context.suspend(at).then(() => {
+            current?.disconnect(node); next?.connect(node); current = next;
+            changes.push({ requested: at, actual: context.currentTime }); return context.resume();
+          });
+        }
+        const rendered = await context.startRendering();
+        const samples = Array.from({ length: 6 }, (_, c) => rendered.getChannelData(c));
+        const silence = changes.filter(row => row.requested === 3 || row.requested === 4.5).map(row => ({ ...row,
+          peak: Math.max(...samples.map(data => peak(data.subarray(Math.ceil((row.actual + 128 / rate) * rate), Math.floor((row.actual + 1.25) * rate))))),
+          first50ms: samples.map(data => Array.from(data.slice(Math.round(row.actual * rate), Math.round((row.actual + .05) * rate)))) }));
+        node.port.close(); node.disconnect(); sources.forEach(source => source.disconnect());
+        const entry = changes.find(row => row.requested === 1.5);
+        const rampStart = Math.round(entry.actual * rate);
+        const rampEnd = Math.ceil((entry.actual + .005 + 128 / rate) * rate);
+        const nativeRamp = { windowSeconds: .005, first50ms: Array.from(samples[0].slice(rampStart, rampStart + rate * .05)),
+          settledError: peak(samples[0].slice(rampEnd, rampEnd + rate).map(value => value - level)) };
+        return { changes, silence, nativeRamp, scope: 'Actual graph format changes, cleared old stereo/native-LFE state; transition samples separate from steady native identity' };
+      }
+      // Use the production furniture's emitter objects and unchanged room renderer, not six invented panners.
+      const { PerspectiveCamera } = await import('/node_modules/three/build/three.module.js');
+      const { FurnitureModel } = await import('/src/coast/world/residence/residenceFurnitureModel.ts');
+      const { createResidenceMaterials } = await import('/src/coast/world/residence/residenceMaterials.ts');
+      const { addResidenceTheater } = await import('/src/coast/world/residence/residenceTheater.ts');
+      const { createResidenceMonitorPlaybackFactory } = await import('/src/coast/world/residence/residenceMonitorAudio.ts');
+      const materials = createResidenceMaterials(), furniture = new FurnitureModel();
+      const theater = addResidenceTheater(furniture, materials);
+      furniture.finish();
+      const renderer = [];
+      try {
+        for (const pose of [[19.99, 1.65, -3.06, 0], [18.8, 1.65, -3.06, 0], [21.1, 1.65, -2, Math.PI / 2]]) {
+          const rate = 48000, context = new OfflineAudioContext(4, rate * 2.1, rate);
+          const listener = new PerspectiveCamera(); listener.position.set(...pose.slice(0, 3)); listener.rotation.y = pose[3];
+          context.listener.positionX.value = pose[0]; context.listener.positionY.value = pose[1]; context.listener.positionZ.value = pose[2];
+          context.listener.forwardX.value = -Math.sin(pose[3]); context.listener.forwardY.value = 0; context.listener.forwardZ.value = -Math.cos(pose[3]);
+          const factory = createResidenceMonitorPlaybackFactory({ doorOpenness: () => 1, balconyDoor: () => 0 });
+          const emitters = theater.speakers.map((object, channel) => ({ id: ['L', 'R', 'C', 'LFE', 'SL', 'SR'][channel], object,
+            band: channel === 3 ? 'lfe' : 'fullrange' }));
+          const merger = context.createChannelMerger(4); merger.channelInterpretation = 'discrete';
+          const destinations = [0, 1].map(branch => {
+            const destination = context.createGain(); destination.channelCount = 2; destination.channelCountMode = 'explicit';
+            const split = context.createChannelSplitter(2); destination.connect(split);
+            for (let ear = 0; ear < 2; ear++) split.connect(merger, ear, branch * 2 + ear);
+            return destination;
+          });
+          const playbacks = destinations.map(destination => factory(context, destination, emitters));
+          const source = context.createBufferSource(); source.buffer = context.createBuffer(6, rate * 2.1, rate);
+          const frequencies = [503, 701, 997, 40, 1301, 1601];
+          for (let channel = 0; channel < 6; channel++) for (let frame = 0; frame < source.buffer.length; frame++) {
+            source.buffer.getChannelData(channel)[frame] = .04 * Math.sin(2 * Math.PI * frequencies[channel] * frame / rate);
+          }
+          const processed = await prepare(context), splitProcessed = context.createChannelSplitter(6);
+          source.connect(processed).connect(splitProcessed);
+          const legacy = context.createGain(); legacy.channelCount = 6; legacy.channelCountMode = 'explicit'; legacy.channelInterpretation = 'speakers';
+          const splitLegacy = context.createChannelSplitter(6), nativeLFE = filter(context, 'lowpass', 120, Math.SQRT1_2);
+          source.connect(legacy).connect(splitLegacy);
+          for (let channel = 0; channel < 6; channel++) {
+            splitProcessed.connect(playbacks[0].inputs[channel], channel);
+            if (channel === 3) splitLegacy.connect(nativeLFE, channel).connect(playbacks[1].inputs[channel]);
+            else splitLegacy.connect(playbacks[1].inputs[channel], channel);
+          }
+          playbacks.forEach(playback => { playback.setQuality('high'); playback.update(listener); });
+          merger.connect(context.destination); source.start();
+          const buffer = await context.startRendering();
+          const candidate = [0, 1].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
+          const baseline = [2, 3].map(channel => buffer.getChannelData(channel).slice(rate, rate * 2));
+          renderer.push({ sourceChannels: 6, emitterNames: theater.speakers.map(object => object.name), pose,
+            rms: candidate.map(rms), peak: candidate.map(peak), finite: candidate.every(data => data.every(Number.isFinite)),
+            legacyDifferenceRms: candidate.map((data, ear) => difference(data, baseline[ear])),
+            waveform: candidate.map(data => Array.from(data.slice(0, 8192))),
+            scope: 'Real Buffer6 into production theater emitters and production residence room/HRTF renderer, separately from RTC' });
+          playbacks.forEach(playback => { playback.dispose(); playback.dispose(); });
+          processed.port.close(); processed.disconnect(); source.disconnect(); legacy.disconnect(); splitLegacy.disconnect(); splitProcessed.disconnect();
+        }
+      } finally { theater.screen.geometry.dispose(); theater.screen.material.dispose(); furniture.dispose(); materials.dispose(); }
+      return { rows, counters, renderer, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
+        renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level };
+    });
+    assert.ok(result.configurations.length > 30);
+    for (const configuration of result.configurations) assert.deepEqual(configuration, [1, 1, 'max', 'discrete']);
+    for (const row of result.rows) {
+      assert.equal(row.finite, true, `${row.rate}/${row.kind} remains finite`);
+      if (row.kind === 'six') {
+        assert.ok(row.identityError <= 1e-6, `native channel ${row.channel} preserves its old native response`);
+        assert.ok(row.crossfeedDb <= -80, `native channel ${row.channel} stays discrete`);
+      } else {
+        assert.ok(Math.max(...row.peaks) <= 10 ** (-1 / 20) + 1e-6);
+        if (row.foldErrors) assert.ok(row.foldErrors.every(error => error <= 2e-6), `${row.kind} preserves electrical folds`);
+        if (row.foldError !== undefined) assert.ok(row.foldError <= 2e-6);
+        if (row.kind === 'mono' || row.kind === 'dualmono') assert.ok(row.rearRSSDb <= -30);
+        if (row.kind.startsWith('hard-')) assert.ok(row.centerVsInputDb <= -60 && row.rearVsInputDb <= -60);
+        if (row.kind === 'antiphase') assert.ok(row.centerVsInputDb <= -60 && Math.abs(row.sideLevelDb) <= .2,
+          'antiphase low-frequency side content remains on the mains');
+        if (row.kind === 'silence') assert.equal(Math.max(...row.peaks), 0);
+        if (row.kind === 'dualmono' && row.frequency === 80) {
+          assert.ok(Math.abs(row.bassGainDb + 6.020599913) <= .15);
+          assert.ok(Math.abs(row.mainGainDb + 6.020599913) <= .15);
+        }
+      }
+    }
+    for (const row of result.counters) {
+      assert.ok(row.frames > 47000 && row.frames <= 48128);
+      assert.ok(row.limitedRate < .001, 'ordinary -12dBFS inputs do not rely on sustained limiting');
+      if (row.kind === 'quadrature') assert.equal(row.guardRate, 0, 'quadrature zero-crossings are not hardpan guards');
+      if (row.kind === 'hard-left') assert.equal(row.guardRate, 1);
+    }
+    assert.equal(result.transitions.changes.length, 4);
+    assert.ok(result.transitions.nativeRamp.settledError <= 1e-6, 'native six format ramp ends within 5ms plus observed quantum boundary');
+    for (const row of result.renderer) {
+      assert.equal(row.sourceChannels, 6); assert.equal(row.emitterNames.length, 6); assert.equal(row.finite, true);
+      assert.ok(row.rms.every(value => value > 1e-6), 'direct native six reaches both ears through the actual residence renderer');
+      assert.ok(row.legacyDifferenceRms.every(value => value <= 1e-5), 'native six retains the old room-rendered response');
+    }
+    assert.ok(result.transitions.silence.every(row => row.peak === 0), '6→1 and input0 clear native LFE and diffusion tails');
+  } finally {
+    if (screenshotDirectory && result) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-native.json'), `${JSON.stringify(result)}\n`);
+    await page?.close(); await sourceServer.close();
+  }
+});
+
+test('live RTC residence upmix measures speaker feeds and retains usable module-failure fallback', { timeout: 180_000 }, async () => {
+  const observations = [];
+  try {
+    for (const condition of [{ channels: 1, rejectModule: false, holdModule: false },
+      { channels: 2, rejectModule: false, holdModule: true }, { channels: 2, rejectModule: true, holdModule: false }]) {
+      const sender = await newPage(), viewer = await newPage();
+      try {
+        await sender.addInitScript(installSyntheticCapture);
+        await sender.addInitScript(({ channels }) => {
+          const capture = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+          navigator.mediaDevices.getDisplayMedia = async options => {
+            window.captureFixture.mode = 'video-only';
+            window.captureFixture.width = 320; window.captureFixture.height = 180;
+            const stream = await capture(options);
+            const context = new AudioContext();
+            const destination = context.createMediaStreamDestination();
+            destination.channelCount = channels; destination.channelCountMode = 'explicit';
+            destination.channelInterpretation = 'discrete';
+            const source = context.createBufferSource();
+            const buffer = context.createBuffer(channels, context.sampleRate, context.sampleRate);
+            const level = 10 ** (-12 / 20);
+            for (let channel = 0; channel < channels; channel++) {
+              const values = buffer.getChannelData(channel);
+              for (let frame = 0; frame < values.length; frame++) {
+                const time = frame / context.sampleRate;
+                values[frame] = level * (.6 * Math.sin(2 * Math.PI * 1000 * time)
+                  + .25 * Math.sin(2 * Math.PI * (channel ? 1277 : 733) * time) + .15 * Math.sin(2 * Math.PI * 40 * time));
+              }
+            }
+            source.buffer = buffer; source.loop = true;
+            source.connect(destination); source.start(); await context.resume();
+            const track = destination.stream.getAudioTracks()[0];
+            const settings = track.getSettings.bind(track);
+            window.upmixCapture = { context, source, sourceChannels: channels, nativeMetadataChannels: settings().channelCount ?? null };
+            // Deliberately misleading metadata is independent from the native source and received worklet count.
+            Object.defineProperty(track, 'getSettings', { value: () => ({ ...settings(), channelCount: 6 }) });
+            stream.addTrack(track);
+            track.addEventListener('ended', () => { source.stop(); void context.close(); }, { once: true });
+            return stream;
+          };
+        }, condition);
+        await viewer.addInitScript(observePeers);
+        await viewer.addInitScript(observeAudio);
+        await Promise.all([sender.goto(new URL('?monitor=sender', url).href),
+          viewer.goto(new URL('?world=residence&place=living-theater&time=day', url).href)]);
+        await closeWorkspace(viewer);
+        await openView(viewer, 'watch.display');
+        await uiControl(viewer, 'monitor.display.target').selectOption('world-screen');
+        await requestPairing(sender, viewer); await button(sender, 'この視聴先を許可').click();
+        await waitForVideo(viewer, 1);
+        await viewer.evaluate(({ rejectModule, holdModule }) => {
+          window.monitorSound.rejectSurroundModule = rejectModule; window.monitorSound.holdSurroundModule = holdModule;
+        }, condition);
+        await openView(viewer, 'watch.sound');
+        await uiControl(viewer, 'monitor.audio.toggle').click();
+        const mode = viewer.getByRole('combobox', { name: 'モニターの音響' });
+        await mode.selectOption('surround');
+        let moduleTransition;
+        if (condition.holdModule) {
+          await viewer.waitForFunction(() => typeof window.monitorSound.releaseSurroundModule === 'function'
+            && window.monitorSound.surroundReferences()[0]?.node instanceof GainNode
+            && window.monitorSound.read().find(row => row.hasStream)?.peak > .0001);
+          const began = await viewer.evaluate(() => window.monitorSound.beginSurroundTransition());
+          await viewer.waitForFunction(time => window.monitorSound.surroundReferences()[0].context.currentTime > time + .75, began);
+          const released = await viewer.evaluate(() => {
+            const time = window.monitorSound.markSurroundTransitionRelease(); window.monitorSound.releaseSurroundModule(); return time;
+          });
+          await viewer.waitForFunction(time => window.monitorSound.surroundReferences()[0]?.node instanceof AudioWorkletNode
+            && window.monitorSound.read().find(row => row.hasStream)?.surround > .98
+            && window.monitorSound.surroundReferences()[0].context.currentTime > time + .15, released);
+          moduleTransition = await viewer.evaluate(() => window.monitorSound.finishSurroundTransition());
+          const windowFrames = Math.max(1, Math.round(moduleTransition.sampleRate * .002));
+          const envelope = channels => {
+            const values = [];
+            for (let frame = 0; frame + windowFrames <= channels[0].length; frame += windowFrames) {
+              let sum = 0;
+              for (const data of channels) for (let i = frame; i < frame + windowFrames; i++) sum += data[i] ** 2;
+              values.push(Math.sqrt(sum / (windowFrames * channels.length)));
+            }
+            return values;
+          };
+          moduleTransition.dips = Object.fromEntries(['source', 'ears'].map(scope => {
+            const baseline = envelope(moduleTransition.baseline[scope]).slice(-Math.ceil(.2 / .002)).sort((a, b) => a - b);
+            const stableRms = baseline[Math.floor(baseline.length / 2)];
+            const values = envelope(moduleTransition.pcm[scope]);
+            const visibleStart = moduleTransition.finished - moduleTransition.pcm[scope][0].length / moduleTransition.sampleRate;
+            const available = stableRms > 1e-8 && visibleStart <= moduleTransition.releaseTime - .05
+              && moduleTransition.finished >= moduleTransition.releaseTime + .1 && values.every(Number.isFinite);
+            let maximum = 0, run = 0;
+            for (let index = 0; index < values.length; index++) {
+              const time = visibleStart + index * windowFrames / moduleTransition.sampleRate;
+              if (time < moduleTransition.releaseTime - 128 / moduleTransition.sampleRate) continue;
+              run = values[index] < stableRms / 2 ? run + 1 : 0; maximum = Math.max(maximum, run);
+            }
+            return [scope, { available, stableRms, visibleStart, longestDipMs: available ? maximum * windowFrames / moduleTransition.sampleRate * 1000 : null,
+              thresholdRatio: .5, envelopeMs: windowFrames / moduleTransition.sampleRate * 1000,
+              timeAlignmentUncertaintyMs: 128 / moduleTransition.sampleRate * 1000 }];
+          }));
+          const events = moduleTransition.automation;
+          const downIndex = events.findIndex(event => event.method === 'linearRampToValueAtTime' && event.args[0] === 0);
+          const upIndex = events.findIndex((event, index) => index > downIndex && event.method === 'linearRampToValueAtTime' && event.args[0] === 1);
+          const downStart = events.slice(0, downIndex).reverse().find(event => event.method === 'setValueAtTime');
+          const upStart = events.slice(downIndex + 1, upIndex).reverse().find(event => event.method === 'setValueAtTime');
+          const down = events[downIndex], up = events[upIndex];
+          moduleTransition.scheduledRecoveryMs = down && up && downStart ? (up.args[1] - downStart.args[1]) * 1000 : null;
+          moduleTransition.fadeDownMs = down && downStart ? (down.args[1] - downStart.args[1]) * 1000 : null;
+          moduleTransition.fadeUpMs = up && upStart ? (up.args[1] - upStart.args[1]) * 1000 : null;
+          observations.push({ lateModuleTransition: moduleTransition });
+          assert.ok(moduleTransition.scheduledRecoveryMs !== null && moduleTransition.scheduledRecoveryMs <= 50,
+            'the actual scheduled fade and return fit the frozen 50ms native bound');
+          assert.ok(moduleTransition.fadeDownMs > 0 && moduleTransition.fadeDownMs <= 5.1
+            && moduleTransition.fadeUpMs > 0 && moduleTransition.fadeUpMs <= 5.1, 'both native scheduled fades retain the 5ms design');
+          for (const dip of Object.values(moduleTransition.dips)) {
+            assert.equal(dip.available, true, 'the native ring window must contain baseline, switch and recovery');
+            assert.ok(dip.longestDipMs <= 50, 'actual source and ear PCM dips stay within 50ms');
+          }
+        }
+        await viewer.waitForFunction(({ rejectModule }) => {
+          const reference = window.monitorSound.surroundReferences()[0];
+          const audio = window.monitorSound.read().find(row => row.hasStream);
+          return audio?.surround > .98 && audio.peak > .0001 && reference?.splitter
+            && (rejectModule ? reference.node instanceof GainNode : reference.node instanceof AudioWorkletNode && reference.formats.length);
+        }, condition);
+        const initialTime = await viewer.evaluate(() => window.monitorSound.surroundReferences()[0].context.currentTime);
+        await viewer.waitForFunction(time => window.monitorSound.surroundReferences()[0].context.currentTime > time + 1.25, initialTime);
+        const capture = await viewer.evaluate(async () => {
+          const { context, node, splitter, formats, master } = window.monitorSound.surroundReferences()[0];
+          const analysers = Array.from({ length: 6 }, (_, channel) => {
+            const analyser = context.createAnalyser(); analyser.fftSize = 8192;
+            analyser.channelCount = 1; analyser.channelCountMode = 'explicit'; analyser.channelInterpretation = 'discrete';
+            splitter.connect(analyser, channel); return analyser;
+          });
+          const outputSplit = context.createChannelSplitter(2); master.connect(outputSplit);
+          const ears = [0, 1].map(channel => {
+            const analyser = context.createAnalyser(); analyser.fftSize = 8192;
+            outputSplit.connect(analyser, channel); return analyser;
+          });
+          const start = context.currentTime;
+          await new Promise(resolve => {
+            const timer = setInterval(() => { if (context.currentTime > start + .3) { clearInterval(timer); resolve(); } }, 25);
+          });
+          const read = analyser => {
+            const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data);
+            const power = data.reduce((sum, sample) => sum + sample * sample, 0);
+            return { rms: Math.sqrt(power / data.length), peak: data.reduce((value, sample) => Math.max(value, Math.abs(sample)), 0),
+              finite: data.every(Number.isFinite), samples: Array.from(data) };
+          };
+          const feeds = analysers.map(read), earWindows = ears.map(read);
+          analysers.forEach((analyser, channel) => { splitter.disconnect(analyser, channel); analyser.disconnect(); });
+          master.disconnect(outputSplit); outputSplit.disconnect(); ears.forEach(analyser => analyser.disconnect());
+          const source = window.monitorSound.sourceReferences()[0];
+          window.upmixLifetime = { source: source.source, context, stream: source.stream, tracks: source.stream.getTracks(),
+            peer: window.monitorPeers[0], node };
+          return { nodeType: node.constructor.name, formats: [...formats], sampleRate: context.sampleRate,
+            timeProgress: context.currentTime - start, feeds, ears: earWindows,
+            sourceMetadataChannels: source.stream.getAudioTracks()[0]?.getSettings().channelCount ?? null,
+            windowScope: 'Unnormalized native Analyser PCM snippets, not a continuous recording or dropout counter',
+            renderThreadCPU: null, dropoutCount: null };
+        });
+        observations.push({ condition, moduleTransition, source: await sender.evaluate(() => ({
+          sourceChannels: window.upmixCapture.sourceChannels, nativeMetadataChannels: window.upmixCapture.nativeMetadataChannels,
+          advertisedMetadataChannels: 6 })), capture });
+        assert.ok(capture.timeProgress >= .3 && capture.feeds.every(row => row.finite) && capture.ears.every(row => row.finite));
+        assert.ok(capture.ears.some(row => row.rms > .00001), 'the actual residence spatial output remains audible');
+        if (!condition.rejectModule) {
+          const actual = capture.formats.at(-1);
+          assert.ok([1, 2].includes(actual), 'actual RTC input count is observed independently of fake metadata6');
+          assert.ok(capture.feeds[3].rms > .00001, 'generated common bass reaches the physical sub feed');
+          if (condition.channels === 1) assert.ok(capture.feeds[2].rms > .00001, 'coherent mono/dualmono retains a center feed');
+          else assert.ok([0, 1, 4, 5].every(channel => capture.feeds[channel].rms > 1e-7), 'stereo residuals reach distinct front and surround feeds');
+        } else {
+          assert.equal(capture.formats.length, 0);
+          assert.ok(capture.feeds[0].rms > .00001 && capture.feeds[1].rms > .00001, 'module failure retains the legacy native surround route');
+          const detail = await uiControl(viewer, 'monitor.audio.toggle').locator('..').textContent();
+          assert.match(detail, /自動拡張/);
+        }
+        await mode.selectOption('stereo');
+        await viewer.waitForFunction(() => window.monitorSound.read().find(row => row.hasStream)?.stereo > .98);
+        await mode.selectOption('surround');
+        await viewer.waitForFunction(() => window.monitorSound.read().find(row => row.hasStream)?.surround > .98);
+        await uiControl(viewer, 'monitor.audio.toggle').click();
+        await viewer.waitForFunction(() => window.monitorSound.read().find(row => row.hasStream)?.peak < .0001);
+        await uiControl(viewer, 'monitor.audio.toggle').click();
+        await viewer.waitForFunction(() => window.monitorSound.read().find(row => row.hasStream)?.peak > .0001);
+        assert.equal(await viewer.evaluate(() => {
+          const current = window.monitorSound.sourceReferences()[0], saved = window.upmixLifetime;
+          return current.source === saved.source && current.context === saved.context && current.stream === saved.stream
+            && current.stream.getTracks().every(track => saved.tracks.includes(track)) && window.monitorPeers[0] === saved.peer;
+        }), true, 'mode and mute changes preserve source/context/transport');
+        if (condition.rejectModule) {
+          await viewer.waitForFunction(() => window.monitorSound.surroundReferences()[0]?.node instanceof AudioWorkletNode);
+          observations.at(-1).explicitRetryRecovered = true;
+        }
+        if (!condition.rejectModule && condition.channels === 2) {
+          await closeWorkspace(viewer);
+          await navigateTo(viewer, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
+          await navigateTo(viewer, { world: 'residence', place: 'living-theater', destinationLabel: 'リビングのホームシアター' });
+          await openView(viewer, 'watch.sound');
+          await mode.selectOption('surround');
+          await viewer.waitForFunction(() => window.monitorSound.surroundReferences()[0]?.node instanceof AudioWorkletNode
+            && window.monitorSound.read().find(row => row.hasStream)?.surround > .98);
+          assert.equal(await viewer.evaluate(() => {
+            const current = window.monitorSound.sourceReferences()[0], saved = window.upmixLifetime;
+            return current.source === saved.source && current.context === saved.context && current.stream === saved.stream
+              && window.monitorPeers[0] === saved.peer && !current.context.probe.edges.has(saved.node);
+          }), true, 'world changes retire the old processor branch while retaining the live source');
+        }
+        await openView(viewer, 'watch.session');
+        await uiControl(viewer, 'monitor.disconnect').click();
+        await viewer.waitForFunction(() => window.monitorSound.read().filter(row => row.hasStream).every(row => row.state === 'closed'));
+      } finally { await Promise.all([sender.context().close(), viewer.context().close()]); }
+    }
+  } finally {
+    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-rtc.json'), `${JSON.stringify(observations)}\n`);
+  }
 });

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { getEventListeners } from 'node:events';
 import { Group, PerspectiveCamera } from 'three';
 import { MonitorAudio } from '../src/monitor/monitorAudio.ts';
+import { MONITOR_SURROUND_KERNEL_SOURCE, MONITOR_SURROUND_PROCESSOR_SOURCE } from '../src/monitor/monitorSurroundProcessor.ts';
+import { describeMonitorSurround } from '../src/monitor/monitorSurround.ts';
 
 class MockParam {
   value = 0;
@@ -898,4 +900,387 @@ test('routes L, R, C, LFE, SL and SR to the fixed speakers and frees them on dep
   assert.deepEqual(stereo.gain.events.slice(-2), [['cancel', 11], ['set', 1, 11]]);
   assert.equal(master.gain.events.length, masterEvents);
   assert.deepEqual(context.sources, [source]);
+});
+
+// The same JavaScript kernel is embedded in the production AudioWorklet.
+const SurroundKernel = new Function(`${MONITOR_SURROUND_KERNEL_SOURCE}; return MonitorSurroundKernel;`)();
+const kernelOutput = frames => Array.from({ length: 6 }, () => new Float32Array(frames));
+const tone = (rate, hz, seconds = 2, phase = 0, amplitude = 10 ** (-12 / 20)) =>
+  Float32Array.from({ length: Math.round(rate * seconds) }, (_, i) => amplitude * Math.sin(2 * Math.PI * hz * i / rate + phase));
+const energy = (data, start = data.length / 2) => data.subarray(Math.floor(start)).reduce((sum, value) => sum + value * value, 0);
+const amplitude = (data, start = data.length / 2) => Math.sqrt(2 * energy(data, start) / (data.length - Math.floor(start)));
+const peak = channels => channels.reduce((max, channel) => channel.reduce((current, value) => Math.max(current, Math.abs(value)), max), 0);
+
+function renderKernel(rate, input, kernel = new SurroundKernel(rate), block = 128) {
+  const output = kernelOutput(input[0]?.length ?? block);
+  for (let start = 0; start < output[0].length; start += block) {
+    const end = Math.min(output[0].length, start + block);
+    kernel.process(input.map(channel => channel.subarray(start, end)), output.map(channel => channel.subarray(start, end)));
+  }
+  return { kernel, output };
+}
+
+test('production kernel preserves native six-channel roles and removes old-format state before direct bypass', () => {
+  for (const rate of [44_100, 48_000, 96_000]) {
+    const input = Array.from({ length: 6 }, (_, channel) => tone(rate, 103 + channel * 137, .05, channel / 3));
+    const { kernel, output } = renderKernel(rate, input);
+    const start = Math.ceil(rate * .005);
+    for (const channel of [0, 1, 2, 4, 5]) assert.deepEqual(output[channel].subarray(start), input[channel].subarray(start));
+    assert.ok(energy(output[3], start) > 0);
+    assert.ok(peak(output) <= peak(input));
+    // No generated ambience, center or lowpass history survives an actual count change.
+    renderKernel(rate, [tone(rate, 1000, .05)], kernel);
+    const silentSix = renderKernel(rate, Array.from({ length: 6 }, () => new Float32Array(1024)), kernel).output;
+    assert.equal(peak(silentSix), 0);
+    input.forEach(channel => channel.fill(0)); input[3][0] = .5;
+    renderKernel(rate, input, kernel);
+    assert.equal(peak(renderKernel(rate, [new Float32Array(1024), new Float32Array(1024)], kernel).output), 0);
+    kernel.process([], kernelOutput(128));
+    assert.equal(kernel.format, 0);
+    assert.equal(peak(renderKernel(rate, Array.from({ length: 6 }, () => new Float32Array(1024)), kernel).output), 0);
+  }
+});
+
+test('mono/stereo crossover keeps side bass and electrical reconstruction without duplicate low-frequency gain', () => {
+  for (const rate of [44_100, 48_000, 96_000]) {
+    for (const frequency of [20, 80, 1000, 10_000]) {
+      const signal = tone(rate, frequency);
+      const mono = renderKernel(rate, [signal]).output;
+      const ratioDb = data => 20 * Math.log10(amplitude(data) / amplitude(signal));
+      if (frequency === 80) {
+        assert.ok(Math.abs(ratioDb(mono[2]) + 6.0206) < .15);
+        assert.ok(Math.abs(ratioDb(mono[3]) + 6.0206) < .15);
+      }
+      const sum = mono[2].map((value, i) => value + mono[3][i]);
+      assert.ok(Math.abs(ratioDb(sum)) < .2, 'aligned LR4 sum has unity magnitude');
+      const opposite = signal.map(value => -value);
+      const anti = renderKernel(rate, [signal, opposite]).output;
+      assert.ok(Math.abs(ratioDb(anti[0])) < .2, 'anti-phase bass is retained in the original side channels');
+      assert.equal(peak([anti[2], anti[3]]), 0);
+      const stereo = renderKernel(rate, [signal, signal]).output;
+      const folded = stereo[0].map((value, i) => value + stereo[2][i] * Math.SQRT1_2 + stereo[3][i]);
+      assert.ok(Math.abs(ratioDb(folded)) < .2, 'front center fold plus redirected bass reconstructs the input magnitude');
+      assert.equal(peak(stereo.slice(4)), 0, 'coherent dual-mono never becomes rear difference');
+    }
+  }
+});
+
+test('center, hard-pan and mono rear stem limits use the frozen steady windows and sample-frame denominators', () => {
+  for (const rate of [44_100, 48_000, 96_000]) {
+    const signal = tone(rate, 1000);
+    const mono = renderKernel(rate, [signal]);
+    const rearDb = 10 * Math.log10((energy(mono.output[4]) + energy(mono.output[5])) / energy(mono.output[2]));
+    assert.ok(rearDb <= -30, `mono rear RSS stem level ${rearDb}`);
+    assert.ok(energy(mono.output[0]) > 0 && energy(mono.output[1]) > 0);
+    const dual = renderKernel(rate, [signal, signal]);
+    assert.ok(energy(dual.output[2]) > 0);
+    assert.equal(peak(dual.output.slice(4)), 0);
+    for (const input of [[signal, new Float32Array(signal.length)], [new Float32Array(signal.length), signal]]) {
+      const hard = renderKernel(rate, input);
+      assert.equal(energy(hard.output[2]) + energy(hard.output[4]) + energy(hard.output[5]), 0);
+      assert.ok(hard.kernel.guardFrames > rate, 'hard-pan guard is active after settling');
+    }
+    const independent = renderKernel(rate, [tone(rate, 731), tone(rate, 947)]);
+    assert.ok(energy(independent.output[4]) > 0 && energy(independent.output[5]) > 0);
+    assert.notDeepEqual(independent.output[4], independent.output[5], 'diffuse rear channels are not identical duplicates');
+    assert.equal(independent.kernel.limitedFrames, 0, 'normal -12dBFS input is not held in limiting');
+    assert.equal(mono.kernel.processedFrames, signal.length);
+  }
+});
+
+test('fast envelope does not confuse quadrature zero crossings with one-sided input and suppresses stale steering', () => {
+  for (const rate of [44_100, 48_000, 96_000]) {
+    for (const hz of [20, 250, 1000]) {
+      const { kernel } = renderKernel(rate, [tone(rate, hz, .3), tone(rate, hz, .3, Math.PI / 2)]);
+      assert.equal(kernel.guardFrames, 0, 'quadrature must not trip the one-sided guard');
+      renderKernel(rate, [tone(rate, hz, .05), new Float32Array(Math.round(rate * .05))], kernel);
+      assert.equal(kernel.guard, true);
+      assert.equal(kernel.centerGain, 0);
+      assert.equal(kernel.rearGain, 0);
+    }
+  }
+});
+
+test('legacy unsupported layouts, finite safety, peak protection and format ramp have explicit boundaries', () => {
+  const rate = 48_000;
+  for (const count of [3, 4, 5, 8]) {
+    const input = Array.from({ length: count }, (_, i) => new Float32Array(1024).fill((i + 1) / 20));
+    const { output, kernel } = renderKernel(rate, input);
+    const at = 1000;
+    if (count === 4) {
+      assert.deepEqual(output.map(channel => channel[at]), [input[0][at], input[1][at], 0, 0, input[2][at], input[3][at]]);
+    } else for (const channel of [0, 1, 2, 4, 5]) assert.equal(output[channel][at], input[channel]?.[at] ?? 0);
+    assert.equal(kernel.limitedFrames, 0, 'native/unsupported layouts do not use the new gain guard');
+  }
+  const input = [new Float32Array(1024).fill(4), new Float32Array(1024).fill(-4)];
+  const limited = renderKernel(rate, input);
+  assert.ok(peak(limited.output) <= .891251);
+  assert.ok(limited.kernel.limitedFrames > 0);
+  const invalid = [Float32Array.from([NaN, Infinity, -Infinity, 0, 1e-40])];
+  assert.ok(renderKernel(rate, invalid).output.every(channel => channel.every(Number.isFinite)));
+  const native = Array.from({ length: 6 }, () => new Float32Array(300).fill(.25));
+  const { output } = renderKernel(rate, native);
+  assert.ok(output[0][0] > 0 && output[0][0] < .25);
+  assert.equal(output[0][239], .25, 'the explicit format ramp reaches unity within 5ms');
+});
+
+function installSurroundWorklet(t, contextPrototype, load) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
+  const nodes = [];
+  class Worklet extends MockNode {
+    events = new EventTarget();
+    port = { onmessage: null, sent: [], closed: false,
+      postMessage(message) { this.sent.push(message); }, close() { this.closed = true; } };
+    constructor(context, name, options) { super(); this.context = context; this.name = name; this.options = options; nodes.push(this); }
+    connect(node, output = 0) {
+      if (this.context.rejectSurroundConnect) throw new Error('fixture connection failure');
+      return super.connect(node, output);
+    }
+    addEventListener(...args) { this.events.addEventListener(...args); }
+    removeEventListener(...args) { this.events.removeEventListener(...args); }
+  }
+  Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: Worklet });
+  contextPrototype.audioWorklet = { addModule: load };
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'AudioWorkletNode', previous);
+    else delete globalThis.AudioWorkletNode;
+  });
+  return nodes;
+}
+const flushModule = () => new Promise(resolve => setImmediate(resolve));
+const sixSpeakers = () => Array.from({ length: 6 }, () => new Group());
+
+test('surround module cache, late-world replacement and actual-count state preserve the one media owner', async t => {
+  const { audio, contexts } = setup(t);
+  let release, loads = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => { ++loads; return pending; });
+  audio.setTheaterSpeakers(sixSpeakers());
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start();
+  assert.equal(audio.getSurroundProcessing().phase, 'pending');
+  audio.setTheaterSpeakers(sixSpeakers());
+  assert.equal(loads, 1, 'one pending module is cached per context');
+  release(); await flushModule();
+  assert.equal(nodes.length, 1, 'a retired world branch must not attach after module completion');
+  const node = nodes[0];
+  assert.deepEqual(node.options, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [6], channelCountMode: 'max', channelInterpretation: 'discrete' });
+  const before = audio.getSurroundProcessing();
+  node.port.onmessage({ data: { type: 'format', channels: 6 } });
+  assert.notEqual(audio.getSurroundProcessing(), before);
+  assert.equal(audio.getSurroundProcessing().inputChannels, 6);
+  assert.match(audio.getSurroundDetail(), /到着した5.1ch/);
+  const unchanged = audio.getSurroundProcessing();
+  node.port.onmessage({ data: { type: 'format', channels: 6 } });
+  assert.equal(audio.getSurroundProcessing(), unchanged, 'same format does not generate new UI state');
+  node.port.onmessage({ data: { type: 'format', channels: 2 } });
+  assert.match(audio.getSurroundDetail(), /ステレオの前方定位/);
+  node.port.onmessage({ data: { type: 'format', channels: 8 } });
+  assert.match(audio.getSurroundDetail(), /対象外/);
+  assert.equal(contexts.length, 1); assert.equal(contexts[0].sources.length, 1);
+  assert.ok(contexts[0].sources[0].connections.includes(node));
+  audio.stop();
+  assert.equal(node.port.closed, true);
+  assert.ok(node.disconnected);
+  assert.deepEqual(node.port.sent.at(-1), { type: 'dispose' });
+});
+
+test('module failure and processor error retain honest native fallback and allow only explicit load retry', async t => {
+  const { audio, contexts } = setup(t);
+  let loads = 0;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => ++loads === 1 ? Promise.reject(new Error('fixture')) : Promise.resolve());
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start(); await flushModule();
+  assert.deepEqual(audio.getSurroundProcessing(), { phase: 'fallback', inputChannels: null, reason: 'module' });
+  assert.match(audio.getSurroundDetail(), /自動拡張なし/);
+  assert.equal(loads, 1); assert.equal(audio.getMode(), 'surround');
+  await audio.start(); await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(loads, 2); assert.equal(nodes.length, 1);
+  nodes[0].events.dispatchEvent(new Event('processorerror'));
+  assert.equal(audio.getSurroundProcessing().reason, 'processor');
+  assert.equal(audio.getMode(), 'surround'); assert.equal(contexts.length, 1); assert.equal(contexts[0].sources.length, 1);
+  const layouts = contexts[0].sources[0].connections.filter(node => node.channelCount === 6);
+  assert.equal(layouts.length, 1, 'exactly one fresh legacy branch survives processor failure');
+  assert.ok(nodes[0].disconnected && nodes[0].port.closed);
+  assert.match(describeMonitorSurround(null), /自動拡張なし/);
+});
+
+test('a pending module cannot attach to a stopped context or replace the stream after cancellation', async t => {
+  const { audio } = setup(t);
+  let release;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+  audio.setTheaterSpeakers(sixSpeakers());
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start(); audio.stop(); release(); await flushModule();
+  assert.equal(nodes.length, 0);
+  assert.equal(audio.getSurroundProcessing(), null);
+});
+
+test('worklet wrapper uses the exact kernel, reports only format changes and terminates after disposal', () => {
+  let Processor;
+  class PortOwner { port = { messages: [], onmessage: null, postMessage(message) { this.messages.push(message); } }; }
+  new Function('AudioWorkletProcessor', 'sampleRate', 'registerProcessor', MONITOR_SURROUND_PROCESSOR_SOURCE)(PortOwner, 48_000, (name, constructor) => {
+    assert.equal(name, 'monitor-surround'); Processor = constructor;
+  });
+  const processor = new Processor();
+  const input = [new Float32Array(128).fill(.1)];
+  assert.equal(processor.process([input], [kernelOutput(128)]), true);
+  processor.process([input], [kernelOutput(128)]);
+  assert.deepEqual(processor.port.messages, [{ type: 'format', channels: 1 }]);
+  processor.port.onmessage({ data: { type: 'dispose' } });
+  assert.equal(processor.process([input], [kernelOutput(128)]), false);
+});
+
+test('native LFE keeps the legacy 120Hz dB-Q response exactly once while generated bass uses its own crossover', () => {
+  const rate = 48_000, q = 10 ** (Math.SQRT1_2 / 20);
+  for (const hz of [20, 120, 1000]) {
+    const signal = tone(rate, hz);
+    const input = Array.from({ length: 6 }, () => new Float32Array(signal.length)); input[3] = signal;
+    const native = renderKernel(rate, input).output;
+    assert.equal(peak([native[0], native[1], native[2], native[4], native[5]]), 0);
+    const omega = 2 * Math.PI * hz / rate, k = Math.tan(Math.PI * 120 / rate), d = 1 + k / q + k * k;
+    const a1 = 2 * (k * k - 1) / d, a2 = (1 - k / q + k * k) / d, b0 = k * k / d;
+    const numerator = b0 * Math.hypot(1 + 2 * Math.cos(omega) + Math.cos(2 * omega), -2 * Math.sin(omega) - Math.sin(2 * omega));
+    const denominator = Math.hypot(1 + a1 * Math.cos(omega) + a2 * Math.cos(2 * omega), -a1 * Math.sin(omega) - a2 * Math.sin(2 * omega));
+    const measured = amplitude(native[3]) / amplitude(signal);
+    assert.ok(Math.abs(20 * Math.log10(measured / (numerator / denominator))) < .01);
+  }
+  const mono = renderKernel(rate, [tone(rate, 80)]).output;
+  assert.ok(Math.abs(20 * Math.log10(amplitude(mono[3]) / 10 ** (-12 / 20)) + 6.0206) < .15,
+    'redirected bass has no additional legacy lowpass');
+});
+
+test('same production kernel meets the normalized compute budget in this Node main-thread benchmark', t => {
+  const rows = [];
+  for (const rate of [44_100, 48_000, 96_000]) for (const count of [1, 2, 6]) {
+    const kernel = new SurroundKernel(rate), block = 128;
+    const input = Array.from({ length: count }, (_, c) => Float32Array.from({ length: block }, (_, i) => .1 * Math.sin(i * .13 + c * .7)));
+    const output = kernelOutput(block);
+    for (let warm = 0; warm < 600; ++warm) kernel.process(input, output);
+    const samples = [];
+    for (let trial = 0; trial < 1600; ++trial) {
+      const start = performance.now(); kernel.process(input, output); samples.push(performance.now() - start);
+    }
+    samples.sort((a, b) => a - b);
+    const p95 = samples[Math.ceil(samples.length * .95) - 1], budget = Math.min(.5, .2 * block / rate * 1000);
+    rows.push({ rate, channels: count, block, warmupBlocks: 600, samples: samples.length, p50Ms: samples[800], p95Ms: p95,
+      maxMs: samples.at(-1), budgetMs: budget, pass: p95 <= budget });
+    assert.ok(p95 <= budget, `${rate}Hz/${count}ch Node compute p95 ${p95.toFixed(4)}ms exceeds ${budget.toFixed(4)}ms`);
+  }
+  t.diagnostic(`same-kernel Node main-thread compute: ${rows.length}/${rows.length} budgets passed; real AudioWorklet render-thread p95 remains unmeasured`);
+  if (process.env.MONITOR_SURROUND_EVIDENCE) {
+    return import('node:fs/promises').then(({ writeFile }) => writeFile(process.env.MONITOR_SURROUND_EVIDENCE,
+      JSON.stringify({ environment: 'Node main thread, not AudioWorklet render thread', node: process.version, rows }, null, 2) + '\n'));
+  }
+});
+
+test('low sample rates and variable block sizes retain finite output and the silence invariant', () => {
+  for (const rate of [8000, 16_000, 22_050, 32_000]) for (const count of [1, 2, 6]) {
+    const signal = tone(rate, 300, .1);
+    const input = Array.from({ length: count }, (_, index) => signal.map(value => value * (index % 2 ? -1 : 1)));
+    const { kernel, output } = renderKernel(rate, input, new SurroundKernel(rate), 73);
+    assert.ok(output.every(channel => channel.every(Number.isFinite)));
+    kernel.process([], kernelOutput(17));
+    assert.equal(peak(renderKernel(rate, Array.from({ length: count }, () => new Float32Array(301)), kernel, 41).output), 0);
+  }
+});
+
+test('late audible module splices only after a bounded mode fade and restores the latest selected mode', async t => {
+  const { audio, contexts } = setup(t);
+  let release;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start();
+  const context = contexts[0], source = context.sources[0];
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  const surroundLevel = context.gains.find(node => node.gain.events.at(-1)?.[0] === 'ramp' && node.gain.events.at(-1)?.[1] === 1);
+  assert.ok(surroundLevel);
+  release(); await flushModule();
+  assert.equal(nodes.length, 0, 'legacy remains attached while its audible level ramps down');
+  assert.ok(source.connections.includes(oldLayout));
+  assert.deepEqual(surroundLevel.gain.events.at(-1), ['ramp', 0, 10.005]);
+  audio.setMode('stereo');
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(nodes.length, 1);
+  assert.equal(source.connections.includes(oldLayout), false);
+  assert.equal(audio.getMode(), 'stereo', 'completion must not revive a retired mode');
+  assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+test('stop during an audible attach fade prevents late processor attachment', async t => {
+  const { audio } = setup(t);
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => Promise.resolve());
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start(); await flushModule();
+  assert.equal(nodes.length, 0);
+  audio.stop();
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(nodes.length, 0);
+  assert.equal(audio.getSurroundProcessing(), null);
+});
+
+test('partial processor attachment failure releases its nodes and leaves the native branch intact', async t => {
+  const { audio, contexts } = setup(t);
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => Promise.resolve());
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  await audio.start();
+  contexts[0].rejectSurroundConnect = true;
+  audio.setTheaterSpeakers(sixSpeakers()); await flushModule();
+  assert.equal(nodes.length, 1);
+  assert.ok(nodes[0].disconnected && nodes[0].port.closed);
+  assert.equal(audio.getSurroundProcessing().phase, 'fallback');
+  assert.equal(contexts[0].sources[0].connections.filter(node => node.channelCount === 6).length, 1);
+});
+
+test('a failed fallback rebuild releases partial nodes and restores headphone stereo without replacing media', async t => {
+  const { audio, contexts } = setup(t);
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => Promise.resolve());
+  audio.setTheaterSpeakers(sixSpeakers());
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start(); await flushModule();
+  audio.setMode('surround');
+  const context = contexts[0], previousGains = context.gains.length;
+  context.createBiquadFilter = () => { throw new Error('fixture allocation failure'); };
+  nodes[0].events.dispatchEvent(new Event('processorerror'));
+  assert.equal(audio.getMode(), 'stereo');
+  assert.equal(audio.supportsSurround(), false);
+  assert.ok(context.gains.slice(previousGains).every(node => node.disconnected));
+  assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+test('stopping a branch retires its pending attach timer immediately', async t => {
+  const { audio } = setup(t);
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => Promise.resolve());
+  const originalSet = globalThis.setTimeout, originalClear = globalThis.clearTimeout;
+  const waits = new Set(), cleared = new Set();
+  globalThis.setTimeout = (callback, ms, ...args) => {
+    const timer = originalSet(callback, ms, ...args);
+    if (ms === 8) waits.add(timer);
+    return timer;
+  };
+  globalThis.clearTimeout = timer => { if (waits.has(timer)) cleared.add(timer); originalClear(timer); };
+  t.after(() => { globalThis.setTimeout = originalSet; globalThis.clearTimeout = originalClear; });
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start(); await flushModule();
+  assert.equal(waits.size, 1);
+  audio.stop();
+  assert.equal(cleared.size, 1, 'dispose cancels the scheduled attach wait rather than waiting for wall time');
+  await flushModule(); assert.equal(nodes.length, 0);
+});
+
+test('pending module follows the new source generation without attaching the retired track', async t => {
+  const { audio, contexts } = setup(t);
+  let release, loads = 0;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => { ++loads; return new Promise(resolve => { release = resolve; }); });
+  audio.setTheaterSpeakers(sixSpeakers());
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const first = contexts[0].sources[0];
+  audio.setStream(new MockStream([new MockTrack('audio')]));
+  release(); await flushModule();
+  assert.equal(loads, 1); assert.equal(nodes.length, 1);
+  assert.deepEqual(first.connections, []);
+  assert.ok(contexts[0].sources[1].connections.includes(nodes[0]));
+  assert.equal(contexts.length, 1);
 });

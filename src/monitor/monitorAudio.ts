@@ -1,3 +1,5 @@
+// @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
+import { createMonitorSurroundRouting, describeMonitorSurround, type MonitorSurroundRouting, type MonitorSurroundState } from './monitorSurround.ts';
 import { Camera, MathUtils, Object3D, Quaternion, Vector3 } from 'three';
 // @ts-expect-error The Node test runner needs the explicit extension for native TypeScript loading.
 import { connectExplorationOutput } from '../coast/explorationOutput.ts';
@@ -76,9 +78,7 @@ class FadedGain {
 }
 
 interface SurroundGraph {
-  layout: GainNode;
-  splitter: ChannelSplitterNode;
-  lowpass: BiquadFilterNode;
+  routing: MonitorSurroundRouting;
   panners: PannerNode[];
   playback: WorldMonitorPlayback | null;
   level: FadedGain;
@@ -166,6 +166,10 @@ export class MonitorAudio {
 
   getVolume(): number { return this.volume; }
 
+  getSurroundProcessing(): MonitorSurroundState | null { return this.graph?.surround?.routing.read() ?? null; }
+
+  getSurroundDetail(): string { return describeMonitorSurround(this.getSurroundProcessing()); }
+
   getStatus(): MonitorAudioStatus {
     if (this.disposed || typeof AudioContext !== 'function') return 'unavailable';
     if (this.streamUnavailable) return 'stream-unavailable';
@@ -180,7 +184,7 @@ export class MonitorAudio {
   }
 
   supportsSurround(): boolean {
-    return this.theaterSpeakers?.length === 6 && (this.graph ? this.graph.surround !== null : this.supportsSpatial());
+    return this.theaterSpeakers?.length === 6 && (this.graph ? this.graph.surround?.routing.available() === true : this.supportsSpatial());
   }
 
   supportsCinema(): boolean {
@@ -328,6 +332,7 @@ export class MonitorAudio {
     try {
       context = this.context ??= new AudioContext({ latencyHint: 'interactive' });
       this.syncTrack();
+      this.graph?.surround?.routing.retry();
       if (context.state === 'running') return Promise.resolve(true);
       if (this.starting) return this.starting;
       if (globalThis.navigator?.userActivation?.isActive === false) return Promise.resolve(false);
@@ -382,7 +387,7 @@ export class MonitorAudio {
     const graph = this.graph;
     if (!graph || !this.context) return;
     const spatial = graph.spatial !== null && (mode === 'spatial' || mode === 'television');
-    const surround = graph.surround !== null && mode === 'surround';
+    const surround = graph.surround?.routing.available() === true && mode === 'surround';
     const cinema = graph.cinema !== null && mode === 'cinema';
     const worldOutput = (mode === 'atrium' || mode === 'cafe') && graph.outputs.has(mode);
     if (mode !== 'stereo' && !spatial && !surround && !cinema && !worldOutput) {
@@ -633,7 +638,28 @@ export class MonitorAudio {
       });
       level.node.connect(master);
       source.connect(layout);
-      return { layout, splitter, lowpass, panners, playback, level };
+      const beforeAttach = (signal: AbortSignal): Promise<() => void> => {
+        const restore = () => {
+          if (this.graph?.surround?.level === level) this.setMode(this.mode, .005);
+        };
+        const audible = this.graph?.surround?.level === level && this.mode === 'surround'
+          && this.enabled && this.volume * this.masterVolume > 0 && !this.outputTransition && context.state === 'running';
+        if (!audible) return Promise.resolve(() => {});
+        // Splice at silence: crossfading phase-shifted LR4 and legacy feeds would comb.
+        level.fadeTo(0, context.currentTime, .005);
+        return new Promise(resolve => {
+          if (signal.aborted) { resolve(() => {}); return; }
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', cancel);
+            resolve(restore);
+          }, 8);
+          const cancel = () => { clearTimeout(timer); resolve(() => {}); };
+          signal.addEventListener('abort', cancel, { once: true });
+        });
+      };
+      const routing = createMonitorSurroundRouting(context, source, playback?.inputs ?? panners, { layout, splitter, lowpass },
+        () => this.setMode(this.mode, 0), beforeAttach);
+      return { routing, panners, playback, level };
     } catch {
       [layout, splitter, lowpass, level.node, ...panners].forEach(node => node.disconnect());
       this.disposeWorldPlayback(playback);
@@ -792,10 +818,7 @@ export class MonitorAudio {
     const surround = graph.surround;
     if (!surround) return;
     graph.surround = null;
-    graph.source.disconnect(surround.layout);
-    surround.layout.disconnect();
-    surround.splitter.disconnect();
-    surround.lowpass.disconnect();
+    surround.routing.dispose();
     for (const panner of surround.panners) panner.disconnect();
     this.disposeWorldPlayback(surround.playback);
     surround.level.node.disconnect();
