@@ -47,9 +47,13 @@ VRの手の役割と出現演出は、[ImmersivePreferences](../src/xr/Immersive
 
 起動時の描画品質は通常「軽量」です。PCVR用の `vr=pc` では「高品質」から始まり、選んだ品質は同じページでのワールド移動とVR終了後にも引き継ぎます。 [Windows PCVRの起動手順](verification.md#windows-pcvr)
 
+映画館の映像由来の場内光は、`lumen-pilgrimage:cinema-screen-light-strength` に無次元の線形倍率を保存します。範囲は0〜5、既定は1（UIでは0〜500%、5%刻み）です。保存値が欠落・空・不正な形式・数値以外・非有限値、または読取り不能なら1で始めます。保存値の読取りと実行中の設定要求では、有限値を範囲内へ制限し、5%刻み（倍率0.05）へ丸めて正規化します。実行中の非有限な設定要求は現在値を保持します。書込み不能でも現在の場内へ反映し、再訪・再読み込みでは読める保存値を使います。館内モード・描画品質とは独立した好みの設定です。[保存値の実装](../src/coast/world/cinema/cinemaScreenLightStrength.ts)
+
 ### ワールド照明
 
 [WorldLightingControl](../src/coast/WorldLightingControl.ts) の一括点灯・一括消灯は時間帯と独立したワールド内の操作です。「既定」は各ワールドの元の照明制御に戻します。同じシーンでの移動や昼夜の変更では一括設定を保持します。新しいシーンを作成したときは「既定」から始めます。
+
+映画館の「映像に連動する場内光」は一括点灯とは別です。[CinemaControls](../src/coast/world/cinema/CinemaControls.ts) の `screenLightStrength` / `setScreenLightStrength` を、通常画面とXRで共通の `cinema.screen-light.strength` / `cinema.screen-light.reset` から操作します。線形値へ復元した映像から、場内面への直接光・拡散反射・GGX反射の寄与だけを同じ倍率で変えます。0でその寄与を除き、1で既定の光量を保ちます。幕の映像・幕へ戻る光、投影の白基準、露出、建築の灯具・誘導灯、音響は変えません。倍率はroom用uniformだけを更新し、素材の再コンパイル・伝達係数の再生成・追加の映像読取りを要求しません。退役したワールドからの変更・保存は無効です。黒映像には既存の映写コントラストの下限があるため絶対的な無光とはせず、映写停止中は倍率差による場内光の差を生じません。[照明実装](../src/coast/world/cinema/cinemaLighting.ts) · [操作案内](exploration.md#映画館シアター)
 
 | ワールド | 一括操作する照明 | 独立して動くもの |
 | --- | --- | --- |

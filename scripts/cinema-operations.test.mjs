@@ -35,13 +35,18 @@ test('blocked start retains stop/pause/close recovery, including loading or fail
   assert.equal(availability('files-close',{materialAvailable:false}).reason.code,'cinema.no-material-to-close');
 });
 
-test('cinema safe metadata binds mode choices to all nine operation leaves and contains no state or private reader', () => {
+test('cinema safe metadata retains nine baseline bindings and declares additional screen-light operations', () => {
   const catalog = describeCinemaOperations();
-  assert.equal(catalog.length,6);
+  assert.equal(catalog.length,8);
   assert.equal(new Set(catalog.flatMap(entry => entry.featureBindings.map(binding => binding.featureId))).size,9);
   const modes = catalog.find(entry => entry.id==='cinema.mode');
   assert.deepEqual(modes.options.map(option=>option.value),['arrival','screening','service','emergency']);
   assert.deepEqual(modes.featureBindings.map(binding=>binding.option),modes.options.map(option=>option.value));
+  for (const [id, kind] of [['cinema.screen-light.strength', 'range'], ['cinema.screen-light.reset', 'action']]) {
+    const entry = catalog.find(operation => operation.id === id);
+    assert.equal(entry.kind, kind);
+    assert.deepEqual(entry.featureBindings, [], 'new operations do not change the migration baseline');
+  }
   for (const entry of catalog) {
     assert.equal(entry.invokes,true);
     for (const field of ['value','read','status','error','readErrorDetailForUI','files']) assert.equal(field in entry,false);
@@ -99,9 +104,14 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
   const previousFixture = Object.getOwnPropertyDescriptor(globalThis, fixtureKey);
   const previousContext = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const stored = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value),
+  } });
   const asset = { video: {}, durationSamples: 30 * 48000, videoStartSample: 0, program: { bed: [0,1], objects: [] } };
   const f = { group: () => new Group(), screen: () => new Object3D(), asset,
-    open: async () => asset, players: [], contextCloses: 0, resumeCalls: 0 };
+    open: async () => asset, players: [], strengths: [], contextCloses: 0, resumeCalls: 0 };
   Object.defineProperty(globalThis, fixtureKey, { configurable: true, value: f });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'CPU fixture' } });
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: class {
@@ -113,7 +123,7 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
   const modules = {
     './cinemaAmbience': 'export class CinemaAmbience { stopDemoCue(){} playDemoCue(){} screeningGain(){return 1} }',
     './cinemaAuditorium': prefix+'export function createCinemaAuditorium(){return {group:f.group(),setQuality(){},dispose(){}}}',
-    './cinemaLighting': prefix+'export function createCinemaLighting(){return {screen:f.screen(),setFrame(){},setMode(){},setArtificialLightingMode(){},update(){},dispose(){},prepareRender(){}}}',
+    './cinemaLighting': prefix+'export function createCinemaLighting(){return {screen:f.screen(),setFrame(){},setMode(){},setQuality(){},setScreenLightStrength(value){f.strengths.push(value)},setArtificialLightingMode(){},update(){},dispose(){},prepareRender(){}}}',
     './cinemaMovieVideo': 'export async function openCinemaMovieVideo(){return {dispose(){}}}',
     './cinemaPlayback': 'export function createCinemaPlayback(){}',
     './cinemaPreview': 'export function createCinemaPreview(){return {playing:false,start(){this.playing=true},stop(){this.playing=false},update(){},dispose(){}}}',
@@ -142,6 +152,24 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
     hook.deregister();
     first=loadCinemaScene(); const c=first.cinemaControls;
     let notifications=0; const unsubscribe=c.subscribe(()=>notifications++);
+    assert.equal(c.screenLightStrength, 1);
+    c.setScreenLightStrength(1.23);
+    assert.equal(c.screenLightStrength, 1.25, 'domain gain matches the five-percent native range grid');
+    assert.equal(f.strengths.at(-1), 1.25);
+    c.setScreenLightStrength(0.35);
+    assert.equal(c.screenLightStrength, 0.35);
+    const adjustedNotifications = notifications;
+    c.setScreenLightStrength(0.5);
+    assert.equal(notifications, adjustedNotifications + 1, 'a gain-only change notifies subscribers');
+    c.setScreenLightStrength(NaN);
+    assert.equal(c.screenLightStrength, 0.5);
+    assert.equal(notifications, adjustedNotifications + 1);
+    c.setScreenLightStrength(9);
+    assert.equal(c.screenLightStrength, 5);
+    c.setScreenLightStrength(0.35);
+    first.world.setQuality('high');
+    first.world.setQuality('light');
+    assert.equal(c.screenLightStrength, 0.35, 'quality changes retain the preference');
     assert.equal(c.readScreening().available,false);
     f.open=async()=>{throw new Error('private-selected-film.wav invalid header')};
     await c.openScreening([]);
@@ -168,9 +196,16 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
     c.setMode('service'); assert.equal(c.availability('main-toggle').reason.code,'cinema.service-mode');
     c.setMode('emergency'); assert.equal(c.availability('main-toggle').reason.code,'cinema.emergency-inspection');
     c.setMode('arrival');
+    assert.equal(c.screenLightStrength, 0.35, 'projection and mode changes retain the preference');
     assert.ok(notifications>0); unsubscribe();
     first.world.dispose(); first=undefined;
+    const writes = f.strengths.length;
+    c.setScreenLightStrength(0);
+    assert.equal(c.screenLightStrength, 0.35);
+    assert.equal(f.strengths.length, writes, 'retired controls cannot change lighting or saved preference');
     second=loadCinemaScene();
+    assert.equal(second.cinemaControls.screenLightStrength, 0.35, 'a new scene restores the saved preference');
+    assert.equal(f.strengths.at(-1), 0.35);
     assert.equal(second.cinemaControls.readScreening().available,true,'same-tab File bookmark is retained');
     assert.equal(second.cinemaControls.readScreening().position,12);
     await second.cinemaControls.toggleScreening();
@@ -182,7 +217,7 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
     assert.equal(notifications,count,'retired world subscriptions do not receive replacement state');
   } finally {
     hook.deregister(); first?.world.dispose(); second?.world.dispose();
-    for (const [key,descriptor] of [[fixtureKey,previousFixture],['AudioContext',previousContext],['navigator',previousNavigator]]) {
+    for (const [key,descriptor] of [[fixtureKey,previousFixture],['AudioContext',previousContext],['navigator',previousNavigator],['localStorage',previousStorage]]) {
       if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];
     }
   }

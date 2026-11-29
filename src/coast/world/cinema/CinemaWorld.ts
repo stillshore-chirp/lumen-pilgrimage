@@ -13,6 +13,9 @@ import { cinemaNavigation } from './cinemaNavigation';
 import { CINEMA_SAMPLE_RATE, type CinemaScreeningAsset } from './cinemaProgram';
 import { CinemaScreeningPlayer } from './cinemaScreening';
 import { openCinemaScreening } from './cinemaSource';
+import {
+  normalizeCinemaScreenLightStrength, readCinemaScreenLightStrength, saveCinemaScreenLightStrength,
+} from './cinemaScreenLightStrength';
 
 interface ScreeningBookmark { asset: CinemaScreeningAsset; seconds: number }
 
@@ -33,6 +36,8 @@ export function loadCinemaScene(): ExplorationScene {
   const auditorium = createCinemaAuditorium();
   scene.add(auditorium.group);
   const lighting = createCinemaLighting(scene, auditorium.group);
+  let screenLightStrength = readCinemaScreenLightStrength();
+  lighting.setScreenLightStrength(screenLightStrength);
   const audio = new CinemaAmbience();
   const simplePreview = createCinemaPreview();
   let preview: CinemaScreeningPlayer | undefined;
@@ -94,7 +99,7 @@ export function loadCinemaScene(): ExplorationScene {
   function notify(): void {
     if (disposed) return;
     const state = readScreening();
-    const signature = `${mode}:${Boolean(preview?.playing || simplePreview.playing)}:${state.loading}:${state.available}:${state.playing}:${Math.floor(state.position)}:${state.duration}:${state.blocked}:${state.status.code}`;
+    const signature = `${mode}:${screenLightStrength}:${Boolean(preview?.playing || simplePreview.playing)}:${state.loading}:${state.available}:${state.playing}:${Math.floor(state.position)}:${state.duration}:${state.blocked}:${state.status.code}`;
     if (signature === publishedState) return;
     publishedState = signature;
     for (const observer of observers) observer();
@@ -152,6 +157,7 @@ export function loadCinemaScene(): ExplorationScene {
 
   const cinemaControls: CinemaControls = {
     get mode() { return mode; },
+    get screenLightStrength() { return screenLightStrength; },
     get samplePlaying() { return Boolean(preview?.playing || simplePreview.playing); },
     get canStartSample() { return !blocked() && !local?.playing && !loading; },
     readScreening, availability,
@@ -177,6 +183,15 @@ export function loadCinemaScene(): ExplorationScene {
       local?.setBlocked(blocked());
       lighting.setMode(mode);
       applyProjection();
+      notify();
+    },
+    setScreenLightStrength(value) {
+      if (disposed) return;
+      const next = normalizeCinemaScreenLightStrength(value, screenLightStrength);
+      if (next === screenLightStrength) return;
+      screenLightStrength = next;
+      lighting.setScreenLightStrength(next);
+      saveCinemaScreenLightStrength(next);
       notify();
     },
     toggleSample() {

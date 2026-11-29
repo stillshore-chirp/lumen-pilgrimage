@@ -210,6 +210,7 @@ export const cinemaRoomPars = /* glsl */ `
   varying vec3 cinemaWorld;
   uniform sampler2D cinemaSteps;
   uniform float cinemaProjectorWhite;
+  uniform float cinemaScreenLightStrength;
 
   float cinemaDepthUV(float z) {
     return sqrt(clamp((z - ${CINEMA_LIGHT_NEAR}) / ${CINEMA_LIGHT_DEPTH}, 0.0, 1.0));
@@ -323,9 +324,9 @@ export const cinemaRoomFragment = /* glsl */ `
   if (cinemaLive > 0.5) {
     vec3 screenCenter = vec3(cinemaWorld.x * 0.48, ${CINEMA_SCREEN.center}, ${CINEMA_SCREEN.z}.0);
     vec3 towardScreen = normalize(screenCenter - cinemaWorld);
-    vec3 direct = cinemaProjectorWhite * cinemaReceive(cinemaWorld, cinemaNormal,
+    vec3 direct = cinemaScreenLightStrength * cinemaProjectorWhite * cinemaReceive(cinemaWorld, cinemaNormal,
       cinemaWorld.y - cinemaTread.x, towardScreen);
-    cinemaIncident += direct + cinemaProjectorWhite * cinemaDiffuseReturn(cinemaWorld, cinemaNormal);
+    cinemaIncident += direct + cinemaScreenLightStrength * cinemaProjectorWhite * cinemaDiffuseReturn(cinemaWorld, cinemaNormal);
     // The screen spans a large angle. Broaden the representative reflection lobe
     // instead of producing sharp point highlights on seat shells and handrails.
     if (dot(cinemaNormal, towardScreen) > 0.0) {

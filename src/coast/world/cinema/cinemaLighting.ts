@@ -16,6 +16,7 @@ import {
   cinemaPassVertex, cinemaRoomFragment, cinemaRoomPars, cinemaRoomVertex, cinemaScreenFragment,
   cinemaScreenPars, cinemaTilesFragment, cinemaTransportFragment,
 } from './cinemaLightShaders';
+import { CINEMA_SCREEN_LIGHT_STRENGTH_DEFAULT, normalizeCinemaScreenLightStrength } from './cinemaScreenLightStrength';
 
 export type CinemaLightingMode = 'arrival' | 'screening' | 'service' | 'emergency';
 
@@ -107,6 +108,7 @@ export function createCinemaLighting(scene: Scene, auditorium: Group) {
       / (CINEMA_REFERENCE_WHITE * (1 + CINEMA_ROOM_RETURN)) },
     cinemaSpill: { value: 0 },
   };
+  const roomLighting = { cinemaScreenLightStrength: { value: CINEMA_SCREEN_LIGHT_STRENGTH_DEFAULT } };
 
   const litFixtureScales = { cove: 0, service: 1, emergency: 2 } as const;
   const fixtures = new Map<MeshBasicMaterial, {
@@ -135,7 +137,7 @@ export function createCinemaLighting(scene: Scene, auditorium: Group) {
       material.toneMapped = false;
       material.onBeforeCompile = (shader, renderer) => {
         compile.call(material, shader, renderer);
-        Object.assign(shader.uniforms, atlas, lighting, { cinemaSteps: { value: treads } });
+        Object.assign(shader.uniforms, atlas, lighting, roomLighting, { cinemaSteps: { value: treads } });
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 cinemaWorld;')
           .replace('#include <project_vertex>', cinemaRoomVertex);
@@ -313,6 +315,13 @@ export function createCinemaLighting(scene: Scene, auditorium: Group) {
 
   return {
     screen,
+    get screenLightStrength() { return roomLighting.cinemaScreenLightStrength.value; },
+    setScreenLightStrength(value: number): void {
+      if (disposed) return;
+      // Scale decoded room light only; retain the source atlas and paused picture.
+      roomLighting.cinemaScreenLightStrength.value = normalizeCinemaScreenLightStrength(value,
+        roomLighting.cinemaScreenLightStrength.value);
+    },
     setFrame(texture: Texture | null, aspect?: number): void {
       if (disposed) return;
       const opening = texture ? cinemaPictureOpening(aspect ?? frameAspect(texture)) : [1, 1] as const;

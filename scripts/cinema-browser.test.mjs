@@ -1,7 +1,10 @@
-import { closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
+import { createCinemaScreeningFixture, hasFfmpeg } from './cinema-screening-fixture.mjs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -32,7 +35,7 @@ after(async () => {
 function observeCinema(captureScreenshots) {
   const uniforms = new WeakMap();
   const fadePrograms = new WeakMap();
-  const probe = { position: null, lamps: null, live: null, darkness: 0, peakDarkness: 0 };
+  const probe = { position: null, lamps: null, live: null, darkness: 0, peakDarkness: 0, screenLightStrength: null, links: 0 };
   window.cinemaProbe = probe;
   const gl = WebGL2RenderingContext.prototype;
   const locate = gl.getUniformLocation;
@@ -58,7 +61,7 @@ function observeCinema(captureScreenshots) {
   }
   gl.getUniformLocation = function (program, name) {
     const location = locate.call(this, program, name);
-    if (location && ['viewMatrix', 'cinemaLamps', 'cinemaLive', 'darkness'].includes(name)) uniforms.set(location, name);
+    if (location && ['viewMatrix', 'cinemaLamps', 'cinemaLive', 'darkness', 'cinemaScreenLightStrength'].includes(name)) uniforms.set(location, name);
     return location;
   };
   gl.uniform3f = function (location, x, y, z) {
@@ -67,12 +70,20 @@ function observeCinema(captureScreenshots) {
   };
   gl.uniform1f = function (location, value) {
     if (uniforms.get(location) === 'cinemaLive') probe.live = value;
+    if (uniforms.get(location) === 'cinemaScreenLightStrength') probe.screenLightStrength = value;
     if (uniforms.get(location) === 'darkness') {
       probe.peakDarkness = Math.max(probe.peakDarkness, value);
       if (activeProgram) fadePrograms.set(activeProgram, value);
       probe.darkness = value;
     }
     setFloat.call(this, location, value);
+  };
+  const linkProgram = gl.linkProgram;
+  gl.linkProgram = function (...args) { ++probe.links; return linkProgram.apply(this, args); };
+  const fillText = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    if (String(text).includes('映像に連動する場内光') && String(text).includes('%')) probe.screenLightText = String(text);
+    return fillText.call(this, text, ...args);
   };
   gl.uniformMatrix4fv = function (location, transpose, matrix, ...rest) {
     if (uniforms.get(location) === 'viewMatrix') {
@@ -429,3 +440,165 @@ for (const simulatedXR of [false, true]) {
       assert.deepEqual(errors, []);
     });
 }
+
+async function pausedCinemaPixels(page, label) {
+  const png = await page.screenshot({ path: output ? join(output, `cinema-paused-screen-light-${label}.png`) : undefined, style: '.coast-ui { visibility: hidden !important }' });
+  return page.evaluate(async encoded => {
+    const bytes = Uint8Array.from(atob(encoded), value => value.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0); image.close();
+    const floor = context.getImageData(Math.round(canvas.width / 2 - canvas.height * .26), Math.round(canvas.height * .771),
+      Math.round(canvas.height * .08), Math.round(canvas.height * .026)).data;
+    let sum = 0; for (let i = 0; i < floor.length; i += 4) sum += .2126 * floor[i] + .7152 * floor[i + 1] + .0722 * floor[i + 2];
+    return { floorY: sum / (floor.length / 4), screen: Array.from(context.getImageData(canvas.width / 2 - 10, canvas.height / 2 - 10, 20, 20).data) };
+  }, png.toString('base64'));
+}
+
+const screenLightId = 'cinema.screen-light.strength';
+async function setScreenLight(page, percent, view = 'watch.screening') {
+  await openView(page, view);
+  const slider = uiControl(page, screenLightId);
+  await slider.evaluate((node, value) => {
+    node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
+  }, percent);
+  await page.waitForFunction(value => window.cinemaProbe.screenLightStrength === value / 100, percent);
+  assert.equal(await slider.inputValue(), String(percent));
+}
+
+test('screen-linked room light uses shared controls, saved values and a paused local picture', { timeout: 120_000 }, async t => {
+  const { page, errors } = await openCinema(t, true);
+  const observations = { layouts: [], paused: null };
+  try {
+    await openView(page, 'environment.lighting');
+    const slider = uiControl(page, screenLightId);
+    assert.deepEqual(await slider.evaluate(node => [node.min, node.max, node.step, node.value]), ['0', '500', '5', '100']);
+    assert.equal(await page.getByRole('slider', { name: '映像に連動する場内光', exact: true }).count(), 1);
+    await slider.focus(); await page.keyboard.press('End');
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 5);
+    await page.keyboard.press('ArrowLeft'); assert.equal(await slider.inputValue(), '495');
+    await page.keyboard.press('Home'); assert.equal(await slider.inputValue(), '0');
+    await page.keyboard.press('ArrowRight'); assert.equal(await slider.inputValue(), '5');
+    const rail = await slider.boundingBox();
+    await slider.click({ position: { x: rail.width * .75, y: rail.height / 2 } });
+    const clicked = Number(await slider.inputValue());
+    assert.ok(clicked >= 350 && clicked <= 400 && clicked % 5 === 0, 'a single native rail click changes the finite stepped gain');
+    await setScreenLight(page, 245, 'environment.lighting');
+    await openView(page, 'watch.screening'); assert.equal(await slider.inputValue(), '245');
+    assert.match(await slider.locator('..').innerText(), /245%/);
+    await uiControl(page, 'cinema.mode').selectOption('screening');
+    assert.equal(await slider.inputValue(), '245');
+    await closeWorkspace(page);
+    await travel(page, '入り江の浜', 'inlet', 'coast');
+    await openView(page, 'environment.lighting'); assert.equal(await uiControl(page, screenLightId).count(), 0);
+    await closeWorkspace(page);
+    await travel(page, '中段中央（R09）', 'center');
+    await openView(page, 'environment.lighting'); assert.equal(await slider.inputValue(), '245');
+    await page.reload(); await openView(page, 'watch.screening');
+    assert.equal(await slider.inputValue(), '245');
+    await page.evaluate(() => localStorage.setItem('lumen-pilgrimage:cinema-screen-light-strength', 'not-json'));
+    await page.reload(); await openView(page, 'watch.screening');
+    assert.equal(await slider.inputValue(), '100', 'invalid saved JSON restores the100% default');
+    await page.evaluate(() => localStorage.setItem('lumen-pilgrimage:cinema-screen-light-strength', '1.23'));
+    await page.reload(); await openView(page, 'watch.screening');
+    assert.equal(await slider.inputValue(), '125');
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.25);
+    assert.match(await slider.locator('..').innerText(), /125%/, 'saved finite1.23 is normalized to the same125% domain, native thumb and displayed text');
+    await setScreenLight(page, 500);
+    await uiControl(page, 'cinema.screen-light.reset').click();
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
+    assert.equal(await slider.inputValue(), '100');
+    for (const condition of [{ width: 3840, height: 2160, scale: '100' }, { width: 3840, height: 2160, scale: '200' },
+      { width: 960, height: 540, scale: '200' }, { width: 320, height: 300, scale: '100' }]) {
+      const { width, height, scale } = condition, size = { width, height };
+      await page.setViewportSize(size);
+      await openView(page, 'preferences.display'); await uiControl(page, 'settings.uiScale').selectOption(scale);
+      await openView(page, 'environment.lighting');
+      await slider.focus(); await page.keyboard.press('Tab');
+      const layout = await page.evaluate(() => {
+        const focused = document.activeElement, rect = focused.getBoundingClientRect();
+        return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
+          focused: focused.getAttribute('data-ui-control'), focusRect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+          label: document.querySelector('[data-ui-control="cinema.screen-light.strength"]').labels[0].textContent };
+      });
+      observations.layouts.push({ condition: 'Independent CSS viewport and product UI scale; not physical4K or browser page zoom', scale, ...layout });
+      await screenshot(page, `screen-light-ui-${size.width}-${scale}`);
+      assert.equal(layout.focused, 'cinema.screen-light.reset');
+      assert.ok(layout.scrollWidth <= size.width && layout.focusRect.left >= 0 && layout.focusRect.right <= size.width
+        && layout.focusRect.top >= 0 && layout.focusRect.bottom <= size.height, 'keyboard focus scrolls the reset into the actual reflowed viewport');
+      await page.keyboard.press('Escape'); assert.equal(await workspace(page).isVisible(), false);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openView(page, 'preferences.display'); await uiControl(page, 'settings.uiScale').selectOption('100');
+    if (hasFfmpeg()) {
+      const directory = await mkdtemp(join(tmpdir(), 'lumen-screen-light-pause-'));
+      try {
+        const fixture = await createCinemaScreeningFixture(directory);
+        await openView(page, 'watch.screening'); await uiControl(page, 'cinema.mode').selectOption('screening');
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), uiControl(page, 'cinema.files.open').click()]);
+        await chooser.setFiles(fixture.files);
+        await page.waitForFunction(() => !document.querySelector('[data-ui-control="cinema.playback"]').disabled);
+        await uiControl(page, 'cinema.playback').click();
+        await page.waitForFunction(() => Number(document.querySelector('[data-ui-control="cinema.seek"]').value) > .3);
+        await uiControl(page, 'cinema.playback').click();
+        await closeWorkspace(page);
+        await page.waitForFunction(() => window.cinemaProbe.live === 1 && window.cinemaProbe.lamps?.every(level => level === 0));
+        await setScreenLight(page, 0); await closeWorkspace(page);
+        await page.waitForTimeout(140);
+        const beforePixels = await pausedCinemaPixels(page, 'before');
+        const before = await page.evaluate(() => ({ links: window.cinemaProbe.links, gain: window.cinemaProbe.screenLightStrength }));
+        await setScreenLight(page, 500); await closeWorkspace(page);
+        const after = await page.evaluate(() => ({ links: window.cinemaProbe.links, gain: window.cinemaProbe.screenLightStrength, live: window.cinemaProbe.live }));
+        const afterPixels = await pausedCinemaPixels(page, 'after');
+        observations.paused = { before, after, beforePixels, afterPixels, scope: 'Actual paused local movie; partial measurements retained before assertions' };
+        assert.ok(afterPixels.floorY - beforePixels.floorY >= 1, 'the paused local frame changes actual carpet output on the next gain draw');
+        assert.deepEqual(afterPixels.screen, beforePixels.screen, 'the actual paused projected image is unchanged');
+        assert.equal(after.gain, 5); assert.equal(after.live, 1); assert.equal(after.links, before.links, 'paused picture gain changes only uniforms, not shader programs');
+        await openView(page, 'watch.screening');
+        const position = await uiControl(page, 'cinema.seek').inputValue(); await page.waitForTimeout(140);
+        assert.equal(await uiControl(page, 'cinema.seek').inputValue(), position, 'the local movie remains actually paused while gain is edited');
+        observations.paused = { before, after, beforePixels, afterPixels, position, scope: 'Actual local movie paused through product UI; no App reference or source behavior override' };
+        await uiControl(page, 'cinema.files.close').click();
+      } finally { await rm(directory, { recursive: true, force: true }); }
+    } else observations.paused = { unperformed: 'Existing local screening fixture requires ffmpeg' };
+    assert.deepEqual(errors, []);
+  } finally { if (output) await writeFile(join(output, 'cinema-screen-light-controls.json'), JSON.stringify(observations)); }
+});
+
+test('screen-linked room light edits the same percentage through the simulated XR shared range', { timeout }, async t => {
+  const { page, errors } = await openCinema(t, Boolean(output), true);
+  const observation = { simulated: true, phase: 'starting', admission: null, edited: null };
+  try {
+    await startXR(page);
+    observation.phase = 'admission';
+    await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false && window.xrFixture.eyePoses[320]);
+    observation.admission = await page.evaluate(() => ({ rearming: window.xrFixture.ui.handheld.rearming,
+      open: window.xrFixture.ui.open, eyeReady: Boolean(window.xrFixture.eyePoses[320]) }));
+    observation.phase = 'shared-edit';
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    await selectXRTarget(page, 'nav.environment'); await selectXRTarget(page, 'nav.environment.lighting');
+    await selectXRTarget(page, screenLightId);
+    await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.05);
+    await selectXRTarget(page, `${screenLightId}:decrease:0`);
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
+    const edited = await page.evaluate(() => ({ label: window.cinemaProbe.screenLightText, gain: window.cinemaProbe.screenLightStrength,
+      rangeTarget: window.xrFixture.ui.targets.find(target => target.id === 'cinema.screen-light.strength:range:0') }));
+    observation.edited = edited;
+    assert.match(edited.label, /100%/); assert.equal(edited.gain, 1); assert.equal(edited.rangeTarget.enabled, true);
+    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'ui.close');
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.rearming === false);
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    await selectXRTarget(page, 'nav.watch'); await selectXRTarget(page, 'nav.watch.screening');
+    await selectXRTarget(page, screenLightId); await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'cinema.screen-light.reset');
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
+    await exitXR(page); await openView(page, 'watch.screening');
+    assert.equal(await uiControl(page, screenLightId).inputValue(), '100'); assert.deepEqual(errors, []);
+    observation.phase = 'completed';
+  } finally {
+    observation.final = await page.evaluate(() => ({ gain: window.cinemaProbe.screenLightStrength,
+      uiObserved: Boolean(window.xrFixture.ui), menu: window.xrFixture.ui?.viewId, rearming: window.xrFixture.ui?.handheld?.rearming })).catch(() => null);
+    if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
+  }
+});

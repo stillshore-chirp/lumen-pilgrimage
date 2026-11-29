@@ -726,6 +726,7 @@ roleTest('XR-HANDOFF-05 browser preparation requires another trusted input and e
   const page = await newPage(t, { world: 'cinema', place: 'center', probe: observePreparation });
   await openView(page, 'watch.screening'); await uiControl(page, 'cinema.sample').click();
   await startXR(page); await waitStereo(page); await view(page, 'watch', 'screening');
+  await showTarget(page, 'cinema.files.open');
   await tap(page, 'cinema.files.open', { side: pointHand(page), draw: false });
   await page.waitForFunction(() => window.xrFixture.ends === 1);
   await workspace(page).waitFor({ state: 'visible' });
