@@ -146,10 +146,10 @@ export class ExplorationViews {
       if (world) {
         title = world.label; breadcrumb.push(world.label);
         controls = select(world.places.map(place => `travel.${world.id}.${place.id}`));
-        status = ['到着する場所を選んでください。'];
+        status = ['到着する場所を選んでください。', this.context.status()].filter(Boolean);
       } else {
         controls = select(EXPLORATION_WORLDS.map(item => `nav.travel.world.${item.id}`));
-        status = ['ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。'];
+        status = ['ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。', this.context.status()].filter(Boolean);
       }
     } else if (route.kind === 'environment') {
       title = '音・環境を整える'; id = `environment.${route.page}`; breadcrumb.push(title);

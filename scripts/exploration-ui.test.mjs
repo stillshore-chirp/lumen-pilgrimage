@@ -1198,3 +1198,33 @@ test('only an explicit home resume closes, focuses the canvas and requests look 
   resume.dispatch('keydown', { key: 'Enter', repeat: false }); resume.dispatch('click', { detail: 0 });
   assert.equal(locks, 2, 'Native keyboard activation has the same explicit resume action');
 });
+
+
+test('each travel stage keeps its hint and live loading or failure feedback without replacing controls on refresh', t => {
+  let feedback = '';
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [],
+    monitor: () => undefined, status: () => feedback, lastPlace: () => '',
+  }, { restoreUiScale: false });
+  const { host } = menuHostFixture(t, [], (route, owner) => views.build(route, owner));
+  const world = EXPLORATION_WORLDS[0];
+  for (const [route, stage, hint] of [
+    [{ kind: 'travel' }, 'worlds', 'ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。'],
+    [{ kind: 'travel', worldId: world.id }, 'places', '到着する場所を選んでください。'],
+  ]) {
+    feedback = ''; host.open(route);
+    const initial = host.readView(), revision = host.revision, worldRevision = host.worldRevision;
+    const ids = initial.controls.map(command => command.id);
+    const first = host.controls.get(ids[0]).native;
+    for (const value of ['目的地を読み込んでいます。', '目的地を読み込めませんでした。もう一度移動を試してください。', '']) {
+      feedback = value; host.refresh();
+      const model = host.readView();
+      assert.deepEqual(model.status, value ? [hint, value] : [hint]);
+      assert.equal(host.viewStatus.textContent, model.status.join(' '));
+      assert.equal(host.viewStatus.hidden, false);
+      assert.equal(host.body.dataset.uiTravelStage, stage);
+      assert.equal(model.id, 'travel'); assert.equal(host.revision, revision); assert.equal(host.worldRevision, worldRevision);
+      assert.deepEqual(model.controls.map(command => command.id), ids);
+      assert.equal(host.controls.get(ids[0]).native, first, 'Feedback updates cannot replace the current input target');
+    }
+  }
+});
