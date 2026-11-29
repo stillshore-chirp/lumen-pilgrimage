@@ -508,9 +508,12 @@ test('screen-linked room light uses shared controls, saved values and a paused l
     await uiControl(page, 'cinema.screen-light.reset').click();
     await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
     assert.equal(await slider.inputValue(), '100');
-    await openView(page, 'preferences.display'); await uiControl(page, 'settings.uiScale').selectOption('200');
-    for (const size of [{ width: 3840, height: 2160 }, { width: 320, height: 300 }]) {
-      await page.setViewportSize(size); await openView(page, 'environment.lighting');
+    for (const condition of [{ width: 3840, height: 2160, scale: '100' }, { width: 3840, height: 2160, scale: '200' },
+      { width: 960, height: 540, scale: '200' }, { width: 320, height: 300, scale: '100' }]) {
+      const { width, height, scale } = condition, size = { width, height };
+      await page.setViewportSize(size);
+      await openView(page, 'preferences.display'); await uiControl(page, 'settings.uiScale').selectOption(scale);
+      await openView(page, 'environment.lighting');
       await slider.focus(); await page.keyboard.press('Tab');
       const layout = await page.evaluate(() => {
         const focused = document.activeElement, rect = focused.getBoundingClientRect();
@@ -518,11 +521,11 @@ test('screen-linked room light uses shared controls, saved values and a paused l
           focused: focused.getAttribute('data-ui-control'), focusRect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
           label: document.querySelector('[data-ui-control="cinema.screen-light.strength"]').labels[0].textContent };
       });
+      observations.layouts.push({ condition: 'Independent CSS viewport and product UI scale; not physical4K or browser page zoom', scale, ...layout });
+      await screenshot(page, `screen-light-ui-${size.width}-${scale}`);
       assert.equal(layout.focused, 'cinema.screen-light.reset');
       assert.ok(layout.scrollWidth <= size.width && layout.focusRect.left >= 0 && layout.focusRect.right <= size.width
         && layout.focusRect.top >= 0 && layout.focusRect.bottom <= size.height, 'keyboard focus scrolls the reset into the actual reflowed viewport');
-      observations.layouts.push({ condition: 'CSS viewport and product UI200%; not physical4K or browser page zoom', ...layout });
-      await screenshot(page, `screen-light-ui-${size.width}`);
       await page.keyboard.press('Escape'); assert.equal(await workspace(page).isVisible(), false);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -564,27 +567,38 @@ test('screen-linked room light uses shared controls, saved values and a paused l
 
 test('screen-linked room light edits the same percentage through the simulated XR shared range', { timeout }, async t => {
   const { page, errors } = await openCinema(t, Boolean(output), true);
-  await startXR(page);
-  await page.waitForFunction(() => window.xrFixture.ui.handheld?.rearming === false && window.xrFixture.eyePoses[320]);
-  await prepareSimulatedXRMenu(page); await openXRHome(page);
-  await selectXRTarget(page, 'nav.environment'); await selectXRTarget(page, 'nav.environment.lighting');
-  await selectXRTarget(page, screenLightId);
-  await selectXRTarget(page, `${screenLightId}:increase:0`);
-  await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.05);
-  await selectXRTarget(page, `${screenLightId}:decrease:0`);
-  await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
-  const edited = await page.evaluate(() => ({ label: window.cinemaProbe.screenLightText, gain: window.cinemaProbe.screenLightStrength,
-    rangeTarget: window.xrFixture.ui.targets.find(target => target.id === 'cinema.screen-light.strength:range:0') }));
-  assert.match(edited.label, /100%/); assert.equal(edited.gain, 1); assert.equal(edited.rangeTarget.enabled, true);
-  await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'ui.close');
-  await page.waitForFunction(() => window.xrFixture.ui.handheld.rearming === false);
-  await prepareSimulatedXRMenu(page); await openXRHome(page);
-  await selectXRTarget(page, 'nav.watch'); await selectXRTarget(page, 'nav.watch.screening');
-  await selectXRTarget(page, screenLightId); await selectXRTarget(page, `${screenLightId}:increase:0`);
-  await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'cinema.screen-light.reset');
-  await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
-  if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify({ simulated: true, edited,
-    actual: await page.evaluate(() => ({ gain: window.cinemaProbe.screenLightStrength, menu: window.xrFixture.ui.viewId })) }));
-  await exitXR(page); await openView(page, 'watch.screening');
-  assert.equal(await uiControl(page, screenLightId).inputValue(), '100'); assert.deepEqual(errors, []);
+  const observation = { simulated: true, phase: 'starting', admission: null, edited: null };
+  try {
+    await startXR(page);
+    observation.phase = 'admission';
+    await page.waitForFunction(() => window.xrFixture.ui?.handheld?.rearming === false && window.xrFixture.eyePoses[320]);
+    observation.admission = await page.evaluate(() => ({ rearming: window.xrFixture.ui.handheld.rearming,
+      open: window.xrFixture.ui.open, eyeReady: Boolean(window.xrFixture.eyePoses[320]) }));
+    observation.phase = 'shared-edit';
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    await selectXRTarget(page, 'nav.environment'); await selectXRTarget(page, 'nav.environment.lighting');
+    await selectXRTarget(page, screenLightId);
+    await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1.05);
+    await selectXRTarget(page, `${screenLightId}:decrease:0`);
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
+    const edited = await page.evaluate(() => ({ label: window.cinemaProbe.screenLightText, gain: window.cinemaProbe.screenLightStrength,
+      rangeTarget: window.xrFixture.ui.targets.find(target => target.id === 'cinema.screen-light.strength:range:0') }));
+    observation.edited = edited;
+    assert.match(edited.label, /100%/); assert.equal(edited.gain, 1); assert.equal(edited.rangeTarget.enabled, true);
+    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'ui.close');
+    await page.waitForFunction(() => window.xrFixture.ui.handheld.rearming === false);
+    await prepareSimulatedXRMenu(page); await openXRHome(page);
+    await selectXRTarget(page, 'nav.watch'); await selectXRTarget(page, 'nav.watch.screening');
+    await selectXRTarget(page, screenLightId); await selectXRTarget(page, `${screenLightId}:increase:0`);
+    await selectXRTarget(page, 'ui.back'); await selectXRTarget(page, 'cinema.screen-light.reset');
+    await page.waitForFunction(() => window.cinemaProbe.screenLightStrength === 1);
+    await exitXR(page); await openView(page, 'watch.screening');
+    assert.equal(await uiControl(page, screenLightId).inputValue(), '100'); assert.deepEqual(errors, []);
+    observation.phase = 'completed';
+  } finally {
+    observation.final = await page.evaluate(() => ({ gain: window.cinemaProbe.screenLightStrength,
+      uiObserved: Boolean(window.xrFixture.ui), menu: window.xrFixture.ui?.viewId, rearming: window.xrFixture.ui?.handheld?.rearming })).catch(() => null);
+    if (output) await writeFile(join(output, 'cinema-screen-light-xr.json'), JSON.stringify(observation));
+  }
 });

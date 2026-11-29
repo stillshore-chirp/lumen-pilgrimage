@@ -4484,30 +4484,64 @@ function installCinemaSolidInput() {
 }
 
 function observeCinemaGain() {
-  const gl = WebGL2RenderingContext.prototype, names = new WeakMap();
-  const probe = window.cinemaGainProbe = { gain: null, links: 0, programs: 0, textures: 0, readbacks: 0, draws: 0, drawHistory: [], view: null, projection: null, lamps: null };
+  const gl = WebGL2RenderingContext.prototype, locations = new WeakMap(), programs = new WeakMap();
+  const probe = window.cinemaGainProbe = { gain: null, links: 0, programs: 0, textures: 0, readbacks: 0,
+    draws: 0, drawHistory: [], view: null, projection: null, mainCamera: null, lamps: null };
+  let serial = 0, activeProgram = null, drawTarget = null, viewport = null;
+  const state = program => {
+    let value = programs.get(program);
+    if (!value) { value = { serial: ++serial, room: false, strength: false, steps: false }; programs.set(program, value); }
+    return value;
+  };
   const locate = gl.getUniformLocation, scalar = gl.uniform1f, vector = gl.uniform3f;
-  const matrix = gl.uniformMatrix4fv, link = gl.linkProgram;
+  const matrix = gl.uniformMatrix4fv, link = gl.linkProgram, use = gl.useProgram;
+  const bind = gl.bindFramebuffer, setViewport = gl.viewport;
   gl.getUniformLocation = function (program, name) {
     const location = locate.call(this, program, name);
-    if (location) names.set(location, name); return location;
+    if (location) {
+      const owner = state(program); locations.set(location, { owner, name });
+      if (name === 'cinemaScreenLightStrength') owner.room = owner.strength = true;
+      if (name === 'cinemaSteps') owner.room = owner.steps = true; // Room-only marker also present in the unchanged baseline.
+    }
+    return location;
   };
+  gl.useProgram = function (program) { activeProgram = program; return use.call(this, program); };
+  gl.bindFramebuffer = function (target, framebuffer) {
+    if (target === this.FRAMEBUFFER || target === this.DRAW_FRAMEBUFFER) drawTarget = framebuffer;
+    return bind.call(this, target, framebuffer);
+  };
+  gl.viewport = function (...values) { viewport = values.slice(); return setViewport.apply(this, values); };
   gl.uniform1f = function (location, value) {
-    if (names.get(location) === 'cinemaScreenLightStrength') probe.gain = value;
+    if (locations.get(location)?.name === 'cinemaScreenLightStrength') probe.gain = value;
     return scalar.call(this, location, value);
   };
   gl.uniform3f = function (location, ...values) {
-    if (names.get(location) === 'cinemaLamps') probe.lamps = values.slice();
+    if (locations.get(location)?.name === 'cinemaLamps') probe.lamps = values.slice();
     return vector.call(this, location, ...values);
   };
   gl.uniformMatrix4fv = function (location, transpose, values, ...rest) {
-    if (names.get(location) === 'viewMatrix') probe.view = Array.from(values);
-    if (names.get(location) === 'projectionMatrix') probe.projection = Array.from(values);
+    const entry = locations.get(location);
+    if (entry?.name === 'viewMatrix') entry.owner.view = Array.from(values);
+    if (entry?.name === 'projectionMatrix') entry.owner.projection = Array.from(values);
     return matrix.call(this, location, transpose, values, ...rest);
   };
   gl.linkProgram = function (...args) { ++probe.links; return link.apply(this, args); };
-  for (const [method, key] of [['createProgram', 'programs'], ['createTexture', 'textures'], ['readPixels', 'readbacks'], ['drawArrays', 'draws'], ['drawElements', 'draws']]) {
+  for (const [method, key] of [['createProgram', 'programs'], ['createTexture', 'textures'], ['readPixels', 'readbacks']]) {
     const native = gl[method]; gl[method] = function (...args) { ++probe[key]; return native.apply(this, args); };
+  }
+  for (const method of ['drawArrays', 'drawElements']) {
+    const native = gl[method];
+    gl[method] = function (...args) {
+      ++probe.draws;
+      const owner = activeProgram && programs.get(activeProgram);
+      if (drawTarget === null && owner?.room && owner.view && owner.projection) {
+        probe.view = owner.view.slice(); probe.projection = owner.projection.slice();
+        probe.mainCamera = { view: probe.view, projection: probe.projection, viewport: viewport?.slice(),
+          defaultTarget: true, programSerial: owner.serial, strengthMarker: owner.strength, stepsMarker: owner.steps,
+          capturedAt: performance.now(), draw: probe.draws };
+      }
+      return native.apply(this, args);
+    };
   }
   let previous = 0;
   const sample = () => { probe.drawHistory.push(probe.draws - previous); previous = probe.draws;
@@ -4519,34 +4553,43 @@ async function cinemaGainFrame(page, file) {
   await closeWorkspace(page);
   const screenshot = await page.screenshot({ path: screenshotDirectory ? join(screenshotDirectory, `${file}.png`) : undefined,
     style: '.coast-ui { visibility: hidden !important }' });
-  return page.evaluate(async encoded => {
+  const measurement = await page.evaluate(async encoded => {
     const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
     const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0); image.close();
-    const probe = window.cinemaGainProbe;
+    const probe = window.cinemaGainProbe, roiErrors = [], projectedPoints = {};
     const multiply = (matrix, vector) => [0, 1, 2, 3].map(row => vector.reduce((sum, value, column) => sum + matrix[column * 4 + row] * value, 0));
-    const project = point => {
-      const clip = multiply(probe.projection, multiply(probe.view, [...point, 1]));
-      return [(clip[0] / clip[3] * .5 + .5) * canvas.width, (-clip[1] / clip[3] * .5 + .5) * canvas.height];
+    const project = (name, point) => {
+      const clip = multiply(probe.mainCamera.projection, multiply(probe.mainCamera.view, [...point, 1]));
+      const pixel = [(clip[0] / clip[3] * .5 + .5) * canvas.width, (-clip[1] / clip[3] * .5 + .5) * canvas.height];
+      projectedPoints[name] = { world: point, clip, w: clip[3], pixel };
+      if (clip[3] <= 0) roiErrors.push({ name, reason: 'worldpoint-behind-camera', clip });
+      return pixel;
     };
     const patch = (name, x, y, width, height, worldPoint = null) => {
       x = Math.round(x); y = Math.round(y); width = Math.round(width); height = Math.round(height);
-      if (x < 0 || y < 0 || x + width > canvas.width || y + height > canvas.height || width < 1 || height < 1) throw new Error('Cinema ROI is outside the actual image');
+      if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || x + width > canvas.width || y + height > canvas.height || width < 1 || height < 1) {
+        roiErrors.push({ name, reason: 'outside-actual-image', rect: { x, y, width, height }, image: [canvas.width, canvas.height] }); return null;
+      }
       const pixels = Array.from(context.getImageData(x, y, width, height).data), rgb = [0, 0, 0];
       for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) rgb[c] += pixels[i + c] / (width * height);
       return { name, rect: { x, y, width, height }, worldPoint, rgb, y: .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], pixels };
     };
-    const screen = project([0, 9.8, 0]), wall = project([-19.7, 5, 12]), seat = project([.39, 3.77, 31.99]);
+    // Interior wall station and exposed R07 upper back are selected from layout, not pixel brightness.
+    const screen = project('screen', [0, 9.8, 0]), wall = project('wall', [-19.7, 5, 8]), seat = project('seat-R07-upper-back', [.39, 3.02, 27.2]);
     const world = document.querySelector('canvas.coast-view');
-    return { condition: { viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [canvas.width, canvas.height],
+    return { roiErrors, projectedPoints, condition: { mainCamera: probe.mainCamera, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [canvas.width, canvas.height],
       drawingBuffer: [world.width, world.height], view: probe.view, projection: probe.projection, gain: probe.gain, lamps: probe.lamps,
       rendererCounters: { links: probe.links, programs: probe.programs, textures: probe.textures, readbacks: probe.readbacks, drawHistory: probe.drawHistory.slice(-6) }, setterReadbacks: probe.setterReadbacks?.slice() ?? [] },
       rois: { screen: patch('screen', screen[0] - 12, screen[1] - 12, 24, 24, [0, 9.8, 0]),
-        wall: patch('wall', wall[0] - 3, wall[1] - 3, 6, 6, [-19.7, 5, 12]),
-        seat: patch('seat', seat[0] - 2, seat[1] - 2, 4, 4, [.39, 3.77, 31.99]),
+        wall: patch('wall', wall[0] - 3, wall[1] - 3, 6, 6, [-19.7, 5, 8]),
+        seat: patch('seat', seat[0] - 2, seat[1] - 2, 4, 4, [.39, 3.02, 27.2]),
         floor: patch('floor', canvas.width / 2 - canvas.height * .26, canvas.height * .771, canvas.height * .08, canvas.height * .026) } };
   }, screenshot.toString('base64'));
+  if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${file}-measurement.json`), JSON.stringify(measurement));
+  assert.deepEqual(measurement.roiErrors, [], 'all geometric ROI coordinates are inside the actual main-camera image; diagnostics were saved first');
+  return measurement;
 }
 
 async function waitCinemaGainLamps(page, expected) {
