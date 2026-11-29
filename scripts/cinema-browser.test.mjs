@@ -1,10 +1,12 @@
-import { closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { cinemaGroundHeight } from '../src/coast/world/cinema/cinemaLayout.ts';
 
 const output = process.env.CINEMA_SCREENSHOTS;
 const timeout = 90_000;
@@ -83,7 +85,7 @@ function observeCinema(captureScreenshots) {
 
 function button(page, name) { return page.getByRole('button', { name, exact: true }); }
 
-async function openCinema(t, captureScreenshots = Boolean(output)) {
+async function openCinema(t, captureScreenshots = Boolean(output), simulatedXR = false) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   t.after(() => page.context().close());
   page.setDefaultTimeout(15_000);
@@ -91,6 +93,7 @@ async function openCinema(t, captureScreenshots = Boolean(output)) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript(observeCinema, captureScreenshots);
+  if (simulatedXR) await page.addInitScript(installSimulatedXR);
   await page.goto(`${origin}/?world=cinema&time=night`);
   await page.locator('.exploration-world').filter({ hasText: '映画館シアター（大）' }).waitFor();
   await page.waitForFunction(() => document.hasFocus() && window.cinemaProbe.position);
@@ -335,3 +338,94 @@ test('world lighting changes house lights while projection and safety lighting r
   await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.lamps?.[1] > 1);
   assert.deepEqual(errors, []);
 });
+
+
+for (const simulatedXR of [false, true]) {
+  test(`cinema furniture admits seated departure across a back and retains its wall (${simulatedXR ? 'XR' : 'desktop'})`,
+    { timeout }, async t => {
+      const { page, errors } = await openCinema(t, Boolean(output), simulatedXR);
+      assert.equal(await workspace(page).isVisible(), false);
+      await page.locator('canvas.coast-view').focus();
+      assert.ok(Math.abs((await page.evaluate(() => window.cinemaProbe.position))[1] - 4.400) < .01);
+      if (simulatedXR) {
+        await startXR(page);
+        await page.waitForFunction(() => window.xrFixture.ui?.open === false
+          && window.xrFixture.ui.handheld?.rearming === false
+          && window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+        // A physical head offset after anchoring; locomotion still uses the real Controls.
+        await page.evaluate(() => window.xrFixture.mutate({ head: { x: .12, z: .08 } }));
+      }
+      const admission = simulatedXR ? await page.evaluate(() => {
+        const fixture = window.xrFixture, ui = fixture.ui, hand = ui.handheld;
+        return { frames: fixture.frames, open: ui.open, rearming: hand.rearming,
+          sceneInputReady: hand.sceneInputReady, inputEpoch: hand.inputEpoch,
+          presentationEpoch: hand.presentationEpoch, rawHead: { ...fixture.head } };
+      }) : null;
+      await page.evaluate(xr => {
+        const trace = window.cinemaProbe.furnitureTrace = { active: true, points: [], xr };
+        const sample = () => {
+          if (!trace.active) return;
+          const fixture = window.xrFixture;
+          const eyes = xr ? [fixture.eyePoses[0], fixture.eyePoses[320]] : null;
+          const p = eyes ? [0, 1, 2].map((_, i) => (eyes[0][['x', 'y', 'z'][i]] + eyes[1][['x', 'y', 'z'][i]]) / 2)
+            : window.cinemaProbe.position.slice();
+          const yaw = eyes ? eyes[0].yaw - fixture.head.yaw : 0;
+          const body = eyes ? [p[0] - Math.cos(yaw) * fixture.head.x - Math.sin(yaw) * fixture.head.z,
+            p[1], p[2] + Math.sin(yaw) * fixture.head.x - Math.cos(yaw) * fixture.head.z] : p.slice();
+          trace.current = { head: p, body };
+          if (trace.points.length < 1800) trace.points.push(trace.current);
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }, simulatedXR);
+      async function move(key, axes, axis, threshold, direction, settle = false) {
+        if (simulatedXR) {
+          await page.waitForFunction(() => window.xrFixture.ui.open === false && !window.xrFixture.ui.handheld.rearming);
+          await page.evaluate(axes => window.xrFixture.mutate({ side: 'left', axes, frames: 1 }), axes);
+        } else await page.keyboard.down(key);
+        try {
+          await page.waitForFunction(({ axis, threshold, direction }) =>
+            direction * (window.cinemaProbe.furnitureTrace.current.body[axis] - threshold) > 0,
+          { axis, threshold, direction });
+          if (settle) {
+            const stopped = await page.evaluate(async () => {
+              const advance = async () => {
+                let elapsed = 0, previous = performance.now();
+                while (elapsed < 400) {
+                  const now = await new Promise(requestAnimationFrame);
+                  elapsed += Math.min(now - previous, 50); previous = now;
+                }
+              };
+              await advance();
+              const first = window.cinemaProbe.furnitureTrace.current.body;
+              await advance();
+              const last = window.cinemaProbe.furnitureTrace.current.body;
+              return Math.hypot(last[0] - first[0], last[2] - first[2]);
+            });
+            assert.ok(stopped < .025, 'the retained boundary stops ongoing input');
+          }
+        } finally {
+          if (simulatedXR) await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, 0], frames: 1 }));
+          else await page.keyboard.up(key);
+        }
+      }
+      await move('s', [0, 1], 2, 34.05, 1);
+      const departure = await page.evaluate(() => window.cinemaProbe.furnitureTrace.points.slice());
+      const back = departure.filter(({ body }) => body[2] >= 33.60 && body[2] <= 33.90);
+      assert.ok(back.length > 0, 'the rendered trajectory enters the actual R09 seat-back band');
+      for (const { body } of departure) assert.ok(Math.abs(body[1] - 1.15 - cinemaGroundHeight(body[0], body[2])) < .04,
+        'seated departure follows the auditorium floor rather than the chair top');
+      assert.ok(Math.abs(back[0].body[0] - .39) < .15, 'the route crosses a chair, not its aisle');
+      await move('a', [-1, 0], 0, -19.45, -1, true);
+      const wall = await page.evaluate(() => window.cinemaProbe.furnitureTrace.current);
+      assert.ok(wall.head[0] >= -19.66 && wall.head[0] < -19.45,
+        'the west auditorium boundary still stops the rendered head');
+      await page.evaluate(() => { window.cinemaProbe.furnitureTrace.active = false; });
+      if (output) {
+        await writeFile(join(output, `cinema-furniture-${simulatedXR ? 'xr' : 'desktop'}.json`),
+          JSON.stringify({ simulatedXR, admission, departure, wall }, null, 2));
+        await page.screenshot({ path: join(output, `cinema-furniture-${simulatedXR ? 'xr' : 'desktop'}.png`) });
+      }
+      assert.deepEqual(errors, []);
+    });
+}

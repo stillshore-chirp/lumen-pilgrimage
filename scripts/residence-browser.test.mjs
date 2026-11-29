@@ -1,4 +1,4 @@
-import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -9,6 +9,8 @@ import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { residenceFloorHeight } from '../src/coast/world/residence/residenceFloorPlan.ts';
 import { RESIDENCE_ROOMS } from '../src/coast/world/residence/residencePlan.ts';
 
 const screenshots = process.env.RESIDENCE_SCREENSHOTS;
@@ -340,12 +342,14 @@ async function createPage(t) {
   page.on('console', message => {
     if (message.type() === 'error') { errors.push(message.text()); evidence.errors.push({ kind: 'console', message: message.text() }); }
   });
-  await page.addInitScript(spatialCase ? observeResidenceCamera : observeResidence);
+  await page.addInitScript(spatialCase || t.name.startsWith('residence furniture admits')
+    ? observeResidenceCamera : observeResidence);
   return { page, errors };
 }
 
-async function openResidence(t, place = '', inspect = false) {
+async function openResidence(t, place = '', inspect = false, simulatedXR = false) {
   const { page, errors } = await createPage(t);
+  if (simulatedXR) await page.addInitScript(installSimulatedXR);
   if (inspect) await exposeResidenceScene(page);
   const address = new URL('/?world=residence', origin);
   if (place) address.searchParams.set('place', place);
@@ -2040,3 +2044,96 @@ test('nearby lighting controls switch a zone or one lamp without opening the res
   await light('01-bed-west', true);
   assert.deepEqual(errors, []);
 });
+
+
+for (const simulatedXR of [false, true]) {
+  test(`residence furniture admits the balcony chair through its real slider and retains the pot and rail (${simulatedXR ? 'XR' : 'desktop'})`,
+    { timeout }, async t => {
+      const { page, errors } = await openResidence(t, 'primary-bedroom', false, simulatedXR);
+      assert.equal(await workspace(page).isVisible(), false);
+      await page.locator('canvas.coast-view').focus();
+      if (simulatedXR) {
+        await startXR(page);
+        await page.waitForFunction(() => window.xrFixture.ui?.open === false
+          && window.xrFixture.ui.handheld?.rearming === false
+          && window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+        await page.evaluate(() => window.xrFixture.mutate({ head: { x: .10, z: .08 } }));
+      }
+      const admission = simulatedXR ? await page.evaluate(() => {
+        const fixture = window.xrFixture, ui = fixture.ui, hand = ui.handheld;
+        return { frames: fixture.frames, open: ui.open, rearming: hand.rearming,
+          sceneInputReady: hand.sceneInputReady, inputEpoch: hand.inputEpoch,
+          presentationEpoch: hand.presentationEpoch, rawHead: { ...fixture.head } };
+      }) : null;
+      await page.evaluate(xr => {
+        const trace = window.residenceProbe.furnitureTrace = { active: true, points: [], xr };
+        const sample = () => {
+          if (!trace.active) return;
+          const fixture = window.xrFixture;
+          const eyes = xr ? [fixture.eyePoses[0], fixture.eyePoses[320]] : null;
+          const p = eyes ? [0, 1, 2].map((_, i) => (eyes[0][['x', 'y', 'z'][i]] + eyes[1][['x', 'y', 'z'][i]]) / 2)
+            : ['x', 'y', 'z'].map(axis => window.residenceProbe.camera[axis]);
+          const yaw = eyes ? eyes[0].yaw - fixture.head.yaw : 0;
+          const body = eyes ? [p[0] - Math.cos(yaw) * fixture.head.x - Math.sin(yaw) * fixture.head.z,
+            p[1], p[2] + Math.sin(yaw) * fixture.head.x - Math.cos(yaw) * fixture.head.z] : p.slice();
+          trace.current = { head: p, body };
+          if (trace.points.length < 2400) trace.points.push(trace.current);
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }, simulatedXR);
+      async function move(key, axes, axis, threshold, direction, settle = false) {
+        if (simulatedXR) {
+          await page.waitForFunction(() => window.xrFixture.ui.open === false && !window.xrFixture.ui.handheld.rearming);
+          await page.evaluate(axes => window.xrFixture.mutate({ side: 'left', axes, frames: 1 }), axes);
+        } else await page.keyboard.down(key);
+        try {
+          await page.waitForFunction(({ axis, threshold, direction }) =>
+            direction * (window.residenceProbe.furnitureTrace.current.body[axis] - threshold) > 0,
+          { axis, threshold, direction });
+          if (settle) {
+            await moreMovementFrames(page);
+            const first = await page.evaluate(() => window.residenceProbe.furnitureTrace.current);
+            await moreMovementFrames(page);
+            const last = await page.evaluate(() => window.residenceProbe.furnitureTrace.current);
+            assert.ok(Math.hypot(last.body[0] - first.body[0], last.body[2] - first.body[2]) < .025,
+              'the retained boundary stops ongoing input');
+          }
+        } finally {
+          if (simulatedXR) await page.evaluate(() => window.xrFixture.mutate({ side: 'left', axes: [0, 0], frames: 1 }));
+          else await page.keyboard.up(key);
+        }
+      }
+      await move('w', [0, -1], 0, 20.19, 1, true);
+      const closed = await page.evaluate(() => window.residenceProbe.furnitureTrace.current);
+      assert.ok(closed.head[0] < 20.7, 'the closed real slider stops entry');
+      if (simulatedXR) {
+        await page.evaluate(() => window.xrFixture.mutate({ side: 'right',
+          targetRaySpace: { position: { y: .7 } }, select: true }));
+      } else await page.keyboard.press('e');
+      await button(page, 'バルコニーの引戸を開ける').waitFor({ state: 'hidden' });
+      await move('w', [0, -1], 0, 21.10, 1);
+      await move('a', [-1, 0], 2, -15, -1);
+      const start = await page.evaluate(() => window.residenceProbe.furnitureTrace.points.length);
+      await move('w', [0, -1], 0, 21.98, 1);
+      const chair = await page.evaluate(start => window.residenceProbe.furnitureTrace.points.slice(start), start);
+      assert.ok(chair.some(({ body }) => body[0] > 21.25 && body[0] < 21.65 && Math.abs(body[2] + 15) < .18),
+        'the body crosses the balcony chair footprint');
+      for (const { body } of chair) assert.ok(Math.abs(body[1] - 1.65 - residenceFloorHeight(body[0], body[2])) < .04,
+        'the chair does not raise the body above the sloped balcony floor');
+      await move('w', [0, -1], 0, 22.35, 1, true);
+      const rail = await page.evaluate(() => window.residenceProbe.furnitureTrace.current);
+      assert.ok(rail.head[0] < 22.8, 'the glass rail still stops the rendered head');
+      await move('s', [0, 1], 0, 21.725, -1);
+      await move('d', [1, 0], 2, -12.8, 1, true);
+      const pot = await page.evaluate(() => window.residenceProbe.furnitureTrace.current);
+      assert.ok(pot.head[2] < -12.3, 'the retained balcony pot stops the approach');
+      await page.evaluate(() => { window.residenceProbe.furnitureTrace.active = false; });
+      if (screenshots) {
+        await writeFile(join(screenshots, `residence-furniture-${simulatedXR ? 'xr' : 'desktop'}.json`),
+          JSON.stringify({ simulatedXR, admission, closed, chair, rail, pot }, null, 2));
+        await capture(page, `residence-furniture-${simulatedXR ? 'xr' : 'desktop'}`);
+      }
+      assert.deepEqual(errors, []);
+    });
+}
