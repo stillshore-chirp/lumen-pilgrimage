@@ -89,28 +89,52 @@ test('each offline drawing generator and revision input selects only the documen
   }
 });
 
-test('standalone atrium capture tooling selects its scene browser gate with a reason', async t => {
-  const path = 'scripts/atrium-cafe-views.mjs';
-  const root = await fixture(t, { [path]: '' });
-  const plan = await planAffected({ root, changedPaths: [path] });
-  assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(selected(plan), []);
-  assert.deepEqual(browser(plan), ['atrium-browser']);
-  assert.ok(plan.browser.find(gate => gate.id === 'atrium-browser').reasons
-    .includes(`Browser scene evidence tooling: ${path}`));
+test('standalone capture tooling selects only its declared scene browser consumers with reasons', async t => {
+  const cases = [
+    ['scripts/atrium-cafe-views.mjs', ['atrium-browser']],
+    ['scripts/vr-reflection-probe.mjs', ['coast-browser']],
+    ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser']],
+    ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser']],
+  ];
+  for (const [path, expected] of cases) {
+    const root = await fixture(t, { [path]: '' });
+    const plan = await planAffected({ root, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, [], path);
+    assert.deepEqual(selected(plan), [], path);
+    assert.deepEqual(browser(plan), expected, path);
+    for (const id of expected) assert.ok(plan.browser.find(gate => gate.id === id).reasons
+      .includes(`Browser scene evidence tooling: ${path}`));
+  }
 });
 
-test('declared atrium capture tooling retains additional test and browser consumers', async t => {
-  const path = 'scripts/atrium-cafe-views.mjs';
-  const root = await fixture(t, {
-    [path]: '',
-    'scripts/coast-controls.test.mjs': `import './atrium-cafe-views.mjs';`,
-    'src/coast/world/lake/LakeWorld.ts': `import '../../../../${path}';`,
-  });
-  const plan = await planAffected({ root, changedPaths: [path] });
-  assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(selected(plan), ['coast']);
-  assert.deepEqual(browser(plan), ['atrium-browser', 'lake-browser', 'xr-ui-browser']);
+test('declared capture tooling retains additional test and browser consumers', async t => {
+  const cases = [
+    ['scripts/atrium-cafe-views.mjs', ['atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/vr-reflection-probe.mjs', ['coast-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+  ];
+  for (const [path, expected] of cases) {
+    const root = await fixture(t, {
+      [path]: '',
+      'scripts/coast-controls.test.mjs': `import './${path.slice('scripts/'.length)}';`,
+      'src/coast/world/lake/LakeWorld.ts': `import '../../../../${path}';`,
+    });
+    const plan = await planAffected({ root, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, [], path);
+    assert.deepEqual(selected(plan), ['coast'], path);
+    assert.deepEqual(browser(plan), expected, path);
+  }
+});
+
+test('unclassified reflection probe and shared source variants retain the full safety fallback', async t => {
+  for (const path of ['scripts/vr-reflection-probe-v2.mjs', 'scripts/vr-world-reflection-probe-extra.mjs', 'scripts/vr-reflection-performance-extra.mjs', 'src/coast/world/PlanarReflectionPassExtra.ts']) {
+    const root = await fixture(t, { [path]: '' });
+    const plan = await planAffected({ root, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, [`Unclassified input: ${path}`]);
+    assert.equal(plan.skipped.length, 0);
+    assert.ok(plan.browser.every(gate => gate.selected));
+  }
 });
 
 test('imported case modules and their transitive sources remain suite inputs', async t => {
@@ -234,10 +258,11 @@ test('deleted software notice keeps its former runtime consumer after the refere
 
 test('new offline declarations preserve existing world and shared controls, terrain and app impact', async () => {
   for (const path of ['src/coast/world/cinema/cinemaLayout.ts', 'src/coast/CoastControls.ts',
-    'src/coast/terrain.ts', 'src/coast/CoastApp.ts']) {
+    'src/coast/terrain.ts', 'src/coast/CoastApp.ts', 'src/coast/world/PlanarReflectionPass.ts']) {
     const original = await planAffected({ root: repository, changedPaths: [path] });
     const combined = await planAffected({ root: repository, changedPaths: [path, ...drawingPaths, ...noticePaths] });
     assert.deepEqual(original.fallbackReasons, [], path);
+    assert.ok(selected(original).includes('build'), `Application source retains typecheck/build: ${path}`);
     assert.deepEqual(combined.fallbackReasons, [], path);
     assert.deepEqual(browser(combined), browser(original), path);
     assert.deepEqual(selected(combined), ['build', 'harness', ...selected(original).filter(id => !['build', 'harness'].includes(id))], path);

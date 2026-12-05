@@ -105,13 +105,21 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 - 展望台の道路は純粋な[共通plan](../src/coast/world/overlook/overlookCorridorPlan.ts)でXZ・縦断・station・坑口を確定し、実地面の三角形を切る[earthworks](../src/coast/world/overlook/overlookEarthworks.ts)、路面、閉鎖slab・覆工、交通を生成する。設計標高と描画地盤を分け、造成後の合成支持面を展望台の橋脚・都市・局所接地へ渡す。住戸の共有地勢には道路工事前の面を保持する。 [道路と地形の設計](overlook/road-terrain-design.md)
 - 展望台の舗装は、石fieldの連続bedと従来高さを保つ非石backingを分け、既存cap/foundationへ支持をつなぐ。亭の本体・翼・入口柱と敷居は共通planの実footprintでbearingを生成し、床高さ・足音材区分と亭の描画/飛行volumeを保つ。 [床の断面](worlds.md#舗装と建物の支持断面)
 - 展望台の局所接地は、表示地形が返すFloat32三角形補間を斜面の植物・岩と鳥/虫の音源へ渡す。個体の基部だけを支持検査し、補正は個体全体のY移動に限定する。音源支持と道路伝搬の地形入力を分け、都市や住戸の高さAPIを暗黙に置換しない。 [接地の契約](worlds.md#表示地形と局所接地)
-- [空と大気](../src/coast/world/coastAtmosphere.ts) は太陽光の色、空の散乱、距離霞を計算する。昼と夜の切替を空、環境光、距離霞、各ワールドの描画に反映する。入り江と山道の海・湖は、両品質で同じ空と光源を反射に使う。[湖面](../src/coast/world/coastUplandLake.ts) は地形の浅瀬を参照する。高品質では海岸と湖の水面付近で、反射用カメラを間隔を空けて描画する。丘陵展望台では、夜間に街灯と窓、デッキの照明が点く。
+- [空と大気](../src/coast/world/coastAtmosphere.ts) は太陽光の色、空の散乱、距離霞を計算する。昼と夜の切替を空、環境光、距離霞、各ワールドの描画に反映する。入り江と山道の海・湖は、両品質で同じ空と光源を反射に使う。[湖面](../src/coast/world/coastUplandLake.ts) は地形の浅瀬を参照する。高品質の通常画面では海岸と湖の反射画像を既存の間隔で更新し、XRでは実際に描く眼ごとの反射画像を使う。丘陵展望台では、夜間に街灯と窓、デッキの照明が点く。
 - [入り江の星空](../src/coast/world/coastMilkyWay.ts) は天の川の星の密集と暗黒帯を手続き生成する。空の方角に固定して星と銀河の帯を描き、地平線近くと月の周囲では弱める。軽量と高品質で同じ星の配置を使う。[天の川の暗黒帯の解説](https://science.nasa.gov/solar-system/skywatching/night-sky-network/augusts-night-sky-notes-the-great-rift/)
 - 通常の起動時は「軽量」、PCVR用の `vr=pc` は「高品質」。[照明](../src/coast/world/coastLighting.ts) は広域の影と林の間接光を共有する。高品質では視点近くを追従する影、地表の凹凸、近くの植生の詳細と内部解像度を追加する。軽量の広域影は視点が別の場所へ移るまで再利用する。
 - [XR描画設定](../src/xr/ImmersiveRenderQuality.ts)は、両品質でframebuffer倍率1を使い、runtimeの推奨寸法を維持する。通常画面のDPRによる内部解像度とは独立している。[session開始処理](../src/xr/ImmersiveSession.ts)でlayer生成前に設定し、managerが初期化中・表示中の場合は倍率変更を拒否する。
 - XRのfoveation要求値は高品質0、軽量0.5とする。品質切替は対応layerへその場で反映し、実行中のsessionやlayerを再生成しない。再入場時も直前の要求値を使う。設定の対応状況と実際の周辺画質はruntimeに依存し、[CPU検証と実表示の範囲](verification.md)を区別する。
 - [海面](../src/coast/world/coastOcean.ts) は海底の深さを使い、浅瀬で波が盛り上がる位置と崩れた泡を計算する。[波の周期](../src/coast/world/coastSwell.ts) を [CoastAudio](../src/coast/CoastAudio.ts) と共有し、砕波音の位置と強さを寄せ引きに合わせる。
 - 入江の滝は岩に沿った流路と着水地点を地形から求める。飛沫の虹は観察者から水滴へ向かう方向を対日点から測り、外側の赤約42°から内側の紫約40°の帯を描く。日が当たる飛沫だけに出て、地形が太陽を遮る箇所は抑える。 [滝の描画](../src/coast/world/coastWaterfall.ts) · [飛沫の虹](../src/coast/world/coastSprayRainbow.ts) · [WMOの主虹](https://cloudatlas.wmo.int/en/primary-rainbow.html)
+
+### 実眼反射の描画と所有
+
+[PlanarReflectionPass](../src/coast/world/PlanarReflectionPass.ts) は海・高地湖・湖畔の水面、アトリウムの床、住戸の窓・鏡・床で使うXRの平面反射を所有する。rigの統合カメラではなく、実際の物体描画に渡される眼のworld/projection行列から鏡映カメラとtexture行列を作り、各眼の画像をその眼の描画直前に結び直す。住戸の[近接陰影](../src/coast/world/residence/residenceScreenOcclusion.ts)も眼別のdepth/imageとview/projectionを組にする。面ごとの対象・画像寸法・近似は[ワールド仕様](worlds.md#実眼反射と近接陰影)に集約する。
+
+[CoastAppの主描画callback](../src/coast/CoastApp.ts)は冒頭で `beginRendererCaptureFrame` を一度呼び、rendererごとの連番を進める。同じcallback・眼・pose・projection・反射面・revisionだけを再利用し、多passでも画像と行列を結び直す。`XRFrame` のobject identityや固定した経過時刻を描画境界の代わりにしない。consumerは主描画でscene行列が確定済みであることを明示して重複更新を省き、非表示の子孫は走査しない。景観の対象を減らすLODやcullingとは別の処理である。
+
+captureの生成側がtarget、context listener、再帰guardと一時状態を所有する。finallyで所有するviewport・scissor・depth mask・XR・shadow・visibility・scene hooksを戻し、描画失敗は再throwして当該描画ライフサイクルを終了する。Three内部のrender stackまで復旧して次frameへ継続できるとは保証しない。資源の世代、通常画面への復帰、実GPUのbindingと復元対照は[検証ガイド](verification.md#実眼反射と近接陰影の直接検証)で扱う。
 
 ## 都心の70階住戸
 
@@ -121,7 +129,7 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 - 街路面は `y=-246`。南窓から大通り沿いの屋上と約277 m南の交差点を見下ろす。南北幹線を住戸の塔の東に通し、横断街路と沿道への出入りを担う街路をつなぐ。車道・歩道・走行経路と敷地は同じ道路網から決める。幹線を街区の外へ延ばし、車道とその先の見通しに建物や基壇が重ならないことを描画形状で確認する。夜は走行中の車両の灯りが舗装を照らす。 [基本設計](residence/residence-70f-design.md#街区と視線) · [高さ](../src/coast/world/residence/residenceFloor.ts) · [都市の描画](../src/coast/world/residence/residenceCity.ts)
 - 夜の街は建物の用途、部屋、ロビーに応じて窓の点灯と色を変える。住戸から見える遠方の高層棟は、窓が画面上の1画素より小さくなる距離で、まとまりのある小さな窓明かりに移行する。 [近景の外壁](../src/coast/world/residence/residenceCityMaterials.ts) · [遠景の高層棟](../src/coast/world/overlook/overlookCity.ts)
 - 住戸周辺のビルも、画面に投影された窓の大きさに合わせて個別の窓明かりを数室のまとまりへ連続的に移行させる。小さい窓の点灯が画素の境界を横切る際の明滅を減らし、遠くでの平均の明るさを保つ。 [近景の窓明かり](../src/coast/world/residence/residenceCityMaterials.ts)
-- 室内はオークや漆喰、織物の実寸の色・凹凸・粗さを使う。窓からの日射、間接光、夜の照明を組み合わせる。高品質では家具の実形状から床際の影を作る。デスクトップでは視点に応じて窓・鏡の反射を描き、高品質では室内の深度を使った近接陰影と、床材の粗さに応じた平面反射も加える。 [室内照明](../src/coast/world/residence/residenceLighting.ts) · [反射](../src/coast/world/residence/residenceReflections.ts) · [内装材の出典](../public/residence-materials/ATTRIBUTION.md)
+- 室内はオークや漆喰、織物の実寸の色・凹凸・粗さを使う。窓からの日射、間接光、夜の照明を組み合わせる。高品質では家具の実形状から床際の影を作る。通常画面では視点に応じて窓・鏡の反射を描き、高品質では室内の深度を使った近接陰影と、床材の粗さに応じた平面反射も加える。XRの高品質も実眼ごとの反射と深度画像を使い、軽量では追加の反射・近接陰影を使わない。 [室内照明](../src/coast/world/residence/residenceLighting.ts) · [反射](../src/coast/world/residence/residenceReflections.ts) · [内装材の出典](../public/residence-materials/ATTRIBUTION.md)
 - 録音した交通音を南と東の街路に分散する。壁や扉を通る音と開口を回る音の低域・高域の強さを別々に見積もり、到来方向と室内の反射へ反映する。室内の反射は部屋の寸法に合わせ、扉を開けると接続先の残響を滑らかに混ぜる。歩行音には室内履きの柔らかな接地音と擦れを加え、床材ごとに音を変える。閉じた建具の係数はこの住戸モデル向けの推定値。 [住戸の音響](../src/coast/world/residence/residenceAudio.ts) · [開口の伝搬に関する実測・解析](https://gakui.dl.itc.u-tokyo.ac.jp/cgi-bin/gazo.cgi?no=124544) · [動的開口の研究](https://arxiv.org/abs/2107.11548) · [録音の出典](../public/coast-overlook/ATTRIBUTION.md)
 
 - 住戸の局所天井と水勾配は描画と移動が同じ面を使う。同階の隣接棟部は全室・バルコニー・共用廊下と昇降機の有限壁を除いたvolumeだけを既存外皮batchへ補う。反射・近接陰影・影はcontext喪失時に所有画像の世代を退役し、復元時は主カメラの影から再生成する。[編集入口と近似の範囲](residence/residence-70f-design.md#編集と再検証の入口)

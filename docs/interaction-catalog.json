@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "4246515020804d198e2f29381acb154443b1aa333f655efeea97b74d372b84a8"
+      "sha256": "3ae7f9397d84e663f8de3823d0f6f4870f70c14f33038d1de4b3a0260540e0da"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "64c506413e083ae1f94aaa5e773fa2aa39cc91d84fd09fa1f10a06afd5864820"
+      "sha256": "621db6d7438ef2b1bc75d8443c41ceb80f60c72fadc79a7f34917272a9386471"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -133,6 +133,10 @@
     {
       "path": "src/coast/ui/ExplorationViews.ts",
       "sha256": "dab9c01ae230b917f7f18f50b51807014c2018964da660c4564857b0609fd908"
+    },
+    {
+      "path": "src/coast/world/PlanarReflectionPass.ts",
+      "sha256": "63088634764a22ed9edfda84374d691eb58248c28ab755f966560d6860cb51bb"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -380,11 +384,11 @@
     },
     {
       "path": "src/coast/world/residence/residenceReflections.ts",
-      "sha256": "be50aebf66b52922ce750017c59ab5a2de1337d8f7a8f0aa84033e4ff6d45ad3"
+      "sha256": "1f4e744bdaaa6f455a8dbf105da917b5f2338532b34e92879879c24facf1f30d"
     },
     {
       "path": "src/coast/world/residence/residenceScreenOcclusion.ts",
-      "sha256": "974656a645749c3d0a21a7d3c05705ea20c57ac547de1f9974532ef42aebbb75"
+      "sha256": "47421a83b55e036b174f95209c6f1a28664ff9ebc7a623905b3e63dd3bd521bc"
     },
     {
       "path": "src/coast/world/residence/residenceShell.ts",
@@ -462,7 +466,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "64c506413e083ae1f94aaa5e773fa2aa39cc91d84fd09fa1f10a06afd5864820"
+      "sha256": "621db6d7438ef2b1bc75d8443c41ceb80f60c72fadc79a7f34917272a9386471"
     },
     {
       "path": "src/coast/CoastControls.ts",

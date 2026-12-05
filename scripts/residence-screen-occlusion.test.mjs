@@ -233,3 +233,47 @@ test('reflection and AO context listeners are detached after an early shadow-fir
  assert.equal(f.listenerCounts.get('webglcontextrestored').size,0);
  f.ao.dispose();materials.dispose();
 });
+
+
+function enableXRCaptureFixture(f) {
+  const r=f.renderer,gl=r.getContext(),get=gl.getParameter.bind(gl);
+  let actualViewport=r.viewport.clone(),actualScissor=r.scissor.clone(),actualTest=r.scissorTest;
+  Object.assign(gl,{VIEWPORT:11,SCISSOR_BOX:12,SCISSOR_TEST:13});
+  gl.getParameter=key=>key===11?actualViewport.toArray():key===12?actualScissor.toArray():key===13?actualTest:get(key);
+  r.getCurrentViewport=out=>out.copy(actualViewport);
+  Object.assign(r.state,{viewport:value=>actualViewport.copy(value),scissor:value=>actualScissor.copy(value),setScissorTest:value=>{actualTest=value;}});
+  r.xr.isPresenting=true;
+  const captured=[],render=r.render.bind(r);
+  r.render=(scene,camera)=>{if(scene===f.scene)captured.push({world:camera.matrixWorld.clone(),projection:camera.projectionMatrix.clone(),auto:scene.matrixWorldAutoUpdate});render(scene,camera);};
+  return captured;
+}
+function posedXREye(base,offset) {
+  const eye=base.clone();eye.projectionMatrix.elements[8]=offset<0?.12:-.08;
+  eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+  // XR eye world space includes a rig transform that is deliberately absent from its local position.
+  eye.matrixWorld.elements[12]+=100+offset;eye.matrixWorldInverse.copy(eye.matrixWorld).invert();return eye;
+}
+test('XR near occlusion selects distinct eye depth/images without replacing material hooks or changing source cameras',()=>{
+  const f=setup(),captures=enableXRCaptureFixture(f),compile=f.material.onBeforeCompile,cache=f.material.customProgramCacheKey;
+  const left=posedXREye(f.camera,-.032),right=posedXREye(f.camera,.032),size=new THREE.Vector2(480,480);
+  const before=[left,right].map(e=>[e.matrixWorld.toArray(),e.projectionMatrix.toArray(),e.position.toArray()]);
+  f.ao.setActive(true);f.ao.captureXR(f.renderer,f.scene,left,480,480,size);f.restored();
+  const first=f.ao.snapshot(),firstTarget=f.renderer.calls.find(t=>t?.depthTexture);
+  assert.equal(f.shader.uniforms.residenceNearAO.value,1);assert.ok(captures[0].world.equals(left.matrixWorld));
+  assert.ok(captures[0].projection.equals(left.projectionMatrix));assert.equal(captures[0].auto,false);assert.equal(f.scene.matrixWorldAutoUpdate,true);
+  f.ao.captureXR(f.renderer,f.scene,right,480,480,size);f.restored();const second=f.ao.snapshot();
+  assert.notEqual(first.depth,second.depth);assert.notEqual(first.image,second.image);
+  assert.ok(captures[1].world.equals(right.matrixWorld));assert.ok(f.shader.uniforms.depthView.value.equals(right.matrixWorldInverse));
+  assert.deepEqual([left,right].map(e=>[e.matrixWorld.toArray(),e.projectionMatrix.toArray(),e.position.toArray()]),before);
+  assert.equal(f.material.onBeforeCompile,compile);assert.equal(f.material.customProgramCacheKey,cache);
+  f.ao.captureXR(f.renderer,f.scene,posedXREye(f.camera,.1),480,480,size);
+  assert.ok(f.disposed.has(firstTarget),'A third source replaces the least recent eye resources');
+  assert.equal(f.listenerCounts.get('webglcontextlost').size,3,'Desktop owner plus two eye capture lifecycles');
+  f.renderer.xr.isPresenting=false;assert.equal(f.ao.needsCapture(f.renderer,true),true,'Desktop cannot reuse the selected XR depth image');
+  f.ao.dispose();assert.equal(f.listenerCounts.get('webglcontextlost').size,0);assert.equal(f.material.onBeforeCompile,f.oldCompile);
+});
+test('synthetic XR depth failure clears activation and restores owned state without promising Three stack recovery',()=>{
+  const f=setup();enableXRCaptureFixture(f);f.ao.setActive(true);f.renderer.failAt=1;
+  assert.throws(()=>f.ao.captureXR(f.renderer,f.scene,posedXREye(f.camera,-.032),480,480,new THREE.Vector2(480,480)),/controlled pass failure/);
+  f.restored();assert.equal(f.shader.uniforms.residenceNearAO.value,0);assert.equal(f.scene.matrixWorldAutoUpdate,true);f.ao.dispose();
+});

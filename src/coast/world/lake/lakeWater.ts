@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import { bindCoastSky, type CoastAtmosphere } from '../coastAtmosphere';
 import { LAKE_HALL, LAKE_TERRAIN, LAKE_WATER_Y } from './lakeLayout';
@@ -90,6 +91,8 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
   ) => void;
   surface.onBeforeRender = () => {};
   const target = surface.getRenderTarget();
+  const desktopTexture = material.uniforms.tDiffuse.value, desktopMatrix = material.uniforms.textureMatrix.value;
+  const stereo = new PlanarReflectionPass(REFLECTION_SIZES.high.width, REFLECTION_SIZES.high.height, .001, { mipmaps: true });
   target.texture.generateMipmaps = true;
   target.texture.minFilter = THREE.LinearMipmapLinearFilter;
   const surfaceBounds = new THREE.Box3().setFromObject(surface);
@@ -111,7 +114,31 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
   let capturedNight = -1;
   let capturedMoonVisibility = 1;
 
+  // The existing desktop prepass retains its basin-only policy. XR captures run from the actual eye draw,
+  // after main scene matrices and shadows have been updated, and keep the same exclusion of the hall/interior.
+  surface.onBeforeRender = (renderer, _scene, camera) => {
+    if (!renderer.xr.isPresenting) return;
+    material.uniforms.uLiveReflection.value = 0;
+    if (quality !== 'high' || PlanarReflectionPass.active(renderer) || !(camera instanceof THREE.PerspectiveCamera)) return;
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProjection);
+    if (eye.y <= LAKE_WATER_Y + .04 || !frustum.intersectsBox(surfaceBounds)
+      || (eye.z > LAKE_HALL.frontZ && !frustum.intersectsBox(windowBounds))) return;
+    const excluded = scene.children.filter(object => object !== surface && !(object instanceof THREE.Light)
+      && object.name !== 'Rock basin and stone ring' && object.name !== 'Lake sky' && object.name !== 'Lake sky and clouds');
+    const shadows = renderer.shadowMap.enabled, needsUpdate = renderer.shadowMap.needsUpdate;
+    try {
+      renderer.shadowMap.enabled = false; renderer.shadowMap.needsUpdate = false;
+      const image = stereo.capture(renderer, scene, camera, surface, time.value,
+        { hidden: excluded, worldMatricesCurrent: true });
+      material.uniforms.uLiveReflection.value = Number(Boolean(image));
+      if (image) { material.uniforms.tDiffuse.value = image.texture; material.uniforms.textureMatrix.value = image.matrix; }
+    } finally { renderer.shadowMap.enabled = shadows; renderer.shadowMap.needsUpdate = needsUpdate; }
+  };
+
   function prepareRender(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
+    material.uniforms.tDiffuse.value = desktopTexture; material.uniforms.textureMatrix.value = desktopMatrix;
     if (renderer.xr.isPresenting || !surface.visible) {
       material.uniforms.uLiveReflection.value = 0;
       lastCapture = -Infinity;
@@ -205,6 +232,7 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
       lastCapture = -Infinity;
     },
     dispose(): void {
+      stereo.dispose();
       scene.remove(surface, bed);
       surface.dispose();
       surfaceGeometry.dispose();

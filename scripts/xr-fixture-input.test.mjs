@@ -26,7 +26,14 @@ function installFakeBrowser(t, options, serialized = false) {
     createImageData(width, height) { return { data: new Uint8ClampedArray(width * height * 4) }; }
     putImageData() {}
   }
-  class GL { drawElements() {} viewport() {} getUniformLocation() {} uniformMatrix4fv() {} }
+  class GL {
+    FRAMEBUFFER=1; DRAW_FRAMEBUFFER=2; READ_FRAMEBUFFER=3; COLOR_ATTACHMENT0=4; TEXTURE_2D=5; RENDERBUFFER=6; COLOR_BUFFER_BIT=0x4000; DEPTH_BUFFER_BIT=0x100;
+    canvas=new EventTarget(); lost=false;
+    drawElements() {} viewport() {} getUniformLocation() { return {}; } uniformMatrix4fv() {}
+    bindFramebuffer() {} framebufferTexture2D() {} framebufferTextureLayer() {} framebufferRenderbuffer() {} blitFramebuffer() {}
+    createTexture() { return {}; } bindTexture() {} texStorage2D() {} isContextLost() { return this.lost; }
+    getExtension() { return this.multisampleExtension ?? null; }
+  }
   class Canvas extends EventTarget {
     localName = 'canvas';
     namespaceURI = 'http://www.w3.org/1999/xhtml';
@@ -229,8 +236,6 @@ test('XR readback is opt-in and excludes private views before any rendering acce
 test('XR readback reads requested resolved eye targets after rendering and restores read state', async t => {
   for (const layerType of ['base', 'projection']) await t.test(layerType, async t => {
     const fixture = installFakeBrowser(t, { layerType });
-    fixture.eyePoses[0] = { x: -.032, y: 1.65, z: 0, yaw: 0, up: [0, 1, 0] };
-    fixture.eyePoses[320] = { x: .032, y: 1.65, z: 0, yaw: 0, up: [0, 1, 0] };
     const session = await navigator.xr.requestSession('immersive-vr', {});
     let reads = 0, viewport = [0, 0, 2, 2], resolved = false, textures = [];
     const captureFramebuffer = {}, originalReadFramebuffer = {};
@@ -253,6 +258,8 @@ test('XR readback reads requested resolved eye targets after rendering and resto
       const binding = new window.XRWebGLBinding(session, gl);
       binding.createProjectionLayer({ scaleFactor: 1, colorFormat: 12, depthFormat: 13 });
     } else new window.XRWebGLLayer(session, gl, {});
+    fixture.eyePoses[0] = { x: -.032, y: 1.65, z: 0, yaw: 0, up: [0, 1, 0] };
+    fixture.eyePoses[320] = { x: .032, y: 1.65, z: 0, yaw: 0, up: [0, 1, 0] };
     const canvas = document.createElement('canvas');
     const observation = { phase: 'draw', open: true, viewId: 'home', viewRevision: 1, worldRevision: 2,
       textureVersion: 3, uploadedVersion: 3, mainEyeDraws: [1, 0], panel: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1, 1] },
@@ -280,4 +287,79 @@ test('XR readback reads requested resolved eye targets after rendering and resto
     draw({ ...observation, viewId: 'watch.source' });
     await assert.rejects(stale, /view changed/); assert.equal(reads, 2);
   });
+});
+
+
+for (const layerType of ['base','projection']) test(`XR fixture attributes only current ${layerType} main framebuffers, retaining first MSAA eyes`,async t=>{
+  const f=installFakeBrowser(t,{layerType},true),session=await navigator.xr.requestSession('immersive-vr',{}),g=new WebGL2RenderingContext();
+  let binding,layerTexture;
+  if(layerType==='projection'){binding=new window.XRWebGLBinding(session,g);binding.createProjectionLayer({scaleFactor:1,colorFormat:1,depthFormat:1});layerTexture=binding.colorTexture;}
+  else new window.XRWebGLLayer(session,g,{});
+  const main=layerType==='base'?null:{},msaa={},offscreen={},location=g.getUniformLocation({},'viewMatrix'),projection=g.getUniformLocation({},'projectionMatrix');
+  if(main){g.bindFramebuffer(g.FRAMEBUFFER,main);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,layerTexture,0);}
+  const draw=(framebuffer,x,eyeX,y=1.65)=>{g.bindFramebuffer(g.DRAW_FRAMEBUFFER,framebuffer);g.viewport(x,0,320,480);
+    g.uniformMatrix4fv(location,false,new Matrix4().makeTranslation(-eyeX,-y,0).elements);g.drawElements();};
+  session.requestAnimationFrame(()=>{
+    if(main){g.bindFramebuffer(g.FRAMEBUFFER,msaa);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,{});}
+    const target=main?msaa:null;
+    draw(target,0,-.032);g.bindFramebuffer(g.READ_FRAMEBUFFER,offscreen);draw(target,320,.032);
+    draw(offscreen,0,99,-4);g.uniformMatrix4fv(projection,false,new Matrix4().elements);
+    if(main){g.bindFramebuffer(g.READ_FRAMEBUFFER,msaa);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,main);g.blitFramebuffer(0,0,640,480,0,0,640,480,g.COLOR_BUFFER_BIT,0);}
+  });window.flushFakeFrame();
+  assert.equal(f.xrDraws,2);assert.deepEqual(Object.keys(f.eyePoses),['0','320']);
+  assert.ok(Math.abs(f.eyePoses[0].x+.032)<1e-8&&Math.abs(f.eyePoses[320].x-.032)<1e-8);
+  assert.ok(Object.values(f.eyePoses).every(p=>p.y===1.65));
+  const before=JSON.stringify(f.eyePoses),count=f.xrDraws;
+  session.requestAnimationFrame(()=>{draw(offscreen,0,-500,-10);});window.flushFakeFrame();
+  assert.equal(JSON.stringify(f.eyePoses),before);assert.equal(f.xrDraws,count,'Offscreen reflection/AO uniforms and indexed draws are excluded');
+  if(main){
+    session.requestAnimationFrame(()=>{g.bindFramebuffer(g.FRAMEBUFFER,main);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,layerTexture,0);draw(main,0,-.04);
+      g.framebufferTexture2D(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,layerTexture,0);draw(main,320,.04);});window.flushFakeFrame();
+    assert.equal(f.xrDraws,count+2,'Reattaching the same color image retains the earlier eye');
+    const next=JSON.stringify(f.eyePoses),total=f.xrDraws;
+    session.requestAnimationFrame(()=>{g.bindFramebuffer(g.FRAMEBUFFER,msaa);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,{});draw(msaa,0,999);});window.flushFakeFrame();
+    assert.equal(f.xrDraws,total,'A changed MSAA attachment invalidates old resolve provenance');assert.equal(JSON.stringify(f.eyePoses),next);
+    binding.colorTexture={};binding.getViewSubImage({},session.makeFrame().getViewerPose().views[0]);assert.deepEqual(Object.keys(f.eyePoses),[]);
+    session.requestAnimationFrame(()=>draw(main,0,1000));window.flushFakeFrame();assert.deepEqual(Object.keys(f.eyePoses),[],'Old layer color images cannot become new eye poses');
+  }
+});
+test('XR fixture clears observation generations across context loss, layers, and stale session callbacks',async t=>{
+  const f=installFakeBrowser(t,'base',true),old=await navigator.xr.requestSession('immersive-vr',{}),g=new WebGL2RenderingContext();
+  new window.XRWebGLLayer(old,g,{});const location=g.getUniformLocation({},'viewMatrix');
+  const draw=()=>{g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,320,480);g.uniformMatrix4fv(location,false,new Matrix4().elements);g.drawElements();};
+  old.requestAnimationFrame(draw);window.flushFakeFrame();assert.equal(f.xrDraws,1);
+  g.lost=true;g.canvas.dispatchEvent(new Event('webglcontextlost'));g.lost=false;
+  old.requestAnimationFrame(draw);window.flushFakeFrame();assert.equal(f.xrDraws,1);assert.deepEqual(Object.keys(f.eyePoses),[]);
+  let stale=false;old.requestAnimationFrame(()=>{stale=true;draw();});await old.end();
+  const fresh=await navigator.xr.requestSession('immersive-vr',{});new window.XRWebGLLayer(fresh,g,{});
+  fresh.requestAnimationFrame(draw);window.flushFakeFrame();window.flushFakeFrame();assert.equal(stale,false);assert.equal(f.xrDraws,2);assert.equal(Object.keys(f.eyePoses).length,1);
+  await old.end();assert.equal(Object.keys(f.eyePoses).length,1,'A stale end cannot clear the current generation');
+});
+test('XR fixture recognizes direct multisampled layer texture attachments without synchronously querying GL state',async t=>{
+  const f=installFakeBrowser(t,{layerType:'projection'},true),session=await navigator.xr.requestSession('immersive-vr',{}),g=new WebGL2RenderingContext();
+  g.multisampleExtension={framebufferTexture2DMultisampleEXT(){}};const ext=g.getExtension('WEBGL_multisampled_render_to_texture');
+  const binding=new window.XRWebGLBinding(session,g);binding.createProjectionLayer({scaleFactor:1,colorFormat:1,depthFormat:1});
+  const target={},location=g.getUniformLocation({},'viewMatrix');
+  session.requestAnimationFrame(()=>{g.bindFramebuffer(g.FRAMEBUFFER,target);ext.framebufferTexture2DMultisampleEXT(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,binding.colorTexture,0,4);
+    for(const x of[0,320]){g.viewport(x,0,320,480);g.uniformMatrix4fv(location,false,new Matrix4().elements);g.drawElements();}});
+  window.flushFakeFrame();assert.equal(f.xrDraws,2);assert.deepEqual(Object.keys(f.eyePoses),['0','320']);
+});
+
+
+test('XR fixture can reuse one animation XRFrame object while delivering distinct main callbacks',async t=>{
+ const f=installFakeBrowser(t,{reuseAnimationFrame:true},true),session=await navigator.xr.requestSession('immersive-vr',{}),frames=[];
+ for(let i=0;i<2;i++){session.requestAnimationFrame((_time,frame)=>frames.push(frame));window.flushFakeFrame();}
+ assert.equal(frames[0],frames[1]);assert.equal(f.frames,2);
+ await f.mutate({head:{x:1},frames:0});assert.ok(Math.abs(frames[1].getViewerPose().transform.position.x-1)<1e-7);
+});
+
+
+test('outside XR callbacks desktop and stray counters retain all indexed draws, including default and offscreen targets',async t=>{
+ const f=installFakeBrowser(t,{layerType:'projection'},true),g=new WebGL2RenderingContext(),offscreen={};
+ g.bindFramebuffer(g.FRAMEBUFFER,null);g.drawElements();g.bindFramebuffer(g.FRAMEBUFFER,offscreen);g.drawElements();assert.equal(f.desktopDraws,2);
+ const session=await navigator.xr.requestSession('immersive-vr',{}),binding=new window.XRWebGLBinding(session,g);
+ binding.createProjectionLayer({scaleFactor:1,colorFormat:1,depthFormat:1});session.requestAnimationFrame(()=>{});window.flushFakeFrame();
+ g.bindFramebuffer(g.FRAMEBUFFER,null);g.drawElements();g.bindFramebuffer(g.FRAMEBUFFER,offscreen);g.drawElements();
+ assert.equal(f.strayDraws,2);assert.equal(f.desktopDraws,2);assert.equal(f.xrDraws,0);
+ await session.end();g.drawElements();assert.equal(f.desktopDraws,3);
 });
