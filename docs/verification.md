@@ -292,6 +292,8 @@ npm run check
 - `npm run validate:harness` は現行文書のリポジトリ内リンクと、記載された npm スクリプト名を確認します。
 - `npm run test:coast` は探索の移動・地形・音響と、海岸の休憩所4か所でベンチを通過する歩行を検証します。
 - `npm run test:monitor` はシグナリングの承認・期限・権限、共有と切断、画面取得の報告、映像面の配置、WebXRの模擬入力、音声ミキサーを検証します。
+- [XRのCPU fixture](../scripts/monitor-xr.test.mjs)は、installed Threeの実WebXRManagerでbase/projection layerの生成引数、倍率1の開始前指定、初期化中・表示中の倍率変更拒否、foveation即時反映と再入場、古いbindingと未対応layerのfallbackを確認します。frame callbackやGPU描画は実行しません。Threeの `getFoveation()` はlayerが未対応でも要求値を返すため、その値だけを実適用や周辺の精細さの証拠にしません。実表示・負荷と物理HMDの知覚は、それぞれの直接確認へ分けます。
+- `XR-QUALITY-22` は実アプリの品質操作から模擬XRのbase/projection layerを切り替え、倍率1、高品質0・軽量0.5のfoveation、session/layerと描画寸法の維持、再入場と実WebGL描画の継続を確認します。模擬layerの設定値を周辺画素品質や物理HMDへの適用の証明には使いません。
 - `npm run test:cinema` は客席数と通路、着地点、幕の光量・室内反射、音の経路と残響、PCM入力とスピーカーへの配線を検証します。
 - `npm run test:residence` は寝室3室・茶室・書斎への経路、室内家具の通過、窓・引戸・手すりの歩行判定、音源の距離・壁・戸による減衰を検証します。軽量・高品質の昼夜で街区と共有都市の描画形状を調べ、住戸の脇を通る幹線の舗装、外周の先での交差点への接続、車道や通りの先の見通しへの建物・基壇の張り出しを確認します。
 - `npm run test:atrium` は曲階段と回廊の支持面、上階への接続、境界、場所による環境音の反射と遮蔽を検証します。ソファ正面の施設では、実際に生成したガラスの表裏、奥壁、床裏、支持柱と空いた通路も検査します。

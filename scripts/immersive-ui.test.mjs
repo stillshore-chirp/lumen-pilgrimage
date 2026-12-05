@@ -381,7 +381,8 @@ test('actual CoastXR rig applies posture delta, retains physical tracking, reset
   const reference = new EventTarget();
   const session = new EventTarget(); Object.assign(session, { inputSources: [], visibilityState: 'visible' });
   const manager = new EventTarget();
-  Object.assign(manager, { enabled: false, setReferenceSpaceType() {}, getReferenceSpace: () => reference,
+  Object.assign(manager, { enabled: false, getSession: () => null, setFramebufferScaleFactor() {},
+    setReferenceSpaceType() {}, getReferenceSpace: () => reference,
     setSession: async () => {}, getCamera: () => ({ cameras: [] }) });
   session.end = async () => manager.dispatchEvent(new Event('sessionend'));
   const system = new EventTarget(); Object.assign(system, { isSessionSupported: async () => true, requestSession: async () => session });

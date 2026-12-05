@@ -89,7 +89,8 @@ test('session entry awaits lighting again after makeXRCompatible and ordinary re
   const f = lightingFixture(), lighting = new ImmersiveModelLighting(f.renderer, undefined, f.io), order = [];
   let first = true;
   const manager = new EventTarget();
-  Object.assign(manager, { setReferenceSpaceType() {}, async setSession() {
+  Object.assign(manager, { getSession: () => null, setFramebufferScaleFactor(value) { assert.equal(value, 1); },
+    setReferenceSpaceType() {}, async setSession() {
     order.push('setSession');
     if (first) { first = false; f.lose(); f.restore(); }
   } });
