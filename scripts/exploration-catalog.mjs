@@ -429,6 +429,14 @@ export async function collectRuntimeSnapshots(root = repositoryRoot) {
   });
 }
 
+/** Catalog identities use POSIX separators regardless of the host filesystem. */
+export function normalizeSourceInputPath(path) {
+  const normalized = path.replaceAll('\\', '/');
+  if (isAbsolute(normalized) || normalized.startsWith('..') || !normalized.startsWith('src/')
+    || normalized.split('/').includes('..')) fail('SOURCE_INPUT_OUTSIDE_REPOSITORY');
+  return normalized;
+}
+
 export async function createPublicCatalog(snapshots, { root = repositoryRoot, inputs = [], definitions } = {}) {
   const merged = mergeSnapshots(snapshots);
   const definitionClosure = definitions ? validateDefinitionClosure(snapshots, definitions) : undefined;
@@ -436,8 +444,7 @@ export async function createPublicCatalog(snapshots, { root = repositoryRoot, in
   const sourcePaths = new Set([...sourceDefinitions.map(source => source.path), scriptPath, 'package.json', 'package-lock.json',
     'src/coast/ui/ExplorationCommands.ts', 'src/coast/ui/ExplorationRegistry.ts']);
   for (const input of inputs) {
-    const path = relative(root, input);
-    if (isAbsolute(path) || path.startsWith('..') || !path.startsWith('src/')) fail('SOURCE_INPUT_OUTSIDE_REPOSITORY');
+    const path = normalizeSourceInputPath(relative(root, input));
     sourcePaths.add(path);
   }
   const sourceInputs = await Promise.all([...sourcePaths].sort().map(async path => ({ path, sha256: sha256(await readFile(resolve(root, path))) })));

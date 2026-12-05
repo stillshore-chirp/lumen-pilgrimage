@@ -289,7 +289,7 @@ def check_or_write(asset_root, output, write):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
     expected = {item['path'] for item in sources['files']} | set(outputs) | {'source-manifest.json'}
-    actual = {str(p.relative_to(output)) for p in output.rglob('*') if p.is_file()}
+    actual = {p.relative_to(output).as_posix() for p in output.rglob('*') if p.is_file()}
     if actual != expected:
         raise PreparationError('MISSING_OR_ORPHAN_DISTRIBUTION_FILE')
     for relative, data in outputs.items():

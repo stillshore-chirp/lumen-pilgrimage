@@ -68,7 +68,7 @@
     },
     {
       "path": "scripts/exploration-catalog.mjs",
-      "sha256": "b51a3433917cd89f9c1a29319decaf6a4e11f7cb7914ba82d2bc7cf6779a5772"
+      "sha256": "cecbc4ac26c80c7f7a739478e1adf9c4346f304aff7332859d90aa9be8b37145"
     },
     {
       "path": "src/coast/CoastApp.ts",

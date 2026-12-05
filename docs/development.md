@@ -31,6 +31,8 @@ Vite が表示した URL を Chrome で開きます。入り江から始まり�
 | WebRTC | [`monitorSession.ts`](../src/monitor/monitorSession.ts) が画面・音声を端末間で直接送ります。ペアリングは Vite の[シグナリング middleware](../server/virtual-monitor-signaling.mjs)を使い、STUN/TURN を設定していないため、別端末同士は直接到達できる必要があります。詳しくは[仮想モニター技術仕様](monitor.md)を参照してください。 |
 | WebXR | [`ImmersiveSession.ts`](../src/xr/ImmersiveSession.ts) が `immersive-vr` を検査し、`local-floor` を必須、手の追跡を任意として開始します。操縦とヘッドセット追跡は [`CoastXR.ts`](../src/coast/CoastXR.ts) が接続します。入力試験は模擬で、実機確認は[検証ガイド](verification.md#別端末とvr)に分けてあります。 |
 
+素材準備とXRコントローラー資産の検証では、Windowsは `python`、それ以外のOSは `python3` を使います。別の実行ファイルを使う場合は、検証を起動するシェルで `PYTHON` に実行ファイル名またはパスを設定します。生成台帳のリポジトリ相対パスは、OSにかかわらず `/` で記録します。
+
 主な入口は [`package.json`](../package.json) の `dev`、`build`、`check:affected`、全検査の`check`、`validate:harness`、領域別テストです。GitHub Actions の [CI ワークフロー](../.github/workflows/ci.yml)は `main` への push または pull request で Node.js 22 を用意し、`npm ci` と `npm run check:affected -- --ci` を実行します。CIの比較元と[選択理由・結果](verification.md#変更影響によるゲート選択)を残し、非対象の検査を実行しません。細かなブラウザー試験と実機確認の条件は[検証と配布ビルド](verification.md)に集約しています。
 
 ## どこを編集するか
