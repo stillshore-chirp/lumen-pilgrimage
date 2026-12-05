@@ -1,6 +1,6 @@
 export function installSimulatedXR(options = 'base') {
   const { layerType = 'base', supported = true, profile = 'meta-quest-touch-plus', eyeWidth = 320, eyeHeight = 480,
-    sources = [{ side: 'left' }, { side: 'right' }], observeUI = true } = typeof options === 'string'
+    reuseAnimationFrame = false, sources = [{ side: 'left' }, { side: 'right' }], observeUI = true } = typeof options === 'string'
     ? { layerType: options } : options;
   if (!Number.isSafeInteger(eyeWidth) || !Number.isSafeInteger(eyeHeight) || eyeWidth <= 0 || eyeHeight <= 0) {
     throw new TypeError('Synthetic eye dimensions must be positive integers');
@@ -26,6 +26,51 @@ export function installSimulatedXR(options = 'base') {
   }
   let xrContext;
   let xrColorTexture;
+  let observationSession;
+  let observationLayerValid = false;
+  let resolvedDrawTargets = new WeakMap();
+  let frameObservations = new Map();
+  const observedContexts = new WeakSet();
+  const contextStates = new WeakMap();
+  function contextState(context) {
+    let state = contextStates.get(context);
+    if (!state) contextStates.set(context, state = { draw: null, read: null, viewX: 0, colors: new WeakMap() });
+    return state;
+  }
+  function resetLayerObservation() {
+    observationLayerValid = false; xrColorTexture = undefined;
+    resolvedDrawTargets = new WeakMap(); frameObservations.clear(); fixture.eyePoses = {};
+  }
+  function bindObservationContext(session, context) {
+    resetLayerObservation(); observationSession = session; xrContext = context;
+    if (context.canvas && !observedContexts.has(context)) {
+      observedContexts.add(context);
+      context.canvas.addEventListener('webglcontextlost', () => {
+        contextStates.delete(context);
+        if (xrContext === context) resetLayerObservation();
+      });
+    }
+  }
+  function isXRDrawTarget(context, framebuffer) {
+    if (!observationLayerValid || context !== xrContext || context.isContextLost?.()) return false;
+    if (layerType !== 'projection') return framebuffer === null;
+    return Boolean(framebuffer && xrColorTexture && (resolvedDrawTargets.get(framebuffer) === xrColorTexture
+      || contextState(context).colors.get(framebuffer) === xrColorTexture));
+  }
+  function pendingObservation(context) {
+    if (context !== xrContext || !observationLayerValid || context.isContextLost?.()) return undefined;
+    const framebuffer = contextState(context).draw;
+    let value = frameObservations.get(framebuffer);
+    if (!value) frameObservations.set(framebuffer, value = { context, draws: 0, poses: {} });
+    return value;
+  }
+  function commitFrameObservations() {
+    // Resolve provenance is available at frame end, including the first MSAA layer frame.
+    for (const [framebuffer, value] of frameObservations) if (isXRDrawTarget(value.context, framebuffer)) {
+      fixture.xrDraws += value.draws; Object.assign(fixture.eyePoses, value.poses);
+    }
+    frameObservations.clear();
+  }
   let stereoCapture;
   const safeCaptureViews = new Set(['home', 'preferences.display', 'preferences.controls',
     'preferences.xr', 'environment.overview', 'environment.sound', 'environment.lighting', 'equipment.rooms', 'equipment.devices',
@@ -143,20 +188,70 @@ export function installSimulatedXR(options = 'base') {
   const cancelRaf = window.cancelAnimationFrame.bind(window);
   let presenting = false;
   let inXRFrame = false;
-  let viewX = 0;
 
   const gl = WebGL2RenderingContext.prototype;
   const drawElements = gl.drawElements;
   gl.drawElements = function (...args) {
-    if (inXRFrame) ++fixture.xrDraws;
+    if (inXRFrame) { const value = pendingObservation(this); if (value) value.draws++; }
+    // Outside the XR callback, retain the original scheduling guard: every indexed draw counts.
     else if (presenting) ++fixture.strayDraws;
     else ++fixture.desktopDraws;
     return drawElements.apply(this, args);
   };
+  const bindFramebuffer = gl.bindFramebuffer;
+  gl.bindFramebuffer = function (target, framebuffer) {
+    const state = contextState(this);
+    if (target === this.FRAMEBUFFER || target === this.DRAW_FRAMEBUFFER) state.draw = framebuffer;
+    if (target === this.FRAMEBUFFER || target === this.READ_FRAMEBUFFER) state.read = framebuffer;
+    return bindFramebuffer.call(this, target, framebuffer);
+  };
+  for (const method of ['framebufferTexture2D', 'framebufferTextureLayer', 'framebufferRenderbuffer']) {
+    const original = gl[method];
+    if (typeof original !== 'function') continue;
+    gl[method] = function (target, attachment, ...args) {
+      const state = contextState(this), framebuffer = target === this.READ_FRAMEBUFFER ? state.read : state.draw;
+      if (framebuffer && attachment === this.COLOR_ATTACHMENT0) {
+        const object = method === 'framebufferTextureLayer' ? args[0] : args[1];
+        if (state.colors.get(framebuffer) !== object) {
+          state.colors.set(framebuffer, object); resolvedDrawTargets.delete(framebuffer); frameObservations.delete(framebuffer);
+        }
+      }
+      return original.call(this, target, attachment, ...args);
+    };
+  }
+  if (typeof gl.blitFramebuffer === 'function') {
+    const blitFramebuffer = gl.blitFramebuffer;
+    gl.blitFramebuffer = function (...args) {
+      const state = contextState(this);
+      if (inXRFrame && this === xrContext && observationLayerValid && layerType === 'projection'
+        && (args[8] & this.COLOR_BUFFER_BIT) !== 0 && state.read && state.draw && xrColorTexture && state.colors.get(state.draw) === xrColorTexture) {
+        resolvedDrawTargets.set(state.read, xrColorTexture);
+      }
+      return blitFramebuffer.apply(this, args);
+    };
+  }
+  if (typeof gl.getExtension === 'function') {
+    const getExtension = gl.getExtension, observedExtensions = new WeakSet();
+    gl.getExtension = function (name) {
+      const extension = getExtension.call(this, name);
+      if (name === 'WEBGL_multisampled_render_to_texture' && extension && !observedExtensions.has(extension)) {
+        observedExtensions.add(extension);
+        const context = this, attach = extension.framebufferTexture2DMultisampleEXT;
+        extension.framebufferTexture2DMultisampleEXT = function (target, attachment, textureTarget, texture, ...rest) {
+          const state = contextState(context), framebuffer = target === context.READ_FRAMEBUFFER ? state.read : state.draw;
+          if (framebuffer && attachment === context.COLOR_ATTACHMENT0 && state.colors.get(framebuffer) !== texture) {
+            state.colors.set(framebuffer, texture); resolvedDrawTargets.delete(framebuffer); frameObservations.delete(framebuffer);
+          }
+          return attach.call(this, target, attachment, textureTarget, texture, ...rest);
+        };
+      }
+      return extension;
+    };
+  }
   gl.makeXRCompatible = async () => {};
   const viewport = gl.viewport;
   gl.viewport = function (x, ...rest) {
-    viewX = x;
+    contextState(this).viewX = x;
     return viewport.call(this, x, ...rest);
   };
   const locateUniform = gl.getUniformLocation;
@@ -169,7 +264,8 @@ export function installSimulatedXR(options = 'base') {
   };
   gl.uniformMatrix4fv = function (location, transpose, matrix, ...rest) {
     if (observeUI && inXRFrame && viewMatrices.has(location) && matrix.length === 16) {
-      fixture.eyePoses[viewX] = {
+      const pending = pendingObservation(this);
+      if (pending) pending.poses[contextState(this).viewX] = {
         x: -(matrix[0] * matrix[12] + matrix[1] * matrix[13] + matrix[2] * matrix[14]),
         y: -(matrix[4] * matrix[12] + matrix[5] * matrix[13] + matrix[6] * matrix[14]),
         z: -(matrix[8] * matrix[12] + matrix[9] * matrix[13] + matrix[10] * matrix[14]),
@@ -197,8 +293,8 @@ export function installSimulatedXR(options = 'base') {
   const eyeViewport = ({ eye }) => ({ x: eye === 'left' ? 0 : eyeWidth, y: 0, width: eyeWidth, height: eyeHeight });
   const Binding = layerType === 'projection' ? class {
     constructor(_session, context) {
-      this.context = context;
-      xrContext = context;
+      this.context = context; this.session = _session;
+      bindObservationContext(_session, context);
     }
     createProjectionLayer({ scaleFactor, colorFormat, depthFormat }) {
       const context = this.context;
@@ -210,12 +306,15 @@ export function installSimulatedXR(options = 'base') {
         return result;
       };
       this.colorTexture = texture(colorFormat);
-      xrColorTexture = this.colorTexture;
+      xrColorTexture = this.colorTexture; observationLayerValid = true;
       this.depthStencilTexture = texture(depthFormat);
       fixture.scaleFactor = scaleFactor;
       return { textureWidth: framebufferWidth, textureHeight: framebufferHeight, ignoreDepthValues: true, fixedFoveation: 1 };
     }
     getViewSubImage(_layer, view) {
+      if (xrColorTexture !== this.colorTexture) {
+        resetLayerObservation(); xrColorTexture = this.colorTexture; observationLayerValid = true;
+      }
       return { colorTexture: this.colorTexture, depthStencilTexture: this.depthStencilTexture, viewport: eyeViewport(view) };
     }
   } : undefined;
@@ -226,7 +325,7 @@ export function installSimulatedXR(options = 'base') {
     framebufferHeight = framebufferHeight;
     fixedFoveation = 1;
     constructor(_session, _context, options) {
-      xrContext = _context;
+      bindObservationContext(_session, _context); observationLayerValid = true;
       fixture.scaleFactor = options.framebufferScaleFactor;
     }
     getViewport(view) { return eyeViewport(view); }
@@ -309,6 +408,8 @@ export function installSimulatedXR(options = 'base') {
   }
 
   class Session extends EventTarget {
+    ended = false;
+    animationFrame;
     inputSources = sources.map(controller);
     visibilityState = 'visible';
     async requestReferenceSpace() {
@@ -334,21 +435,30 @@ export function installSimulatedXR(options = 'base') {
     }
     requestAnimationFrame(callback) {
       return raf(time => {
+        if (this.ended || fixture.session !== this) return;
+        frameObservations.clear();
         presenting = inXRFrame = true;
         try {
-          callback(time, this.makeFrame());
+          const frame = reuseAnimationFrame ? (this.animationFrame ??= this.makeFrame()) : this.makeFrame();
+          callback(time, frame);
+          commitFrameObservations();
           ++fixture.frames;
           captureFrameEnd();
         } finally {
-          inXRFrame = false;
+          inXRFrame = false; frameObservations.clear();
         }
       });
     }
     cancelAnimationFrame(id) { cancelRaf(id); }
     async end() {
-      if (stereoCapture) { stereoCapture.reject(new Error('XR session ended before capture')); stereoCapture = undefined; }
+      if (this.ended) return;
+      this.ended = true;
+      if (observationSession === this) {
+        resetLayerObservation();
+        if (stereoCapture) { stereoCapture.reject(new Error('XR session ended before capture')); stereoCapture = undefined; }
+      }
       ++fixture.ends;
-      presenting = false;
+      if (fixture.session === this) presenting = false;
       this.dispatchEvent(new Event('end'));
     }
   }
