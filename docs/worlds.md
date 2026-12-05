@@ -41,7 +41,7 @@
 
 UI倍率キーは `lumen-pilgrimage:ui-scale` です。100・125・150・200%から選び、DOMの文字・余白・操作欄を拡大します。物理4K、CSS viewport、DPR、ブラウザーzoomと区別し、XRのCanvas寸法や文字の角度には適用しません。[利用者向け表示設定](exploration.md#視野角と描画)
 
-VRの手の役割と出現演出は、[ImmersivePreferences](../src/xr/ImmersivePreferences.ts) が `lumen-pilgrimage:xr-interaction` のversion 1で保存します。`menuHand` は `left` / `right`、`menuMotion` は `system` / `reduced` のみを受け付け、既定は左手とシステム設定です。保存形式を検証できない場合は既定値、保存できない場合はページ内設定を使います。設定はワールドやセッションから独立して維持し、頭・手の追跡値や一時的な入力代替を保存しません。[VRの操作設計](interaction-design.md#vrへの投影)
+VRの手の役割、出現演出、移動時のビネットは、[ImmersivePreferences](../src/xr/ImmersivePreferences.ts) が `lumen-pilgrimage:xr-interaction` のversion 1で保存します。`menuHand` は `left` / `right`、`menuMotion` は `system` / `reduced` のみを受け付け、既定は左手とシステム設定です。`vignette` は真偽値で、欠落・不正値ではオフにし、既存の左右・演出設定を保持します。保存形式を検証できない場合は既定値、保存できない場合はページ内設定を使います。設定はワールドやセッションから独立して維持し、頭・手の追跡値や一時的な入力代替を保存しません。[VRの操作設計](interaction-design.md#vrへの投影)
 
 音の設定キーは `lumen-pilgrimage:sound` です。全体音量、環境音と歩行音のオン・オフ、種類別の音量を保存します。未指定のオン・オフは初回の操作まで保留し、音量は既定の100%を使います。保存値は読み込み時に項目ごとに検証します。BFCacheから復帰したページでも、保存値を読み直して表示と音響に反映します。ストレージを利用できないときは現在のページ内で設定できます。時間帯はURL、住戸の選択や設備の操作状態は現在のUI・ワールドinstanceで管理します。部屋・種類の選択はCloseとlocal設備の開閉をまたいで保ち、ワールドを作り直す際は新しいinstanceになります。 [視野角の実装](../src/coast/CoastApp.ts) · [音の設定の実装](../src/coast/explorationSound.ts) · [探索ガイド](exploration.md)
 
@@ -85,6 +85,14 @@ XRの高品質は実眼ごとのworld/projection行列から平面反射を描�
 [住戸の近接陰影](../src/coast/world/residence/residenceScreenOcclusion.ts)は室内の高さ条件を保ち、各眼のviewportからdepth/法線targetと縮小した陰影画像を作る。眼のworld行列をコピーしたcapture cameraを使い、元のXR cameraをnested renderで更新しない。陰影image、depth、view、projection、inverse projectionを同じ眼の組でmaterialへ渡す。最大2眼のcapture資源を所有し、通常画面へ戻るとdesktopのdepthを再取得する。窓・鏡のcaptureでは室内だけを映し、都市のportal visibilityを変更するscene hookを一時停止してから元へ戻す。
 
 反射とAOの一時状態は生成側が戻す。viewportは公開値、Threeのcurrent値、実GL値を区別し、targetのcube face/mip、scissor/test、depth write mask、XR、shadow更新、visibilityとscene hooksを所有範囲で復元する。失敗時も清掃して再throwし、Three内部状態を含む全rendererの回復は保証しない。実装の接続は[アーキテクチャ](architecture.md#実眼反射の描画と所有)、GPU上の照合と限界は[検証](verification.md#実眼反射と近接陰影の直接検証)を参照する。
+
+### VRの移動時のビネット
+
+「表示・操作」→「VR」の「移動時のビネット」は初期状態でオフです。有効なXRセッションで人工並進が実際に成立した間だけ、頭の正面を中心に周辺を黒く減光します。[CoastXR](../src/coast/CoastXR.ts) が `CoastControls.updateXR` の前後で確定したcameraの変位を測り、有限な正のフレーム時間で0.05m/sを超え、変位も1µmを超えた場合を移動とします。歩行・遊泳・潜水・跳躍・落下・飛行の並進が対象で、物理的な頭の移動・回転、壁で止められた入力、30°の離散旋回だけでは発動しません。初回の追跡位置合わせや到着の再配置を移動へ数えません。
+
+[ImmersiveVignette](../src/xr/ImmersiveVignette.ts) は頭の正面から半角28°以内を透明、48°以上を最大減光域とし、その間を滑らかにつなぎます。強度は移動中1、停止中0へ指数追従し、時定数は開始0.12秒・復帰0.20秒です。この時間は完了までの固定時間ではありません。復帰強度が0.001未満になると描画を止めます。無効化、メニュー、追跡・visibility喪失、参照空間のreset、セッションやワールドの切替では減光を即時解除します。
+
+これらは製品の描画上の設計値であり、安全性や酔いの軽減効果を保証する閾値ではありません。頭部追跡と実眼の投影行列を維持し、各眼の逆投影から得た視線と頭の正面との角度で減光します。画面中央のUV円や通常画面のFOVを代用せず、反射・陰影のcaptureや入力の遮蔽物へ含めません。接続は[アーキテクチャ](architecture.md#vrの周辺減光の所有)、確認条件と実機の限界は[検証ガイド](verification.md#vrの移動時のビネット)を参照します。
 
 ## 共通座標・ナビゲーション契約
 

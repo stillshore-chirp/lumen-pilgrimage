@@ -6,6 +6,7 @@ export type XRMenuMotion = 'system' | 'reduced';
 export interface XRInteractionPreferences {
   readonly menuHand: XRMenuHand;
   readonly menuMotion: XRMenuMotion;
+  readonly vignette: boolean;
 }
 
 export interface XRInteractionRuntime {
@@ -24,6 +25,7 @@ export interface XRInteractionSettingsPort {
   readInteractionRuntime(): XRInteractionRuntime;
   setMenuHand(hand: XRMenuHand): void;
   setMenuMotion(motion: XRMenuMotion): void;
+  setVignette(enabled: boolean): void;
   readonly sceneInputReady: boolean;
 }
 
@@ -35,7 +37,7 @@ export interface ImmersivePreferencesOptions {
 }
 
 export const IMMERSIVE_PREFERENCES_STORAGE_KEY = 'lumen-pilgrimage:xr-interaction';
-const DEFAULT_PREFERENCES: XRInteractionPreferences = Object.freeze({ menuHand: 'left', menuMotion: 'system' });
+const DEFAULT_PREFERENCES: XRInteractionPreferences = Object.freeze({ menuHand: 'left', menuMotion: 'system', vignette: false });
 
 function browserStorage(): PreferenceStorage | undefined {
   try { return globalThis.localStorage; } catch { return undefined; }
@@ -55,7 +57,7 @@ function readStored(storage: PreferenceStorage | undefined): XRInteractionPrefer
     const saved = value as Record<string, unknown>;
     if (saved.version !== 1 || (saved.menuHand !== 'left' && saved.menuHand !== 'right')
       || (saved.menuMotion !== 'system' && saved.menuMotion !== 'reduced')) return DEFAULT_PREFERENCES;
-    return Object.freeze({ menuHand: saved.menuHand, menuMotion: saved.menuMotion });
+    return Object.freeze({ menuHand: saved.menuHand, menuMotion: saved.menuMotion, vignette: saved.vignette === true });
   } catch { return DEFAULT_PREFERENCES; }
 }
 
@@ -93,6 +95,11 @@ export class ImmersivePreferences {
     this.update({ ...this.current, menuMotion: motion });
   }
 
+  setVignette(enabled: boolean): void {
+    if (typeof enabled !== 'boolean') return;
+    this.update({ ...this.current, vignette: enabled });
+  }
+
   /** Changes only; the consumer reads the initial state explicitly. */
   observe(listener: () => void): () => void {
     if (this.disposed) return () => {};
@@ -109,12 +116,13 @@ export class ImmersivePreferences {
   }
 
   private update(next: XRInteractionPreferences): void {
-    if (this.disposed || (next.menuHand === this.current.menuHand && next.menuMotion === this.current.menuMotion)) return;
+    if (this.disposed || (next.menuHand === this.current.menuHand && next.menuMotion === this.current.menuMotion
+      && next.vignette === this.current.vignette)) return;
     this.current = Object.freeze(next);
     this.lastReducedMotion = this.reducedMotion;
     try {
       this.storage?.setItem(IMMERSIVE_PREFERENCES_STORAGE_KEY, JSON.stringify({
-        version: 1, menuHand: next.menuHand, menuMotion: next.menuMotion,
+        version: 1, menuHand: next.menuHand, menuMotion: next.menuMotion, vignette: next.vignette,
       }));
     } catch { /* The setting remains active for this page. */ }
     for (const observer of this.observers) observer();

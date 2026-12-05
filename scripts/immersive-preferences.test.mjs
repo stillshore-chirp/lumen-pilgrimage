@@ -17,7 +17,7 @@ function motionFixture(matches = false) {
   };
 }
 
-test('preferences default safely and restore only the versioned, validated two-setting contract', () => {
+test('preferences default safely and restore only the versioned, validated setting contract', () => {
   const invalid = [null, '', '{', 'null', '[]', '1', '{}',
     JSON.stringify({ version: 2, menuHand: 'right', menuMotion: 'reduced' }),
     JSON.stringify({ version: 1, menuHand: 'other', menuMotion: 'system' }),
@@ -25,12 +25,12 @@ test('preferences default safely and restore only the versioned, validated two-s
     JSON.stringify({ version: 1, menuHand: 'right' })];
   for (const raw of invalid) {
     const storage = storageFixture(raw), prefs = new ImmersivePreferences({ storage, mediaQuery: null });
-    assert.deepEqual(prefs.read(), { menuHand: 'left', menuMotion: 'system' });
+    assert.deepEqual(prefs.read(), { menuHand: 'left', menuMotion: 'system', vignette: false });
     assert.equal(prefs.reducedMotion, false); assert.deepEqual(storage.writes, []); prefs.dispose();
   }
   const storage = storageFixture(JSON.stringify({ version: 1, menuHand: 'right', menuMotion: 'reduced', pose: 'discarded' }));
   const prefs = new ImmersivePreferences({ storage, mediaQuery: null });
-  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced' });
+  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced', vignette: false });
   assert.equal(Object.isFrozen(prefs.read()), true); assert.equal(prefs.reducedMotion, true);
   assert.deepEqual(storage.writes, []); prefs.dispose();
 });
@@ -42,12 +42,12 @@ test('accepted settings are synchronous, immutable and saved without runtime or 
   assert.deepEqual(notifications, [], 'The consumer owns its initial read');
   prefs.setMenuHand('right');
   assert.equal(prefs.read().menuHand, 'right'); assert.equal(notifications.length, 1);
-  assert.deepEqual(original, { menuHand: 'left', menuMotion: 'system' });
+  assert.deepEqual(original, { menuHand: 'left', menuMotion: 'system', vignette: false });
   prefs.setMenuMotion('reduced');
-  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced' });
+  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced', vignette: false });
   assert.equal(notifications[1], prefs.read());
   assert.deepEqual(storage.writes, [
-    { version: 1, menuHand: 'right', menuMotion: 'system' }, { version: 1, menuHand: 'right', menuMotion: 'reduced' },
+    { version: 1, menuHand: 'right', menuMotion: 'system', vignette: false }, { version: 1, menuHand: 'right', menuMotion: 'reduced', vignette: false },
   ]);
   assert.throws(() => { prefs.read().menuHand = 'left'; }, TypeError); prefs.dispose();
 });
@@ -56,7 +56,7 @@ test('unchanged and invalid requests do not persist or publish a fictitious chan
   const storage = storageFixture(), prefs = new ImmersivePreferences({ storage, mediaQuery: null });
   let notifications = 0; prefs.observe(() => ++notifications);
   const original = prefs.read();
-  prefs.setMenuHand('left'); prefs.setMenuMotion('system'); prefs.setMenuHand('unknown'); prefs.setMenuMotion('unknown');
+  prefs.setMenuHand('left'); prefs.setMenuMotion('system'); prefs.setMenuHand('unknown'); prefs.setMenuMotion('unknown'); prefs.setVignette(false); prefs.setVignette('true');
   assert.equal(prefs.read(), original); assert.equal(notifications, 0); assert.deepEqual(storage.writes, []); prefs.dispose();
 });
 
@@ -64,11 +64,11 @@ test('storage denial keeps defaults and later settings usable for the page', () 
   const prefs = new ImmersivePreferences({ mediaQuery: null, storage: {
     getItem() { throw new Error('storage unavailable'); }, setItem() { throw new Error('storage unavailable'); },
   } });
-  assert.deepEqual(prefs.read(), { menuHand: 'left', menuMotion: 'system' });
+  assert.deepEqual(prefs.read(), { menuHand: 'left', menuMotion: 'system', vignette: false });
   let notifications = 0; prefs.observe(() => ++notifications);
-  prefs.setMenuHand('right'); prefs.setMenuMotion('reduced');
-  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced' });
-  assert.equal(prefs.reducedMotion, true); assert.equal(notifications, 2); prefs.dispose();
+  prefs.setMenuHand('right'); prefs.setMenuMotion('reduced'); prefs.setVignette(true);
+  assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced', vignette: true });
+  assert.equal(prefs.reducedMotion, true); assert.equal(notifications, 3); prefs.dispose();
 });
 
 test('system motion follows live changes, while explicit reduction keeps its effective behavior', () => {
@@ -93,7 +93,7 @@ test('unsubscribe and disposal retire media observation and prevent late setting
   unsubscribe(); unsubscribe(); prefs.setMenuHand('right');
   assert.equal(first, 0); assert.equal(second, 1); assert.equal(mediaQuery.listeners.size, 1);
   const state = prefs.read(), writes = storage.writes.length;
-  prefs.dispose(); prefs.dispose(); mediaQuery.change(true); prefs.setMenuHand('left'); prefs.setMenuMotion('reduced');
+  prefs.dispose(); prefs.dispose(); mediaQuery.change(true); prefs.setMenuHand('left'); prefs.setMenuMotion('reduced'); prefs.setVignette(true);
   prefs.observe(() => assert.fail('A retired preference owner cannot publish'))();
   assert.equal(prefs.read(), state); assert.equal(prefs.reducedMotion, false);
   assert.equal(second, 1); assert.equal(storage.writes.length, writes);
@@ -115,4 +115,29 @@ test('platform access failure is optional and browser motion observation is owne
   } });
   const prefs = new ImmersivePreferences(); assert.equal(prefs.reducedMotion, true);
   assert.equal(mediaQuery.listeners.size, 1); prefs.dispose(); assert.equal(mediaQuery.listeners.size, 0);
+});
+
+
+test('vignette restores only booleans and preserves valid legacy roles when absent or invalid', () => {
+  for (const vignette of [undefined, null, 'true', 1, {}, false, true]) {
+    const storage = storageFixture(JSON.stringify({ version: 1, menuHand: 'right', menuMotion: 'reduced', vignette }));
+    const prefs = new ImmersivePreferences({ storage, mediaQuery: null });
+    assert.deepEqual(prefs.read(), { menuHand: 'right', menuMotion: 'reduced', vignette: vignette === true });
+    assert.deepEqual(storage.writes, []); prefs.dispose();
+  }
+});
+
+test('vignette switches synchronously, publishes changes only and round-trips the minimal saved contract', () => {
+  const storage = storageFixture(JSON.stringify({ version: 1, menuHand: 'right', menuMotion: 'system', unrelated: 'discard' }));
+  const prefs = new ImmersivePreferences({ storage, mediaQuery: null });
+  const snapshots = []; prefs.observe(() => snapshots.push(prefs.read()));
+  prefs.setVignette(true); prefs.setVignette(true); prefs.setVignette(1);
+  assert.deepEqual(snapshots, [{ menuHand: 'right', menuMotion: 'system', vignette: true }]);
+  assert.deepEqual(storage.writes, [{ version: 1, menuHand: 'right', menuMotion: 'system', vignette: true }]);
+  const restored = new ImmersivePreferences({ storage, mediaQuery: null });
+  assert.equal(restored.read().vignette, true); restored.dispose();
+  prefs.setVignette(false);
+  assert.equal(snapshots.length, 2); assert.equal(snapshots[1].vignette, false);
+  assert.equal(prefs.read().menuHand, 'right'); assert.equal(prefs.reducedMotion, false);
+  prefs.dispose();
 });

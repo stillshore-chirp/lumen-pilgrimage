@@ -46,7 +46,7 @@ function makePanel(name: string, width: number, height: number, meters: number) 
   const mesh = new Mesh(new PlaneGeometry(meters, meters * height / width), new MeshBasicMaterial({
     map: texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
   }));
-  mesh.name = name; mesh.renderOrder = 9000; mesh.visible = false;
+  mesh.name = name; mesh.renderOrder = 9001; mesh.visible = false;
   return { mesh, context, texture, canvas, dispose() {
     mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); texture.dispose();
   } };

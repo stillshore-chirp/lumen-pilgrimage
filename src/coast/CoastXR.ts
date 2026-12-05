@@ -1,5 +1,6 @@
 import { Euler, Group, Matrix4, PerspectiveCamera, Ray, Vector3, type Scene, type WebGLRenderer, type WebXRManager } from 'three';
 import { ImmersiveControls } from '../xr/ImmersiveControls';
+import { ImmersiveVignette } from '../xr/ImmersiveVignette';
 import { ImmersiveMenu, type ImmersiveMenuItem } from '../xr/ImmersiveMenu';
 import { ImmersiveSession } from '../xr/ImmersiveSession';
 import { ImmersivePointers } from '../xr/ImmersivePointers';
@@ -49,6 +50,11 @@ export class CoastXR {
   private readonly bodyOrigin = new Vector3();
   private readonly input = new ImmersiveControls();
   private readonly preferences = new ImmersivePreferences();
+  private lastInteractionPreferences = this.preferences.read();
+  private lastReducedMotion = this.preferences.reducedMotion;
+  private readonly vignette = new ImmersiveVignette();
+  private readonly movementStart = new Vector3();
+  private movementSampleReady = false;
   private readonly menuAnchor = new ImmersiveMenuAnchor();
   private readonly gripWorld = new Matrix4();
   private readonly xr: WebXRManager;
@@ -78,7 +84,7 @@ export class CoastXR {
   constructor(private readonly renderer: WebGLRenderer) {
     const xr = this.xr = renderer.xr;
     this.rig.name = 'vr-exploration-rig';
-    this.rig.add(this.camera);
+    this.rig.add(this.camera, this.vignette.object);
     this.models = new ImmersiveControllerModels(this.rig, renderer);
     renderer.domElement.addEventListener('lumen-xr-model-probe-request', this.onModelProbeRequest);
     // One shared UI-proxy environment is prepared outside the XR frame loop.
@@ -102,6 +108,7 @@ export class CoastXR {
   readInteractionPreferences() { return this.preferences.read(); }
   setMenuHand(hand: XRMenuHand): void { this.preferences.setMenuHand(hand); }
   setMenuMotion(mode: XRMenuMotion): void { this.preferences.setMenuMotion(mode); }
+  setVignette(enabled: boolean): void { this.preferences.setVignette(enabled); }
   readInteractionRuntime(): XRInteractionRuntime {
     let availability: UIAvailability = { enabled: true };
     if (!this.active) availability = { enabled: false, reason: { code: 'xr.session-not-presenting', message: 'VRを開始すると、接続した入力に合わせた操作方法を確認できます。' } };
@@ -133,6 +140,7 @@ export class CoastXR {
   }
 
   relocate(): void {
+    this.resetVignette();
     this.worldGrab.release();
     this.anchorPending = true;
     this.resetPose = undefined;
@@ -174,6 +182,7 @@ export class CoastXR {
     if (!availability.enabled) return { changed: false, reason: availability.reason };
     const result = this.binding!.controls.requestPosture(next, this.postureView);
     if (!('reason' in result) && result.changed) {
+      this.resetVignette();
       this.syncRig(this.binding!); this.updateViewer();
       this.worldGrab.release(); this.binding!.onMenuOpen(); this.input.pauseMovement();
       this.input.rearm(); this.menu?.cancelPresses();
@@ -240,17 +249,26 @@ export class CoastXR {
   }
 
   closeMenu(): void {
+    this.resetVignette();
     this.menu?.close();
     this.binding?.ui?.close();
     this.scenePresses.clear();
     this.menuAnchor.end(); this.input.rearm();
   }
   private beginMenuPresentation(): void {
+    this.resetVignette();
     this.input.rearm(); this.scenePresses.clear(); this.pointers.clear();
     this.menuAnchor.begin(this.pose, performance.now());
   }
   private onPreferencesChanged(): void {
-    this.input.setMenuHand(this.preferences.read().menuHand); this.input.rearm();
+    const preferences = this.preferences.read(), reducedMotion = this.preferences.reducedMotion;
+    const inputChanged = preferences.menuHand !== this.lastInteractionPreferences.menuHand
+      || preferences.menuMotion !== this.lastInteractionPreferences.menuMotion || reducedMotion !== this.lastReducedMotion;
+    this.lastInteractionPreferences = preferences; this.lastReducedMotion = reducedMotion;
+    if (!preferences.vignette) this.vignette.reset();
+    // A visual comfort toggle does not change input roles or invalidate held objects.
+    if (!inputChanged) return;
+    this.input.setMenuHand(preferences.menuHand); this.input.rearm();
     this.worldGrab.release(); this.scenePresses.clear(); this.pointers.clear(); this.menu?.cancelPresses();
     this.binding?.onMenuOpen();
     if (this.menuOpen) this.menuAnchor.begin(this.pose, performance.now());
@@ -272,10 +290,11 @@ export class CoastXR {
 
   update(frame: XRFrame | undefined, dt: number): PerspectiveCamera {
     const binding = this.binding!;
-    if (!this.active) return binding.camera;
+    if (!this.active) { this.resetVignette(); return binding.camera; }
     this.frameId++;
     const reference = this.xr.getReferenceSpace();
     if (reference !== this.reference) {
+      this.resetVignette();
       if (this.reference && this.previouslyTracked) this.onReferenceReset();
       this.menu?.cancelPresses(); this.scenePresses.clear(); this.pointers.clear(); this.input.reset(); this.poseEpoch++;
       this.worldGrab.release();
@@ -304,6 +323,7 @@ export class CoastXR {
       this.lastInputEpoch = this.input.epoch; this.menu?.cancelPresses(); this.scenePresses.clear(); this.pointers.clear();
       this.worldGrab.release(); binding.onMenuOpen();
     }
+    let moving = false;
     if (binding.blocking()) this.input.pauseMovement();
     else if (input.menu) {
       if (this.menuOpen) this.closeMenu();
@@ -315,7 +335,14 @@ export class CoastXR {
       this.rotation.setFromQuaternion(this.pose.quaternion, 'YXZ');
       this.navigationView.yaw = this.rotation.y;
       this.headOffset.subVectors(this.pose.position, binding.camera.position);
+      // Measure only artificial body movement; tracked head motion and snap turns are excluded.
+      this.movementStart.copy(binding.camera.position);
       binding.controls.updateXR(dt, input, this.navigationView);
+      const displacement = this.movementStart.distanceTo(binding.camera.position);
+      const validDelta = Number.isFinite(dt) && dt > 0;
+      moving = this.movementSampleReady && validDelta && displacement > 0.000001 && displacement / dt > 0.05;
+      // The first valid update may settle the body onto its initial support surface.
+      if (validDelta) this.movementSampleReady = true;
     }
 
     this.syncRig(binding); this.updateViewer();
@@ -359,6 +386,9 @@ export class CoastXR {
         || (showLauncher && performance.now() < this.hintsUntil ? '操作メニューから移動と入力の方法を確認できます。' : '');
       this.menu?.showHint(this.pose, hint, showLauncher);
     }
+    // UI callbacks above can open a menu after controls have already moved this frame.
+    if (!this.sceneInputReady || binding.blocking()) this.resetVignette();
+    else this.vignette.update(dt, this.preferences.read().vignette, moving, this.pose);
     return this.pose;
   }
 
@@ -370,6 +400,7 @@ export class CoastXR {
     this.menu?.dispose();
     this.pointers.dispose();
     this.models.dispose();
+    this.vignette.dispose();
     this.rig.removeFromParent();
   }
 
@@ -467,6 +498,7 @@ export class CoastXR {
   };
 
   private readonly onSourcesChange = ({ removed }: XRInputSourcesChangeEvent): void => {
+    this.resetVignette();
     this.worldGrab.removeSources(removed);
     this.models.removeSources(removed);
     for (const source of removed) { this.input.removeSource(source); this.menu?.removeSource(source); this.scenePresses.delete(source); }
@@ -478,6 +510,7 @@ export class CoastXR {
   };
 
   private readonly onReferenceReset = (): void => {
+    this.resetVignette();
     // Recenter the next tracked pose at the same virtual location and heading.
     if (this.previouslyTracked) {
       this.rotation.setFromQuaternion(this.pose.quaternion, 'YXZ');
@@ -491,7 +524,13 @@ export class CoastXR {
     this.input.reset(); this.models.hide(); this.poseEpoch++; this.closeMenu();
   };
 
+  private resetVignette(): void {
+    this.vignette.reset();
+    this.movementSampleReady = false;
+  }
+
   private clearInput(): void {
+    this.resetVignette();
     this.worldGrab.release();
     this.menu?.cancelPresses(); this.scenePresses.clear(); this.pointers.clear();
     if (this.tracked) { this.poseEpoch++; this.input.reset(); this.closeMenu(); this.binding?.onMenuOpen(); }

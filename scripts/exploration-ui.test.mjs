@@ -508,7 +508,7 @@ function sceneFocusFixture(t) {
   const app = Object.assign(Object.create(CoastApp.prototype), { uiHost: host, monitor: undefined, seatTransition: undefined, loadingTravel: false });
   const xr = Object.assign(Object.create(CoastXR.prototype), { worldGrab: { bind() {}, release() {} },
     input: new ImmersiveControls(), menuAnchor: new ImmersiveMenuAnchor(), models: { hide() {} },
-    rig: new Group(), camera: new PerspectiveCamera(), menu: undefined,
+    rig: new Group(), camera: new PerspectiveCamera(), menu: undefined, vignette: { reset() {} },
     active: null, scenePresses: new Set(), poseEpoch: 0 });
   return { window, document, body, canvas, entry, input, camera, controls, host, app, xr, dialog, editBar,
     bind: () => xr.bind({ scene: new Scene(), camera, controls, ui: host }),
@@ -734,7 +734,7 @@ function interactionSettingsFixture(t) {
   t.after(() => preferences.dispose());
   let runtime = { menuHand: 'left', pointHand: 'right', inputMode: 'configured-controller',
     effectivePointHand: 'right', anchor: 'hand', rearming: false, guide: '左手でメニューと移動。\n右手で選択と旋回。', availability: { enabled: true } };
-  let runtimeReads = 0, handSets = 0, motionSets = 0;
+  let runtimeReads = 0, handSets = 0, motionSets = 0, vignetteSets = 0;
   const port = {
     readInteractionPreferences: () => preferences.read(),
     readInteractionRuntime() { ++runtimeReads; return runtime; },
@@ -744,9 +744,10 @@ function interactionSettingsFixture(t) {
         availability: { enabled: false, reason: { code: 'xr.input-rearming', message: 'ボタンを離し、スティックを中央に戻してください。' } } };
     },
     setMenuMotion(motion) { ++motionSets; preferences.setMenuMotion(motion); },
+    setVignette(enabled) { ++vignetteSets; preferences.setVignette(enabled); },
   };
   return { port, preferences, get runtime() { return runtime; }, set runtime(value) { runtime = value; },
-    get runtimeReads() { return runtimeReads; }, get handSets() { return handSets; }, get motionSets() { return motionSets; } };
+    get runtimeReads() { return runtimeReads; }, get handSets() { return handSets; }, get motionSets() { return motionSets; }, get vignetteSets() { return vignetteSets; } };
 }
 
 test('cinema screen light uses the same live range and reset before media preparation in desktop and XR task views', t => {
@@ -853,7 +854,7 @@ test('the actual VR settings keep first-four priority, synchronous choices and f
   host.openHome(); host.push({ kind: 'preferences', page: 'xr' });
   const model = host.readView(), hand = host.controls.get('xr.menu.hand').native;
   assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['メニュー', '表示・操作', 'VR']);
-  assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry',
+  assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry', 'xr.comfort.vignette',
     'nav.preferences.display', 'nav.preferences.controls', 'nav.preferences.xr']);
   assert.equal(model.canGoBack, true); assert.equal(hand.value, 'left'); hand.focus();
   const invoke = (id, value, fields = {}) => {
@@ -866,6 +867,18 @@ test('the actual VR settings keep first-four priority, synchronous choices and f
   assert.equal(host.readView().id, model.id); assert.equal(host.revision, model.revision);
   assert.equal(document.activeElement, hand); assert.equal(hand.value, 'right'); assert.equal(hand.disabled, false);
   assert.equal(host.dialog.open, true); assert.equal(host.controls.get('xr.menu.motion').native.disabled, false);
+  const vignette = views.registry.get('xr.comfort.vignette'), vignetteNative = host.controls.get(vignette.id).native;
+  assert.equal(vignette.read().value, false); assert.equal(vignetteNative.getAttribute('aria-pressed'), 'false');
+  const runtimeBeforeVignette = settings.runtime;
+  assert.equal(invoke(vignette.id).kind, 'invoked');
+  assert.equal(vignette.read().value, true); assert.equal(vignetteNative.getAttribute('aria-pressed'), 'true');
+  const projected = projectImmersiveView(host.readView(), 1).targets.find(target => target.id === vignette.id);
+  assert.equal(projected.selected, true); assert.equal(projected.action.kind, 'command');
+  assert.equal(projected.action.commandId, vignette.id); assert.equal(projected.action.value, false);
+  assert.equal(invoke(projected.action.commandId, projected.action.value, { source: 'xr', gesture: 'xr-select' }).kind, 'invoked');
+  assert.equal(vignette.read().value, false); assert.equal(vignetteNative.getAttribute('aria-pressed'), 'false');
+  assert.equal(settings.vignetteSets, 2); assert.equal(settings.runtime, runtimeBeforeVignette);
+  assert.equal(host.readView().id, model.id); assert.equal(host.revision, model.revision);
   const guide = views.registry.get('xr.input.guide').read();
   assert.equal(guide.busy, true); assert.equal(guide.availability, settings.runtime.availability);
   assert.equal(guide.availability.reason.code, 'xr.input-rearming');
@@ -1366,4 +1379,28 @@ test('cold preparation completion keeps its prior visible row extent without rep
   busy = false; host.refresh(); assert.equal(next.style.minBlockSize, undefined);
   next.isConnected = true; busy = true; host.refresh(); next.getClientRects = () => [];
   busy = false; host.refresh(); assert.equal(next.style.minBlockSize, undefined, 'An XR-hidden DOM row does not reserve a physical extent');
+});
+
+
+test('the XR preference observer changes visual comfort without retiring input roles or held objects', t => {
+  const preferences = new ImmersivePreferences({ storage: null, mediaQuery: null });
+  let inputChanges = 0, releases = 0, cancellations = 0, vignetteResets = 0;
+  const xr = Object.assign(Object.create(CoastXR.prototype), {
+    preferences, lastInteractionPreferences: preferences.read(), lastReducedMotion: preferences.reducedMotion,
+    input: { setMenuHand() { ++inputChanges; }, rearm() { ++inputChanges; } },
+    vignette: { reset() { ++vignetteResets; } }, worldGrab: { release() { ++releases; } },
+    scenePresses: new Set(['held']), pointers: { clear() { ++cancellations; } },
+    binding: { onMenuOpen() { ++cancellations; } }, menu: undefined,
+  });
+  const stop = preferences.observe(() => xr.onPreferencesChanged());
+  t.after(() => { stop(); preferences.dispose(); });
+  xr.setVignette(true); xr.setVignette(false);
+  assert.equal(vignetteResets, 1, 'Disabling clears the overlay synchronously');
+  assert.equal(inputChanges, 0); assert.equal(releases, 0); assert.equal(cancellations, 0);
+  assert.equal(xr.scenePresses.size, 1, 'A visual setting cannot discard a scene press');
+  xr.setMenuHand('right');
+  assert.equal(inputChanges, 2); assert.equal(releases, 1); assert.equal(cancellations, 2);
+  assert.equal(xr.scenePresses.size, 0, 'An actual role change still retires the previous input');
+  xr.setMenuMotion('reduced');
+  assert.equal(inputChanges, 4); assert.equal(releases, 2); assert.equal(cancellations, 4);
 });
