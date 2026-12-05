@@ -130,7 +130,7 @@ export async function loadResidenceScene(): Promise<ExplorationScene> {
           invokeNearby = localSwitch.invoke;
           return localSwitch.label;
         }
-        invokeNearby = appliance ? () => ({ openSection: appliance.sectionId }) : undefined;
+        invokeNearby = appliance?.invoke;
         return appliance?.label ?? null;
       },
       invoke() { return invokeNearby?.(); },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { applianceTime, createApplianceCycle } from './residenceApplianceCycle';
 import type { UIAvailability, UICatalogEntry } from '../../ui/ExplorationCommands';
-import type { ResidenceControl, ResidenceControlSection } from '../../ResidenceControlTypes';
+import { residenceControlAvailability, type ResidenceControl, type ResidenceControlSection } from '../../ResidenceControlTypes';
 import type { FurnitureModel } from './residenceFurnitureModel';
 import type { ResidenceMaterials } from './residenceMaterials';
 import { RESIDENCE_ROOMS, type ResidenceRect } from './residencePlan';
@@ -11,6 +11,8 @@ export type ApplianceMount = readonly [east: number, north: number, heading?: nu
 type ApplianceAnchor = readonly [x: number, y: number, z: number];
 type ApplianceControl = ResidenceControl;
 type ApplianceSection = ResidenceControlSection;
+type LocalWaterControl = Extract<ResidenceControl, { kind: 'toggle' }>;
+type NearbyAppliance = { distance: number; label: string; sectionId: string; invoke(): void | { openSection: string } };
 export type ResidenceApplianceAudioSource = {
   id: string;
   position: Point;
@@ -39,7 +41,8 @@ export class ResidenceAppliances {
   readonly group = new THREE.Group();
   private readonly panels: ApplianceSection[] = [];
   private readonly sources: ResidenceApplianceAudioSource[] = [];
-  private readonly nearbyFixtures: { section: ApplianceSection; position: Point; rooms: readonly ResidenceRect[] }[] = [];
+  private readonly nearbyFixtures: { section: ApplianceSection; position: Point; rooms: readonly ResidenceRect[];
+    waterControl?: LocalWaterControl }[] = [];
   private readonly updates: ((dt: number) => void)[] = [];
   private readonly resources = new Set<{ dispose(): void }>();
   private readonly water = this.own(new THREE.MeshStandardMaterial({
@@ -61,26 +64,33 @@ export class ResidenceAppliances {
   get audioSources(): readonly ResidenceApplianceAudioSource[] { return this.sources; }
 
   describeInteractions(): readonly UICatalogEntry[] {
-    return this.nearbyFixtures.map(({ section }) => {
+    return this.nearbyFixtures.map(({ section, waterControl }) => {
       const id = `open-device.${section.id}`;
       return { id: `residence.local.${id}`, kind: 'scene-input', surface: 'scene-input', invokes: true,
         featureBindings: [{ featureId: `residence.local.${id}` }], adapter: 'ResidenceAppliances',
         source: 'src/coast/world/residence/residenceAppliances.ts#ResidenceAppliances',
-        routes: [{ kind: 'device', sectionId: section.id, entry: 'local' }],
-        sceneInteraction: { targetId: id, trigger: 'interact', effect: { kind: 'opens-section', sectionId: section.id },
+        routes: waterControl ? [] : [{ kind: 'device', sectionId: section.id, entry: 'local' }],
+        sceneInteraction: { targetId: id, trigger: 'interact', effect: waterControl ? { kind: 'direct' }
+          : { kind: 'opens-section', sectionId: section.id },
           reach: { metric: 'horizontal-point', maxDistance: interactionReach, roomIds: [section.location.roomId], conditions: ['inside-room'] },
           selection: { scope: 'source-group', policy: 'nearest' } } };
     });
   }
 
-  nearby(position: Point): { distance: number; label: string; sectionId: string } | null {
-    let nearest = null;
+  nearby(position: Point): NearbyAppliance | null {
+    let nearest: NearbyAppliance | null = null;
     for (const fixture of this.nearbyFixtures) {
       const distance = Math.hypot(position.x - fixture.position.x, position.z - fixture.position.z);
       if (distance > interactionReach || (nearest && distance >= nearest.distance)) continue;
       if (!fixture.rooms.some(([west, south, east, north]) => position.x >= west && position.x <= east
         && -position.z >= south && -position.z <= north)) continue;
-      nearest = { distance, label: `${fixture.section.title}を操作`, sectionId: fixture.section.id };
+      const { section, waterControl } = fixture;
+      nearest = { distance, sectionId: section.id,
+        label: waterControl ? `${section.title}の水を${waterControl.get() ? '止める' : '出す'}` : `${section.title}を操作`,
+        invoke: waterControl ? () => {
+          if (residenceControlAvailability(waterControl).enabled) waterControl.set(!waterControl.get());
+        } : () => ({ openSection: section.id }),
+      };
     }
     return nearest;
   }
@@ -392,8 +402,12 @@ export class ResidenceAppliances {
       location: { roomId: fixture.room, markers: [[position.x, -position.z, position.x, -position.z] as const] } };
     this.panels.push(section);
     const room = RESIDENCE_ROOMS.find(room => room.id === fixture.room)!;
+    // Only a single water-flow switch has an unambiguous local action.
+    // Appliances with modes, timers or multiple actions retain their detail entry.
+    const control = controls.length === 1 ? controls[0] : undefined;
+    const waterControl = control?.kind === 'toggle' && control.id === 'flow' ? control : undefined;
     this.nearbyFixtures.push({ section, position: frame.localToWorld(new THREE.Vector3(...fixture.approach)),
-      rooms: room.rectangles });
+      rooms: room.rectangles, waterControl });
     this.sources.push({ ...sound, id: fixture.id, position: frame.localToWorld(new THREE.Vector3(...at)) });
   }
 
