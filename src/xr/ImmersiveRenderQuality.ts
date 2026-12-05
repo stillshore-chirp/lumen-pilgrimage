@@ -2,7 +2,9 @@ import type { WebXRManager } from 'three';
 
 // Use runtime-recommended XR dimensions for both qualities. Desktop DPR is separate.
 export const IMMERSIVE_FRAMEBUFFER_SCALE = 1;
-const foveation = { light: .50, high: 0 } as const;
+// Request the runtime's minimum supported foveation for either quality.
+// A runtime may ignore this request; world detail budgets remain separate.
+const foveation = { light: 0, high: 0 } as const;
 
 export function applyImmersiveRenderQuality(xr: WebXRManager, quality: keyof typeof foveation): void {
   xr.setFoveation(foveation[quality]);

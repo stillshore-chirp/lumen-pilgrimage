@@ -398,7 +398,7 @@ test('runtime-recommended XR dimensions and live foveation use the actual Three 
       const scales = f.order.filter(item => item.startsWith('scale:')).length;
       assert.equal(prepareImmersiveFramebuffer(f.manager), false, 'Active resize requests do not call the deferred-only Three setter');
       applyImmersiveRenderQuality(f.manager, 'light');
-      if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, .5);
+      if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, 0);
       applyImmersiveRenderQuality(f.manager, 'high');
       if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, 0);
       assert.equal(f.manager.getBaseLayer(), layer); assert.equal(f.sessions.length, 1); assert.deepEqual(f.renderer.size, dimensions);
@@ -409,7 +409,7 @@ test('runtime-recommended XR dimensions and live foveation use the actual Three 
       await f.owner.toggle();
       assert.equal(f.sessions.length, 2); assert.equal(f.layers.length, 2);
       assert.equal(f.layers[1].init[options.projection ? 'scaleFactor' : 'framebufferScaleFactor'], 1);
-      if (options.fixedFoveation !== false) assert.equal(f.manager.getBaseLayer().fixedFoveation, .5);
+      if (options.fixedFoveation !== false) assert.equal(f.manager.getBaseLayer().fixedFoveation, 0);
       else assert.equal('fixedFoveation' in f.manager.getBaseLayer(), false);
       assert.notEqual(f.manager.getBaseLayer(), layer);
       await f.owner.stop();
