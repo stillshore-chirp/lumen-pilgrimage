@@ -1,4 +1,5 @@
 import type { WebXRManager } from 'three';
+import { prepareImmersiveFramebuffer } from './ImmersiveRenderQuality';
 
 export interface ImmersiveStatus {
   readonly state: 'checking' | 'available' | 'unavailable' | 'starting' | 'presenting' | 'error';
@@ -70,6 +71,7 @@ export class ImmersiveSession {
     ++this.check;
     this.publish('starting', 'VRを開始しています。');
     try {
+      if (!prepareImmersiveFramebuffer(this.xr)) throw new Error('XR_FRAMEBUFFER_ALREADY_ACTIVE');
       // requestSession must run during the button's transient user activation.
       const session = await this.system.requestSession('immersive-vr', {
         requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'],
