@@ -11,7 +11,7 @@ const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
-  coast: ['coast-controls', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
+  coast: ['coast-controls', 'planar-reflection', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
     'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
@@ -70,6 +70,7 @@ const sharedSources = new Set([
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
   'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));
+sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
 const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
@@ -90,6 +91,9 @@ const drawingInputs = new Set([
 // Declare exact inputs; unknown capture tools still require classification.
 const browserEvidenceInputs = new Map([
   ['scripts/atrium-cafe-views.mjs', 'atrium-browser'],
+  ['scripts/vr-reflection-probe.mjs', 'coast-browser'],
+  ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser']],
+  ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'lake-browser', 'atrium-browser', 'residence-browser']],
   ['scripts/measure-exploration-ui.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/worker.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/observer.mjs', 'coast-browser'],
@@ -489,7 +493,10 @@ export async function planAffected(options = {}) {
       select(item.id, `Runtime or browser-test dependency: ${path}`); classified = true;
     }
     if (browserEvidenceInputs.has(path)) {
-      classified = true; select(browserEvidenceInputs.get(path), `Browser scene evidence tooling: ${path}`);
+      classified = true;
+      for (const consumer of [browserEvidenceInputs.get(path)].flat()) {
+        select(consumer, `Browser scene evidence tooling: ${path}`);
+      }
     }
     if (drawingInputs.has(path)) {
       classified = true; select('harness', `Offline drawing generator or revision input: ${path}`);
