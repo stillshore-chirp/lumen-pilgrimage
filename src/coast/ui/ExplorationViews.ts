@@ -91,7 +91,7 @@ export interface ExplorationViewContext {
   reloadMonitor(): void;
   immersive(): boolean;
   readonly xrInteraction: Pick<XRInteractionSettingsPort,
-    'readInteractionPreferences' | 'readInteractionRuntime' | 'setMenuHand' | 'setMenuMotion'>;
+    'readInteractionPreferences' | 'readInteractionRuntime' | 'setMenuHand' | 'setMenuMotion' | 'setVignette'>;
   xrState(): { readonly label: string; readonly availability: UIAvailability; readonly status: string; readonly busy: boolean };
   toggleXR(): Promise<void>;
   status(): string;
@@ -176,7 +176,7 @@ export class ExplorationViews {
       const navigation = select(preferencePages.map(page => `nav.preferences.${page}`));
       if (route.page === 'xr') {
         title = 'VR'; breadcrumb.push(title);
-        controls = [...select(['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry']), ...navigation];
+        controls = [...select(['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry', 'xr.comfort.vignette']), ...navigation];
       } else controls = [...navigation, ...select(route.page === 'display' ? ['settings.quality', 'settings.fov', 'settings.fov.reset', 'settings.uiScale']
         : ['exploration.flight', 'exploration.posture', 'help.exploration'])];
     } else if (route.kind === 'watch' || route.kind === 'browser-preparation') {
@@ -425,6 +425,10 @@ export class ExplorationViews {
       if (value !== 'system' && value !== 'reduced') return;
       c.xrInteraction.setMenuMotion(value); this.host.refresh();
     }, [xrRoute], () => available, () => ({ status: '演出を省いても、手元への追従と選択の反応は保ちます。' }), []);
+    this.register({ id: 'xr.comfort.vignette', activation: 'none', semantics: { kind: 'toggle' },
+      read: () => ({ label: '移動時のビネット', value: c.xrInteraction.readInteractionPreferences().vignette,
+        status: 'オンにすると、VRでの移動中に視野の周辺を暗くし、中央を残します。初期設定はオフです。', availability: available }),
+      invoke: () => { c.xrInteraction.setVignette(!c.xrInteraction.readInteractionPreferences().vignette); this.host.refresh(); } }, [xrRoute], []);
     this.register({ id: 'xr.input.guide', activation: 'none', semantics: { kind: 'output' }, read: () => {
       const runtime = c.xrInteraction.readInteractionRuntime();
       return { label: 'いまの操作方法', value: runtime.guide, availability: runtime.availability, busy: runtime.rearming };

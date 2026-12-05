@@ -121,6 +121,12 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 
 captureの生成側がtarget、context listener、再帰guardと一時状態を所有する。finallyで所有するviewport・scissor・depth mask・XR・shadow・visibility・scene hooksを戻し、描画失敗は再throwして当該描画ライフサイクルを終了する。Three内部のrender stackまで復旧して次frameへ継続できるとは保証しない。資源の世代、通常画面への復帰、実GPUのbindingと復元対照は[検証ガイド](verification.md#実眼反射と近接陰影の直接検証)で扱う。
 
+### VRの周辺減光の所有
+
+[CoastXR](../src/coast/CoastXR.ts) は人工並進の判定と減光の寿命を持ち、[ImmersivePreferences](../src/xr/ImmersivePreferences.ts) の `vignette` を読みます。通常画面とXRは共通コマンド `xr.comfort.vignette` を使い、設定の変更で画面側に副本を作りません。[ImmersiveVignette](../src/xr/ImmersiveVignette.ts) はsceneに置くfullscreen triangle、強度の指数追従、眼別uniformとGPU資源を所有し、再配置・追跡喪失・メニュー・セッション終了ではCoastXRからresetし、破棄時にgeometryとmaterialを解放します。発動条件と設計値は[ワールド仕様](worlds.md#vrの移動時のビネット)を正本とします。
+
+各眼の `projectionMatrixInverse` でpixelの視線を復元し、頭の正面をその眼のview座標へ変換して比較します。非対称投影や傾いた眼でも、ランタイムの投影行列を置換せず同じ頭方向の角度を使います。物体はrenderOrder 9000、depth test/writeなし、raycastなしです。既存の反射・陰影captureはpresentation meshを非表示にして除外します。加えて実眼・XR描画先・有効なXR・override materialなしを描画時に検査し、不一致ならdraw rangeを0にして頂点・三角形を送らず画素を変えません。このguardだけで描画APIの呼出し数が0になるとは扱いません。設定オフ・reset時は非表示かつdraw range 0で呼出しを止め、中央透明のshaderを入力対象やシーンの遮蔽物として扱いません。
+
 ## 都心の70階住戸
 
 窓のある居間・個室は室内の壁スイッチでカーテンを動かす。部屋の内側から近づいたときに操作でき、バルコニー引戸の近くでは距離で操作対象を選ぶ。布のひだに沿った長さを保ちながらレール方向の幅を変え、動いている間は窓の反射と影の更新を要求する。 [カーテン](../src/coast/world/residence/residenceCurtains.ts)

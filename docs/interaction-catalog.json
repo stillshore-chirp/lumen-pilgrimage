@@ -15,38 +15,38 @@
       {
         "worldId": "atrium",
         "registration": "runtime",
-        "operations": 112,
-        "registeredCommands": 99
+        "operations": 113,
+        "registeredCommands": 100
       },
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 122,
-        "registeredCommands": 109
+        "operations": 123,
+        "registeredCommands": 110
       },
       {
         "worldId": "coast",
         "registration": "runtime",
-        "operations": 113,
-        "registeredCommands": 100
+        "operations": 114,
+        "registeredCommands": 101
       },
       {
         "worldId": "lake",
         "registration": "runtime",
-        "operations": 124,
-        "registeredCommands": 110
+        "operations": 125,
+        "registeredCommands": 111
       },
       {
         "worldId": "overlook",
         "registration": "runtime",
-        "operations": 113,
-        "registeredCommands": 100
+        "operations": 114,
+        "registeredCommands": 101
       },
       {
         "worldId": "residence",
         "registration": "runtime",
-        "operations": 347,
-        "registeredCommands": 274
+        "operations": 348,
+        "registeredCommands": 275
       },
       {
         "worldId": "sender",
@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "3ae7f9397d84e663f8de3823d0f6f4870f70c14f33038d1de4b3a0260540e0da"
+      "sha256": "810a762831a175e84065b90e8afc575313db58e400b30301cbfe8d567462188b"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "dab9c01ae230b917f7f18f50b51807014c2018964da660c4564857b0609fd908"
+      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "dab9c01ae230b917f7f18f50b51807014c2018964da660c4564857b0609fd908"
+      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -19729,6 +19729,84 @@
             {
               "kind": "watch",
               "page": "session"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xr.comfort.vignette",
+      "kind": "toggle",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
             }
           ]
         }
