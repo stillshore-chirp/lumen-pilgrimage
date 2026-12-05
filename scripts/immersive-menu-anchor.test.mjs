@@ -51,6 +51,16 @@ test('hover uses meters per second; press freezes the displayed transform and la
   f.anchor.consumeCancellation(); f.grip.elements[12] += .061; f.step(242);
   assert.equal(f.anchor.frozen, false); assert.equal(f.anchor.consumeCancellation(), true);
 });
+
+test('100mm movement is within 5mm at exactly 200ms across frame rates and dropped frames', () => {
+  for (const times of [72, 90, 120].map(rate => [...Array.from({ length: Math.floor(.2 * rate) }, (_, i) => (i + 1) * 1000 / rate), 200])
+    .concat([[16, 100, 200]])) {
+    const f = setup(); f.step(0); const initial = new Vector3().setFromMatrixPosition(f.anchor.matrix);
+    f.grip.elements[12] += .1;
+    for (const now of times) f.step(now);
+    assert.ok(new Vector3().setFromMatrixPosition(f.anchor.matrix).distanceTo(initial.add(new Vector3(.1, 0, 0))) <= .005);
+  }
+});
 test('displayed rectangle clearance relocates immediately when hand and head move together', () => {
   const f = setup(); f.grip.makeTranslation(0, 1.35, -.48); f.step(0); f.step(120);
   // Remain in the valid outer band while the panel settles at 0.50m.

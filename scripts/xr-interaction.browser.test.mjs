@@ -404,17 +404,23 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
     const before = structuredClone(f.ui), base = structuredClone(source.gripSpace.transform.position), dx = sign * .1;
     const start = performance.now(), rows = [];
     await f.mutate({ side, gripSpace: { position: { ...base, x: base.x + dx } }, frames: 1 });
-    while (performance.now() - start <= 220) {
-      rows.push({ elapsed: performance.now() - start, panel: f.ui.panel.matrix.slice(), visible: f.ui.handheld.panelVisible });
+    while (true) {
+      const elapsed = performance.now() - start;
+      rows.push({ elapsed, panel: f.ui.panel.matrix.slice(), visible: f.ui.handheld.panelVisible });
+      if (elapsed >= 200) break;
       await f.mutate({ frames: 1 });
     }
     return { before, dx, base, rows };
   }, { side: menuHand(page), sign: menuHand(page) === 'left' ? 1 : -1 });
   await saveEvidence(`anchor-step-${menuHand(page)}`, step);
-  const last = step.rows.filter(row => row.elapsed <= 200).at(-1); assert.ok(last && last.visible);
+  const last = step.rows.find(row => row.elapsed >= 200); assert.ok(last && last.visible && last.elapsed <= 250);
   const expected = matrix(step.before.panel.matrix), delta = new Vector3(step.dx, 0, 0).transformDirection(matrix(step.before.handheld.rigMatrix)).multiplyScalar(Math.abs(step.dx));
   const centre = new Vector3().setFromMatrixPosition(expected).add(delta); expected.setPosition(centre);
-  assert.ok(poseDifference(matrix(last.panel), expected).meters <= .005, 'The actual last update before200ms settles within5mm');
+  for (const row of step.rows.filter(row => row.elapsed < 200)) {
+    assert.ok(poseDifference(matrix(row.panel), expected).meters <= .1 * Math.exp(-row.elapsed / .060) + .0005,
+      'Earlier rendered frames follow the elapsed-time convergence envelope');
+  }
+  assert.ok(poseDifference(matrix(last.panel), expected).meters <= .005, 'The first rendered sample after200ms is within5mm; exact200ms is checked with controlled unit timestamps');
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
   const before = (await target(page, 'settings.sound.footsteps')).selected;
@@ -436,7 +442,9 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
   await readyForSelection(page);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
+  await mutate(page, { frames: 2 }); await readyForSelection(page);
   await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  assert.equal((await handState(page)).feedback, 'pressed', 'Relocation starts from an actual captured press');
   const bounds = [];
   for (const [name, position] of [['near', { x: 0, y: 1.55, z: -.1 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
     ['side', { x: 1, y: 1.35, z: -.4 }], ['behind', { x: 0, y: 1.35, z: .4 }], ['far', { x: 0, y: 1.35, z: -1.5 }]]) {
@@ -484,7 +492,9 @@ roleTest('XR-HANDS-20 menu opens and selects from unrestricted initial hand posi
   await openXRHome(page); await view(page, 'environment', 'sound');
   const before = await state(page), selected = (await target(page, 'settings.sound.footsteps')).selected;
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
+  await mutate(page, { frames: 2 }); await readyForSelection(page);
   await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  assert.equal((await handState(page)).feedback, 'pressed', 'Head approach starts from an actual captured press');
   await mutate(page, { head: { z: -1.1 }, frames: 1 });
   const relocated = await state(page);
   assert.equal(relocated.handheld.panelVisible, true); assert.equal(relocated.handheld.opacity, 1);
@@ -1436,9 +1446,11 @@ async function verifyFinalAnchorGuards(page) {
   await mutate(page, { side: point, targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 2 }); await elapsedFrames(page, 150);
   const motion = await page.evaluate(async ({ role, point, sign }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), base = { ...source.gripSpace.transform.position }, rows = [];
+    let previous = performance.now(), distance = 0;
     for (let index = 1; index <= 12; ++index) {
+      const now = performance.now(); distance += .25 * (now - previous) / 1000; previous = now;
       f.aimAtTarget({ id: 'settings.sound.footsteps', side: point });
-      await f.mutate({ side: role, gripSpace: { position: { ...base, x: base.x + sign * .004 * index } }, frames: 1 });
+      await f.mutate({ side: role, gripSpace: { position: { ...base, x: base.x + sign * distance } }, frames: 1 });
       rows.push({ at: performance.now(), ui: structuredClone(f.ui) });
     }
     return { base, rows };
