@@ -105,9 +105,17 @@ test('the real nearby definitions expose 60 scene inputs with precise direct/loc
     assert.ok(catalog.every(entry => !('value' in entry)));
     const direct = catalog.filter(entry => entry.sceneInteraction.effect.kind === 'direct');
     const opens = catalog.filter(entry => entry.sceneInteraction.effect.kind === 'opens-section');
-    assert.equal(direct.length, 48); assert.ok(direct.every(entry => entry.routes.length === 0));
-    assert.equal(opens.length, 12);
-    assert.deepEqual(opens.map(entry => entry.sceneInteraction.effect.sectionId), furniture.appliances.sections.map(section => section.id));
+    assert.equal(direct.length, 57); assert.ok(direct.every(entry => entry.routes.length === 0));
+    assert.equal(opens.length, 3);
+    assert.deepEqual(opens.map(entry => entry.sceneInteraction.effect.sectionId), ['microwave', 'washer-front', 'washer-back']);
+    const water = furniture.appliances.sections.filter(section => section.controls.length === 1
+      && section.controls[0].kind === 'toggle' && section.controls[0].id === 'flow');
+    assert.equal(water.length, 9);
+    for (const section of water) {
+      const entry = catalog.find(entry => entry.sceneInteraction.targetId === `open-device.${section.id}`);
+      assert.equal(entry.sceneInteraction.effect.kind, 'direct');
+      assert.deepEqual(entry.routes, []);
+    }
     for (const entry of opens) assert.deepEqual(entry.routes, [{kind:'device',sectionId:entry.sceneInteraction.effect.sectionId,entry:'local'}]);
     assert.deepEqual(doors.describeInteractions().map(entry => entry.sceneInteraction.targetId), RESIDENCE_DOORWAYS.map(door => `door.${door.id}`));
     assert.deepEqual(curtains.describeInteractions().map(entry => entry.sceneInteraction.targetId), curtains.sections.map(section => `curtain.${section.location.roomId}`));

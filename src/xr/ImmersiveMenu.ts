@@ -132,6 +132,7 @@ export class ImmersiveMenu {
   private lastDrawTick = 0;
   private mainDraws = 0;
   private readonly mainEyeDraws: number[] = [];
+  private readonly launcherMainEyeDraws: number[] = [];
   private uploadSubmittedAt = 0;
   private uploadedVersion = -1;
   private logicalOpen = false;
@@ -162,6 +163,13 @@ export class ImmersiveMenu {
     background(this.launcher.context, 384, 112);
     text(this.launcher.context, '操作メニュー', 28, 56, 328, 42, 1);
     this.launcher.texture.needsUpdate = true;
+    this.launcher.mesh.onAfterRender = (renderer, _scene, camera) => {
+      if (!renderer.xr.isPresenting) return;
+      const destination = renderer.getRenderTarget();
+      if (destination && (!('isXRRenderTarget' in destination) || destination.isXRRenderTarget !== true)) return;
+      const eyes = renderer.xr.getCamera().cameras, eye = eyes.indexOf(camera as typeof eyes[number]);
+      if (eye >= 0) this.launcherMainEyeDraws[eye] = (this.launcherMainEyeDraws[eye] ?? 0) + 1;
+    };
     this.panel.mesh.onAfterRender = (renderer, _scene, camera) => {
       if (!this.panel.mesh.visible || !renderer.xr.isPresenting) return;
       const destination = renderer.getRenderTarget();
@@ -339,18 +347,20 @@ export class ImmersiveMenu {
   }
   end(source: XRInputSource): void { this.removeSource(source); }
 
-  showHint(viewer: PerspectiveCamera, hint: string): void {
+  showHint(viewer: PerspectiveCamera, hint: string, showLauncher = true): void {
     const available = !this.open || !this.visible;
-    this.launcher.mesh.visible = available;
-    if (available) {
+    const launcherVisible = available && showLauncher;
+    if (this.launcher.mesh.visible !== launcherVisible) this.cancelPresses();
+    this.launcher.mesh.visible = launcherVisible;
+    if (this.launcher.mesh.visible) {
       this.placeFacing(this.launcher.mesh, viewer, -.69);
       if (this.launcherOpenState !== this.open) {
         this.launcherOpenState = this.open; background(this.launcher.context, 384, 112);
         text(this.launcher.context, this.open ? '操作を閉じる' : '操作メニュー', 28, 56, 328, 42, 1);
         this.launcher.texture.needsUpdate = true;
       }
-      this.observe('update');
     }
+    if (available) this.observe('update');
     // Visible menus render their method/reason in the internal status area, above the footer.
     this.notice.mesh.visible = Boolean(hint && available);
     if (!this.notice.mesh.visible) return;
@@ -380,7 +390,8 @@ export class ImmersiveMenu {
         fullOpacityEyeEpochs: [...this.fullOpacityEyeEpochs], guideDraw } : undefined,
       panel: { width: this.panelWidth, height: this.panelWidth * HEIGHT / WIDTH,
         matrix: [...this.panel.mesh.matrixWorld.elements] },
-      launcher: { matrix: [...this.launcher.mesh.matrixWorld.elements], width: .55, height: .55 * 112 / 384 },
+      launcher: { visible: this.launcher.mesh.visible, mainEyeDraws: [0, 1].map(eye => this.launcherMainEyeDraws[eye] ?? 0),
+        matrix: [...this.launcher.mesh.matrixWorld.elements], width: .55, height: .55 * 112 / 384 },
       targets: this.projection?.targets.map(target => ({ id: target.id, rect: target.rect,
         enabled: target.availability.enabled, reasonCode: !target.availability.enabled ? target.availability.reason.code : undefined,
         selected: target.selected, busy: target.busy })) ?? [] };

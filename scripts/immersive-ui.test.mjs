@@ -280,6 +280,28 @@ test('the guide alone measures every glyph, paginates all thirteen meanings and 
   f.click('ui.back'); assert.equal(f.menu.diagnostics().guide, undefined);
 });
 
+test('physical menu access hides the launcher and its hit while retaining contextual notices', t => {
+  const f = fixture(t); f.menu.close();
+  const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
+  f.menu.showHint(viewer, '', false);
+  assert.equal(f.menu.elements[2].visible, false); assert.equal(f.menu.elements[1].visible, false);
+  assert.equal(f.menu.diagnostics().launcher.visible, false);
+  f.menu.showHint(viewer, '対象を切り替えます。', false);
+  assert.equal(f.menu.elements[1].visible, true); assert.equal(f.menu.elements[2].visible, false);
+  const point = new Vector3().setFromMatrixPosition(new Matrix4().fromArray(f.menu.diagnostics().launcher.matrix));
+  const ray = new Ray(viewer.position.clone(), point.sub(viewer.position).normalize());
+  const source = {};
+  assert.equal(f.menu.testRay(ray), undefined); f.menu.start(source, ray);
+  assert.equal(f.menu.select(source, ray), false);
+  f.menu.showHint(viewer, '', true);
+  const fallbackPoint = new Vector3().setFromMatrixPosition(f.menu.elements[2].matrixWorld);
+  const fallbackRay = new Ray(viewer.position.clone(), fallbackPoint.sub(viewer.position).normalize());
+  assert.equal(f.menu.testRay(fallbackRay).id, 'ui.open'); f.menu.start(source, fallbackRay);
+  f.menu.showHint(viewer, '', false); f.menu.showHint(viewer, '', true);
+  assert.equal(f.menu.select(source, fallbackRay), false, 'a retired launcher press cannot activate after reappearance');
+  f.menu.start(source, fallbackRay); assert.equal(f.menu.select(source, fallbackRay), true);
+});
+
 test('fallback launcher waits for the current reason in both main eyes and retires an old input-epoch press', t => {
   const f = fixture(t); f.menu.close(); f.menu.managePresentation();
   const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
