@@ -5,7 +5,7 @@ import { ImmersiveSession } from '../xr/ImmersiveSession';
 import { ImmersivePointers } from '../xr/ImmersivePointers';
 import { ImmersiveMenuAnchor } from '../xr/ImmersiveMenuAnchor';
 import { ImmersivePreferences, type XRInteractionRuntime, type XRMenuHand, type XRMenuMotion } from '../xr/ImmersivePreferences';
-import { immersiveGuide } from '../xr/ImmersiveRoles';
+import { immersiveGuide, menuButton } from '../xr/ImmersiveRoles';
 import { ImmersiveControllerModels, readControllerModelProbeRequest, readControllerResourceProbeRequest } from '../xr/ImmersiveControllerModels';
 import type { ImmersiveUIHost } from '../xr/ImmersiveProjection';
 import type { UIAvailability } from './ui/ExplorationCommands';
@@ -351,11 +351,13 @@ export class CoastXR {
     const canGrab = this.sceneInputReady && !binding.blocking();
     const grabHint = canGrab ? this.worldGrab.update(frame, reference) : this.worldGrab.release();
     if (!this.menuOpen || !menu.visible) {
+      const source = this.input.menuSource;
+      const showLauncher = !source || !this.input.sourceTracked(source) || menuButton(source) === undefined;
       const interaction = canGrab && !grabHint && binding.interaction(this.pose);
       const hint = this.menuOpen && !menu.visible ? this.menuAnchor.reason : methodHint || binding.status() || grabHint
         || (interaction ? `${this.input.pointHand === 'right' ? '右' : '左'}トリガー  ${interaction}` : '')
-        || (performance.now() < this.hintsUntil ? '操作メニューから移動と入力の方法を確認できます。' : '');
-      this.menu?.showHint(this.pose, hint);
+        || (showLauncher && performance.now() < this.hintsUntil ? '操作メニューから移動と入力の方法を確認できます。' : '');
+      this.menu?.showHint(this.pose, hint, showLauncher);
     }
     return this.pose;
   }

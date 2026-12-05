@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { menuButton } from '../src/xr/ImmersiveRoles.ts';
 
 const purposes = {
   travel: { label: '移動する', views: ['travel'] },
@@ -265,6 +266,29 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
     return ui && !ui.handheld.rearming && (!ui.open || ui.handheld.hitReady);
   };
   await page.waitForFunction(readyForSelection);
+  if (id === 'ui.open') {
+    const physical = await page.evaluate(() => {
+      const fixture = window.xrFixture, ui = fixture.ui;
+      if (ui.launcher.visible !== false) return;
+      const side = ui.handheld.menuHand;
+      const source = fixture.session.inputSources.find(source => source.handedness === side);
+      if (!source) return;
+      return { side, profiles: [...source.profiles], gamepad: source.gamepad && {
+        mapping: source.gamepad.mapping, buttons: Array.from(source.gamepad.buttons, () => ({})),
+      } };
+    });
+    const button = physical && menuButton(physical);
+    if (button !== undefined) {
+      await page.evaluate(async ({ side, button }) => {
+        const fixture = window.xrFixture;
+        await fixture.mutate({ side, button, pressed: true, frames: 1 });
+        await fixture.mutate({ side, button, pressed: false, frames: 2 });
+      }, { side: physical.side, button });
+      await page.waitForFunction(() => window.xrFixture.ui.open);
+      await page.waitForFunction(readyForSelection);
+      return;
+    }
+  }
   if (!id.startsWith('ui.') && !(await page.evaluate(id => window.xrFixture.ui.targets.some(target => target.id === id), id))) {
     for (let previous = 0; previous < 24 && await page.evaluate(() => window.xrFixture.ui.page > 0); previous += 1) {
       await selectXRTarget(page, 'ui.previous', { side });
