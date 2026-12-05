@@ -5,7 +5,7 @@
   "upstreamCommit": "f4992299601614adbfefd398dc8e281556bb7444",
   "sourceManifestSha256": "7742770c6c99e4f16752459097bbe53aca75c98b22dad6989ffda26a3e08ef77",
   "generator": "scripts/prepare-xr-controller-assets.py",
-  "generatorSha256": "0040d648edbb4ab34a9407609987c35283d6ec2f9630db6848373094aa5f8d95",
+  "generatorSha256": "6c6da8819b7c67df5c509999291ed22058bfc6fd7c0bf5c6f27c77ec48de6e66",
   "transforms": [
     "Original GLB bytes unchanged",
     "Fixed registry expansion and empty asset overrides reproduce official merged profiles",

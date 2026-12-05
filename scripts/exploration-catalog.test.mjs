@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { resolve, posix, win32 } from 'node:path';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import {
-  CatalogError, sanitizeOperation, sanitizeRoute, sanitizeSnapshot, mergeSnapshots,
+  CatalogError, normalizeSourceInputPath, sanitizeOperation, sanitizeRoute, sanitizeSnapshot, mergeSnapshots,
   validateMigration, validateSourceReferences, validateDefinitionClosure, createPublicCatalog, sanitizeSceneInteraction, currentFeatureIds,
 } from './exploration-catalog.mjs';
 
@@ -161,6 +162,26 @@ test('source references verify current repository module/symbol and content hash
   assert.equal(current.sha256,createHash('sha256').update(bytes).digest('hex'));
   await assert.rejects(validateSourceReferences([operation({source:'src/coast/ResidenceControlTypes.ts#missingSymbol'})],repository),code('SOURCE_SYMBOL_MISSING'));
   await assert.rejects(validateSourceReferences([operation({source:'src/Missing.ts#defineFixture'})],repository),code('SOURCE_PATH_MISSING'));
+});
+
+test('source input identities normalize Windows and POSIX paths without admitting repository escapes', async () => {
+  for (const [paths, root] of [[win32, 'C:\\repo'], [posix, '/repo']]) {
+    assert.equal(normalizeSourceInputPath(paths.relative(root, paths.join(root, 'src/coast/CoastControls.ts'))), 'src/coast/CoastControls.ts');
+    for (const input of [paths.join(root, '..', 'outside.ts'), paths.join(root, 'scripts/outside.mjs'),
+      paths.join(root, 'src', '..', '..', 'outside.ts')]) {
+      assert.throws(() => normalizeSourceInputPath(paths.relative(root, input)), code('SOURCE_INPUT_OUTSIDE_REPOSITORY'));
+    }
+  }
+  for (const path of ['/src/private.ts', 'C:\\src\\private.ts', '\\\\server\\src\\private.ts', '../src/private.ts',
+    '..\\src\\private.ts', 'src/../../private.ts', 'src\\..\\..\\private.ts']) {
+    assert.throws(() => normalizeSourceInputPath(path), code('SOURCE_INPUT_OUTSIDE_REPOSITORY'));
+  }
+  const repository = fileURLToPath(new URL('..', import.meta.url));
+  const input = resolve(repository, 'src/coast/ResidenceControlTypes.ts');
+  const catalog = await createPublicCatalog([], { root: repository, inputs: [input] });
+  assert.ok(catalog.sourceInputs.some(source => source.path === 'src/coast/ResidenceControlTypes.ts'));
+  await assert.rejects(createPublicCatalog([], { root: repository, inputs: [resolve(repository, '../outside.ts')] }),
+    code('SOURCE_INPUT_OUTSIDE_REPOSITORY'));
 });
 
 test('seven empty or unchecked runtime contexts cannot produce a complete current catalog', async () => {
