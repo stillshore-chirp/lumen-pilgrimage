@@ -1678,6 +1678,91 @@ test('captures the designed seated and balcony sightlines', { timeout, skip: !sc
   assert.deepEqual(errors, []);
 });
 
+for (const simulatedXR of [false, true]) {
+  test(`nearby water outlets switch directly without interrupting exploration (${simulatedXR ? 'XR' : 'desktop'})`,
+    { timeout }, async t => {
+      const { page, errors } = await openResidence(t, 'living-theater', true, simulatedXR);
+      await page.waitForFunction(() => window.residenceProbe.relocate && window.residenceProbe.controls);
+      const locations = [
+        [14.52, -9.03, 'kitchen-tap'], [1.30, -8.30, 'ba-tub'], [1.14, -8.93, 'ba-vanity'],
+        [4.38, -8.63, 'bb-shower'], [5.63, -9.00, 'bb-vanity'], [14.03, -15.01, 'mb-tub'],
+        [14.50, -14.08, 'mb-shower'], [13.84, -12.81, 'mb-vanity'], [8.98, -10.96, 'wc-vanity'],
+      ];
+      const flow = id => page.evaluate(id => window.residenceProbe.controls.find(section => section.id === id)
+        .controls.find(control => control.id === 'flow').get(), id);
+      const rendered = id => page.evaluate(id => window.residenceProbe.scene.getObjectByName(id).children[0].visible, id);
+      async function go(x, z) {
+        await page.evaluate(({ x, z }) => window.residenceProbe.relocate({ x, z, yaw: 0, pitch: 0 }), { x, z });
+        if (simulatedXR && await page.evaluate(() => !!window.xrFixture.session)) {
+          await page.waitForFunction(({ x, z }) => {
+            const fixture = window.xrFixture, eyes = Object.values(fixture.eyePoses);
+            return !fixture.ui.open && fixture.ui.handheld.sceneInputReady && eyes.length === 2
+              && Math.abs((eyes[0].x + eyes[1].x) / 2 - x) < .05
+              && Math.abs((eyes[0].z + eyes[1].z) / 2 - z) < .05;
+          }, { x, z });
+        } else {
+          await page.locator('canvas.coast-view').focus();
+          await page.waitForFunction(({ x, z }) => Math.abs(window.residenceProbe.camera.x - x) < .05
+            && Math.abs(window.residenceProbe.camera.z - z) < .05, { x, z });
+        }
+      }
+      async function select(phase = 'click') {
+        await page.evaluate(phase => window.xrFixture.mutate({ side: 'right',
+          targetRaySpace: { position: { y: .7 } }, select: { phase } }), phase);
+      }
+      await go(locations[0][0], locations[0][1]);
+      if (simulatedXR) {
+        await startXR(page);
+        await page.waitForFunction(() => window.xrFixture.ui?.handheld.sceneInputReady);
+      }
+      for (const [x, z, id] of locations) {
+        await go(x, z);
+        assert.equal(await flow(id), false);
+        if (simulatedXR) await select();
+        else {
+          await button(page, `${await page.evaluate(id => window.residenceProbe.controls.find(section => section.id === id).title, id)}の水を出す`).waitFor();
+          await page.keyboard.down('e');
+          await page.keyboard.down('e');
+          await page.keyboard.up('e');
+        }
+        assert.equal(await flow(id), true);
+        assert.equal(await rendered(id), true);
+        assert.equal(await workspace(page).isVisible(), false);
+        if (simulatedXR) {
+          assert.equal(await page.evaluate(() => window.xrFixture.ui.open), false);
+          // A duplicate select for the same press cannot toggle the outlet twice.
+          await select('start'); await select('commit'); await select('commit'); await select('end');
+        } else await button(page, `${await page.evaluate(id => window.residenceProbe.controls.find(section => section.id === id).title, id)}の水を止める`).click();
+        assert.equal(await flow(id), false);
+        assert.equal(await rendered(id), false);
+      }
+      if (simulatedXR) {
+        await go(14.52, -9.03);
+        await select('start');
+        await page.evaluate(() => window.xrFixture.mutate({ head: { tracked: false }, frames: 2 }));
+        await page.evaluate(() => window.xrFixture.mutate({ head: { tracked: true }, frames: 2 }));
+        await select('commit'); await select('end');
+        await page.evaluate(() => window.xrFixture.mutate({ frames: 3 }));
+        assert.equal(await flow('kitchen-tap'), false, 'Tracking loss retires the earlier scene press');
+        await page.waitForFunction(() => window.xrFixture.ui.handheld.sceneInputReady);
+        await select();
+        assert.equal(await flow('kitchen-tap'), true, 'A new press works after tracking and neutral input recover');
+        await select();
+      } else {
+        const remote = await openResidenceDevice(page, '家電・水栓', 'キッチンの水栓');
+        const remoteFlow = button(remote, '水栓');
+        assert.equal(await remoteFlow.getAttribute('aria-pressed'), 'false');
+        await remoteFlow.click();
+        await closeWorkspace(page);
+        await go(14.52, -9.03);
+        await page.keyboard.press('e');
+        assert.equal(await flow('kitchen-tap'), false, 'Local input uses the same state after remote changes');
+      }
+      assert.equal(await workspace(page).isVisible(), false);
+      assert.deepEqual(errors, []);
+    });
+}
+
 test('nearby appliances open individual controls and start localized audio', { timeout }, async t => {
   const { page, errors } = await createPage(t);
   await exposeResidenceScene(page);

@@ -312,6 +312,12 @@ npm run test:coast:browser
 
 住戸はビルド後に `COAST_CHROME_CHANNEL=chromium npm run test:residence:browser` で確認します。直接起動の移動とソファの通過、ジャンプと飛行からの着地、飛行中の居間の天井と窓の停止、南窓の昼夜と描画切替、ワールド間移動、主寝室からバルコニーへの往復、手すりと引戸開閉時の Web Audio の信号変化を確認します。`RESIDENCE_SCREENSHOTS` に出力先を指定すると、窓辺とバルコニーの描画に加え、検証用ページでソファ位置・眼高1.15 mからの眺望を記録します。座位の撮影は縦視野角60°で、下向き17°と、足元側も含めた下向き24°を使います。
 
+水栓の現地操作だけを直接確認するときは、ビルド後に次を実行します。通常画面のE・設備ボタンと模擬XRで9箇所の水流状態・実表示・メニュー非表示、重複入力と追跡喪失時の取消、遠隔操作との状態共有を確認し、洗濯機・電子レンジの詳細入口も回帰確認します。物理HMDの操作感は所有者の運用確認へ分けます。
+
+```sh
+node --test --test-name-pattern="nearby water outlets switch directly|nearby appliances open individual" scripts/residence-browser.test.mjs
+```
+
 住戸の既定ブラウザーは現在のPlaywright同梱Chromiumです。起動前に、Playwrightが選んだ実行ファイルと実際の子プロセスを照合し、同梱版は `browsers.json` の版とも照合します。`COAST_CHROME_CHANNEL=chrome` などの明示選択も維持し、そのチャネルの実行ファイル・実バージョンを別条件として記録します。特定のブラウザーバージョンや描画バックエンドを恒久的に固定しません。許可した起動フラグとheadless状態の一致を確認し、ページでは実際のapp canvasのrenderer・内部描画寸法を取得します。起動待機は有限の検証予算であり、製品の起動性能の目標値ではありません。
 
 平面図からの設備選択と遠隔操作を変更した場合は、次の3ケースに絞って、メニューと現地操作の同期、3サイズの一覧・スクロール・キーボード、実設備の位置と状態を確認できます。

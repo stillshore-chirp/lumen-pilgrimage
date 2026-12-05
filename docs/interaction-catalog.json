@@ -228,7 +228,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "ed537c9b914d0396668791a5b225894d1c1bbda133e5cf3c8cb2a887fbfb0f0e"
+      "sha256": "3e34d51f77ed3c94f40eef18f0bbc3face66b7ce68dc57180dd7f51fb23472fb"
     },
     {
       "path": "src/coast/world/residence/residenceAcousticGeometry.ts",
@@ -256,7 +256,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceAppliances.ts",
-      "sha256": "53e535db13b4448450bbd7080af2bbee0f743a94dc46c76c23834ae1b7530da6"
+      "sha256": "bb5e04e294ff475afa39517dea734797621880343b37e1c033395f1fd1400889"
     },
     {
       "path": "src/coast/world/residence/residenceAudio.ts",
@@ -486,7 +486,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceAppliances.ts",
-      "sha256": "53e535db13b4448450bbd7080af2bbee0f743a94dc46c76c23834ae1b7530da6"
+      "sha256": "bb5e04e294ff475afa39517dea734797621880343b37e1c033395f1fd1400889"
     },
     {
       "path": "src/coast/world/residence/residenceCurtains.ts",
@@ -506,7 +506,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "ed537c9b914d0396668791a5b225894d1c1bbda133e5cf3c8cb2a887fbfb0f0e"
+      "sha256": "3e34d51f77ed3c94f40eef18f0bbc3face66b7ce68dc57180dd7f51fb23472fb"
     },
     {
       "path": "src/monitor/monitorCommands.ts",
@@ -8355,11 +8355,6 @@
             {
               "kind": "device",
               "sectionId": "ba-tub",
-              "entry": "local"
-            },
-            {
-              "kind": "device",
-              "sectionId": "ba-tub",
               "entry": "remote"
             }
           ]
@@ -8385,11 +8380,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "device",
-              "sectionId": "ba-vanity",
-              "entry": "local"
-            },
             {
               "kind": "device",
               "sectionId": "ba-vanity",
@@ -8421,11 +8411,6 @@
             {
               "kind": "device",
               "sectionId": "bb-shower",
-              "entry": "local"
-            },
-            {
-              "kind": "device",
-              "sectionId": "bb-shower",
               "entry": "remote"
             }
           ]
@@ -8451,11 +8436,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "device",
-              "sectionId": "bb-vanity",
-              "entry": "local"
-            },
             {
               "kind": "device",
               "sectionId": "bb-vanity",
@@ -8680,11 +8660,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "device",
-              "sectionId": "kitchen-tap",
-              "entry": "local"
-            },
             {
               "kind": "device",
               "sectionId": "kitchen-tap",
@@ -11376,11 +11351,6 @@
             {
               "kind": "device",
               "sectionId": "mb-shower",
-              "entry": "local"
-            },
-            {
-              "kind": "device",
-              "sectionId": "mb-shower",
               "entry": "remote"
             }
           ]
@@ -11409,11 +11379,6 @@
             {
               "kind": "device",
               "sectionId": "mb-tub",
-              "entry": "local"
-            },
-            {
-              "kind": "device",
-              "sectionId": "mb-tub",
               "entry": "remote"
             }
           ]
@@ -11439,11 +11404,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "device",
-              "sectionId": "mb-vanity",
-              "entry": "local"
-            },
             {
               "kind": "device",
               "sectionId": "mb-vanity",
@@ -12267,11 +12227,6 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
-            {
-              "kind": "device",
-              "sectionId": "wc-vanity",
-              "entry": "local"
-            },
             {
               "kind": "device",
               "sectionId": "wc-vanity",
@@ -14277,8 +14232,7 @@
         "targetId": "open-device.ba-tub",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "ba-tub"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14301,13 +14255,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "ba-tub",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14327,8 +14275,7 @@
         "targetId": "open-device.ba-vanity",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "ba-vanity"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14351,13 +14298,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "ba-vanity",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14377,8 +14318,7 @@
         "targetId": "open-device.bb-shower",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "bb-shower"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14401,13 +14341,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "bb-shower",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14427,8 +14361,7 @@
         "targetId": "open-device.bb-vanity",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "bb-vanity"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14451,13 +14384,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "bb-vanity",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14477,8 +14404,7 @@
         "targetId": "open-device.kitchen-tap",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "kitchen-tap"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14501,13 +14427,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "kitchen-tap",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14527,8 +14447,7 @@
         "targetId": "open-device.mb-shower",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "mb-shower"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14551,13 +14470,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "mb-shower",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14577,8 +14490,7 @@
         "targetId": "open-device.mb-tub",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "mb-tub"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14601,13 +14513,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "mb-tub",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14627,8 +14533,7 @@
         "targetId": "open-device.mb-vanity",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "mb-vanity"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14651,13 +14556,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "mb-vanity",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },
@@ -14827,8 +14726,7 @@
         "targetId": "open-device.wc-vanity",
         "trigger": "interact",
         "effect": {
-          "kind": "opens-section",
-          "sectionId": "wc-vanity"
+          "kind": "direct"
         },
         "reach": {
           "metric": "horizontal-point",
@@ -14851,13 +14749,7 @@
           "worldId": "residence",
           "registration": "runtime",
           "commandRegistered": false,
-          "routes": [
-            {
-              "kind": "device",
-              "sectionId": "wc-vanity",
-              "entry": "local"
-            }
-          ]
+          "routes": []
         }
       ]
     },

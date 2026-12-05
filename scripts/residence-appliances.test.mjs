@@ -216,6 +216,67 @@ test('the nine water outlets run independently and the nearby controls stay with
 });
 
 
+test('nearby water switches toggle their live remote control and water source without opening a section', () => {
+  const locations = [
+    [14.52, -9.03, 'kitchen-tap'], [1.30, -8.30, 'ba-tub'], [1.14, -8.93, 'ba-vanity'],
+    [4.38, -8.63, 'bb-shower'], [5.63, -9.00, 'bb-vanity'], [14.03, -15.01, 'mb-tub'],
+    [14.50, -14.08, 'mb-shower'], [13.84, -12.81, 'mb-vanity'], [8.98, -10.96, 'wc-vanity'],
+  ];
+  const water = appliances.audioSources.filter(voice => voice.kind === 'water');
+  for (const voice of water) controls(voice.id).flow.set(false);
+  for (const [x, z, id] of locations) {
+    const position = { x, y: 1.64, z }, control = controls(id).flow;
+    const nearby = appliances.nearby(position);
+    assert.equal(nearby.sectionId, id);
+    assert.ok(nearby.label.endsWith('水を出す'));
+    assert.equal(nearby.invoke(), undefined, 'A local water switch does not request a device route');
+    assert.equal(control.get(), true);
+    assert.ok(source(id).level() > 0);
+    assert.equal(water.filter(voice => voice.level() > 0).length, 1, 'Other outlets stay off');
+    assert.ok(appliances.nearby(position).label.endsWith('水を止める'));
+    // A stored local action reads the current domain value after remote changes.
+    control.set(false);
+    nearby.invoke();
+    assert.equal(control.get(), true);
+    nearby.invoke();
+    assert.equal(control.get(), false);
+    assert.equal(source(id).level(), 0);
+  }
+});
+
+test('a nearby water switch checks current availability before changing flow', () => {
+  const control = controls('kitchen-tap').flow;
+  control.set(false);
+  const nearby = appliances.nearby({ x: 14.52, y: 1.64, z: -9.03 });
+  let available = false, evaluations = 0;
+  control.availability = () => {
+    evaluations++;
+    return available ? { enabled: true } : { enabled: false, reason: { code: 'test.unavailable', message: 'Unavailable' } };
+  };
+  try {
+    nearby.invoke();
+    assert.equal(evaluations, 1);
+    assert.equal(control.get(), false);
+    assert.equal(source('kitchen-tap').level(), 0);
+    available = true;
+    nearby.invoke();
+    assert.equal(evaluations, 2);
+    assert.equal(control.get(), true);
+  } finally {
+    delete control.availability;
+    control.set(false);
+  }
+});
+
+test('nearby multi-action appliances keep their individual detail entry', () => {
+  for (const [x, z, id] of [[13.48, -9.03, 'microwave'], [7.49, -8.56, 'washer-front'], [7.49, -9.22, 'washer-back']]) {
+    const nearby = appliances.nearby({ x, y: 1.64, z });
+    assert.equal(nearby.sectionId, id);
+    assert.equal(nearby.label, `${appliances.sections.find(section => section.id === id).title}を操作`);
+    assert.deepEqual(nearby.invoke(), { openSection: id });
+  }
+});
+
 test('every remote appliance points to its generated fixture anchor in the owning room', async () => {
   const { RESIDENCE_ROOMS } = await import('../src/coast/world/residence/residencePlan.ts');
   assert.equal(appliances.sections.length, appliances.audioSources.length);
