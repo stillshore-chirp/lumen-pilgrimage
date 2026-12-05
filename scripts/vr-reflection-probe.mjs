@@ -199,7 +199,7 @@ try {
     eyeWorldEqual:a.record.sourceWorld.every((v,i)=>v===b.record.sourceWorld[i]),sceneAutoUpdateRestored:b.record.sceneMatrixAutoUpdate};});
   result.pass = result.dynamic.every(v=>v.markerCenterDistance>1&&Math.abs(v.markerWorldDelta-1)<1e-9&&v.eyeWorldEqual&&v.sceneAutoUpdateRestored) && errors.length === 0 && result.oracle.every(v=>v.markerPixelsEqual&&v.markerCenterError<.01&&v.projectionMaxError===0&&v.worldMaxError<1e-9&&v.textureMatrixMaxError<1e-8) && result.marker && result.records.every(r => r.restored)
     && result.images['stereo:0'].record.texture !== result.images['stereo:1'].record.texture
-    && ['desktop:-1', 'stereo:0', 'stereo:1', 'moved:0', 'moved:1','oracle-0:-1','oracle-1:-1','object-moved:0','object-moved:1'].every(k => result.images[k].record.live === 1 && result.images[k].red > 20); 
+    && ['desktop:-1', 'stereo:0', 'stereo:1', 'moved:0', 'moved:1','oracle-0:-1','oracle-1:-1','object-moved:0','object-moved:1'].every(k => result.images[k].record.live === 1 && result.images[k].red > 20);
   await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2));
   if (!result.pass) process.exitCode = 1;
   console.log(JSON.stringify({ pass: result.pass, errors, marker: result.marker, oracle:result.oracle,dynamic:result.dynamic,callGroups:result.callGroups, images: Object.fromEntries(Object.entries(result.images).map(([k,v])=>[k,{red:v.red,redCenter:v.redCenter,texture:v.record.texture}])),
