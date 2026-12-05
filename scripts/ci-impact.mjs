@@ -359,12 +359,13 @@ function closure(roots, graph, browserWorld) {
       if (browserWorld && !runtime) continue;
       const targetOwner = owner(target);
       if (browserWorld && dispatchModules.has(path) && targetOwner && !['shared', browserWorld].includes(targetOwner)) continue;
-      // The invariant catalog and constructor-free UI method tests import code,
+      // The invariant catalog and constructor-free UI/control method tests import code,
       // without creating worlds or fetching their assets. Preserve those code
       // inputs; normal runtime/browser and explicit asset readers stay unchanged.
       const codeOnly = sourceOnly
         || path === 'scripts/exploration-catalog.mjs' && target.startsWith('src/')
-        || path === 'scripts/exploration-ui.test.mjs' && target === 'src/coast/CoastApp.ts';
+        || ['scripts/exploration-ui.test.mjs', 'scripts/coast-controls.test.mjs'].includes(path)
+          && target === 'src/coast/CoastApp.ts';
       if (codeOnly && !codeExtension.test(target) && !target.endsWith('.json')) continue;
       visit(target, codeOnly);
     }

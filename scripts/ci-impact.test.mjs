@@ -353,9 +353,7 @@ test('audio ledger usage and generator declarations select correspondence checks
   }
 });
 
-test('Git rename records retain both owners, including whitespace, Unicode and newline paths', async t => {
-  const oldPath = 'src/coast/world/lake/koto 名前\nold.ts';
-  const newPath = 'src/coast/world/cinema/ renamed 名前\nnew.ts';
+async function expectRenameOwners(t, oldPath, newPath) {
   const root = await fixture(t, { [oldPath]: 'export const unchanged = 123456789;' });
   const base = git(root, 'rev-parse', 'HEAD');
   await mkdir(dirname(join(root, newPath)), { recursive: true });
@@ -365,6 +363,16 @@ test('Git rename records retain both owners, including whitespace, Unicode and n
   assert.deepEqual(plan.fallbackReasons, []);
   assert.deepEqual(plan.changedPaths, [newPath, oldPath].sort());
   assert.ok(selected(plan).includes('koto') && selected(plan).includes('cinema'));
+}
+
+test('Git rename records retain both owners with whitespace and Unicode paths on every platform', async t => {
+  await expectRenameOwners(t, 'src/coast/world/lake/koto 名前 old.ts', 'src/coast/world/cinema/ renamed 名前 new.ts');
+});
+
+test('Git rename records retain both owners with newline filenames', {
+  skip: process.platform === 'win32' ? 'Windows filenames cannot contain newline characters; the real-filesystem case runs on POSIX' : false,
+}, async t => {
+  await expectRenameOwners(t, 'src/coast/world/lake/koto 名前\nold.ts', 'src/coast/world/cinema/ renamed 名前\nnew.ts');
 });
 
 test('source rename selects the link harness while its referring markdown stays unchanged', async t => {
@@ -425,7 +433,7 @@ test('default local comparison uses origin/main plus staged, unstaged and untrac
   await put(root, 'src/coast/world/lake/kotoPhysicalModel.ts', 'export const note = 1;');
   git(root, 'add', '--', 'src/coast/world/lake/kotoPhysicalModel.ts');
   await put(root, 'docs/new note.md', '# Untracked');
-  await symlink(repository, join(root, 'node_modules'));
+  await symlink(repository, join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   const plan = await planAffected({ root });
   assert.deepEqual(plan.fallbackReasons, []);
   assert.deepEqual(plan.changedPaths, ['docs/guide.md', 'docs/new note.md', 'src/coast/world/lake/kotoPhysicalModel.ts']);
@@ -692,19 +700,33 @@ test('catalog module imports retain transitive code without consuming unused sce
 });
 
 
-test('constructor-free UI method tests consume app code without loading declared world audio', async t => {
-  const root = await fixture(t, {
-    'scripts/exploration-ui.test.mjs': "import '../src/coast/CoastApp.ts';",
-    'src/coast/CoastApp.ts': "import './ui/QualityFixture'; export class CoastApp {} export const unused = '/lake-audio/koto-performance.wav';",
-    'src/coast/ui/QualityFixture.ts': 'export const value = 1;',
-    'public/lake-audio/koto-performance.wav': 'fixture',
-  });
-  const code = await planAffected({ root, changedPaths: ['src/coast/ui/QualityFixture.ts'] });
-  assert.deepEqual(code.fallbackReasons, []);
-  assert.ok(selected(code).includes('coast'));
-  const audio = await planAffected({ root, changedPaths: ['public/lake-audio/koto-performance.wav'] });
-  assert.deepEqual(audio.fallbackReasons, []);
-  assert.ok(!selected(audio).includes('coast'));
-  assert.ok(selected(audio).includes('koto'));
-  assert.ok(browser(audio).includes('coast-browser'), 'The normal browser asset consumer must remain');
+test('constructor-free UI and controls method tests retain code and explicit assets without unused world audio', async t => {
+  for (const testPath of ['scripts/exploration-ui.test.mjs', 'scripts/coast-controls.test.mjs']) {
+    await t.test(testPath, async subtest => {
+      const source = "import { CoastApp } from '../src/coast/CoastApp.ts'; const app = Object.create(CoastApp.prototype); app.inspect();";
+      const root = await fixture(subtest, {
+        [testPath]: source,
+        'src/coast/CoastApp.ts': "import { value } from './ui/QualityFixture'; export class CoastApp { inspect() { return value; } }",
+        'src/coast/ui/QualityFixture.ts': "export { value } from './QualityLeaf'; export const settings = new URL('./quality.json', import.meta.url);",
+        'src/coast/ui/QualityLeaf.ts': "export const value = 1; export const unused = '/lake-audio/koto-performance.wav';",
+        'src/coast/ui/quality.json': '{"quality":1}',
+        'public/lake-audio/koto-performance.wav': 'fixture',
+      });
+      for (const path of ['src/coast/CoastApp.ts', 'src/coast/ui/QualityFixture.ts', 'src/coast/ui/QualityLeaf.ts', 'src/coast/ui/quality.json']) {
+        const code = await planAffected({ root, changedPaths: [path] });
+        assert.deepEqual(code.fallbackReasons, []);
+        assert.ok(selected(code).includes('coast'), `Transitive source input remains required: ${path}`);
+      }
+      const audio = await planAffected({ root, changedPaths: ['public/lake-audio/koto-performance.wav'] });
+      assert.deepEqual(audio.fallbackReasons, []);
+      assert.ok(!selected(audio).includes('coast'), 'A constructor-free app import does not consume unused audio');
+      assert.ok(selected(audio).includes('koto'));
+      assert.ok(browser(audio).includes('coast-browser'), 'The normal browser asset consumer must remain');
+      await put(root, testPath, source + " import { readFile } from 'node:fs/promises'; await readFile(new URL('../public/lake-audio/koto-performance.wav', import.meta.url));");
+      const explicit = await planAffected({ root, changedPaths: ['public/lake-audio/koto-performance.wav'] });
+      assert.deepEqual(explicit.fallbackReasons, []);
+      assert.ok(selected(explicit).includes('coast'), 'An explicit asset read in the same test still requires its gate');
+      assert.ok(browser(explicit).includes('coast-browser'));
+    });
+  }
 });
