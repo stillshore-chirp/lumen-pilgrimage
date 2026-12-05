@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { getRendererCaptureFrame, PlanarReflectionPass } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import type { ResidenceMaterials } from './residenceMaterials';
@@ -7,7 +8,7 @@ import { createResidenceScreenOcclusion } from './residenceScreenOcclusion';
 import { RESIDENCE_BALCONY_DOOR } from './residencePlan';
 import { EAST_GLASS_EAST, SOUTH_GLASS_NORTH } from './residenceShell';
 
-function makeCapture(position: THREE.Vector3, yaw: number, pitch = 0) {
+function makeCapture(position: THREE.Vector3, yaw: number, pitch = 0, kind: 'window' | 'mirror' | 'floor' = 'window') {
   const geometry = new THREE.PlaneGeometry();
   const reflector = new Reflector(geometry, { textureWidth: 320, textureHeight: 200, clipBias: .0018, multisample: 0 });
   reflector.position.copy(position);
@@ -17,6 +18,9 @@ function makeCapture(position: THREE.Vector3, yaw: number, pitch = 0) {
   const inverseTransform = reflector.matrixWorld.clone().invert();
   return {
     reflector,
+    stereo: new PlanarReflectionPass(kind === 'mirror' ? 840 : kind === 'floor' ? 576 : 640, 512, .0018,
+      { mipmaps: kind === 'floor' }),
+    desktopTexture: reflector.getRenderTarget().texture,
     geometry,
     material,
     position,
@@ -35,7 +39,7 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
   const east = makeCapture(new THREE.Vector3(EAST_GLASS_EAST, 0, 0), -Math.PI / 2);
   const balconyEast = RESIDENCE_BALCONY_DOOR.e;
   const bedroom = makeCapture(new THREE.Vector3(balconyEast, 0, 0), -Math.PI / 2);
-  const floor = makeCapture(new THREE.Vector3(0, -.006, 0), 0, -Math.PI / 2);
+  const floor = makeCapture(new THREE.Vector3(0, -.006, 0), 0, -Math.PI / 2, 'floor');
   floor.texture.value.generateMipmaps = true;
   floor.texture.value.minFilter = THREE.LinearMipmapLinearFilter;
   const floorMaterials = [materials.oak, materials.stone, materials.tile];
@@ -68,7 +72,7 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     const eastFacing = meshBounds.max.x - meshBounds.min.x < meshBounds.max.z - meshBounds.min.z;
     if (eastFacing) position.x = meshBounds.max.x;
     else position.z = meshBounds.max.z;
-    const capture = makeCapture(position, eastFacing ? Math.PI / 2 : 0);
+    const capture = makeCapture(position, eastFacing ? Math.PI / 2 : 0, 0, 'mirror');
     capture.bounds.copy(meshBounds);
     mirrors.push(capture);
   });
@@ -200,11 +204,16 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
   // Recapture once after the main pass refreshes the static shadow maps on a time or quality change.
   let pendingRefreshes = 2;
   let quality: CoastQuality = 'light';
+  let xrCaptureActive = false, xrRevision = 0;
+  let xrLastFrame: number | undefined, xrLastEye: THREE.PerspectiveCamera | undefined;
+  const xrLastWorld = new THREE.Matrix4(), xrLastProjection = new THREE.Matrix4();
+  const xrRestoreHooks: Array<() => void> = [];
   const exteriorVisibility: boolean[] = [];
 
   let contextRenderer: THREE.WebGLRenderer | undefined;
   let disposed = false;
   const invalidateCapturedImages = () => {
+    xrLastEye = undefined;
     nearOcclusion.setActive(false);
     for (const capture of captures) capture.visible.value = 0;
     mirrorVisible.value = 0;
@@ -229,6 +238,91 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     invalidateCapturedImages();
   }
 
+  function prepareXR(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
+    if (disposed || xrCaptureActive || PlanarReflectionPass.active(renderer)) return;
+    const frame = getRendererCaptureFrame(renderer);
+    if (frame !== undefined && xrLastFrame === frame && xrLastEye === camera && xrLastWorld.equals(camera.matrixWorld)
+      && xrLastProjection.equals(camera.projectionMatrix)) return;
+    bindRenderer(renderer);
+    nearOcclusion.setActive(false);
+    for (const capture of captures) capture.visible.value = 0;
+    mirrorVisible.value = 0; floorImage.value = null;
+    if (quality !== 'high' || renderer.getContext().isContextLost()) return;
+    viewPoint.setFromMatrixPosition(camera.matrixWorld);
+    frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const visible = windows.filter(capture => {
+      const distance = planeToCamera.subVectors(viewPoint, capture.position).dot(capture.normal);
+      if (capture === bedroom && (viewPoint.x < 16.4 || viewPoint.z < -15.9 || viewPoint.z > -11.4)) return false;
+      return distance > .07 && distance < 14 && frustum.intersectsBox(capture.bounds);
+    });
+    const mirror = mirrors.find(capture => planeToCamera.subVectors(viewPoint, capture.position).dot(capture.normal) > .07
+      && planeToCamera.lengthSq() < 14.44 && frustum.intersectsBox(capture.bounds));
+    if (mirror) visible.push(mirror);
+    const floorInView = viewPoint.y > .12 && viewPoint.y < 3.5 && frustum.intersectsBox(floor.bounds);
+    if (floorInView) visible.push(floor);
+    const useNearOcclusion = viewPoint.y < 3.5;
+    const revision = frame ?? ++xrRevision;
+    const exteriorWasVisible = exterior.visible, background = scene.background;
+    const before = scene.onBeforeRender, after = scene.onAfterRender;
+    const autoClear = renderer.autoClear, autoShadow = renderer.shadowMap.autoUpdate, needsShadow = renderer.shadowMap.needsUpdate;
+    const color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    const hidden = rendersHiddenInCaptures.map(object => ({ object, visible: object.visible }));
+    let floorCaptured = false;
+    xrCaptureActive = true;
+    try {
+      // Main-eye city portal visibility is already established. Its callbacks must not restore/change that
+      // selection during an interior-only nested pass; the outer scene's after hook still restores it normally.
+      scene.onBeforeRender = () => {}; scene.onAfterRender = () => {};
+      exterior.visible = false; scene.background = null;
+      renderer.setClearColor(0, 0); renderer.autoClear = true; renderer.shadowMap.needsUpdate = false;
+      for (const entry of hidden) entry.object.visible = false;
+      for (const capture of visible) {
+        scene.background = capture === floor ? (night.value > .5 ? nightSky : daySky) : null;
+        const image = capture.stereo.capture(renderer, scene, camera, capture.reflector, revision,
+          { worldMatricesCurrent: true });
+        if (!image) continue;
+        capture.texture.value = image.texture;
+        capture.matrix.value.multiplyMatrices(image.matrix, capture.inverseTransform);
+        if (capture === floor) floorCaptured = true; else capture.visible.value = 1;
+      }
+      if (mirror && mirror.visible.value) {
+        mirrorImage.value = mirror.texture.value; mirrorMatrix.value.copy(mirror.matrix.value);
+        mirrorNormal.value.copy(mirror.normal); mirrorPosition.value.copy(mirror.position); mirrorVisible.value = 1;
+      }
+      if (useNearOcclusion) {
+        for (const entry of hidden) if (entry.object.material === materials.clearMirror) entry.object.visible = entry.visible;
+        scene.background = null;
+        const viewport = 'viewport' in camera && camera.viewport instanceof THREE.Vector4 ? camera.viewport : undefined;
+        const eyeSize = viewport ? new THREE.Vector2(viewport.z, viewport.w) : renderer.getDrawingBufferSize(new THREE.Vector2());
+        const width = Math.min(960, Math.max(480, Math.round(eyeSize.x * .51)));
+        nearOcclusion.captureXR(renderer, scene, camera, width, Math.max(1, Math.round(width * eyeSize.y / eyeSize.x)), eyeSize);
+        nearOcclusion.setActive(true);
+      }
+    } finally {
+      for (const entry of hidden) entry.object.visible = entry.visible;
+      floor.visible.value = Number(floorCaptured); floorImage.value = floorCaptured ? floor.texture.value : null;
+      scene.background = background; exterior.visible = exteriorWasVisible;
+      scene.onBeforeRender = before; scene.onAfterRender = after;
+      renderer.autoClear = autoClear; renderer.shadowMap.autoUpdate = autoShadow; renderer.shadowMap.needsUpdate = needsShadow;
+      renderer.setClearColor(color, alpha); xrCaptureActive = false;
+    }
+    xrLastFrame = frame; xrLastEye = camera; xrLastWorld.copy(camera.matrixWorld); xrLastProjection.copy(camera.projectionMatrix);
+  }
+
+  // Bind from actual opaque/transparent interior surface draws, never the XR rig's union camera.
+  // Residence transform animation is completed by world.update before the main scene matrix update.
+  for (const group of [shell, furniture]) group.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const previous = object.onBeforeRender;
+    const hook: typeof previous = (...args) => {
+      previous.call(object, ...args);
+      const [renderer, , camera] = args;
+      if (quality === 'high' && renderer.xr.enabled && renderer.xr.isPresenting && camera instanceof THREE.PerspectiveCamera) prepareXR(renderer, camera);
+    };
+    object.onBeforeRender = hook;
+    xrRestoreHooks.push(() => { if (object.onBeforeRender === hook) object.onBeforeRender = previous; });
+  });
+
   function prepareRender(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
     if (disposed) return;
     bindRenderer(renderer);
@@ -242,6 +336,8 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
       pendingRefreshes = 2;
       return;
     }
+    for (const capture of captures) capture.texture.value = capture.desktopTexture;
+    xrLastEye = undefined;
     if (renderer.shadowMap.enabled) {
       const missing: THREE.LightShadow[] = [];
       scene.traverseVisible(object => {
@@ -384,14 +480,14 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
 
   return {
     prepareRender,
-    invalidate() { pendingRefreshes = 2; },
+    invalidate() { pendingRefreshes = 2; xrLastEye = undefined; },
     setQuality(value: CoastQuality) {
-      quality = value;
+      quality = value; xrLastEye = undefined;
       if (quality === 'light') nearOcclusion.setActive(false);
       pendingRefreshes = 2;
     },
     setTimeOfDay(time: CoastTimeOfDay) {
-      night.value = Number(time === 'night');
+      night.value = Number(time === 'night'); xrLastEye = undefined;
       pendingRefreshes = 2;
     },
     dispose() {
@@ -399,8 +495,10 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
       disposed = true;
       contextRenderer?.domElement.removeEventListener('webglcontextlost', releaseLostContextResources);
       contextRenderer?.domElement.removeEventListener('webglcontextrestored', invalidateCapturedImages);
+      for (const restore of xrRestoreHooks) restore();
       nearOcclusion.dispose();
-      for (const { geometry, reflector } of captures) {
+      for (const { geometry, reflector, stereo } of captures) {
+        stereo.dispose();
         reflector.dispose();
         geometry.dispose();
       }

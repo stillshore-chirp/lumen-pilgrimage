@@ -210,7 +210,15 @@ Radianceの結果は、窓の汚れ、実際の反射率、遮光設備の状態
 
 例えば、目が水平な水面の2.47 m上にあり、見ている水面の点までの水平距離が $d$ なら $\cos\theta=2.47/\sqrt{2.47^2+d^2}$ になる。$d=4$ mでは反射率の近似値が4.4%、$d=24$ mでは59%。これは界面での割合で、画面上の明るさには天空と湖底の輝度、水中の吸収・散乱、波による法線の分布が関わる。波の傾きが変わると、観察者へ太陽光が返る点も移動する。 [Cox・Munk・水面の傾きと太陽の反射](https://opg.optica.org/josa/abstract.cfm?URI=josa-44-11-838)
 
-湖畔の広間では、水に映る岸や空を正面の浅い角度で見て、室内の窓辺で下を向くと同じ水面越しに魚と底が見えるようにした。通常画面では縮小した反射画像を間隔を空けて更新し、WebXRでは各眼の視線方向から反射を近似する。検証は視点と時刻を固定した正面の映り込みと、窓辺から見下ろす魚の輪郭の両方で行う。 [湖面の設計](../lake/lake-hall-design.md#光空と湖) · [水面の反射と透過](../../src/coast/world/lake/lakeWaterShaders.ts)
+湖畔の広間では、水に映る岸や空を正面の浅い角度で見て、室内の窓辺で下を向くと同じ水面越しに魚と底が見えるようにした。通常画面では縮小した反射画像を間隔を空けて更新する。WebXRの高品質では同じ外景を各眼の画像へ描き、軽量では視線方向から反射を近似する。検証は視点と時刻を固定した正面の映り込みと、窓辺から見下ろす魚の輪郭の両方で行う。 [湖面の設計](../lake/lake-hall-design.md#光空と湖) · [水面の反射と透過](../../src/coast/world/lake/lakeWaterShaders.ts)
+
+### 眼別画像と描画callbackの境界を対応付ける
+
+近い岸や建築の映り込みは、左右の観察位置から鏡映したcameraの投影が異なる。一方の眼で描いた画像を同じmatrixのまま他眼へ渡すと、物体と反射の対応がずれる。実眼のworld/projectionから鏡映cameraを作り、画像とtexture行列を組で渡す。深度から近接陰影を求める場合も、imageとdepth、view/projection/inverse projectionを同じ眼へ対応付ける。[Three.js r184 Reflector](https://github.com/mrdoob/three.js/blob/r184/examples/jsm/objects/Reflector.js)の鏡映・斜投影クリップと、[WebGLRenderer](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js)の眼別描画が実装上の参照である。
+
+同じ表示callbackでtransmission用と主描画用の処理が複数回走ることがある。画像を再利用する境界はそのcallbackに結び付け、同じ眼・pose・投影・面・内容revisionであることを確かめる。経過時刻を固定した比較でも、次callbackで昼夜や材質が変わったら更新できなければならない。`XRFrame` のobject identityをcallbackの番号と同じものとは仮定しない。[WebXR §4.3 Animation Frames](https://immersive-web.github.io/webxr/#animation-frames)のcallback境界と、[WebXRManager r184](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webxr/WebXRManager.js)から実描画への経路を確かめる。
+
+nested renderが同じrendererを使っていても、反射targetはXR提示像ではない。主描画かどうかはcameraだけでなく描画先も確かめる。変更したviewport・scissor・depth mask・visibilityなどは生成側が保存して戻し、そのcallbackの前後で照合する。描画先の画像が正しくても、戻り先の眼viewportやsamplerが古ければ最終像は正しくならない。状態の復元、実GPUへのbinding、画像の見え、速度を別の証拠で評価する。製品の寸法・所有契約は[ワールド仕様](../worlds.md#実眼反射と近接陰影)、直接評価の条件は[検証ガイド](../verification.md#実眼反射と近接陰影の直接検証)を参照する。
 
 ### 標本化と再構成の費用を合わせて比べる
 

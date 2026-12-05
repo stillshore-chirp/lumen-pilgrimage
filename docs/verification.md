@@ -334,9 +334,43 @@ COAST_CHROME_CHANNEL=chromium RESIDENCE_SCREENSHOTS=/tmp/residence-spatial \
 
 住戸の近接陰影と反射を変更した場合は、茶室の高い取次から天井際、低い位置から部材の接触、寝室の枕と背板、洗面台と鏡を同じ実カメラ・時刻・品質で比較します。視点を小さく並進・回転させ、低周波の斑と規則的な筋、薄い吊材の周囲の明暗変化を確認します。診断用の陰影無効化は原因の切り分けに使い、通常表示へ戻した画像で品質を判断します。標本化の方向だけを比較するときは、深度・法線、20標本、フィルター、描画先画像の寸法を同一に保ちます。
 
-初回起動、画面サイズ変更、`WEBGL_lose_context` による喪失と復元、軽量への切替、高品質への復帰を別の状態として記録します。旧世代のtexture・framebuffer・renderbufferへの削除や再利用、未生成shadow samplerの型不一致がなく、主カメラの影の生成後に反射が戻ることを、GLの分類診断と有効な主描画の両方で確認します。診断は個人環境やコンソール原文を保存せず、固定のエラー分類、所有画像の世代、入力版へ限定します。模擬XR開始中の反射・近接陰影抑制、終了後の復帰、shader準備失敗と明示再試行も既存の契約として再確認します。[近接陰影とcontextの単体検査](../scripts/residence-screen-occlusion.test.mjs)
+初回起動、画面サイズ変更、`WEBGL_lose_context` による喪失と復元、軽量への切替、高品質への復帰を別の状態として記録します。旧世代のtexture・framebuffer・renderbufferへの削除や再利用、未生成shadow samplerの型不一致がなく、主カメラの影の生成後に反射が戻ることを、GLの分類診断と有効な主描画の両方で確認します。診断は個人環境やコンソール原文を保存せず、固定のエラー分類、所有画像の世代、入力版へ限定します。模擬XRでは高品質の眼別反射・近接陰影、軽量での追加処理の無効化、対象条件外の近似、終了後のdesktop画像再取得を分けて確認します。shader準備失敗と明示再試行も維持します。[近接陰影とcontextの単体検査](../scripts/residence-screen-occlusion.test.mjs)
 
 性能を比較するときは、影・反射・深度/法線・陰影積分・再構成を含む `prepareRender` 入口から最終主描画までの重複しないGPU区間を測ります。画像読戻し、DOM照会、ノード列挙、別の重い検査を区間から外し、同じ姿勢列、実viewport、時間帯、品質、shaderの増加、timerの有効性とdisjoint状態を記録します。主描画だけの時間とは比較せず、CPUのsubmit時間、GPU時間、音声制御と音声グラフ処理も分けます。局所120frameの結果を、実機の全frameやPCVRの期限保証へ拡張しません。
+
+### 実眼反射と近接陰影の直接検証
+
+[共通passのCPU対照](../scripts/planar-reflection.test.mjs)は鏡映と非対称投影、眼別target、主callback連番、同callbackでの再bind、所有状態の復元、再帰拒否、context世代とdisposeを確認する。[住戸AOの対照](../scripts/residence-screen-occlusion.test.mjs)は眼別image/depthと行列の組、元の眼cameraの非破壊、2眼置換と通常復帰を確認する。CPUの成功を実GPU bindingや画像品質の証拠へ置き換えない。
+
+GPUの直接評価は[海岸の反射probe](../scripts/vr-reflection-probe.mjs)、[world別probe](../scripts/vr-world-reflection-probe.mjs)、[反射性能probe](../scripts/vr-reflection-performance.mjs)の対象版・build入力・fixture条件へ結び付ける。主描画のreceiverからCURRENT_PROGRAMを読み、sampler unitに結ばれたnative WebGLTextureと期待する眼のThree.Textureを照合する。texture行列はGPUのfloat32値と期待値をfloat32化した値を比較する。住戸AOでは陰影imageだけでなくdepth sampler、view/projection/inverse projectionも同じ眼の組で照合する。JSのuniform値やtexture IDの違いだけではGPUへの反映を認定しない。
+
+手動probeはリポジトリのrootから次の順で一つずつ実行する。[共通のbrowser準備](#ブラウザでの回帰テスト)を済ませ、他のGPU検証と実行窓を分ける。3本ともsourceの `chromium.launch` によりPlaywright同梱Chromiumを使う。下の準備はheadless shellも含めて導入し、インストール済みChromeへ切り替えない。
+
+```powershell
+npx playwright install chromium
+npm run build
+node scripts/vr-reflection-probe.mjs
+node scripts/vr-world-reflection-probe.mjs
+node scripts/vr-reflection-performance.mjs
+```
+
+world別probeだけは `VR_REFLECTION_WORLDS` に `upland`、`lake`、`atrium`、`residence`、`residence-mirror` をカンマ区切りで指定して対象を絞れる。PowerShellで3worldを確認する例は次のとおり。全対象を確認するときはこの変数を設定しない。
+
+```powershell
+$env:VR_REFLECTION_WORLDS = 'upland,lake,atrium'
+node scripts/vr-world-reflection-probe.mjs
+Remove-Item Env:VR_REFLECTION_WORLDS
+```
+
+出力は `artifacts/xr-interaction/vr-quality/` 配下に置く。海岸probeは固定の `coast-prototype/` を更新し、world別と性能probeは実行日時付きの `worlds-*/`、`performance-*/` へ記録する。再現に使った版・build・条件と結果の参照先をPR等の対象版の検証記録へ残し、性能数値を本節の恒久仕様へ転記しない。
+
+状態復元はcaptureを呼ぶ同じ `onBeforeRender` callbackの直前・直後で測る。viewportの公開値・current値・実GL値、target/cube face/mip、scissor/test、depth mask、XR/shadow設定、visibility・scene hooksなど所有する項目を対にする。通常のreceiver描画がその後に適用するmaterialのdepthWriteなどをcaptureの変更へ混ぜない。単に各眼の最初のmeshを観測した記録を、別の反射consumerの復元証拠に使わない。実render例外後はfatal境界として扱い、Three内部stackの回復継続をCPU mockから保証しない。
+
+base/projection両fixtureでXR提示用framebufferへの主描画だけを区別して記録し、reflection、transmission、AOのtargetを提示像へ数えない。MSAAの描画先とresolve後の画像を分け、context喪失後は画像の世代・取得元・callbackの所属を確認する。終了済みsessionや旧callbackが残した値を復帰後の値と扱わない。喪失中・復元後の通常画面・XR中の喪失・再入場は別の条件として記録する。
+
+画像は主描画と左右のraw targetを両方確認する。raw PNGは線形targetを診断gammaと8bit量子化で表示した像であり、HMDの最終表示やnative HalfFloat値のbit一致ではない。昼夜、品質往復、通常画面への復帰、再入場、視点の並進・回転、近接限界・coverage境界を比較し、lakeのbasin-onlyなど[対象制約](worlds.md#実眼反射と近接陰影)による除外と描画欠落を区別する。時刻を固定する対照でも主callbackの境界を進め、夜へ変更した後に新しい画像が取得されたことを確認する。
+
+画像読戻し、uniform/GL照会、診断DOMや別probeを性能区間から外す。実行版、world、眼viewport、target寸法、品質、姿勢列、CPU submit、反射/AOを含む重複しないGPU区間、timer有効性とdisjointを記録して比較する。小さい模擬viewportの機能試験を、runtime推奨寸法での速度、実HMD、Link符号化、runtimeのfoveation適用の保証へ広げない。測定の数値と全scenarioの成否は対象版の検証記録で判定し、本節の手順だけで完了とはしない。
 
 ### 共通UIの操作・表示・応答
 
@@ -587,7 +621,7 @@ GL error、context loss、無効なframebuffer、pose/view/viewportの欠落、�
 
 ビルド後の `npm run test:monitor:browser` 内で、[専用helper](../scripts/xr-color-probe-browser.mjs)の17 subtestを実行します。通常画面の実WebGL読取りとJSON保存、実WebGL texture framebufferを使う模擬XRの左右13パッチ、開始時activation、許可拒否・再試行・選択操作による終了、読取り拒否、全ゼロ、タイマー終了、初期化待機中の終了、pose欠落、終了拒否・再試行、遅延許可後の取消、狭幅表示と外部通信なしを確認します。追加の互換化ケースは実WebGLの `WEBGL_lose_context` でloss/restoreを発生させ、復元後の状態と読取り、拒否、未復元のままの完了、復元待ちの期限切れ、取消後の遅延復元、開始後の予期しないlossを確認します。GPUアダプターの実切替そのものは模擬しています。模擬XRはアプリのlifecycleとGL描画の検査で、実機opaque framebufferやcompositorの実証ではありません。`COAST_SCREENSHOTS` を指定すると通常画面・狭幅の画像、通常/模擬両眼のJSON、HTML/TSのhash付き結果を保存します。helperのliteral `new URL` / `readFile` からHTMLとTSのCI入力閉包を追跡します。
 
-住戸の夜間画質は、[住戸browser試験](../scripts/residence-browser.test.mjs)で同じ視点の木目・スピーカーの輪郭・消灯画面・窓外の建物を比較します。夜間の間接光と空反射のRGB係数は制作上の調整で、色温度や物理輝度の校正値ではありません。XRの軽量/高品質はThree.jsの[setFoveation](https://threejs.org/docs/pages/WebXRManager.html#setFoveation)へ0.50/0.25を指定し、base/projection両方式の設定値、同一セッションでの移動、通常画面への復帰と描画品質の保持を模擬入力で確認します。準備待機・失敗中の品質操作は、PR215で導入した開始待機・明示再試行・終了の状態を維持します。画素測定や模擬layerへの設定だけで機器上の効果を保証しません。
+住戸の夜間画質は、[住戸browser試験](../scripts/residence-browser.test.mjs)で同じ視点の木目・スピーカーの輪郭・消灯画面・窓外の建物を比較します。夜間の間接光と空反射のRGB係数は制作上の調整で、色温度や物理輝度の校正値ではありません。XRの画素倍率とfoveation要求値は[描画設定の正本](architecture.md#景観と描画)に従い、base/projection両方式の設定値、同一セッションでの移動、通常画面への復帰と描画品質の保持を模擬入力で確認します。準備待機・失敗中の品質操作は、PR215で導入した開始待機・明示再試行・終了の状態を維持します。画素測定や模擬layerへの設定だけで機器上の効果を保証しません。
 
 ### 実機表示・撮影経路の運用確認
 

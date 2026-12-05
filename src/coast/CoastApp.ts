@@ -1,3 +1,4 @@
+import { beginRendererCaptureFrame } from './world/PlanarReflectionPass';
 import { NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer, type Scene } from 'three';
 import { CoastAudio } from './CoastAudio';
 import { CoastXR } from './CoastXR';
@@ -682,6 +683,7 @@ export class CoastApp {
   }
 
   private readonly render = (now: number, frame?: XRFrame): void => {
+    beginRendererCaptureFrame(this.renderer);
     const frameSeconds = this.lastFrame === 0 ? 0 : Math.max(0, (now - this.lastFrame) / 1000);
     const dt = Math.min(frameSeconds, 0.05);
     this.lastFrame = now;

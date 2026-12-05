@@ -1,9 +1,10 @@
 import {
-  Box3, Frustum, Group, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
+  Box3, Frustum, Group, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion,
   RepeatWrapping, ShaderChunk, SRGBColorSpace, TextureLoader, UnsignedByteType, Vector2, Vector3, Vector4,
 } from 'three';
-import type { PerspectiveCamera, Scene, ShaderMaterial, WebGLRenderer } from 'three';
+import type { Scene, ShaderMaterial, WebGLRenderer } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import {
@@ -290,6 +291,8 @@ export async function createAtriumFloor(scene: Scene) {
   const target = mirror.getRenderTarget();
   target.texture.generateMipmaps = true;
   target.texture.minFilter = LinearMipmapLinearFilter;
+  const stereo = new PlanarReflectionPass(840, 512, .0012, { mipmaps: true });
+  const floorImage = { value: target.texture };
   const floorProjection = new Matrix4();
   const worldToMirror = mirror.matrixWorld.clone().invert();
   const sampled = { value: 0 };
@@ -298,7 +301,7 @@ export async function createAtriumFloor(scene: Scene) {
   material.customProgramCacheKey = () => 'atrium-polished-stone';
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
-      atriumMirror: { value: target.texture }, atriumMirrorProjection: { value: floorProjection },
+      atriumMirror: floorImage, atriumMirrorProjection: { value: floorProjection },
       atriumCaptured: sampled, atriumFixtureLight: lamp, atriumDaylight: sky,
     });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${floorVertex}`)
@@ -347,8 +350,26 @@ export async function createAtriumFloor(scene: Scene) {
   let quality: CoastQuality = 'light';
   let lastCapture = -Infinity;
 
+  floor.onBeforeRender = (renderer, _scene, camera) => {
+    if (!renderer.xr.isPresenting) return;
+    sampled.value = 0;
+    if (quality !== 'high' || PlanarReflectionPass.active(renderer) || !(camera instanceof PerspectiveCamera)) return;
+    // The actual floor draw follows the main scene matrix update. Keep the analytical fixture fallback
+    // outside captured coverage, and keep this surface out of its own mirrored scene.
+    // Transmission prepasses can draw each eye before the main pass. Rebind its own image each time,
+    // while capturing an unchanged eye only once for the current XR animation frame.
+    const image = stereo.capture(renderer, scene, camera, mirror, 0,
+      { hidden: [floor], worldMatricesCurrent: true });
+    if (image) {
+      floorImage.value = image.texture;
+      floorProjection.multiplyMatrices(image.matrix, worldToMirror);
+      sampled.value = 1;
+    }
+  };
+
   function prepareRender(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     sampled.value = 0;
+    if (!renderer.xr.isPresenting) floorImage.value = target.texture;
     if (renderer.xr.isPresenting) {
       cached = false;
       return;
@@ -411,6 +432,7 @@ export async function createAtriumFloor(scene: Scene) {
       cached = false;
     },
     dispose() {
+      stereo.dispose();
       mirror.dispose();
       mirrorGeometry.dispose();
     },

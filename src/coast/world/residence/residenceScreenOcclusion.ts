@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { restoreRendererCaptureState, saveRendererCaptureState } from '../PlanarReflectionPass';
 
 const depthHelpers = `
   uniform highp sampler2D sampledDepth;
@@ -124,7 +125,26 @@ const blurFragmentShader = `
 `;
 
 // Near AO corrects only the existing room irradiance. Direct lighting and reflections keep their own paths.
-export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
+interface OcclusionCaptureOptions { readonly xr?: boolean; readonly eyeSize?: THREE.Vector2; }
+interface OcclusionImage {
+  readonly valid: boolean; readonly image: THREE.Texture; readonly depth: THREE.DepthTexture;
+  readonly view: THREE.Matrix4; readonly projection: THREE.Matrix4; readonly inverseProjection: THREE.Matrix4;
+}
+interface ResidenceScreenOcclusion {
+  capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
+    width: number, height: number, options?: OcclusionCaptureOptions): void;
+  captureXR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, source: THREE.PerspectiveCamera,
+    width: number, height: number, eyeSize: THREE.Vector2): void;
+  snapshot(): OcclusionImage;
+  bindRenderer(renderer: THREE.WebGLRenderer): void;
+  needsCapture(renderer: THREE.WebGLRenderer, eligible: boolean): boolean;
+  setActive(value: boolean): void;
+  dispose(): void;
+}
+export function createResidenceScreenOcclusion(...interior: THREE.Group[]): ResidenceScreenOcclusion {
+  return createScreenOcclusion(true, interior);
+}
+function createScreenOcclusion(bindMaterials: boolean, interior: readonly THREE.Group[]): ResidenceScreenOcclusion {
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   depth.name = 'Interior depth for near-surface occlusion';
   const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth });
@@ -178,12 +198,15 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
   const restoreHooks: Array<() => void> = [];
   let valid = false;
   let desiredActive = false;
+  let selectedXR = false;
+  let eyeSequence = 0;
+  const eyes = new Map<THREE.PerspectiveCamera, { pass: ResidenceScreenOcclusion; camera: THREE.PerspectiveCamera; used: number }>();
   let disposed = false;
   let owner: THREE.WebGLRenderer | undefined;
   const capturedSize = new THREE.Vector2();
   const currentSize = new THREE.Vector2();
   const invalidate = () => { valid = false; active.value = 0; };
-  const updateActive = () => { active.value = Number(desiredActive && valid && !disposed && !owner?.xr.isPresenting); };
+  const updateActive = () => { active.value = Number(desiredActive && valid && !disposed && (!owner?.xr.isPresenting || selectedXR)); };
 
   const releaseLostContextResources = () => {
     invalidate();
@@ -208,7 +231,7 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
     if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return;
     const material = object.material;
     if (material.transparent) transparent.add(object);
-    if (material.transparent || !(material instanceof THREE.MeshStandardMaterial) || bound.has(material)) return;
+    if (!bindMaterials || material.transparent || !(material instanceof THREE.MeshStandardMaterial) || bound.has(material)) return;
     bound.add(material);
     const previousCompile = material.onBeforeCompile;
     const previousCache = material.customProgramCacheKey;
@@ -273,10 +296,13 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
   });
 
   function capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
-    width: number, height: number): void {
+    width: number, height: number, options: OcclusionCaptureOptions = {}): void {
     bindRenderer(renderer);
-    if (disposed || renderer.xr.isPresenting || renderer.getContext().isContextLost()) { invalidate(); return; }
-    invalidate();
+    if (disposed || (renderer.xr.isPresenting && !options.xr) || renderer.getContext().isContextLost()) { invalidate(); return; }
+    invalidate(); selectedXR = false;
+    sampledDepth.value = depth; capturedNormal.value = target.texture;
+    const eyeState = options.xr ? saveRendererCaptureState(renderer) : undefined;
+    const sceneMatrixAutoUpdate = scene.matrixWorldAutoUpdate;
     const previousTarget = renderer.getRenderTarget();
     const previousFace = renderer.getActiveCubeFace();
     const previousMip = renderer.getActiveMipmapLevel();
@@ -290,7 +316,7 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
     const autoShadow = renderer.shadowMap.autoUpdate;
     const shadowNeedsUpdate = renderer.shadowMap.needsUpdate;
     const override = scene.overrideMaterial;
-    const states = new Map<THREE.Mesh, boolean>();
+    const states = new Map<THREE.Object3D, boolean>();
     let captured = false;
     const context = renderer.getContext();
     const depthMask = context.getParameter(context.DEPTH_WRITEMASK) as boolean;
@@ -298,12 +324,22 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
     const colorMask = context.getParameter(context.COLOR_WRITEMASK) as boolean[];
     try {
       for (const mesh of transparent) { states.set(mesh, mesh.visible); mesh.visible = false; }
+      if (options.xr) {
+        scene.traverseVisible(object => {
+          if (object.renderOrder < 9000 || !('material' in object)) return;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          if (materials.some(material => material && material.depthTest === false)) {
+            states.set(object, object.visible); object.visible = false;
+          }
+        });
+        scene.matrixWorldAutoUpdate = false;
+      }
       renderer.xr.enabled = false;
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = false;
       renderer.autoClear = false;
       renderer.setClearColor(0, 0);
-      renderer.getDrawingBufferSize(currentSize);
+      if (options.eyeSize) currentSize.copy(options.eyeSize); else renderer.getDrawingBufferSize(currentSize);
       target.setSize(width, height);
       const imageWidth = Math.min(width, Math.max(1, Math.floor(currentSize.x * 0.5)));
       const imageHeight = Math.min(height, Math.max(1, Math.floor(currentSize.y * 0.5)));
@@ -335,7 +371,7 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
       renderer.render(fullScreen, fullScreenCamera);
       captured = !context.isContextLost();
     } finally {
-      scene.overrideMaterial = override;
+      scene.overrideMaterial = override; scene.matrixWorldAutoUpdate = sceneMatrixAutoUpdate;
       for (const [mesh, visible] of states) mesh.visible = visible;
       if (colorMask.every(value => value === colorMask[0])) renderer.state.buffers.color.setMask(colorMask[0]);
       else {
@@ -350,10 +386,11 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.state.buffers.depth.setClear(depthClear);
       renderer.state.buffers.depth.setMask(depthMask);
-      renderer.setViewport(viewport);
-      renderer.setScissor(scissor);
-      renderer.setScissorTest(scissorTest);
-      renderer.setRenderTarget(previousTarget, previousFace, previousMip);
+      if (eyeState) restoreRendererCaptureState(renderer, eyeState);
+      else {
+        renderer.setViewport(viewport); renderer.setScissor(scissor); renderer.setScissorTest(scissorTest);
+        renderer.setRenderTarget(previousTarget, previousFace, previousMip);
+      }
     }
     if (captured) {
       nearImage.value = image.texture;
@@ -365,11 +402,38 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
 
   return {
     capture,
+    snapshot: () => ({ valid, image: nearImage.value, depth: sampledDepth.value, view: depthView.value,
+      projection: depthProjection.value, inverseProjection: depthInverseProjection.value }),
+    captureXR(renderer, scene, source, width, height, eyeSize) {
+      bindRenderer(renderer);
+      if (disposed || renderer.getContext().isContextLost()) { invalidate(); return; }
+      let eye = eyes.get(source);
+      if (!eye) {
+        if (eyes.size >= 2) {
+          const oldest = [...eyes.entries()].sort((a,b) => a[1].used - b[1].used)[0];
+          oldest[1].pass.dispose(); eyes.delete(oldest[0]);
+        }
+        eye = { pass: createScreenOcclusion(false, interior), camera: new THREE.PerspectiveCamera(), used: 0 };
+        eyes.set(source, eye);
+      }
+      eye.used = ++eyeSequence;
+      invalidate(); selectedXR = false;
+      // The actual XR eye has a manually composed world matrix. Never let a nested render update the source eye.
+      eye.camera.copy(source); eye.camera.matrixAutoUpdate = false; eye.camera.matrixWorldAutoUpdate = true;
+      eye.camera.matrix.copy(source.matrixWorld); eye.camera.updateMatrixWorld(true);
+      eye.pass.capture(renderer, scene, eye.camera, width, height, { xr: true, eyeSize });
+      const image = eye.pass.snapshot();
+      valid = image.valid; selectedXR = true;
+      nearImage.value = image.image; sampledDepth.value = image.depth;
+      depthView.value.copy(image.view); depthProjection.value.copy(image.projection);
+      depthInverseProjection.value.copy(image.inverseProjection); updateActive();
+    },
     bindRenderer,
     // The caller checks high quality, desktop and the residence height limit before consulting this flag.
     needsCapture(renderer: THREE.WebGLRenderer, eligible: boolean): boolean {
       if (!eligible || disposed) return false;
       if (renderer.xr.isPresenting) { active.value = 0; return false; }
+      if (selectedXR) { selectedXR = false; invalidate(); }
       if (renderer.getContext().isContextLost()) { invalidate(); return false; }
       renderer.getDrawingBufferSize(currentSize);
       if (!currentSize.equals(capturedSize)) invalidate();
@@ -382,6 +446,7 @@ export function createResidenceScreenOcclusion(...interior: THREE.Group[]) {
       invalidate();
       owner?.domElement.removeEventListener('webglcontextlost', releaseLostContextResources);
       owner?.domElement.removeEventListener('webglcontextrestored', invalidate);
+      for (const eye of eyes.values()) eye.pass.dispose(); eyes.clear();
       for (const restore of restoreHooks) restore();
       target.dispose(); image.dispose(); scratch.dispose(); placeholder.dispose();
       captureMaterial.dispose(); aoMaterial.dispose(); blurMaterial.dispose(); triangle.dispose();

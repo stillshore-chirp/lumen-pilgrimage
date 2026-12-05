@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { PlanarReflectionPass } from './PlanarReflectionPass';
 import type { CoastQuality } from '../CoastWorld';
 import { coastRandom, groundHeight, SEA_LEVEL } from '../terrain';
 import { bindCoastSky, coastSkyGlsl, type CoastAtmosphere } from './coastAtmosphere';
@@ -469,19 +470,33 @@ export function createCoastOcean(time: THREE.IUniform<number>, atmosphere: Coast
   surface.uniforms.uTime = time;
   bindCoastSky(surface.uniforms, atmosphere);
 
+  const reflectionEye = new THREE.Vector3();
   const reflect = mesh.onBeforeRender;
+  const stereo = new PlanarReflectionPass(840, 512);
+  const desktopTexture = surface.uniforms.tDiffuse.value;
+  const desktopMatrix = surface.uniforms.textureMatrix.value;
+  const dispose = mesh.dispose.bind(mesh);
+  mesh.dispose = () => { stereo.dispose(); dispose(); };
   let high = false;
   let lastReflection = -Infinity;
   let reflectedNight = atmosphere.night.value;
   mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
-    // This throttled reflection target is shared by both eyes. Use the sky reflection in VR.
-    const canReflect = high && !renderer.xr.isPresenting
-      && camera.position.y > SEA_LEVEL + 0.17 && camera.position.z < 164;
+    reflectionEye.setFromMatrixPosition(camera.matrixWorld);
+    const canReflect = high && !PlanarReflectionPass.active(renderer)
+      && reflectionEye.y > SEA_LEVEL + 0.17 && reflectionEye.z < 164;
     surface.uniforms.uLiveReflection.value = Number(canReflect);
     if (!canReflect) {
       lastReflection = -Infinity;
       return;
     }
+    if (renderer.xr.isPresenting) {
+      if (!(camera instanceof THREE.PerspectiveCamera)) { surface.uniforms.uLiveReflection.value = 0; return; }
+      const image = stereo.capture(renderer, scene, camera, mesh, time.value, { worldMatricesCurrent: true });
+      surface.uniforms.uLiveReflection.value = Number(Boolean(image));
+      if (image) { surface.uniforms.tDiffuse.value = image.texture; surface.uniforms.textureMatrix.value = image.matrix; }
+      return;
+    }
+    surface.uniforms.tDiffuse.value = desktopTexture; surface.uniforms.textureMatrix.value = desktopMatrix;
     if (reflectedNight === atmosphere.night.value && time.value - lastReflection < 0.105) return;
     reflectedNight = atmosphere.night.value;
     lastReflection = time.value;

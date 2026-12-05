@@ -66,6 +66,26 @@ VRの手の役割と出現演出は、[ImmersivePreferences](../src/xr/Immersive
 
 住戸の一括操作中も区画、器具、壁スイッチで調整できます。「既定」で一括操作前の点灯状態に戻ります。切り替えは発光材、局所照明、区画の照明データ、戸口からの漏れ光、反射に同じ状態を使います。映画館では通常照明に一括設定を適用します。非常点検中はワールドが操作できない理由を返し、一括設定の変更を止めます。点検を終えると直前の一括設定を再適用します。
 
+### 実眼反射と近接陰影
+
+XRの高品質は実眼ごとのworld/projection行列から平面反射を描く。左右でtarget・鏡映カメラ・texture行列を分け、同じ面でも片眼の画像を他眼へ流用しない。scene、材質、照明、露出とトーンマッピングの設定は通常画面と共有し、XR専用の色補正で差を埋めない。XRの軽量とcapture条件を満たさない領域は、各consumerの既存の空・光源・器具光などの近似へ戻る。通常画面のReflectorと更新間隔は別経路で維持する。[描画倍率と周辺解像度](architecture.md#景観と描画)は反射targetの寸法と別の設定である。
+
+| 対象と実装 | XR高品質の各眼target | 粗さ用mipmap・対象制約 |
+| --- | --- | --- |
+| [海面](../src/coast/world/coastOcean.ts) | 840×512 | mipmapなし。水面より0.17 m上、既存の海岸側範囲でcaptureする。 |
+| [高地湖](../src/coast/world/coastUplandLake.ts) | 840×512 | mipmapなし。水面より0.17 m上で使う。 |
+| [湖畔の広間の水面](../src/coast/world/lake/lakeWater.ts) | 640×360 | mipmapあり。岩盆・石の環・空と雲・光源を対象とし、広間・魚・室内設備は含めない。水面・開口の視野条件も維持する。 |
+| [アトリウムの床](../src/coast/world/atrium/atriumFloor.ts) | 840×512 | mipmapあり。床自身を除き、粗さに応じて反射像を広げる。captureのcoverage外は器具光などの近似を保つ。 |
+| [住戸の窓](../src/coast/world/residence/residenceReflections.ts) | 640×512 | mipmapなし。距離・表裏・窓の視野と主寝室の領域条件に従う。 |
+| 同上の鏡 | 840×512 | mipmapなし。近距離で見える鏡を選ぶ。 |
+| 同上の床 | 576×512 | mipmapあり。室内の高さと床の視野条件に従う。 |
+
+反射targetはMSAAなしとし、`EXT_color_buffer_float` 対応時はHalfFloat、非対応時はUnsignedByteを使う。上表のmipmap指定がない面はLinearFilter、指定した面はLinearMipmapLinearFilterを使う。各面のpassは使用の古い眼から置き換え、最大2眼分を保持する。通常画面のtargetはこの2眼とは別に所有する。context喪失・復元でcacheを無効化して眼別targetを作り直し、world終了時に所有targetとlistenerを解放する。
+
+[住戸の近接陰影](../src/coast/world/residence/residenceScreenOcclusion.ts)は室内の高さ条件を保ち、各眼のviewportからdepth/法線targetと縮小した陰影画像を作る。眼のworld行列をコピーしたcapture cameraを使い、元のXR cameraをnested renderで更新しない。陰影image、depth、view、projection、inverse projectionを同じ眼の組でmaterialへ渡す。最大2眼のcapture資源を所有し、通常画面へ戻るとdesktopのdepthを再取得する。窓・鏡のcaptureでは室内だけを映し、都市のportal visibilityを変更するscene hookを一時停止してから元へ戻す。
+
+反射とAOの一時状態は生成側が戻す。viewportは公開値、Threeのcurrent値、実GL値を区別し、targetのcube face/mip、scissor/test、depth write mask、XR、shadow更新、visibilityとscene hooksを所有範囲で復元する。失敗時も清掃して再throwし、Three内部状態を含む全rendererの回復は保証しない。実装の接続は[アーキテクチャ](architecture.md#実眼反射の描画と所有)、GPU上の照合と限界は[検証](verification.md#実眼反射と近接陰影の直接検証)を参照する。
+
 ## 共通座標・ナビゲーション契約
 
 全ワールドは Three.js の座標を使い、Y を上下、X/Z を床面として扱います。座標原点はワールドごとに独立しています。ファストトラベルは `world`、`place`、`time` を引き継ぎ、各ワールドの目的地から位置を決めます。位置と向きは[CoastPose](../src/coast/CoastControls.ts)の `x`、`z`、`yaw`、`pitch` で表します。通常は地面または水面から眼高を算出します。上下に重なる床の上階を選ぶ着地点では `floorY` で支持層を指定できます。映画館の座席など、立位以外の視点は `seatedEyeHeight` を指定します。
@@ -219,7 +239,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 新設施設の寸法は [`atriumFrontPlan.ts`](../src/coast/world/atrium/atriumFrontPlan.ts)に集約しています。[閉じた建築とガラス](../src/coast/world/atrium/atriumFrontShell.ts)、[店内・上階の内装と照明](../src/coast/world/atrium/atriumFrontInteriors.ts)、[植床・樹木・低植栽](../src/coast/world/atrium/atriumFrontGarden.ts)、[素材](../src/coast/world/atrium/atriumFrontMaterials.ts)を編集し、[`atriumFrontCommons.ts`](../src/coast/world/atrium/atriumFrontCommons.ts)で統合します。光は4点の実光と局所の拡散受光近似を組み合わせ、一括点消灯へ接続します。庭の鑑賞光G2だけが静的な影を持ち、品質切替や点灯に伴う必要な更新後は同じmapを使います。棚や脚などの接点は、新設受光面の形状に対応する[間接光の遮蔽近似](../src/coast/world/atrium/atriumFrontOcclusion.ts)を適用します。育成用の設備は造形上の予約にとどまり、昼夜とも消灯します。画面輝度から実植物の育成性能や照度を保証する設計ではありません。
 
-床は石板の中央から色・法線・粗さを取り、1.35 m角の板と通路沿いの淡い帯を割り付けます。通常画面ではカメラを床に鏡映し、粗さに応じて反射の輪郭を広げます。WebXRでは各眼の反射方向から庇、店先、天窓の光を求めます。両方の反射に一括点消灯が反映されます。 [床の実装](../src/coast/world/atrium/atriumFloor.ts) · [素材の出典](../public/atrium-materials/ATTRIBUTION.md) · [WebXRのビュー](https://www.w3.org/TR/webxr/#xrview)
+床は石板の中央から色・法線・粗さを取り、1.35 m角の板と通路沿いの淡い帯を割り付けます。通常画面とXRの高品質ではカメラを床に鏡映し、粗さに応じて反射の輪郭を広げます。XRは各眼の反射画像を使い、軽量とcaptureのcoverage外では各眼の反射方向から庇、店先、天窓の光を近似します。両方の反射に一括点消灯が反映されます。 [床の実装](../src/coast/world/atrium/atriumFloor.ts) · [素材の出典](../public/atrium-materials/ATTRIBUTION.md) · [WebXRのビュー](https://www.w3.org/TR/webxr/#xrview)
 
 [店舗照明](../src/coast/world/atrium/atriumTenantLighting.ts)は、設計座標に合わせた灯具と棚の光を組み合わせます。黒枠の衣料店と右手前の小物売場には室内を照らす光源を各1点置きます。一括点消灯はこれらの光源、棚・縦光の発光、床に映る店舗の光に連動します。
 
@@ -229,7 +249,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [配置定義](../src/coast/world/lake/lakeLayout.ts)を建築、移動、音の境界に使います。`hall` は正面の比較視点、`west-window` と `east-window` は室内から浅瀬を見下ろす位置です。旧い着地点IDからも同じ室内の窓辺へ移れます。[移動判定](../src/coast/world/lake/lakeNavigation.ts)は湖側の窓、背面と左右の壁で歩行を止めます。低卓の位置は通常操作でもWebXRでも通過できます。
 
-[広間](../src/coast/world/lake/lakeHall.ts)、[岩盆と石の環](../src/coast/world/lake/lakeBasin.ts)、[空と移流する雲](../src/coast/world/lake/lakeSky.ts)、[水面と水底](../src/coast/world/lake/lakeWater.ts)、[鳥と魚](../src/coast/world/lake/lakeWildlife.ts)を別々に編集できます。水面は通常画面で空と外の地形を縮小鏡映し、ヘッドセットの描画では各視点から方向を求めて反射を近似します。
+[広間](../src/coast/world/lake/lakeHall.ts)、[岩盆と石の環](../src/coast/world/lake/lakeBasin.ts)、[空と移流する雲](../src/coast/world/lake/lakeSky.ts)、[水面と水底](../src/coast/world/lake/lakeWater.ts)、[鳥と魚](../src/coast/world/lake/lakeWildlife.ts)を別々に編集できます。水面は通常画面で空と外の地形を縮小鏡映し、XRの高品質でも同じ対象を眼ごとの画像へ描きます。XRの軽量では各視点の方向から空の反射を近似します。[対象と画像の所有](#実眼反射と近接陰影)を参照してください。
 
 湖畔専用の操作は「音・環境を整える」→「太陽と月」「湖畔の設置物と演奏」から開きます。設定は `lumen-pilgrimage:lake-settings` に保存します。布団と灯籠は既定で収納し、月は既定で表示します。太陽と月の方位・高度は時間帯ごとに保持し、対応する空、照明と水面反射へ適用します。月を隠すと円盤と反射が消え、夜の基礎照明は継続します。 [設定の実装](../src/coast/world/lake/lakeSettings.ts)
 
