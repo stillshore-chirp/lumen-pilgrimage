@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DeckContact } from './overlookDeckDetail';
-import { OverlookModel, type OverlookFinishes } from './overlookModel';
+import type { OverlookModel, OverlookFinishes } from './overlookModel';
 import { DECK_LEVEL } from './overlookTerrain';
 
 export const OVERLOOK_UPPER_DECK_HEIGHT = 7.2;

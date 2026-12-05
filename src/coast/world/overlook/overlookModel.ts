@@ -11,7 +11,11 @@ export class OverlookModel {
   private readonly batches = new Map<string, StaticBatch>();
   private contactEnabled = true;
 
-  constructor(private readonly recordContact?: (geometry: THREE.BufferGeometry) => void) {}
+  private readonly recordContact?: (geometry: THREE.BufferGeometry) => void;
+
+  constructor(recordContact?: (geometry: THREE.BufferGeometry) => void) {
+    this.recordContact = recordContact;
+  }
 
   withoutBodyContact(action: () => void): void {
     const previous = this.contactEnabled;

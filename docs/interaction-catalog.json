@@ -208,7 +208,7 @@
     },
     {
       "path": "src/coast/world/overlook/overlookModel.ts",
-      "sha256": "dc9eb6fcbf2567f6e1f81173b5f2d6bc0d7642df61ee60b05ff6216e41179d47"
+      "sha256": "33db5b4dab486861f01063dee0064b905d6ca7eacebe70c36a4e49ffb7083e3d"
     },
     {
       "path": "src/coast/world/overlook/overlookRoadSurface.ts",
@@ -228,7 +228,7 @@
     },
     {
       "path": "src/coast/world/overlook/overlookUpperDeck.ts",
-      "sha256": "143ff073486c1f6054bc0cfe5a7aa75c0d2d455877fccd52442cc98013b6c675"
+      "sha256": "7c5ef6f40a1ad0b8a164c1b1bd878151df827b4ecfa0c75222cc456775d15b03"
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
