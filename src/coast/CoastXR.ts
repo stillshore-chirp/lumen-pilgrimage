@@ -262,7 +262,7 @@ export class CoastXR {
     }
     if (this.input.mode === 'gaze') return '視線のポインターと決定操作で選択します。';
     if (this.input.mode === 'hand') return '手のポインターと決定操作で選択します。物理ボタンは割り当てません。';
-    if (this.menuAnchor.activeMode === 'viewer-fallback') return '手元の位置を確認できないため、正面にメニューを表示しています。';
+    if (this.menuAnchor.activeMode === 'viewer-fallback') return '正面にメニューを表示しています。';
     return '';
   }
 
