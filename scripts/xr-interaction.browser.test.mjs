@@ -1478,8 +1478,8 @@ roleTest('XR-HANDS-WORLD-18 both real WorldXRGrab grips and menu neutral retain 
   const page = await newPage(t, { world: 'lake', place: 'hall' }); await startXR(page); await waitStereo(page);
   let observation = await mainFrame(page); assert.equal(observation.sceneInput.worldTargets.length, 1);
   assert.equal(observation.sceneInput.worldTargets[0].visible, true);
-  const path = [];
-  for (let step = 0; step < 64; ++step) {
+  const path = [], walkingStarted = Date.now();
+  for (let step = 0; step < 512 && Date.now() - walkingStarted < 20_000; ++step) {
     observation = await mainFrame(page);
     const target = new Vector3().setFromMatrixPosition(matrix(observation.sceneInput.worldTargets[0].matrix)), head = new Vector3(...(await eyePose(page)).centre);
     const planar = target.clone().sub(head); planar.y = 0; path.push({ step, distance: planar.length() });
@@ -1488,7 +1488,14 @@ roleTest('XR-HANDS-WORLD-18 both real WorldXRGrab grips and menu neutral retain 
     await mutate(page, { side: menuHand(page), axes: [local.x, local.z], frames: 4 });
   }
   await mutate(page, { side: menuHand(page), axes: [0, 0], frames: 3 });
-  assert.ok(path.at(-1).distance <= 1.25, 'Actual locomotion reaches the declared real-grab radius');
+  observation = await mainFrame(page);
+  const reached = new Vector3().setFromMatrixPosition(matrix(observation.sceneInput.worldTargets[0].matrix))
+    .sub(new Vector3(...(await eyePose(page)).centre)); reached.y = 0;
+  await saveEvidence(`world-grip-approach-${menuHand(page)}`, { initialDistance: path[0].distance,
+    finalDistance: reached.length(), elapsedMs: Date.now() - walkingStarted, iterations: path.length,
+    endedBy: reached.length() <= 1.25 ? 'reached' : path.length >= 512 ? 'iteration-limit' : 'time-limit',
+    scope: 'Real stick locomotion bounded by elapsed time; frame count is not a travel-time guarantee' });
+  assert.ok(reached.length() <= 1.25, 'Actual locomotion reaches the declared real-grab radius');
   const captures = [];
   for (const side of ['left', 'right']) {
     observation = await mainFrame(page); const before = observation.sceneInput.worldTargets[0].matrix;
