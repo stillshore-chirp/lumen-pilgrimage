@@ -331,7 +331,7 @@ export function createOverlookTraffic(heightAt: HeightAt, corridor?: OverlookCor
   setQuality('light');
 
   return {
-    group, soundCorridors, update, setTimeOfDay, setQuality,
+    group, navigationObjects: [surface, fascias, poles], soundCorridors, update, setTimeOfDay, setQuality,
     dispose() {
       for (const geometry of [surface.geometry, fascias.geometry, box, lamps.geometry, movingLights.geometry])
         geometry.dispose();

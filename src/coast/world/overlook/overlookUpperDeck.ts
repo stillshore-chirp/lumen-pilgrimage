@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DeckContact } from './overlookDeckDetail';
-import { OverlookModel, type OverlookFinishes } from './overlookModel';
+import type { OverlookModel, OverlookFinishes } from './overlookModel';
 import { DECK_LEVEL } from './overlookTerrain';
 
 export const OVERLOOK_UPPER_DECK_HEIGHT = 7.2;
@@ -47,6 +47,16 @@ function stairHeight(z: number): number {
   const lower = THREE.MathUtils.clamp((z - stairStart) / flightRun, 0, 1);
   const upper = THREE.MathUtils.clamp((z - secondFlight) / flightRun, 0, 1);
   return (lower + upper) * flightRise;
+}
+
+export function overlookStairSupport(x: number, z: number): number | undefined {
+  return contains(stairs, x, z) ? DECK_LEVEL + stairHeight(z) : undefined;
+}
+
+export function overlookStairClearance(x: number, z: number): number | undefined {
+  const radius = 0.25;
+  return x >= stairs.minX - radius && x <= stairs.maxX + radius
+    && z >= stairs.minZ - radius && z <= stairs.maxZ + radius ? DECK_LEVEL + stairHeight(z) : undefined;
 }
 
 export function overlookDeckGround(x: number, z: number): number {

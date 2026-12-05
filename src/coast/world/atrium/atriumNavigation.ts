@@ -69,7 +69,7 @@ function hitsDisplayIsland(x: number, z: number): boolean {
 }
 
 function blocksCommonWalking(x: number, z: number, foot: number, previousFoot: number | undefined,
-  supportAt: NonNullable<CoastNavigation['supportAt']>): boolean {
+  supportAt: (x: number, z: number, footLimit: number) => number): boolean {
   if (insideElevator(x, z)) return true;
   // Catch sideways crossings of the stair and balcony guards, including when jumping.
   if (previousFoot !== undefined && inConcourse(x, z)) {

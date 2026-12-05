@@ -49,16 +49,17 @@ export interface CoastPose {
 }
 
 export interface CoastNavigation {
-  readonly bounds: typeof COAST_BOUNDS;
+  readonly bounds?: typeof COAST_BOUNDS;
   readonly spawn: CoastPose;
-  readonly groundHeight: (x: number, z: number) => number;
-  readonly supportAt?: (x: number, z: number, footLimit: number) => number;
+  readonly groundHeight: (x: number, z: number) => number | undefined;
+  readonly supportAt?: (x: number, z: number, footLimit: number) => number | undefined;
   readonly waterLevel?: (x: number, z: number) => number;
-  readonly blocksWalking?: (x: number, z: number, foot: number, previousFoot?: number) => boolean;
+  readonly blocksWalking?: (x: number, z: number, foot: number, previousFoot?: number, bodyHeight?: number) => boolean;
   // eyeY is the camera/head centre; clearance is its radius in world metres.
   readonly blocksFlight?: (x: number, z: number, eyeY: number, clearance: number) => boolean;
+  readonly blocksHead?: (x: number, y: number, z: number, clearance: number) => boolean;
   readonly allowFlight?: boolean;
-  readonly flightCeiling: number;
+  readonly flightCeiling?: number;
   // foot is the candidate body's lower world Y, in metres, not the support below an airborne body.
   readonly ceilingHeight?: (x: number, z: number, foot: number) => number;
   readonly walkSpeed?: number;
@@ -200,7 +201,7 @@ export class CoastControls {
     }
     const { x, y, z } = this.camera.position;
     const foot = y - this.eyeHeight;
-    if (this.waterLevel(x, z) - this.navigation.groundHeight(x, z) > WADE_DEPTH) {
+    if (this.waterDepth(x, z) > WADE_DEPTH) {
       return blocked('POSTURE_WATER_ACTIVE', '水から上がると視点の高さを変更できます。');
     }
     const eyeHeight = next === 'standing' ? EYE_HEIGHT : this.crouchEyeHeight;
@@ -271,7 +272,10 @@ export class CoastControls {
     const z = this.clampZ(pose.z);
     this.posture = pose.seatedEyeHeight === undefined ? 'walk' : 'crouch';
     this.crouchEyeHeight = pose.seatedEyeHeight ?? CROUCH_EYE_HEIGHT;
-    this.camera.position.set(x, this.supportHeight(x, z, (pose.floorY ?? 0) + FOOT_CLEARANCE) + this.eyeHeight, z);
+    const support = this.supportHeight(x, z, (pose.floorY ?? 0) + FOOT_CLEARANCE);
+    // Unsupported poses retain a finite altitude; gravity and flight still work there.
+    const floor = Number.isFinite(support) ? support : pose.floorY ?? this.camera.position.y - this.eyeHeight;
+    this.camera.position.set(x, floor + this.eyeHeight, z);
     this.camera.rotation.set(this.clampPitch(pose.pitch), pose.yaw, 0);
   }
 
@@ -300,7 +304,7 @@ export class CoastControls {
       this.camera.position.y = Math.max(this.camera.position.y, this.flightFloorHeight(x, z));
       this.divePhase = null;
     } else if (!this.flying) {
-      const floor = this.supportHeight(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT;
+      const floor = this.supportHeight(this.camera.position.x, this.camera.position.z, this.camera.position.y - CAMERA_SURFACE_CLEARANCE) + EYE_HEIGHT;
       this.camera.position.y = Math.max(this.camera.position.y, floor);
     }
     this.updateMovementMode();
@@ -339,7 +343,7 @@ export class CoastControls {
   private canAnimatePostureView(): boolean {
     const { x, z } = this.camera.position;
     return !this.disposed && this.desktopInputEnabled && this.isGrounded
-      && this.waterLevel(x, z) - this.navigation.groundHeight(x, z) <= WADE_DEPTH;
+      && this.waterDepth(x, z) <= WADE_DEPTH;
   }
 
   private cancelPostureView(): void {
@@ -409,7 +413,7 @@ export class CoastControls {
     if (this.divePhase === null && this.diveQueued && input.vertical <= 0) {
       const { x, y, z } = this.camera.position;
       const water = this.waterLevel(x, z);
-      const ground = this.navigation.groundHeight(x, z);
+      const ground = this.groundHeight(x, z);
       if (water - ground >= diveInput.startDepth && y <= water + EYE_HEIGHT - swimInput.depth + FOOT_CLEARANCE
         && this.diveFloorY(x, z, ground) <= water - DIVE_SURFACE_CLEARANCE) {
         this.divePhase = 'entering';
@@ -633,7 +637,7 @@ export class CoastControls {
   private updateGroundMovement(pace: number, dt: number, immersive: boolean, offset?: Vector3): void {
     const position = this.camera.position;
     const foot = position.y - this.eyeHeight;
-    const depth = this.waterLevel(position.x, position.z) - this.navigation.groundHeight(position.x, position.z);
+    const depth = this.waterDepth(position.x, position.z);
     const onSupport = this.isGrounded;
     if (this.crouchQueued && onSupport && depth <= WADE_DEPTH) {
       this.requestPosture(this.posture === 'walk' ? 'crouch' : 'standing', offset ? { headOffset: offset } : undefined);
@@ -666,7 +670,7 @@ export class CoastControls {
     const hitCeiling = nextVelocity > 0 && (position.y >= ceilingY || position.y < targetY);
     this.verticalVelocity = position.y > floorY && !hitCeiling ? nextVelocity : 0;
     if (this.posture === 'crouch'
-      && this.waterLevel(position.x, position.z) - this.navigation.groundHeight(position.x, position.z) > WADE_DEPTH) {
+      && this.waterDepth(position.x, position.z) > WADE_DEPTH) {
       this.setPosture('walk');
     }
     this.updateMovementMode();
@@ -687,7 +691,7 @@ export class CoastControls {
     const position = this.camera.position;
     const { x, z } = position;
     const water = this.waterLevel(x, z);
-    const ground = this.navigation.groundHeight(x, z);
+    const ground = this.groundHeight(x, z);
     const floor = this.diveFloorY(x, z, ground);
     const ceiling = water - DIVE_SURFACE_CLEARANCE;
     const step = diveInput.verticalSpeed * dt;
@@ -729,7 +733,7 @@ export class CoastControls {
       const z = this.clampZ(position.z + stepZ);
       const distance = Math.hypot(x - position.x, z - position.z);
       if (distance === 0) return false;
-      const ground = this.navigation.groundHeight(x, z);
+      const ground = this.groundHeight(x, z);
       const water = this.waterLevel(x, z);
       if (water - ground <= WADE_DEPTH) return false;
       const floor = this.diveFloorY(x, z, ground);
@@ -768,7 +772,7 @@ export class CoastControls {
     const targetX = this.clampX(x + this.movement.x);
     const targetZ = this.clampZ(z + this.movement.z);
     const indoor = this.navigation.ceilingHeight !== undefined;
-    const ceiling = Math.min(this.navigation.flightCeiling, this.ceilingY(x, z));
+    const ceiling = Math.min(this.navigation.flightCeiling ?? Infinity, this.ceilingY(x, z));
     const floor = indoor ? this.flightFloorHeight(x, z) : -Infinity;
     const targetY = this.limitHeadY(this.camera.position, Math.min(ceiling, Math.max(floor, y + this.movement.y)), offset);
     const sampleDistance = indoor ? WALK_SAMPLE_DISTANCE : FLIGHT_SAMPLE_DISTANCE;
@@ -815,7 +819,7 @@ export class CoastControls {
       // Cross a descending edge at the old foot height, then fall. Testing its
       // lower support first would place the body inside the side of that edge.
       const nextFoot = followSupport ? rise < -walkableRise ? previousFoot : height : footAtStep;
-      if (this.navigation.blocksWalking?.(x, z, nextFoot, previousFoot)
+      if (this.navigation.blocksWalking?.(x, z, nextFoot, previousFoot, this.eyeHeight)
         || nextFoot + this.eyeHeight > this.ceilingY(x, z, nextFoot)) return false;
       // The body is already crouched, but the descending desktop view must also fit the opening.
       if (!offset && !this.desktopHeadFits(x, z, nextFoot)) return false;
@@ -855,10 +859,12 @@ export class CoastControls {
 
   private headBlocked(x: number, y: number, z: number, ceilingFoot = y - CAMERA_SURFACE_CLEARANCE): boolean {
     const foot = y - CAMERA_SURFACE_CLEARANCE;
-    const blocked = this.flying && this.navigation.blocksFlight
+    const blocked = this.navigation.blocksHead
+      ? this.navigation.blocksHead(x, y, z, CAMERA_SURFACE_CLEARANCE)
+      : this.flying && this.navigation.blocksFlight
       ? this.navigation.blocksFlight(x, z, y, CAMERA_SURFACE_CLEARANCE)
       : this.navigation.blocksWalking?.(x, z, foot) === true;
-    return this.clampX(x) !== x || this.clampZ(z) !== z || foot < this.navigation.groundHeight(x, z)
+    return this.clampX(x) !== x || this.clampZ(z) !== z || foot < this.groundHeight(x, z)
       || y > this.ceilingY(x, z, ceilingFoot) || blocked;
   }
 
@@ -867,21 +873,31 @@ export class CoastControls {
     const x = position.x + offset.x, z = position.z + offset.z;
     if (targetY > position.y) return Math.min(targetY, Math.max(position.y,
       this.ceilingY(x, z, targetY - this.eyeHeight) - offset.y));
-    const floor = this.navigation.groundHeight(x, z) + CAMERA_SURFACE_CLEARANCE - offset.y;
+    const floor = this.groundHeight(x, z) + CAMERA_SURFACE_CLEARANCE - offset.y;
     return Math.max(targetY, Math.min(position.y, floor));
   }
 
   private supportHeight(x: number, z: number, footLimit = this.camera.position.y - this.eyeHeight + FOOT_CLEARANCE): number {
-    const ground = this.navigation.supportAt?.(x, z, footLimit) ?? this.navigation.groundHeight(x, z);
+    const ground = this.navigation.supportAt?.(x, z, footLimit) ?? this.groundHeight(x, z);
     return Math.max(ground, this.waterLevel(x, z) - swimInput.depth);
   }
 
   private flightFloorHeight(x: number, z: number): number {
-    return Math.max(this.navigation.groundHeight(x, z), this.waterLevel(x, z)) + CAMERA_SURFACE_CLEARANCE;
+    const belowHead = this.navigation.supportAt?.(x, z, this.camera.position.y - CAMERA_SURFACE_CLEARANCE);
+    return Math.max(belowHead ?? this.groundHeight(x, z), this.waterLevel(x, z)) + CAMERA_SURFACE_CLEARANCE;
   }
 
   private ceilingY(x: number, z: number, foot = this.camera.position.y - this.eyeHeight): number {
     return (this.navigation.ceilingHeight?.(x, z, foot) ?? Infinity) - CAMERA_SURFACE_CLEARANCE;
+  }
+
+  private groundHeight(x: number, z: number): number {
+    return this.navigation.groundHeight(x, z) ?? -Infinity;
+  }
+
+  private waterDepth(x: number, z: number): number {
+    const water = this.waterLevel(x, z);
+    return Number.isFinite(water) ? water - this.groundHeight(x, z) : 0;
   }
 
   private waterLevel(x: number, z: number): number {
@@ -895,7 +911,7 @@ export class CoastControls {
   private updateMovementMode(): void {
     const { x, y, z } = this.camera.position;
     const water = this.waterLevel(x, z);
-    const depth = water - this.navigation.groundHeight(x, z);
+    const depth = this.waterDepth(x, z);
     let mode: CoastMovement = this.posture;
     if (this.flying) mode = 'flight';
     else if (this.divePhase !== null) mode = 'dive';
@@ -933,11 +949,13 @@ export class CoastControls {
   }
 
   private clampX(x: number): number {
+    if (!this.navigation.bounds) return x;
     const { minX, maxX } = this.navigation.bounds;
     return Math.max(minX + BOUNDS_PADDING, Math.min(x, maxX - BOUNDS_PADDING));
   }
 
   private clampZ(z: number): number {
+    if (!this.navigation.bounds) return z;
     const { minZ, maxZ } = this.navigation.bounds;
     return Math.max(minZ + BOUNDS_PADDING, Math.min(z, maxZ - BOUNDS_PADDING));
   }
