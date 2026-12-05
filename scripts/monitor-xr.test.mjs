@@ -1,3 +1,4 @@
+import './immersive-test-loader.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -6,6 +7,8 @@ import {
 } from 'three';
 
 const { ImmersiveSession } = await import('../src/xr/ImmersiveSession.ts');
+const { applyImmersiveRenderQuality, prepareImmersiveFramebuffer } = await import('../src/xr/ImmersiveRenderQuality.ts');
+const { WebXRManager } = await import('three/src/renderers/webxr/WebXRManager.js');
 
 const moduleUrl = new URL('../src/monitor/monitorXR.ts', import.meta.url).href;
 const hooks = registerHooks({
@@ -44,6 +47,8 @@ class Session extends EventTarget {
 }
 
 class Manager extends EventDispatcher {
+  getSession() { return null; }
+  setFramebufferScaleFactor(value) { assert.equal(value, 1); }
   setReferenceSpaceType(type) { assert.equal(type, 'local-floor'); }
   getReferenceSpace() { return {}; }
   async setSession(session) {
@@ -311,4 +316,103 @@ test('unsupported devices and denied sessions expose status without changing the
     await xr.toggle();
     assert.match(update(), /追跡できません/);
   });
+});
+
+
+// Exercise Three's actual layer initialization without a GPU or a frame callback.
+function renderQualityFixture(t, { projection = false, oldBinding = false, fixedFoveation = true } = {}) {
+  const originals = new Map(['navigator', 'XRWebGLLayer', 'XRWebGLBinding'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  t.after(() => {
+    for (const [key, original] of originals) {
+      if (original) Object.defineProperty(globalThis, key, original); else delete globalThis[key];
+    }
+  });
+  const order = [], layers = [], sessions = [];
+  const makeLayer = () => ({ textureWidth: 1800, textureHeight: 1000, framebufferWidth: 1800, framebufferHeight: 1000,
+    ...(fixedFoveation ? { fixedFoveation: .9 } : {}) });
+  class BaseLayer {
+    constructor(_session, _gl, init) {
+      order.push('base-layer'); layers.push({ kind: 'base', init: { ...init } }); Object.assign(this, makeLayer());
+    }
+  }
+  class Binding {
+    createProjectionLayer(init) {
+      order.push('projection-layer'); layers.push({ kind: 'projection', init: { ...init } }); return makeLayer();
+    }
+  }
+  Object.defineProperty(globalThis, 'XRWebGLLayer', { configurable: true, value: BaseLayer });
+  Object.defineProperty(globalThis, 'XRWebGLBinding', { configurable: true, value: projection ? Binding : oldBinding ? class {} : undefined });
+  const rawRenderer = { pixelRatio: 1.75, size: { width: 900, height: 600 }, outputColorSpace: 'srgb',
+    getRenderTarget: () => null, setRenderTarget() {}, getPixelRatio() { return this.pixelRatio; },
+    setPixelRatio(value) { this.pixelRatio = value; }, getSize(out) { return out.set(this.size.width, this.size.height); },
+    setSize(width, height) { this.size = { width, height }; } };
+  let manager;
+  const gl = { RGBA8: 0x8058, DEPTH_COMPONENT24: 0x81a6,
+    getContextAttributes: () => ({ xrCompatible: false, antialias: true, depth: true, stencil: false }),
+    async makeXRCompatible() {
+      order.push('compatible');
+      assert.equal(manager.isPresenting, false);
+      assert.equal(prepareImmersiveFramebuffer(manager), false, 'Layer initialization already owns the session before presenting');
+    } };
+  manager = new WebXRManager(rawRenderer, gl);
+  const setScale = manager.setFramebufferScaleFactor;
+  manager.setFramebufferScaleFactor = value => { order.push(`scale:${value}`); setScale(value); };
+  class RawSession extends EventTarget {
+    inputSources = [];
+    renderState = {};
+    updateRenderState(state) { this.renderState = state; }
+    async requestReferenceSpace(type) { assert.equal(type, 'local-floor'); return {}; }
+    requestAnimationFrame() { return 1; }
+    cancelAnimationFrame() {}
+    async end() { this.dispatchEvent(new Event('end')); }
+  }
+  const system = new EventTarget();
+  Object.assign(system, { isSessionSupported: async () => true, requestSession() {
+    order.push('request'); const session = new RawSession(); sessions.push(session); return Promise.resolve(session);
+  } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { xr: system } });
+  const owner = new ImmersiveSession(manager, async () => { order.push('prepare'); });
+  t.after(() => owner.dispose());
+  return { owner, manager, order, layers, sessions, renderer: rawRenderer };
+}
+
+test('runtime-recommended XR dimensions and live foveation use the actual Three base/projection layer lifecycle', async t => {
+  for (const options of [{}, { projection: true }, { oldBinding: true }, { fixedFoveation: false }]) {
+    await t.test(options.projection ? 'projection layer' : options.oldBinding ? 'older binding falls back to base layer'
+      : options.fixedFoveation === false ? 'base layer without foveation support' : 'base layer', async t => {
+      const f = renderQualityFixture(t, options);
+      applyImmersiveRenderQuality(f.manager, 'high');
+      const first = f.owner.toggle();
+      assert.deepEqual(f.order, ['scale:1', 'request'], 'The request retains synchronous user activation after the pre-session scale setting');
+      await first;
+      assert.equal(f.owner.active, f.sessions[0]); assert.equal(f.manager.isPresenting, true);
+      assert.deepEqual(f.order, ['scale:1', 'request', 'prepare', 'compatible', options.projection ? 'projection-layer' : 'base-layer', 'prepare']);
+      assert.equal(f.layers[0].init[options.projection ? 'scaleFactor' : 'framebufferScaleFactor'], 1);
+      assert.equal(f.renderer.pixelRatio, 1, 'Desktop DPR does not scale the XR layer');
+      const layer = f.manager.getBaseLayer(), dimensions = { ...f.renderer.size };
+      if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, 0);
+      else {
+        assert.equal('fixedFoveation' in layer, false, 'An unsupported layer is left unchanged');
+        assert.equal(f.manager.getFoveation(), 0, 'Three stores the request even when the layer has no fixed-foveation capability');
+      }
+      const scales = f.order.filter(item => item.startsWith('scale:')).length;
+      assert.equal(prepareImmersiveFramebuffer(f.manager), false, 'Active resize requests do not call the deferred-only Three setter');
+      applyImmersiveRenderQuality(f.manager, 'light');
+      if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, .5);
+      applyImmersiveRenderQuality(f.manager, 'high');
+      if (options.fixedFoveation !== false) assert.equal(layer.fixedFoveation, 0);
+      assert.equal(f.manager.getBaseLayer(), layer); assert.equal(f.sessions.length, 1); assert.deepEqual(f.renderer.size, dimensions);
+      assert.equal(f.order.filter(item => item.startsWith('scale:')).length, scales);
+      await f.owner.stop();
+      assert.equal(f.renderer.pixelRatio, 1.75); assert.deepEqual(f.renderer.size, { width: 900, height: 600 });
+      applyImmersiveRenderQuality(f.manager, 'light');
+      await f.owner.toggle();
+      assert.equal(f.sessions.length, 2); assert.equal(f.layers.length, 2);
+      assert.equal(f.layers[1].init[options.projection ? 'scaleFactor' : 'framebufferScaleFactor'], 1);
+      if (options.fixedFoveation !== false) assert.equal(f.manager.getBaseLayer().fixedFoveation, .5);
+      else assert.equal('fixedFoveation' in f.manager.getBaseLayer(), false);
+      assert.notEqual(f.manager.getBaseLayer(), layer);
+      await f.owner.stop();
+    });
+  }
 });

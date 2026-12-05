@@ -3,6 +3,7 @@ import { CoastAudio } from './CoastAudio';
 import { CoastXR } from './CoastXR';
 import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransport';
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
+import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
@@ -30,9 +31,9 @@ import type { UIAvailability, UICatalogEntry } from './ui/ExplorationCommands';
 import './coast.css';
 
 const qualitySettings = {
-  light: { desktopResolution: 0.80, foveation: 0.50 },
-  high: { desktopResolution: 1.75, foveation: 0.25 },
-} satisfies Record<CoastQuality, { desktopResolution: number; foveation: number }>;
+  light: { desktopResolution: 0.80 },
+  high: { desktopResolution: 1.75 },
+} satisfies Record<CoastQuality, { desktopResolution: number }>;
 const FOV_STORAGE_KEY = 'lumen-pilgrimage:fov';
 
 const movementLabels: Record<CoastMovement, string> = {
@@ -495,7 +496,7 @@ export class CoastApp {
     try { if (value === null) localStorage.removeItem(FOV_STORAGE_KEY); else localStorage.setItem(FOV_STORAGE_KEY, String(fov)); } catch { /* Current page keeps the FOV. */ }
   }
   private applyQuality(quality: CoastQuality): void {
-    this.quality = quality; this.world.setQuality(quality); this.renderer.xr.setFoveation(qualitySettings[quality].foveation); this.resizeViewport();
+    this.quality = quality; this.world.setQuality(quality); applyImmersiveRenderQuality(this.renderer.xr, quality); this.resizeViewport();
     this.uiHost.refresh();
   }
   private async requestQuality(quality: CoastQuality): Promise<void> {

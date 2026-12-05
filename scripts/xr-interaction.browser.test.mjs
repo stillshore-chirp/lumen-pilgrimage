@@ -267,6 +267,59 @@ async function verifyGripOracle(page, label) {
   await saveEvidence(label, { observed, errors }); return observed;
 }
 
+roleTest('XR-QUALITY-22 actual quality commands retain XR layer dimensions and apply supported foveation', { timeout }, async t => {
+  for (const layerType of ['base', 'projection']) await t.test(layerType, async t => {
+    const page = await newPage(t, { layerType }); await startXR(page); await waitStereo(page);
+    const baseline = await page.evaluateHandle(() => {
+      const f = window.xrFixture, canvas = document.querySelector('canvas.coast-view'), layer = f.layer;
+      const sample = { session: f.session, layer, scale: f.scaleFactor, width: layer.textureWidth ?? layer.framebufferWidth,
+        height: layer.textureHeight ?? layer.framebufferHeight, canvas: [canvas.width, canvas.height],
+        requests: f.requests, ends: f.ends, draws: f.xrDraws, active: true, samples: 0, stable: true };
+      const observe = () => {
+        if (!sample.active) return;
+        sample.samples++;
+        sample.stable &&= f.session === sample.session && f.layer === layer && f.scaleFactor === sample.scale
+          && (f.layer.textureWidth ?? f.layer.framebufferWidth) === sample.width
+          && (f.layer.textureHeight ?? f.layer.framebufferHeight) === sample.height
+          && canvas.width === sample.canvas[0] && canvas.height === sample.canvas[1]
+          && f.requests === sample.requests && f.ends === sample.ends;
+        requestAnimationFrame(observe);
+      };
+      observe(); return sample;
+    });
+    try {
+      assert.equal(await page.evaluate(() => window.xrFixture.scaleFactor), 1);
+      assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), .5);
+      for (const quality of ['high', 'light', 'high']) {
+        await view(page, 'preferences', 'display');
+        await selectXRTarget(page, 'settings.quality'); await selectXRTarget(page, `settings.quality:${quality}`);
+        await page.waitForFunction(quality => {
+          const root = document.querySelector('.coast-ui');
+          return root?.dataset.uiAppliedQuality === quality && !root.dataset.uiPendingQuality
+            && window.xrFixture.layer.fixedFoveation === (quality === 'high' ? 0 : .5);
+        }, quality);
+        await waitStereo(page);
+      }
+      const observation = await baseline.evaluate(sample => {
+        sample.active = false;
+        return { stable: sample.stable, samples: sample.samples, scale: sample.scale, width: sample.width, height: sample.height,
+          actualXRDrawsAdvanced: window.xrFixture.xrDraws > sample.draws, requests: window.xrFixture.requests };
+      });
+      assert.equal(observation.stable, true, 'Every sampled quality-transition frame retains the session, layer, scale and framebuffer dimensions');
+      assert.ok(observation.samples > 0); assert.equal(observation.actualXRDrawsAdvanced, true);
+      await exitXR(page); await startXR(page); await waitStereo(page);
+      assert.equal(await page.evaluate(() => document.querySelector('.coast-ui').dataset.uiAppliedQuality), 'high');
+      assert.equal(await page.evaluate(() => window.xrFixture.scaleFactor), 1);
+      assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), 0);
+      assert.equal(await baseline.evaluate(sample => window.xrFixture.session !== sample.session && window.xrFixture.layer !== sample.layer), true);
+      assert.equal(await page.evaluate(() => window.xrFixture.requests), observation.requests + 1);
+      await saveEvidence(`xr-quality-${layerType}-${menuHand(page)}`, { ...observation,
+        scope: 'Actual application commands, synthetic layer properties and real WebGL draw continuation; no peripheral pixel or physical HMD quality claim' });
+      await exitXR(page);
+    } finally { await baseline.evaluate(sample => { sample.active = false; }).catch(() => {}); await baseline.dispose(); }
+  });
+});
+
 roleTest('XR-HANDS-21 mapped menu buttons keep exploration clear and preserve the tracking fallback', { timeout }, async t => {
   const page = await newPage(t); await startXR(page); await waitStereo(page); await readyForSelection(page);
   const role = menuHand(page), pointer = pointHand(page);
