@@ -245,6 +245,22 @@ PCVRのフレームは、アプリ更新、左右ビューの描画、XRコン�
 
 各層を別の時計で測る。アプリは開始・更新・描画終了と [`WebGLRenderer.info`](https://threejs.org/docs/pages/WebGLRenderer) のdraw call、triangle、geometry、textureを記録し、[Chrome DevTools Performance](https://developer.chrome.com/docs/devtools/performance) はメインスレッドを記録する。XRランタイムの合成・再投影・表示、ストリーミングのencode・ネットワーク・decode待ちも別に保存する。
 
+### 通常画面と実眼の色を比較する
+
+色の比較は、どの段階の値かを先に決める。[Three.js r184の色管理](https://github.com/mrdoob/three.js/blob/r184/manual/en/color-management.html)は、照明計算を行う線形のworking spaceと表示用の出力を分ける。提示先の8bit RGBは出力変換後の符号値であり、sceneの放射輝度やHMDのcd/m²ではない。符号値の加重和を使う場合は表示lumaなどと呼び、物理輝度と混同しない。[WebXR Layers §6.2](https://www.w3.org/TR/2026/WD-webxrlayers-1-20261204/#opaque-textures)もRGBA/RGB layerをsRGBとして扱う条件を定める。XRという理由だけで線形画像と仮定し、追加の変換で補正しない。
+
+左右の眼では、投影だけでなくviewportの原点も合わせる。例えば[Three.js r184のdithering](https://github.com/mrdoob/three.js/blob/r184/src/renderers/shaders/ShaderChunk/dithering_pars_fragment.glsl.js)は `gl_FragCoord.xy` からノイズを作る。左右並置の右眼を原点0の別画像へ描くと、同じ形・色でも別の画素ノイズになる。world/projection行列、内部寸法、viewport原点、時刻、照明、world更新用viewerをそろえ、更新と最終描画で使うcameraの役割も分けて記録する。
+
+表示用メニューを除いて景観だけを比べるなら、主描画の瞬間だけでなく反射などの準備描画から隠す。キャッシュに写った案内面は、後から画面を閉じても残る。raw RGBA、透明度、resolve後の出力先の由来を保存し、線形の反射targetを見やすく変換した診断画像と、提示targetから変換せず読んだ色を区別する。
+
+比較用cameraの行列固定にも副作用がある。[Three.js r184のReflector](https://github.com/mrdoob/three.js/blob/r184/examples/jsm/objects/Reflector.js#L285-L296)は元cameraを複製して反射用cameraを作り、その位置と向きを変更してから行列を更新する。元の `matrixAutoUpdate` を無効にすると複製先にも引き継がれ、反射姿勢の更新が成立しない場合がある。元の眼の行列を守る検査と、派生cameraが通常の更新契約を満たす検査を両方行う。
+
+通常画面を眼ごとに描き直すreferenceにも状態がある。左右を順番に描く間に同じ反射cacheを共有すると、固定時刻や移動閾値の条件によって先の眼の画像が次の眼へ残る。画像に対応する撮影cameraと行列、更新世代、時刻、sessionを照合する。古い画像を再利用する方式では、現在の姿勢から作った行列を古い画素へ組み合わせない。camera objectが同じことも、同じXR sessionの証拠にはならない。複数眼へ同じ更新間隔を適用する場合は、主callbackで一度決めた時刻を判断と更新記録で共有する。左眼のcaptureにかかった処理時間を右眼の基準時刻へ加えると、同じ動作でも更新位相がずれる。最短更新間隔は最大の表示遅延ではなく、次の実際のcallbackまでの待ちと描画・合成の時間を分けて読む。
+
+診断用のprogram情報にも観測時点がある。materialに保存された最後のprogramは、主描画ではなく、直前のoffscreen captureで使った線形出力のprogramかもしれない。実際のreceiver描画で `CURRENT_PROGRAM`、samplerのtexture、GPUへ渡した行列を対応付ける。[Three.jsのprogram選択](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js#L2334-L2351)を読むことと、実行中のdrawを観測することは別の証拠である。
+
+一致した画像から言えるのは、そのアプリ出力・場面・条件の一致までである。模擬XRの設定値はruntimeのfoveation、合成、映像転送、パネルや光学を再現しない。逆に差が出た場合も、無照明の色面、不透明な材質、反射面、提示UIなどの領域へ分け、設定・描画対象・撮影条件を一つずつ確かめてから原因を決める。実装例と取得手順は[軽量描画比較](../verification.md#通常画面とxrの軽量描画比較)を参照する。
+
 ## フレーム予算を数値で読む――合成例
 
 次の表はP95・P99と予算超過率の関係を示す合成例である。72 Hzの表示間隔は `1000 / 72 = 13.89 ms`、90 Hzは `1000 / 90 = 11.11 ms` になる。アプリのフレーム時間 `t_app` がこの間隔を越えた回数を「アプリ側の予算超過」と数える。ランタイムの合成・転送・表示の余裕は別途必要なので、この値をシステム全体の保証値へ置き換えない。

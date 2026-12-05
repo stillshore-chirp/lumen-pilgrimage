@@ -68,7 +68,7 @@ VRの手の役割、出現演出、移動時のビネットは、[ImmersivePrefe
 
 ### 実眼反射と近接陰影
 
-XRの高品質は実眼ごとのworld/projection行列から平面反射を描く。左右でtarget・鏡映カメラ・texture行列を分け、同じ面でも片眼の画像を他眼へ流用しない。scene、材質、照明、露出とトーンマッピングの設定は通常画面と共有し、XR専用の色補正で差を埋めない。XRの軽量とcapture条件を満たさない領域は、各consumerの既存の空・光源・器具光などの近似へ戻る。通常画面のReflectorと更新間隔は別経路で維持する。[描画倍率と周辺解像度](architecture.md#景観と描画)は反射targetの寸法と別の設定である。
+XRの反射は実眼ごとのworld/projection行列から描く。左右でtarget・鏡映カメラ・texture行列を分け、同じ面でも片眼の画像を他眼へ流用しない。scene、材質、照明、露出とトーンマッピングの設定は通常画面と共有し、XR専用の色補正で差を埋めない。軽量では湖畔の水面・アトリウム床・住戸の窓と鏡にも反射画像を使う。海岸の海面・高地湖の軽量、およびcapture条件を満たさない領域は、各consumerの既存の空・光源・器具光などの近似を使う。通常画面のReflectorと更新間隔は別経路で維持する。[描画倍率と周辺解像度](architecture.md#景観と描画)は反射targetの寸法と別の設定である。
 
 | 対象と実装 | XR高品質の各眼target | 粗さ用mipmap・対象制約 |
 | --- | --- | --- |
@@ -80,7 +80,20 @@ XRの高品質は実眼ごとのworld/projection行列から平面反射を描�
 | 同上の鏡 | 840×512 | mipmapなし。近距離で見える鏡を選ぶ。 |
 | 同上の床 | 576×512 | mipmapあり。室内の高さと床の視野条件に従う。 |
 
-反射targetはMSAAなしとし、`EXT_color_buffer_float` 対応時はHalfFloat、非対応時はUnsignedByteを使う。上表のmipmap指定がない面はLinearFilter、指定した面はLinearMipmapLinearFilterを使う。各面のpassは使用の古い眼から置き換え、最大2眼分を保持する。通常画面のtargetはこの2眼とは別に所有する。context喪失・復元でcacheを無効化して眼別targetを作り直し、world終了時に所有targetとlistenerを解放する。
+軽量の寸法と更新条件は次のとおり。眼幅・眼高はその眼のviewportの寸法で、全ステレオframebufferの幅ではない。
+
+| 対象 | XR軽量の各眼target | 通常の再更新条件 |
+| --- | --- | --- |
+| 湖畔の広間の水面 | 384×216、mipmapあり。 | 0.22秒経過、または撮影位置から2m以上の移動。時間の巻き戻りも更新する。 |
+| アトリウムの床 | 幅は眼幅の68%を320〜620pxに収め、高さは眼の縦横比から160〜720pxに収める。mipmapあり。 | 撮影位置から2cm以上、またはquaternion内積の絶対値が0.999996以下となる回転。移動中は36ms以上空ける。 |
+| 住戸の窓 | 幅は眼幅の40%を160〜448pxに収め、高さは眼の縦横比から求める。mipmapなし。 | 撮影位置から4mm以上、またはquaternion内積の絶対値が0.999995以下となる回転。滑らかな移動では36ms以上空ける。 |
+| 住戸の鏡 | 幅は眼幅を640〜900pxに収め、高さは眼の縦横比から求める。mipmapなし。 | 住戸の窓と同じ。 |
+
+住戸では撮影位置から0.25m以上の移動、15°以上の回転、または前の主callbackで見えていなかった面の再表示は36msを待たずに更新する。左右眼の判断と更新記録には同じ主callbackの時刻を使う。36msは滑らかな移動時の最短間隔で、次の実際のcallbackまでの待ちも加わる。例えば90Hzでは約44.4ms後のcallbackが最初の更新機会になり得る。表示遅延の上限や通常画面と同時の応答を保証する値ではない。
+
+projection・面の変換・target寸法・品質・内容revision・XR sessionが変わった場合とcontext復元後は、通常の間隔や移動閾値にかかわらず再取得する。更新しない間は古い画像とその撮影行列を一緒に使い、各眼の描画直前に結び直す。住戸の床反射と近接陰影は軽量では無効のままとする。内容revisionと主描画後の影更新の責務は[アーキテクチャ](architecture.md#実眼反射の描画と所有)を参照する。
+
+反射targetはMSAAなしとし、`EXT_color_buffer_float` 対応時はHalfFloat、非対応時はUnsignedByteを使う。上表のmipmap指定がない面はLinearFilter、指定した面はLinearMipmapLinearFilterを使う。各面のpassは使用の古い眼から置き換え、最大2眼分を保持する。通常画面のtargetはこの2眼とは別に所有する。context喪失・復元でcacheを無効化して眼別targetを作り直す。XR sessionを終えて再入場した場合は画像を再描画し、world終了時に所有targetとlistenerを解放する。
 
 [住戸の近接陰影](../src/coast/world/residence/residenceScreenOcclusion.ts)は室内の高さ条件を保ち、各眼のviewportからdepth/法線targetと縮小した陰影画像を作る。眼のworld行列をコピーしたcapture cameraを使い、元のXR cameraをnested renderで更新しない。陰影image、depth、view、projection、inverse projectionを同じ眼の組でmaterialへ渡す。最大2眼のcapture資源を所有し、通常画面へ戻るとdesktopのdepthを再取得する。窓・鏡のcaptureでは室内だけを映し、都市のportal visibilityを変更するscene hookを一時停止してから元へ戻す。
 

@@ -1,4 +1,4 @@
-import { Matrix4, Plane, PerspectiveCamera, Vector3, Vector4, WebGLRenderTarget, HalfFloatType, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter,
+import { Matrix4, Plane, PerspectiveCamera, Quaternion, Vector3, Vector4, WebGLRenderTarget, HalfFloatType, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter,
   type Object3D, type Scene, type Texture, type WebGLRenderer } from 'three';
 
 const activePasses = new WeakSet<WebGLRenderer>();
@@ -102,6 +102,8 @@ interface Capture {
   revision?: number;
   frame?: number;
   valid: boolean;
+  temporal: boolean;
+  session?: XRSession | null;
   used: number;
 }
 export interface PlanarReflectionTargetOptions { readonly mipmaps?: boolean; }
@@ -109,6 +111,39 @@ export interface PlanarReflectionCaptureOptions {
   readonly hidden?: readonly Object3D[];
   /** The caller is inside the main draw, after scene matrices have already been updated. */
   readonly worldMatricesCurrent?: boolean;
+  /** Opt-in temporal reuse for Light. Revision is a content generation, not a frame/time counter. */
+  readonly cache?: { readonly width: number; readonly height: number; readonly refresh: boolean };
+}
+
+export interface PlanarReflectionRefreshPolicy {
+  readonly positionThresholdSquared: number;
+  readonly rotationDotThreshold?: number;
+  readonly movementIntervalSeconds?: number;
+  readonly maximumAgeSeconds?: number;
+}
+
+/** Tracks the last actual capture, never a cache hit, independently for each consumer eye. */
+export class PlanarReflectionRefreshState {
+  private updatedAt = -Infinity;
+  private readonly position = new Vector3();
+  private readonly rotation = new Quaternion();
+  private readonly currentPosition = new Vector3();
+  private readonly currentRotation = new Quaternion();
+  needsUpdate(source: PerspectiveCamera, seconds: number, policy: PlanarReflectionRefreshPolicy): boolean {
+    if (!Number.isFinite(this.updatedAt) || seconds < this.updatedAt) return true;
+    this.currentPosition.setFromMatrixPosition(source.matrixWorld);
+    this.currentRotation.setFromRotationMatrix(source.matrixWorld);
+    const moved = this.position.distanceToSquared(this.currentPosition) >= policy.positionThresholdSquared
+      || (policy.rotationDotThreshold !== undefined && Math.abs(this.rotation.dot(this.currentRotation)) <= policy.rotationDotThreshold);
+    const age = seconds - this.updatedAt;
+    return (policy.maximumAgeSeconds !== undefined && age >= policy.maximumAgeSeconds)
+      || (moved && age >= (policy.movementIntervalSeconds ?? 0));
+  }
+  didUpdate(source: PerspectiveCamera, seconds: number): void {
+    this.position.setFromMatrixPosition(source.matrixWorld);
+    this.rotation.setFromRotationMatrix(source.matrixWorld);
+    this.updatedAt = seconds;
+  }
 }
 export interface PlanarReflectionImage {
   readonly texture: Texture;
@@ -121,6 +156,8 @@ export interface PlanarReflectionImage {
  * Three's internal render stacks cannot be recovered here; a failed render must end the current render lifecycle. */
 export class PlanarReflectionPass {
   private readonly captures = new Map<PerspectiveCamera, Capture>();
+  private readonly validationCamera = new PerspectiveCamera();
+  private readonly validationMatrix = new Matrix4();
   private renderer?: WebGLRenderer;
   private disposed = false;
   private sequence = 0;
@@ -147,6 +184,14 @@ export class PlanarReflectionPass {
     }
     const gl = renderer.getContext();
     if (gl.isContextLost()) { this.invalidate(); return; }
+    const cache = options.cache;
+    const width = cache?.width ?? this.width, height = cache?.height ?? this.height;
+    // Temporal images are meaningful only for the actual current eye and a valid reflecting view.
+    // Validate into scratch matrices so reuse cannot reproject an old image with a new pose.
+    if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1
+      || (cache && !(source instanceof PerspectiveCamera))
+      || (cache && renderer.xr.isPresenting && !renderer.xr.getCamera().cameras.some(eye => eye === source))
+      || (cache && !updatePlanarReflectionCamera(source, surface.matrixWorld, this.validationCamera, this.validationMatrix, this.clipBias))) return;
     let capture = this.captures.get(source);
     if (!capture) {
       // Keep only the two current XR eye images; the existing desktop Reflector owns its separate target.
@@ -154,18 +199,29 @@ export class PlanarReflectionPass {
         const oldest = [...this.captures.entries()].sort((a, b) => a[1].used - b[1].used)[0];
         oldest[1].target.dispose(); this.captures.delete(oldest[0]);
       }
-      capture = { target: new WebGLRenderTarget(this.width, this.height, { samples: 0,
+      capture = { target: new WebGLRenderTarget(width, height, { samples: 0,
         type: renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType,
         generateMipmaps: this.targetOptions.mipmaps ?? false,
         minFilter: this.targetOptions.mipmaps ? LinearMipmapLinearFilter : LinearFilter }),
       camera: new PerspectiveCamera(), textureMatrix: new Matrix4(), sourceWorld: new Matrix4(),
-      sourceProjection: new Matrix4(), surfaceWorld: new Matrix4(), valid: false, used: 0 };
+      sourceProjection: new Matrix4(), surfaceWorld: new Matrix4(), valid: false, temporal: false, used: 0 };
       this.captures.set(source, capture);
     }
     capture.used = ++this.sequence;
     // XRFrame objects may be reused by a runtime. The owning animation callback supplies this epoch.
     // Without that boundary, conservatively recapture rather than infer a frame from wall-clock time.
     const frame = getRendererCaptureFrame(renderer);
+    // Three keeps its eye camera objects when a session ends. Their image may not outlive
+    // that session even when the next runtime supplies identical optics and tracking.
+    const session = cache ? renderer.xr.getSession() : undefined;
+    if (capture.temporal !== Boolean(cache) || (cache && capture.session !== session)) capture.valid = false;
+    const sizeChanged = capture.target.width !== width || capture.target.height !== height;
+    if (sizeChanged) { capture.target.setSize(width, height); capture.valid = false; }
+    const compatible = capture.valid && capture.revision === revision
+      && capture.sourceProjection.equals(source.projectionMatrix) && capture.surfaceWorld.equals(surface.matrixWorld);
+    if (cache && compatible && !cache.refresh) {
+      return { texture: capture.target.texture, matrix: capture.textureMatrix, updated: false };
+    }
     const cacheable = !renderer.xr.isPresenting || frame !== undefined;
     if (cacheable && capture.valid && capture.frame === frame && capture.revision === revision && capture.sourceWorld.equals(source.matrixWorld)
       && capture.sourceProjection.equals(source.projectionMatrix) && capture.surfaceWorld.equals(surface.matrixWorld)) {
@@ -191,13 +247,13 @@ export class PlanarReflectionPass {
       // Actual per-eye object draws happen after the main scene update; repeating that traversal is unnecessary.
       // Keep the mirrored camera's own update enabled, and require an explicit caller guarantee for the scene.
       if (options.worldMatricesCurrent) scene.matrixWorldAutoUpdate = false;
-      renderer.setRenderTarget(capture.target); renderer.setViewport(0, 0, this.width, this.height);
-      renderer.setScissor(0, 0, this.width, this.height); renderer.setScissorTest(false);
+      renderer.setRenderTarget(capture.target); renderer.setViewport(0, 0, width, height);
+      renderer.setScissor(0, 0, width, height); renderer.setScissorTest(false);
       renderer.state.buffers.depth.setMask(true);
       if (!renderer.autoClear) renderer.clear();
       renderer.render(scene, capture.camera);
       capture.sourceWorld.copy(source.matrixWorld); capture.sourceProjection.copy(source.projectionMatrix);
-      capture.surfaceWorld.copy(surface.matrixWorld); capture.frame = frame; capture.revision = revision; capture.valid = true;
+      capture.surfaceWorld.copy(surface.matrixWorld); capture.frame = frame; capture.revision = revision; capture.temporal = Boolean(cache); capture.session = session; capture.valid = true;
       return { texture: capture.target.texture, matrix: capture.textureMatrix, updated: true };
     } finally {
       try {

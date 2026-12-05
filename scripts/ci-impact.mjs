@@ -94,6 +94,10 @@ const browserEvidenceInputs = new Map([
   ['scripts/vr-reflection-probe.mjs', 'coast-browser'],
   ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser']],
   ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'lake-browser', 'atrium-browser', 'residence-browser']],
+  // These manual measurements establish capture/measurement validity, not automatic
+  // visual parity or frame-time acceptance. Their .test name does not make them gate roots.
+  ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+  ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
   ['scripts/measure-exploration-ui.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/worker.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/observer.mjs', 'coast-browser'],
@@ -378,7 +382,7 @@ function closure(roots, graph, browserWorld) {
   return seen;
 }
 function checkTestRoster(paths, packageJson, blockingReasons) {
-  for (const path of paths) if (testExtension.test(path) && !knownTests.has(path)) {
+  for (const path of paths) if (testExtension.test(path) && !knownTests.has(path) && !browserEvidenceInputs.has(path)) {
     blockingReasons.push(`Unclassified test: ${path}`);
   }
   const scriptRoots = new Map([...gates, ...browserGates].map(item => [item.args[1], item.roots.filter(path => knownTests.has(path))]));
@@ -427,7 +431,7 @@ export async function planAffected(options = {}) {
       try { await readFile(resolve(root, path)); } catch { blockingReasons.push(`Required test root is missing: ${path}`); }
     }
     // Deleted or proposed tests are also inventory changes, even when absent from head.
-    for (const path of comparison.changedPaths) if (testExtension.test(path) && !knownTests.has(path)) {
+    for (const path of comparison.changedPaths) if (testExtension.test(path) && !knownTests.has(path) && !browserEvidenceInputs.has(path)) {
       blockingReasons.push(`Unclassified test: ${path}`);
     }
     const snapshot = comparison.base ? await previousSnapshot(root, comparison.base) : { sources: new Map(), files: new Set() };

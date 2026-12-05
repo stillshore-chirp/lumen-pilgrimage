@@ -117,7 +117,19 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 
 [PlanarReflectionPass](../src/coast/world/PlanarReflectionPass.ts) は海・高地湖・湖畔の水面、アトリウムの床、住戸の窓・鏡・床で使うXRの平面反射を所有する。rigの統合カメラではなく、実際の物体描画に渡される眼のworld/projection行列から鏡映カメラとtexture行列を作り、各眼の画像をその眼の描画直前に結び直す。住戸の[近接陰影](../src/coast/world/residence/residenceScreenOcclusion.ts)も眼別のdepth/imageとview/projectionを組にする。面ごとの対象・画像寸法・近似は[ワールド仕様](worlds.md#実眼反射と近接陰影)に集約する。
 
-[CoastAppの主描画callback](../src/coast/CoastApp.ts)は冒頭で `beginRendererCaptureFrame` を一度呼び、rendererごとの連番を進める。同じcallback・眼・pose・projection・反射面・revisionだけを再利用し、多passでも画像と行列を結び直す。`XRFrame` のobject identityや固定した経過時刻を描画境界の代わりにしない。consumerは主描画でscene行列が確定済みであることを明示して重複更新を省き、非表示の子孫は走査しない。景観の対象を減らすLODやcullingとは別の処理である。
+[CoastAppの主描画callback](../src/coast/CoastApp.ts)は冒頭で `beginRendererCaptureFrame` を一度呼び、rendererごとの連番を進める。高品質では同じcallback・眼・pose・projection・反射面・revisionのcaptureを再利用し、多passでも画像と行列を結び直す。`XRFrame` のobject identityや固定した経過時刻を描画境界の代わりにしない。
+
+軽量の湖畔水面・アトリウム床・住戸の窓と鏡は、consumerが眼別の最終capture姿勢・時刻と内容revisionから更新を判断する。`PlanarReflectionRefreshState` は実際に更新した時だけ基準を進め、細かい移動を観測するたびに基準を戻さない。
+
+住戸の軽量は滑らかな移動の最短更新間隔を持ち、主callbackごとに固定した同じ時刻で両眼を判断・記録する。面・眼ごとの前回可視callbackから新しい表示を判定し、急な移動・旋回と共に通常の最短間隔を待たずに再取得する。具体値と時間的な近似は[ワールド仕様](worlds.md#実眼反射と近接陰影)に置く。
+
+`PlanarReflectionPass` は再利用中も撮影時のtexture行列と画像を一組で返し、新しい眼姿勢の行列を古い画像へ組み合わせない。実際の眼camera、反射面の正面側にある有限な視点、projection・反射面・寸法・品質mode・内容revision・XR sessionの一致を確認し、sessionが変われば同じ眼cameraを再利用していても初回に再描画する。context喪失・復元ではtargetを破棄して作り直す。
+
+内容revisionは主callback番号や経過秒とは分ける。住戸の照明・上映灯・戸・カーテン・障子、アトリウムの照明・時間帯、湖畔の空・光源設定がそれぞれの経路で無効化する。住戸は主描画で影が更新された次のcallbackにも両眼を更新する。任意の材質・動画の直接変更や非同期texture完了を一律に検出する仕組みではないため、新たな状態変更を加える場合は対応する無効化と初回読込の出力を確認する。
+
+consumerは主描画でscene行列が確定済みであることを明示して重複更新を省き、非表示の子孫は走査しない。景観の対象を減らすLODやcullingとは別の処理である。
+
+通常画面とXRの色出力はrendererの設定を共有する。[Three.js r184のprogram選択](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js#L2334-L2351)はXR targetにも出力色空間とtone mappingを適用し、[XR target生成](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webxr/WebXRManager.js#L445-L504)はrendererの出力色空間を引き継ぐ。一般の線形offscreen targetとXR提示targetを同一視せず、比較条件と直接出力は[軽量描画比較](verification.md#通常画面とxrの軽量描画比較)で確認する。
 
 captureの生成側がtarget、context listener、再帰guardと一時状態を所有する。finallyで所有するviewport・scissor・depth mask・XR・shadow・visibility・scene hooksを戻し、描画失敗は再throwして当該描画ライフサイクルを終了する。Three内部のrender stackまで復旧して次frameへ継続できるとは保証しない。資源の世代、通常画面への復帰、実GPUのbindingと復元対照は[検証ガイド](verification.md#実眼反射と近接陰影の直接検証)で扱う。
 

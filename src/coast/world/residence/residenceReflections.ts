@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { getRendererCaptureFrame, PlanarReflectionPass } from '../PlanarReflectionPass';
+import { getRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import type { ResidenceMaterials } from './residenceMaterials';
@@ -20,6 +20,8 @@ function makeCapture(position: THREE.Vector3, yaw: number, pitch = 0, kind: 'win
     reflector,
     stereo: new PlanarReflectionPass(kind === 'mirror' ? 840 : kind === 'floor' ? 576 : 640, 512, .0018,
       { mipmaps: kind === 'floor' }),
+    lightEyes: new WeakMap<THREE.PerspectiveCamera, PlanarReflectionRefreshState>(),
+    lightVisibleFrames: new WeakMap<THREE.PerspectiveCamera, number>(),
     desktopTexture: reflector.getRenderTarget().texture,
     geometry,
     material,
@@ -205,6 +207,9 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
   let pendingRefreshes = 2;
   let quality: CoastQuality = 'light';
   let xrCaptureActive = false, xrRevision = 0;
+  let xrContentRevision = 0, xrShadowRefreshPending = true;
+  let xrRefreshFrame: number | undefined;
+  let xrLightClockFrame: number | undefined, xrLightClockSeconds = 0;
   let xrLastFrame: number | undefined, xrLastEye: THREE.PerspectiveCamera | undefined;
   const xrLastWorld = new THREE.Matrix4(), xrLastProjection = new THREE.Matrix4();
   const xrRestoreHooks: Array<() => void> = [];
@@ -213,6 +218,7 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
   let contextRenderer: THREE.WebGLRenderer | undefined;
   let disposed = false;
   const invalidateCapturedImages = () => {
+    xrContentRevision++; xrShadowRefreshPending = true; xrRefreshFrame = undefined;
     xrLastEye = undefined;
     nearOcclusion.setActive(false);
     for (const capture of captures) capture.visible.value = 0;
@@ -247,7 +253,10 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     nearOcclusion.setActive(false);
     for (const capture of captures) capture.visible.value = 0;
     mirrorVisible.value = 0; floorImage.value = null;
-    if (quality !== 'high' || renderer.getContext().isContextLost()) return;
+    if (renderer.getContext().isContextLost()) return;
+    const light = quality === 'light';
+    const eyeViewport = 'viewport' in camera && camera.viewport instanceof THREE.Vector4 ? camera.viewport : undefined;
+    if (light && (!eyeViewport || !(eyeViewport.z > 0 && eyeViewport.w > 0))) return;
     viewPoint.setFromMatrixPosition(camera.matrixWorld);
     frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const visible = windows.filter(capture => {
@@ -258,10 +267,19 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     const mirror = mirrors.find(capture => planeToCamera.subVectors(viewPoint, capture.position).dot(capture.normal) > .07
       && planeToCamera.lengthSq() < 14.44 && frustum.intersectsBox(capture.bounds));
     if (mirror) visible.push(mirror);
-    const floorInView = viewPoint.y > .12 && viewPoint.y < 3.5 && frustum.intersectsBox(floor.bounds);
+    const floorInView = !light && viewPoint.y > .12 && viewPoint.y < 3.5 && frustum.intersectsBox(floor.bounds);
     if (floorInView) visible.push(floor);
-    const useNearOcclusion = viewPoint.y < 3.5;
-    const revision = frame ?? ++xrRevision;
+    const useNearOcclusion = !light && viewPoint.y < 3.5;
+    const revision = light ? xrContentRevision : frame ?? ++xrRevision;
+    // Latch one Light clock per main callback: capture CPU time must not put the
+    // second eye on a different cadence phase. High retains strict per-frame capture.
+    if (light && (frame === undefined || xrLightClockFrame !== frame)) {
+      xrLightClockFrame = frame; xrLightClockSeconds = performance.now() / 1000;
+    }
+    const seconds = light ? xrLightClockSeconds : performance.now() / 1000;
+    const width = eyeViewport ? Math.max(160, Math.min(448, Math.round(eyeViewport.z * .40))) : 448;
+    const mirrorWidth = eyeViewport ? Math.min(900, Math.max(640, eyeViewport.z)) : 900;
+    const aspect = eyeViewport ? eyeViewport.w / eyeViewport.z : 1;
     const exteriorWasVisible = exterior.visible, background = scene.background;
     const before = scene.onBeforeRender, after = scene.onAfterRender;
     const autoClear = renderer.autoClear, autoShadow = renderer.shadowMap.autoUpdate, needsShadow = renderer.shadowMap.needsUpdate;
@@ -278,8 +296,22 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
       for (const entry of hidden) entry.object.visible = false;
       for (const capture of visible) {
         scene.background = capture === floor ? (night.value > .5 ? nightSky : daySky) : null;
+        let schedule = capture.lightEyes.get(camera);
+        if (!schedule) { schedule = new PlanarReflectionRefreshState(); capture.lightEyes.set(camera, schedule); }
+        const lastVisibleFrame = capture.lightVisibleFrames.get(camera);
+        const newlyVisible = frame === undefined || (lastVisibleFrame !== frame && lastVisibleFrame !== frame - 1);
+        if (light && frame !== undefined) capture.lightVisibleFrames.set(camera, frame);
+        const captureWidth = capture === mirror ? mirrorWidth : width;
         const image = capture.stereo.capture(renderer, scene, camera, capture.reflector, revision,
-          { worldMatricesCurrent: true });
+          { worldMatricesCurrent: true, ...(light ? { cache: { width: captureWidth,
+            height: Math.max(1, Math.round(captureWidth * aspect)),
+            // Smooth Light head motion is sampled at most once per 36ms. Large
+            // jumps/snaps and newly visible surfaces bypass that temporal trade.
+            refresh: newlyVisible
+              || schedule.needsUpdate(camera, seconds, { positionThresholdSquared: .0625, rotationDotThreshold: Math.cos(Math.PI / 24) })
+              || schedule.needsUpdate(camera, seconds, { positionThresholdSquared: .000016,
+                rotationDotThreshold: .999995, movementIntervalSeconds: .036 }) } } : {}) });
+        if (image?.updated) schedule.didUpdate(camera, seconds);
         if (!image) continue;
         capture.texture.value = image.texture;
         capture.matrix.value.multiplyMatrices(image.matrix, capture.inverseTransform);
@@ -317,7 +349,7 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     const hook: typeof previous = (...args) => {
       previous.call(object, ...args);
       const [renderer, , camera] = args;
-      if (quality === 'high' && renderer.xr.enabled && renderer.xr.isPresenting && camera instanceof THREE.PerspectiveCamera) prepareXR(renderer, camera);
+      if (renderer.xr.enabled && renderer.xr.isPresenting && camera instanceof THREE.PerspectiveCamera) prepareXR(renderer, camera);
     };
     object.onBeforeRender = hook;
     xrRestoreHooks.push(() => { if (object.onBeforeRender === hook) object.onBeforeRender = previous; });
@@ -328,6 +360,15 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     bindRenderer(renderer);
     if (renderer.getContext().isContextLost()) { nearOcclusion.setActive(false); return; }
     if (renderer.xr.isPresenting) {
+      // Both eyes see the same content generation. Keep the follow-up refresh on the next
+      // main callback, after its first main shadow update, rather than consuming it per eye.
+      if (xrShadowRefreshPending) {
+        const frame = getRendererCaptureFrame(renderer);
+        if (xrRefreshFrame === undefined) xrRefreshFrame = frame;
+        else if (frame !== undefined && frame !== xrRefreshFrame) {
+          xrContentRevision++; xrShadowRefreshPending = false; xrLastEye = undefined;
+        }
+      }
       for (const capture of captures) capture.visible.value = 0;
       mirrorVisible.value = 0;
       floorImage.value = null;
@@ -480,15 +521,14 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
 
   return {
     prepareRender,
-    invalidate() { pendingRefreshes = 2; xrLastEye = undefined; },
+    invalidate: invalidateCapturedImages,
     setQuality(value: CoastQuality) {
-      quality = value; xrLastEye = undefined;
-      if (quality === 'light') nearOcclusion.setActive(false);
-      pendingRefreshes = 2;
+      quality = value;
+      invalidateCapturedImages();
     },
     setTimeOfDay(time: CoastTimeOfDay) {
-      night.value = Number(time === 'night'); xrLastEye = undefined;
-      pendingRefreshes = 2;
+      night.value = Number(time === 'night');
+      invalidateCapturedImages();
     },
     dispose() {
       if (disposed) return;

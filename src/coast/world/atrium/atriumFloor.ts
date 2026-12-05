@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { Scene, ShaderMaterial, WebGLRenderer } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { PlanarReflectionPass } from '../PlanarReflectionPass';
+import { PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import {
@@ -348,18 +348,31 @@ export async function createAtriumFloor(scene: Scene) {
   const size = new Vector2();
   let cached = false;
   let quality: CoastQuality = 'light';
+  let lightRevision = 0;
+  let lightEyes = new WeakMap<PerspectiveCamera, PlanarReflectionRefreshState>();
   let lastCapture = -Infinity;
 
   floor.onBeforeRender = (renderer, _scene, camera) => {
     if (!renderer.xr.isPresenting) return;
     sampled.value = 0;
-    if (quality !== 'high' || PlanarReflectionPass.active(renderer) || !(camera instanceof PerspectiveCamera)) return;
+    if (PlanarReflectionPass.active(renderer) || !(camera instanceof PerspectiveCamera)) return;
     // The actual floor draw follows the main scene matrix update. Keep the analytical fixture fallback
     // outside captured coverage, and keep this surface out of its own mirrored scene.
     // Transmission prepasses can draw each eye before the main pass. Rebind its own image each time,
     // while capturing an unchanged eye only once for the current XR animation frame.
-    const image = stereo.capture(renderer, scene, camera, mirror, 0,
-      { hidden: [floor], worldMatricesCurrent: true });
+    const light = quality === 'light';
+    const eyeViewport = 'viewport' in camera && camera.viewport instanceof Vector4 ? camera.viewport : undefined;
+    if (light && (!eyeViewport || !(eyeViewport.z > 0 && eyeViewport.w > 0))) return;
+    const width = eyeViewport ? Math.min(620, Math.max(320, Math.round(eyeViewport.z * .68))) : 840;
+    const height = eyeViewport ? Math.max(160, Math.min(720, Math.round(width * eyeViewport.w / eyeViewport.z))) : 512;
+    let schedule = lightEyes.get(camera);
+    if (!schedule) { schedule = new PlanarReflectionRefreshState(); lightEyes.set(camera, schedule); }
+    const seconds = performance.now() / 1000;
+    const image = stereo.capture(renderer, scene, camera, mirror, light ? lightRevision : 0,
+      { hidden: [floor], worldMatricesCurrent: true, ...(light ? { cache: { width, height,
+        refresh: schedule.needsUpdate(camera, seconds, { positionThresholdSquared: .0004,
+          rotationDotThreshold: .999996, movementIntervalSeconds: .036 }) } } : {}) });
+    if (image?.updated) schedule.didUpdate(camera, seconds);
     if (image) {
       floorImage.value = image.texture;
       floorProjection.multiplyMatrices(image.matrix, worldToMirror);
@@ -425,9 +438,11 @@ export async function createAtriumFloor(scene: Scene) {
       lamp.value = Number(on);
       sky.value = time === 'day' ? 1 : 0.105;
       cached = false;
+      lightRevision++;
     },
     setQuality(next: CoastQuality) {
       quality = next;
+      lightRevision++; lightEyes = new WeakMap();
       material.normalScale.setScalar(next === 'high' ? 0.29 : 0.22);
       cached = false;
     },
