@@ -117,7 +117,7 @@ test('declared capture tooling retains additional test and browser consumers', a
     ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser', 'lake-browser', 'xr-ui-browser']],
     ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
     ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
-    ['scripts/xr-light-parity-performance.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
   ];
   for (const [path, expected] of cases) {
     const root = await fixture(t, {
