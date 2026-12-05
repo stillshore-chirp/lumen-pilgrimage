@@ -434,17 +434,72 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
   assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'A retired frozen press cannot invoke');
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
+  await readyForSelection(page);
+  await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
+  await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
   const bounds = [];
   for (const [name, position] of [['near', { x: 0, y: 1.55, z: -.1 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
     ['side', { x: 1, y: 1.35, z: -.4 }], ['behind', { x: 0, y: 1.35, z: .4 }], ['far', { x: 0, y: 1.35, z: -1.5 }]]) {
     await mutate(page, { side: menuHand(page), gripSpace: { position }, frames: 1 });
     const observed = await state(page); bounds.push({ name, position, observed });
-    assert.equal(observed.handheld.panelVisible, false); assert.equal(observed.handheld.hitReady, false);
-    assert.equal(observed.viewId, 'environment.sound', 'Unsafe pose keeps the shared task while retiring its presentation');
+    assert.equal(observed.handheld.panelVisible, true); assert.equal(observed.handheld.opacity, 1);
+    assert.equal(observed.handheld.anchorMode, 'viewer-fallback');
+    assert.equal(observed.viewId, 'environment.sound', 'Automatic placement retains the current shared task');
+    assert.ok(observed.handheld.clearance.signedPlaneDistanceMeters >= .45);
+    assert.ok(observed.handheld.clearance.nearestDistanceMeters >= .45);
+    assert.notEqual(observed.handheld.feedback, 'pressed');
   }
+  await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
+  assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'Relocation cancels the held press without hiding the panel');
+  await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
+  await readyForSelection(page); await tap(page, 'settings.sound.footsteps');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
+  await capture(page, `anchor-forward-${menuHand(page)}`);
   await saveEvidence(`anchor-bounds-${menuHand(page)}`, bounds);
   await setSyntheticHands(page); await readyForSelection(page);
-  assert.equal((await state(page)).viewId, 'environment.sound'); await verifyFinalAnchorGuards(page); await exitXR(page);
+  assert.equal((await state(page)).viewId, 'environment.sound');
+  assert.equal((await handState(page)).anchorMode, 'viewer-fallback', 'Hand movement does not move the forward panel back');
+  await selectXRTarget(page, 'ui.close'); await openXRHome(page); await view(page, 'environment', 'sound');
+  await verifyFinalAnchorGuards(page); await exitXR(page);
+});
+
+roleTest('XR-HANDS-20 menu opens and selects from unrestricted initial hand positions', { timeout }, async t => {
+  const page = await newPage(t); await startXR(page);
+  const positions = [['lowered', { x: 0, y: .4, z: -.2 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
+    ['near', { x: 0, y: 1.55, z: -.1 }], ['behind', { x: 0, y: 1.35, z: .4 }], ['far', { x: 0, y: 1.35, z: -1.5 }]];
+  const records = [];
+  for (const [name, position] of positions) {
+    await mutate(page, { side: menuHand(page), gripSpace: { position } });
+    await openXRHome(page); const observed = await state(page);
+    assert.equal(observed.handheld.panelVisible, true); assert.equal(observed.handheld.hitReady, true);
+    assert.equal(observed.handheld.anchorMode, 'viewer-fallback');
+    await view(page, 'environment', 'sound');
+    const before = (await target(page, 'settings.sound.footsteps')).selected;
+    await tap(page, 'settings.sound.footsteps');
+    assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
+    records.push({ name, observed, selected: (await target(page, 'settings.sound.footsteps')).selected });
+    await capture(page, `anchor-opening-${menuHand(page)}-${name}`);
+    await selectXRTarget(page, 'ui.close');
+  }
+  await openXRHome(page); await view(page, 'environment', 'sound');
+  const before = await state(page), selected = (await target(page, 'settings.sound.footsteps')).selected;
+  await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
+  await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  await mutate(page, { head: { z: -1.1 }, frames: 1 });
+  const relocated = await state(page);
+  assert.equal(relocated.handheld.panelVisible, true); assert.equal(relocated.handheld.opacity, 1);
+  assert.ok(relocated.handheld.clearance.signedPlaneDistanceMeters >= .45);
+  assert.ok(relocated.handheld.clearance.nearestDistanceMeters >= .45);
+  assert.notDeepEqual(relocated.panel.matrix, before.panel.matrix);
+  assert.notEqual(relocated.handheld.feedback, 'pressed');
+  await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
+  assert.equal((await target(page, 'settings.sound.footsteps')).selected, selected);
+  await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
+  await readyForSelection(page); await tap(page, 'settings.sound.footsteps');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, selected);
+  await capture(page, `anchor-head-approach-${menuHand(page)}`);
+  records.push({ name: 'head-approach', before, relocated, selectedAfter: (await target(page, 'settings.sound.footsteps')).selected });
+  await saveEvidence(`anchor-opening-${menuHand(page)}`, records); await exitXR(page);
 });
 
 function projectPlane(panel, view, projection) {

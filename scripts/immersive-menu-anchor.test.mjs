@@ -51,22 +51,65 @@ test('hover uses meters per second; press freezes the displayed transform and la
   f.anchor.consumeCancellation(); f.grip.elements[12] += .061; f.step(242);
   assert.equal(f.anchor.frozen, false); assert.equal(f.anchor.consumeCancellation(), true);
 });
-test('displayed rectangle clearance rejects front-plane intrusion even when hand and head move together', () => {
+test('displayed rectangle clearance relocates immediately when hand and head move together', () => {
   const f = setup(); f.grip.makeTranslation(0, 1.35, -.48); f.step(0); f.step(120);
   // Remain in the valid outer band while the panel settles at 0.50m.
   f.grip.elements[14] = -.42; f.step(1120); assert.equal(f.anchor.visible, true);
   f.grip.elements[14] -= .1; f.viewer.position.z -= .1; f.step(1120 + 1000 / 72);
-  assert.equal(f.anchor.visible, false); assert.equal(f.anchor.reasonCode, 'xr.menu-face-clearance');
+  assert.equal(f.anchor.visible, true); assert.equal(f.anchor.activeMode, 'viewer-fallback');
+  assert.equal(f.anchor.reasonCode, ''); assert.equal(f.anchor.opacity, 1); assert.ok(f.anchor.clearance.safe());
   const clearance = new ImmersivePanelClearance();
   const result = clearance.measure(new Vector3(0, 0, -.07), new Matrix4().makeTranslation(0, 0, -.51), .6, .45);
   assert.ok(Math.abs(result.signedPlaneMeters - .44) < 1e-10); assert.equal(clearance.safe(), false);
 });
-test('unsafe hand positions retire the panel and require inner-band dwell before reappearance', () => {
+test('hand position switches to a stable forward panel without hiding or requiring a pose', () => {
   const f = setup(); f.step(0); f.step(120); f.anchor.consumeCancellation();
-  f.grip.elements[14] = .1; f.step(136); assert.equal(f.anchor.visible, false); assert.equal(f.anchor.consumeCancellation(), true);
-  f.grip.elements[14] = -.73; f.step(200); f.step(500); assert.equal(f.anchor.visible, false, 'outer-only position does not satisfy reentry');
-  f.grip.elements[14] = -.65; f.step(600); assert.equal(f.anchor.visible, false);
-  f.step(699); assert.equal(f.anchor.visible, false); f.step(700); assert.equal(f.anchor.visible, true);
+  f.anchor.freezeForPress(f.viewer.position); const epoch = f.anchor.epoch;
+  f.grip.elements[14] = .1; f.step(136);
+  assert.equal(f.anchor.visible, true); assert.equal(f.anchor.opacity, 1); assert.equal(f.anchor.reasonCode, '');
+  assert.equal(f.anchor.activeMode, 'viewer-fallback'); assert.equal(f.anchor.frozen, false);
+  assert.equal(f.anchor.epoch, epoch + 1); assert.equal(f.anchor.consumeCancellation(), true);
+  const matrix = f.anchor.matrix.toArray();
+  f.grip.elements[14] = -.65; f.step(200); f.step(1000);
+  assert.deepEqual(f.anchor.matrix.toArray(), matrix); assert.equal(f.anchor.consumeCancellation(), false);
+  f.anchor.end(); f.anchor.begin(f.viewer, 1100); f.step(1100);
+  assert.equal(f.anchor.activeMode, 'hand', 'Closing and reopening restores hand placement when suitable');
+});
+
+test('opening with low, high, near, behind or distant hands always provides a usable panel', () => {
+  for (const position of [[0, .4, -.2], [0, 2.2, -.5], [0, 1.4, -.05], [0, 1.3, .4], [0, 1.3, -2]]) {
+    const f = setup(); f.grip.makeTranslation(...position); f.step(0, { reducedMotion: true });
+    assert.equal(f.anchor.activeMode, 'viewer-fallback'); assert.equal(f.anchor.visible, true);
+    assert.equal(f.anchor.opacity, 1); assert.equal(f.anchor.reason, ''); assert.ok(f.anchor.clearance.safe());
+  }
+});
+
+test('forward panel stays world fixed during small head motion and recenters on face intrusion', () => {
+  const f = setup(); f.grip.elements[14] = .4; f.step(0); f.step(120); f.anchor.consumeCancellation();
+  const before = f.anchor.matrix.toArray(); f.viewer.position.x += .01; f.step(140);
+  assert.deepEqual(f.anchor.matrix.toArray(), before); assert.equal(f.anchor.consumeCancellation(), false);
+  f.anchor.freezeForPress(f.viewer.position); f.viewer.position.z = -1.1; f.step(160);
+  assert.equal(f.anchor.visible, true); assert.equal(f.anchor.opacity, 1); assert.ok(f.anchor.clearance.safe());
+  assert.equal(f.anchor.consumeCancellation(), true); assert.notDeepEqual(f.anchor.matrix.toArray(), before);
+});
+
+test('tracking fallback never recovers to an unsuitable hand position', () => {
+  const f = setup(); f.step(0); f.step(120);
+  const missing = { gripWorld: undefined, gripSource: undefined };
+  f.step(130, missing); f.step(430, missing); f.step(530, missing);
+  f.grip.elements[14] = .4; f.step(600); f.step(1400); f.step(2200);
+  assert.equal(f.anchor.activeMode, 'viewer-fallback'); assert.equal(f.anchor.visible, true);
+  assert.equal(f.anchor.reason, ''); assert.ok(f.anchor.clearance.safe());
+});
+
+test('tracking recovery waits for an inner-band candidate without latching position fallback', () => {
+  const f = setup(); f.step(0); f.step(120);
+  const missing = { gripWorld: undefined, gripSource: undefined };
+  f.step(130, missing); f.step(430, missing); f.step(530, missing);
+  f.grip.elements[14] = -.75; f.step(600); f.step(1200);
+  assert.equal(f.anchor.activeMode, 'viewer-fallback'); assert.equal(f.anchor.visible, true);
+  f.grip.elements[14] = -.65; f.step(1300); f.step(1400);
+  assert.equal(f.anchor.activeMode, 'hand'); assert.equal(f.anchor.visible, true);
 });
 test('lost anchor vanishes immediately, then uses viewer fallback after 300ms and hand recovery after 600ms', () => {
   const f = setup(); f.step(0); f.step(120);
