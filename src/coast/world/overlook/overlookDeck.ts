@@ -5,6 +5,7 @@ import { OverlookModel, overlookFinishes, seededDetail, type OverlookFinishes } 
 import { addOverlookPavilion } from './overlookPavilion';
 import { PAVILION_THRESHOLD, PAVILION_BODY, pavilionWing, pavilionEntrancePier } from './overlookPavilionPlan';
 import { DECK_FRONT, DECK_LEVEL, DECK_SIDE } from './overlookTerrain';
+import { OverlookContactGeometry } from './overlookContactGeometry';
 import { addOverlookUpperDeck, OVERLOOK_UPPER_DECK_HEIGHT } from './overlookUpperDeck';
 
 const benchLocations = [[-0.3, -21.8], [-22.5, -10.2], [22.5, -10.2], [-29.2, 4.7], [29.2, 4.7]] as const;
@@ -494,7 +495,9 @@ export function createOverlookDeck(high: THREE.IUniform<number>, nightAmount: TH
   const group = new THREE.Group();
   group.name = 'Hilltop observatory terrace';
   group.position.y = DECK_LEVEL;
-  const model = new OverlookModel();
+  const navigationGeometry = new OverlookContactGeometry();
+  const deckTransform = new THREE.Matrix4().makeTranslation(0, DECK_LEVEL, 0);
+  const model = new OverlookModel(geometry => navigationGeometry.addGeometry(geometry, deckTransform));
   const finish = overlookFinishes();
   const contacts = createOverlookDeckContacts();
   addPaving(model, finish);
@@ -513,7 +516,7 @@ export function createOverlookDeck(high: THREE.IUniform<number>, nightAmount: TH
     addPier(model, finish, side * 24.25, 24);
   }
   for (const [x, z] of benchLocations) {
-    addBench(model, finish, x, z);
+    model.withoutBodyContact(() => addBench(model, finish, x, z));
     contacts.add('main', x, z, 3.5, 0.85, 0.62, 0.62);
   }
   for (const [x, z, yaw] of viewerLocations) {
@@ -558,7 +561,7 @@ export function createOverlookDeck(high: THREE.IUniform<number>, nightAmount: TH
   }
   applyLamps();
   return {
-    group,
+    group, navigationGeometry,
     receiverPlaneShadowMaterials: [finish.shadowStone, finish.cream, finish.mortar] as const,
     receiverPlaneShadowDomains: [{ material: finish.shadowStone, min: receiverBounds.min, max: receiverBounds.max }] as const,
     get artificialLightingMode() { return lightingMode; },

@@ -1,5 +1,5 @@
 import { MathUtils, type Vector3 } from 'three';
-import type { CoastMovement } from '../../CoastControls';
+import type { CoastMovement, CoastNavigation } from '../../CoastControls';
 import type { CoastBirdCue } from '../../coastBirdCue';
 import { REFRACTION_SHELF_HZ, thermalLowShelfDb, thermalRayLift } from '../../coastAcoustics';
 import { connectExplorationOutput } from '../../explorationOutput';
@@ -7,8 +7,8 @@ import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } fr
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import { createFootfall } from '../residence/residenceAudioSamples';
 import { isMainDeckPaving } from './overlookDeck';
-import { isOverlookStairTread, isUpperDeck, overlookDeckGround } from './overlookUpperDeck';
-import type { OverlookSurfaceHeight } from './overlookTerrain';
+import { isOverlookStairTread, isUpperDeck, overlookDeckGround, overlookStairSupport } from './overlookUpperDeck';
+import { DECK_LEVEL, type OverlookSurfaceHeight } from './overlookTerrain';
 
 type SoundPoint = Readonly<{ x: number; y: number; z: number }>;
 type RoadSection = { point: SoundPoint; length: number; interiorDistance?: number };
@@ -43,6 +43,7 @@ const FOOTSTEP_PROFILES = {
   deck: { material: 'stone', stride: 0.72, interval: 0.40, gain: 0.34, rate: 0.95 },
   stair: { material: 'stone', stride: 0.59, interval: 0.36, gain: 0.38, rate: 1.13 },
   path: { material: 'balcony', stride: 0.72, interval: 0.40, gain: 0.32, rate: 0.96 },
+  ground: { material: 'balcony', stride: 0.66, interval: 0.39, gain: 0.25, rate: 0.80 },
 } as const;
 type FootstepSurface = keyof typeof FOOTSTEP_PROFILES;
 type FootstepMaterial = typeof FOOTSTEP_PROFILES[FootstepSurface]['material'];
@@ -76,9 +77,12 @@ function spatialPanner(context: AudioContext, point: SoundPoint): PannerNode {
   return panner;
 }
 
-function footstepSurface(x: number, z: number): FootstepSurface {
-  if (isOverlookStairTread(x, z)) return 'stair';
-  return isUpperDeck(x, z) || isMainDeckPaving(x, z) ? 'deck' : 'path';
+export function overlookFootstepSurface(x: number, z: number, footY: number, terrainY?: number): FootstepSurface {
+  const stair = overlookStairSupport(x, z);
+  if (isOverlookStairTread(x, z) && stair !== undefined && Math.abs(stair - footY) < 0.25) return 'stair';
+  if ((isUpperDeck(x, z) && Math.abs(footY - overlookDeckGround(x, z)) < 0.10)
+    || (isMainDeckPaving(x, z) && Math.abs(footY - DECK_LEVEL) < 0.10)) return 'deck';
+  return terrainY !== undefined && Math.abs(terrainY - footY) < 0.08 ? 'ground' : 'path';
 }
 
 export class OverlookAudio {
@@ -108,8 +112,9 @@ export class OverlookAudio {
   private nextBird = 0;
   private birdPhrase = -1;
 
-  constructor(corridors: readonly Corridor[], private readonly heightAt: (x: number, z: number) => number,
-    private readonly sourceHeightAt?: OverlookSurfaceHeight) {
+  constructor(corridors: readonly Corridor[], private readonly heightAt: OverlookSurfaceHeight,
+    private readonly sourceHeightAt?: OverlookSurfaceHeight,
+    private readonly walkingSupport?: CoastNavigation['supportAt']) {
     for (const corridor of corridors) {
       if ((corridor.playbackRate !== undefined && (!Number.isFinite(corridor.playbackRate) || corridor.playbackRate <= 0))
         || (corridor.offsetSeconds !== undefined && (!Number.isFinite(corridor.offsetSeconds) || corridor.offsetSeconds < 0))) {
@@ -361,9 +366,10 @@ export class OverlookAudio {
       this.stepTravel = 0;
       return;
     }
-    const surface = footstepSurface(x, z);
-    const { material, stride, interval, gain, rate } = FOOTSTEP_PROFILES[surface];
     const crouching = movement === 'crouch';
+    const footY = position.y - (crouching ? 1.15 : 1.65);
+    const surface = overlookFootstepSurface(x, z, footY, this.sourceHeightAt?.(x, z));
+    const { material, stride, interval, gain, rate } = FOOTSTEP_PROFILES[surface];
     this.stepTravel += distance;
     if (this.stepTravel < stride * (crouching ? 0.68 : 1) || elapsed - this.lastFootstep < interval) return;
     this.stepTravel = 0;
@@ -371,7 +377,10 @@ export class OverlookAudio {
 
     const lateral = (this.stepIndex % 2 ? -0.15 : 0.15) / distance;
     const footX = x - dz * lateral, footZ = z + dx * lateral;
-    const point = { x: footX, y: overlookDeckGround(footX, footZ) + 0.045, z: footZ };
+    const support = this.walkingSupport ? this.walkingSupport(footX, footZ, footY + 0.05)
+      : this.sourceHeightAt?.(footX, footZ) ?? overlookDeckGround(footX, footZ);
+    if (support === undefined) return;
+    const point = { x: footX, y: support + 0.045, z: footZ };
     const panner = spatialPanner(context, point);
     panner.refDistance = 1.15;
     panner.rolloffFactor = 0.72;
@@ -469,7 +478,8 @@ export class OverlookAudio {
       const x = MathUtils.lerp(listener.x, source.x, fraction);
       const z = MathUtils.lerp(listener.z, source.z, fraction);
       const y = MathUtils.lerp(listener.y, source.y, fraction) + 4 * rayLift * fraction * (1 - fraction);
-      obstruction = Math.max(obstruction, this.heightAt(x, z) - y);
+      const ground = this.heightAt(x, z);
+      if (ground !== undefined) obstruction = Math.max(obstruction, ground - y);
     }
     return MathUtils.smoothstep(obstruction, 1, fullScreenHeight);
   }
