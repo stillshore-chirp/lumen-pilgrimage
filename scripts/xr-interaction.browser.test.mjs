@@ -417,7 +417,7 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   const expected = matrix(step.before.panel.matrix), delta = new Vector3(step.dx, 0, 0).transformDirection(matrix(step.before.handheld.rigMatrix)).multiplyScalar(Math.abs(step.dx));
   const centre = new Vector3().setFromMatrixPosition(expected).add(delta); expected.setPosition(centre);
   for (const row of step.rows.filter(row => row.elapsed < 200)) {
-    assert.ok(poseDifference(matrix(row.panel), expected).meters <= .1 * Math.exp(-row.elapsed / .060) + .0005,
+    assert.ok(poseDifference(matrix(row.panel), expected).meters <= .1 * Math.exp(-row.elapsed / 60) + .0005,
       'Earlier rendered frames follow the elapsed-time convergence envelope');
   }
   assert.ok(poseDifference(matrix(last.panel), expected).meters <= .005, 'The first rendered sample after200ms is within5mm; exact200ms is checked with controlled unit timestamps');
