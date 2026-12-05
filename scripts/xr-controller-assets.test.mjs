@@ -19,10 +19,21 @@ socket.socket=deny
 socket.create_connection=deny
 sys.argv=sys.argv[1:]
 runpy.run_path(sys.argv[0],run_name='__main__')`;
+function pythonCommand(platform = process.platform, override = process.env.PYTHON) {
+  return override || (platform === 'win32' ? 'python' : 'python3');
+}
+function pythonRecord(result) {
+  if (result.error || result.signal || result.status === null) throw new Error('PYTHON_PROCESS_FAILED');
+  if (typeof result.stdout !== 'string' || !result.stdout.trim()) throw new Error('PYTHON_OUTPUT_MISSING');
+  try { return JSON.parse(result.stdout.trim().split('\n').at(-1)); }
+  catch { throw new Error('PYTHON_OUTPUT_INVALID'); }
+}
+function runPython(args) {
+  const result = spawnSync(pythonCommand(), ['-B', ...args], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+  return { status: result.status, record: pythonRecord(result) };
+}
 function prepare(args = []) {
-  const result = spawnSync('python3', ['-B', '-c', noNetwork, script, ...args], { encoding: 'utf8' });
-  const lines = result.stdout.trim().split('\n');
-  return { status: result.status, record: JSON.parse(lines.at(-1)) };
+  return runPython(['-c', noNetwork, script, ...args]);
 }
 function temporary(t, copy = false) {
   const dir = mkdtempSync(join(tmpdir(), 'lumen-xr-assets-'));
@@ -60,11 +71,44 @@ try:
  print(json.dumps({'rejected':False}))
 except (ValueError,AssertionError) as e:
  print(json.dumps({'rejected':True,'code':str(e)}))`;
-  const result = spawnSync('python3', ['-B', '-c', code, script,
-    join(assets, 'source/official-profiles/generic-trigger.json'), modelRoot], { encoding: 'utf8' });
+  const result = runPython(['-c', code, script,
+    join(assets, 'source/official-profiles/generic-trigger.json'), modelRoot]);
   assert.equal(result.status, 0);
-  return JSON.parse(result.stdout);
+  return result.record;
 }
+
+test('Python command selection respects the platform and explicit executable override', () => {
+  assert.equal(pythonCommand('win32', ''), 'python');
+  assert.equal(pythonCommand('linux', ''), 'python3');
+  assert.equal(pythonCommand('win32', 'C:/fixture/python.exe'), 'C:/fixture/python.exe');
+  assert.equal(pythonCommand('linux', '/fixture/python'), '/fixture/python');
+  for (const result of [{ error: new Error('private process details'), status: null }, { status: null }, { status: 0, signal: 'SIGTERM' }]) {
+    assert.throws(() => pythonRecord(result), { message: 'PYTHON_PROCESS_FAILED' });
+  }
+  for (const stdout of [undefined, '', '  ']) assert.throws(() => pythonRecord({ status: 1, stdout }), { message: 'PYTHON_OUTPUT_MISSING' });
+  assert.throws(() => pythonRecord({ status: 1, stdout: 'private invalid output' }), { message: 'PYTHON_OUTPUT_INVALID' });
+  assert.deepEqual(pythonRecord({ status: 2, stdout: '{"code":"FINITE_CODE"}\n' }), { code: 'FINITE_CODE' });
+});
+
+test('local input boundaries accept package paths and reject traversal or absolute paths on every platform', () => {
+  const code = `import importlib.util,json,sys
+from pathlib import Path
+s=importlib.util.spec_from_file_location('xr_assets',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+root=Path(sys.argv[2])
+valid=m.package_file(root,'profiles/generic-trigger/profile.json').is_file()
+rejected=[]
+for path in ['../manifest.json','/manifest.json','C:/manifest.json',r'profiles\\generic-trigger\\profile.json','']:
+ try: m.package_file(root,path)
+ except m.PreparationError as e: rejected.append(e.code)
+print(json.dumps({'valid':valid,'rejected':rejected}))`;
+  const result = runPython(['-c', code, script, assets]);
+  assert.equal(result.status, 0);
+  assert.equal(result.record.valid, true);
+  assert.equal(result.record.rejected.length, 5);
+  // A rooted path without a drive is relative to the current drive on Windows.
+  // Both parser rejection and the resolved-root boundary must fail closed.
+  assert.ok(result.record.rejected.every(code => ['INVALID_LOCAL_PATH', 'MISSING_LOCAL_INPUT'].includes(code)));
+});
 
 test('offline check names its runtime scope while raw upstream findings remain incomplete', () => {
   const result = prepare(['--check']);
