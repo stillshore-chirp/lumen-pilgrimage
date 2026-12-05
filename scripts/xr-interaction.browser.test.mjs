@@ -267,6 +267,38 @@ async function verifyGripOracle(page, label) {
   await saveEvidence(label, { observed, errors }); return observed;
 }
 
+roleTest('XR-HANDS-21 mapped menu buttons keep exploration clear and preserve the tracking fallback', { timeout }, async t => {
+  const page = await newPage(t); await startXR(page); await waitStereo(page); await readyForSelection(page);
+  const role = menuHand(page), pointer = pointHand(page);
+  assert.equal((await state(page)).open, false); assert.equal((await state(page)).launcher.visible, false);
+  await page.evaluate(side => window.xrFixture.aimAtTarget({ id: 'ui.open', side }), pointer);
+  await mutate(page, { select: true, side: pointer, frames: 3 });
+  assert.equal((await state(page)).open, false, 'The hidden launcher cannot be selected');
+  const closed = await state(page);
+  assert.deepEqual(closed.launcher.mainEyeDraws, [0, 0], 'Neither actual main eye drew a launcher while exploring');
+  await mutate(page, { side: role, button: 4, pressed: true, frames: 2 });
+  assert.equal((await state(page)).open, true);
+  await mutate(page, { frames: 8 }); assert.equal((await state(page)).open, true, 'Holding the physical button does not toggle again');
+  await mutate(page, { side: role, button: 4, pressed: false, frames: 3 });
+  await selectXRTarget(page, 'ui.close'); await readyForSelection(page);
+  await mutate(page, { side: role, targetRaySpace: { tracked: false }, gripSpace: { tracked: false }, frames: 4 });
+  assert.equal((await state(page)).launcher.visible, true, 'A present but untracked menu hand cannot provide a physical toggle');
+  assert.ok((await state(page)).launcher.mainEyeDraws.every(count => count > 0), 'The alternative entry is actually drawn in both eyes');
+  await selectXRTarget(page, 'ui.open'); await readyForSelection(page);
+  assert.equal((await state(page)).open, true); await selectXRTarget(page, 'ui.close'); await readyForSelection(page);
+  await page.evaluate(side => window.xrFixture.aimAtTarget({ id: 'ui.open', side }), pointer);
+  await mutate(page, { frames: 2 });
+  await mutate(page, { side: pointer, button: 0, pressed: true, select: { side: pointer, phase: 'start' } });
+  await mutate(page, { side: role, targetRaySpace: { tracked: true }, gripSpace: { tracked: true }, frames: 3 });
+  assert.equal((await state(page)).launcher.visible, false);
+  await mutate(page, { select: { side: pointer, phase: 'commit' }, frames: 1 });
+  await mutate(page, { side: pointer, button: 0, pressed: false, select: { side: pointer, phase: 'end' }, frames: 3 });
+  assert.equal((await state(page)).open, false, 'An old launcher press is not carried across restored physical access');
+  await readyForSelection(page); await openXRHome(page); await capture(page, `launcher-button-open-${role}`);
+  await saveEvidence(`launcher-policy-${role}`, { closed, restored: await state(page) });
+  await exitXR(page);
+});
+
 roleTest('XR-HANDS-06 actual grip models and target rays keep independent transformed poses', { timeout }, async t => {
   for (const layerType of ['base', 'projection']) await t.test(layerType, async t => {
     const page = await newPage(t, { world: 'residence', place: 'living-theater', layerType, highResolution: true, measure: true });
