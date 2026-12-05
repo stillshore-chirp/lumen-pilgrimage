@@ -289,14 +289,14 @@ roleTest('XR-QUALITY-22 actual quality commands retain XR layer dimensions and a
     });
     try {
       assert.equal(await page.evaluate(() => window.xrFixture.scaleFactor), 1);
-      assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), .5);
+      assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), 0);
       for (const quality of ['high', 'light', 'high']) {
         await view(page, 'preferences', 'display');
         await selectXRTarget(page, 'settings.quality'); await selectXRTarget(page, `settings.quality:${quality}`);
         await page.waitForFunction(quality => {
           const root = document.querySelector('.coast-ui');
           return root?.dataset.uiAppliedQuality === quality && !root.dataset.uiPendingQuality
-            && window.xrFixture.layer.fixedFoveation === (quality === 'high' ? 0 : .5);
+            && window.xrFixture.layer.fixedFoveation === 0;
         }, quality);
         await waitStereo(page);
       }

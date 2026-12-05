@@ -95,11 +95,14 @@ test('standalone capture tooling selects only its declared scene browser consume
     ['scripts/vr-reflection-probe.mjs', ['coast-browser']],
     ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser']],
     ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser']],
+    ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
   ];
   for (const [path, expected] of cases) {
     const root = await fixture(t, { [path]: '' });
     const plan = await planAffected({ root, changedPaths: [path] });
     assert.deepEqual(plan.fallbackReasons, [], path);
+    assert.deepEqual(plan.blockingReasons, [], path);
     assert.deepEqual(selected(plan), [], path);
     assert.deepEqual(browser(plan), expected, path);
     for (const id of expected) assert.ok(plan.browser.find(gate => gate.id === id).reasons
@@ -113,6 +116,8 @@ test('declared capture tooling retains additional test and browser consumers', a
     ['scripts/vr-reflection-probe.mjs', ['coast-browser', 'lake-browser', 'xr-ui-browser']],
     ['scripts/vr-reflection-performance.mjs', ['coast-browser', 'residence-browser', 'lake-browser', 'xr-ui-browser']],
     ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
   ];
   for (const [path, expected] of cases) {
     const root = await fixture(t, {
@@ -128,12 +133,54 @@ test('declared capture tooling retains additional test and browser consumers', a
 });
 
 test('unclassified reflection probe and shared source variants retain the full safety fallback', async t => {
-  for (const path of ['scripts/vr-reflection-probe-v2.mjs', 'scripts/vr-world-reflection-probe-extra.mjs', 'scripts/vr-reflection-performance-extra.mjs', 'src/coast/world/PlanarReflectionPassExtra.ts']) {
+  for (const path of ['scripts/vr-reflection-probe-v2.mjs', 'scripts/vr-world-reflection-probe-extra.mjs', 'scripts/vr-reflection-performance-extra.mjs', 'scripts/xr-light-parity-performance-extra.mjs', 'src/coast/world/PlanarReflectionPassExtra.ts']) {
     const root = await fixture(t, { [path]: '' });
     const plan = await planAffected({ root, changedPaths: [path] });
     assert.deepEqual(plan.fallbackReasons, [`Unclassified input: ${path}`]);
     assert.equal(plan.skipped.length, 0);
     assert.ok(plan.browser.every(gate => gate.selected));
+  }
+});
+
+test('manual Light capture registration does not admit unknown test variants or weaken automated roots', async t => {
+  const manual = 'scripts/xr-light-parity.browser.test.mjs';
+  const unknown = 'scripts/xr-light-parity-extra.browser.test.mjs';
+  const root = await fixture(t, { [manual]: '', [unknown]: '' });
+  // Inventory checks must still reject an unknown test even on a documentation-only change.
+  const plan = await planAffected({ root, changedPaths: ['docs/guide.md'] });
+  assert.ok(plan.blockingReasons.includes(`Unclassified test: ${unknown}`));
+  assert.ok(!plan.blockingReasons.some(reason => reason.includes(manual)));
+  assert.equal(plan.selectionMode, 'fallback'); assert.ok(plan.browser.every(gate => gate.selected));
+  const proposed = await planAffected({ root, changedPaths: [unknown] });
+  assert.ok(proposed.blockingReasons.includes(`Unclassified test: ${unknown}`));
+  assert.ok(proposed.fallbackReasons.includes(`Unclassified input: ${unknown}`));
+  const mismatch = await fixture(t, { [manual]: '', 'package.json': JSON.stringify({ scripts: {
+    'test:coast': 'node --test scripts/coast-controls.test.mjs',
+  } }) });
+  const roster = await planAffected({ root: mismatch, changedPaths: [manual] });
+  assert.ok(roster.blockingReasons.includes('Test roster differs from package script: test:coast'));
+  const missing = await fixture(t, { [manual]: '', 'package.json': JSON.stringify({ name: 'lumen-pilgrimage', scripts: {} }) });
+  const absent = await planAffected({ root: missing, changedPaths: ['docs/guide.md'] });
+  assert.ok(absent.blockingReasons.includes('Required test root is missing: scripts/coast-controls.test.mjs'));
+  assert.ok(!absent.blockingReasons.some(reason => reason.includes(manual)));
+});
+
+test('renaming either manual Light measurement to an unknown path requires classification', async t => {
+  for (const [oldPath, newPath] of [
+    ['scripts/xr-light-parity.browser.test.mjs', 'scripts/xr-light-parity-extra.browser.test.mjs'],
+    ['scripts/xr-light-parity-performance.mjs', 'scripts/xr-light-parity-performance-extra.mjs'],
+  ]) {
+    const root = await fixture(t, { [oldPath]: '' });
+    const base = git(root, 'rev-parse', 'HEAD');
+    await rename(join(root, oldPath), join(root, newPath));
+    const head = commit(root, [oldPath, newPath]);
+    const plan = await planAffected({ root, base, head, diffMode: 'direct' });
+    assert.deepEqual(plan.changedPaths, [oldPath, newPath].sort());
+    assert.deepEqual(plan.removedPaths, [oldPath]);
+    assert.ok(plan.fallbackReasons.includes(`Unclassified input: ${newPath}`));
+    assert.ok(plan.browser.every(gate => gate.selected));
+    if (newPath.endsWith('.test.mjs')) assert.ok(plan.blockingReasons.includes(`Unclassified test: ${newPath}`));
+    else assert.deepEqual(plan.blockingReasons, []);
   }
 });
 

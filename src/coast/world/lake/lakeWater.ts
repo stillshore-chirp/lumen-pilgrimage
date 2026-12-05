@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { PlanarReflectionPass } from '../PlanarReflectionPass';
+import { PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import { bindCoastSky, type CoastAtmosphere } from '../coastAtmosphere';
 import { LAKE_HALL, LAKE_TERRAIN, LAKE_WATER_Y } from './lakeLayout';
@@ -110,6 +110,8 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
   const scissor = new THREE.Vector4();
   const hidden: THREE.Object3D[] = [];
   let quality: CoastQuality = 'light';
+  let lightRevision = 0, lightEnvironment = '';
+  let lightEyes = new WeakMap<THREE.PerspectiveCamera, PlanarReflectionRefreshState>();
   let lastCapture = -Infinity;
   let capturedNight = -1;
   let capturedMoonVisibility = 1;
@@ -119,7 +121,7 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
   surface.onBeforeRender = (renderer, _scene, camera) => {
     if (!renderer.xr.isPresenting) return;
     material.uniforms.uLiveReflection.value = 0;
-    if (quality !== 'high' || PlanarReflectionPass.active(renderer) || !(camera instanceof THREE.PerspectiveCamera)) return;
+    if (PlanarReflectionPass.active(renderer) || !(camera instanceof THREE.PerspectiveCamera)) return;
     eye.setFromMatrixPosition(camera.matrixWorld);
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(viewProjection);
@@ -130,8 +132,16 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
     const shadows = renderer.shadowMap.enabled, needsUpdate = renderer.shadowMap.needsUpdate;
     try {
       renderer.shadowMap.enabled = false; renderer.shadowMap.needsUpdate = false;
-      const image = stereo.capture(renderer, scene, camera, surface, time.value,
-        { hidden: excluded, worldMatricesCurrent: true });
+      const environment = [atmosphere.night.value, ...atmosphere.sun.value.toArray(), atmosphere.moonVisible.value].join(':');
+      if (environment !== lightEnvironment) { lightEnvironment = environment; lightRevision++; }
+      let schedule = lightEyes.get(camera);
+      if (!schedule) { schedule = new PlanarReflectionRefreshState(); lightEyes.set(camera, schedule); }
+      const light = quality === 'light';
+      const size = REFLECTION_SIZES.light;
+      const image = stereo.capture(renderer, scene, camera, surface, light ? lightRevision : time.value,
+        { hidden: excluded, worldMatricesCurrent: true, ...(light ? { cache: { width: size.width, height: size.height,
+          refresh: schedule.needsUpdate(camera, time.value, { positionThresholdSquared: 4, maximumAgeSeconds: size.interval }) } } : {}) });
+      if (image?.updated) schedule.didUpdate(camera, time.value);
       material.uniforms.uLiveReflection.value = Number(Boolean(image));
       if (image) { material.uniforms.tDiffuse.value = image.texture; material.uniforms.textureMatrix.value = image.matrix; }
     } finally { renderer.shadowMap.enabled = shadows; renderer.shadowMap.needsUpdate = needsUpdate; }
@@ -225,6 +235,7 @@ export function buildLakeWater(scene: THREE.Scene, time: THREE.IUniform<number>,
     setQuality(next: CoastQuality): void {
       if (quality === next) return;
       quality = next;
+      lightRevision++; lightEyes = new WeakMap();
       material.uniforms.uWaterDetailLevel.value = Number(next === 'high');
       const size = REFLECTION_SIZES[next];
       target.setSize(size.width, size.height);

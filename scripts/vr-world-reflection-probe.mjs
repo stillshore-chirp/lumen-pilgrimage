@@ -11,10 +11,10 @@ await mkdir(output,{recursive:true});
 const selected=new Set((process.env.VR_REFLECTION_WORLDS??'').split(',').filter(Boolean));
 const scenarios=[
   {id:'upland',world:'coast',place:'lake',required:['water']},
-  {id:'lake',world:'lake',place:'west-window',required:['water']},
-  {id:'atrium',world:'atrium',place:'concourse',required:['floor']},
-  {id:'residence',world:'residence',place:'living-window',required:['floor','windowSouth','ao'],pose:{x:19.5,y:1.65,z:-4.8,yaw:Math.PI,pitch:-.4}},
-  {id:'residence-mirror',world:'residence',place:'foyer',required:['mirror','ao'],mirror:true},
+  {id:'lake',world:'lake',place:'west-window',required:['water'],lightRequired:['water']},
+  {id:'atrium',world:'atrium',place:'concourse',required:['floor'],lightRequired:['floor']},
+  {id:'residence',world:'residence',place:'living-window',required:['floor','windowSouth','ao'],lightRequired:['windowSouth'],pose:{x:19.5,y:1.65,z:-4.8,yaw:Math.PI,pitch:-.4}},
+  {id:'residence-mirror',world:'residence',place:'foyer',required:['mirror','ao'],lightRequired:['mirror'],mirror:true},
 ];
 if([...selected].some(id=>!scenarios.some(scenario=>scenario.id===id)))throw Error('Unknown reflection scenario');
 function instrument(options){
@@ -143,7 +143,11 @@ try{
       result.errorDetails=details;result.errors=errors;result.scenario=scenario;result.pass=errors.length===0&&Object.values(result.states).every(Boolean)&&scenario.required.every(role=>[0,1].every(eye=>{
         const record=result.records[`high:${eye}:${role}`];return record?.active===1&&record.gpuLive===1&&record.gpu?.bound&&Object.values(record.gpu.matrix).every(v=>v===0)&&(role!=='ao'||record.depth?.bound);}))
         &&scenario.required.every(role=>result.records[`high:0:${role}`].texture!==result.records[`high:1:${role}`].texture)
-        &&scenario.required.every(role=>[0,1].every(eye=>result.records[`light:${eye}:${role}`]?.gpuLive===0));
+        &&scenario.required.every(role=>[0,1].every(eye=>{
+          const record=result.records[`light:${eye}:${role}`], active=(scenario.lightRequired??[]).includes(role);
+          return active ? record?.active===1&&record.gpuLive===1&&record.gpu?.bound&&Object.values(record.gpu.matrix).every(v=>v===0)
+            : record?.gpuLive===0;
+        }))&&(scenario.lightRequired??[]).every(role=>result.records[`light:0:${role}`].texture!==result.records[`light:1:${role}`].texture);
       await writeFile(join(output,`${scenario.id}.json`),JSON.stringify(result,null,2));results.push({id:scenario.id,pass:result.pass,errors,states:result.states,roles:scenario.required.map(role=>({role,left:result.records[`high:0:${role}`]?.texture,right:result.records[`high:1:${role}`]?.texture})),drawPasses:result.drawPasses,transmissive:result.transmissive.length});
     }catch(error){await page.screenshot({path:join(output,`${scenario.id}-failure-main.png`)}).catch(()=>{});const partial=await page.evaluate(()=>{const p=window.vrWorldProbe;return{ready:p?.ready,phase:p?.phase,records:p?.records,images:p?.images,states:p?.states,
         frames:window.xrFixture?.frames,requests:window.xrFixture?.requests,presenting:p?.renderer.xr.isPresenting,eyes:window.xrFixture?.eyePoses,
