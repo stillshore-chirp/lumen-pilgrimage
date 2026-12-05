@@ -456,6 +456,8 @@ npm run measure:ui -- --run --root /absolute/path/to/built-snapshot --output /tm
 
 配布ビルドの模擬XRに対し、[`xr-vignette.browser.test.mjs`](../scripts/xr-vignette.browser.test.mjs) で設定・移動・描画を対応付けます。判定は[発動条件と設計値](worlds.md#vrの移動時のビネット)を使い、CPUの強度値やdraw通知だけで見え方を合格にしません。
 
+[共通のブラウザー準備](#ブラウザでの回帰テスト)を済ませ、`npm run build` の後に `node --test --test-concurrency=1 scripts/xr-vignette.browser.test.mjs` を実行します。既存のXR群を実行する `npm run test:ui:xr:browser` にも含まれます。既定の出力先は `artifacts/xr-interaction/vr-vignette/` で、環境変数 `XR_VIGNETTE_EVIDENCE` で変更できます。native GPUを測定する場合は環境変数 `XR_BROWSER_GPU` を `native` にします。白背景のlive TS classによる直接描画・effect-only比較と、配布ビルドの実XR layer描画は別条件として記録し、結果を混同しません。
+
 - 初期オフ、通常画面とVRの同じ設定、再読込、旧version 1の左右・演出設定を保った追加項目の既定、不正値・保存拒否を確認します。
 - 左右眼の実描画を、オフ、静止、人工並進、停止後で比較し、中央の透明域、周辺の減光、開始・復帰の時系列を保存します。非対称投影、眼の傾き、頭の回転も入力し、画面中央の円との取り違えを検出します。
 - 確定した移動と、壁で止められた入力、物理頭部追跡だけ、離散旋回だけを区別します。歩行以外の跳躍・落下・飛行・遊泳・潜水も同じ人工並進判定へ接続していることを照合します。
