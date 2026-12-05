@@ -76,7 +76,7 @@ test('adopted records need observed license and separate performance-rights asse
 test('distribution and usage cannot escape the repository through traversal or symlinks', async t => {
   const { root, source, manifest } = await fixture(t);
   source.distribution[0].path = '../outside.wav';
-  await symlink(tmpdir(), join(root, 'outside-link'));
+  await symlink(tmpdir(), join(root, 'outside-link'), process.platform === 'win32' ? 'junction' : 'dir');
   source.usage[0].path = 'outside-link';
   const { errors } = await validateAudioSamples(root, manifest);
   assert.match(errors.join('\n'), /path leaves repository/);
