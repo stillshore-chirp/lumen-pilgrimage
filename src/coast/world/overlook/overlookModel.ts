@@ -9,8 +9,18 @@ type StaticBatch = {
 
 export class OverlookModel {
   private readonly batches = new Map<string, StaticBatch>();
+  private contactEnabled = true;
+
+  constructor(private readonly recordContact?: (geometry: THREE.BufferGeometry) => void) {}
+
+  withoutBodyContact(action: () => void): void {
+    const previous = this.contactEnabled;
+    this.contactEnabled = false;
+    try { action(); } finally { this.contactEnabled = previous; }
+  }
 
   mesh(geometry: THREE.BufferGeometry, material: THREE.Material, castShadow = true): void {
+    if (this.contactEnabled) this.recordContact?.(geometry);
     const key = `${material.uuid}:${castShadow}:${geometry.index !== null}`;
     let batch = this.batches.get(key);
     if (!batch) {

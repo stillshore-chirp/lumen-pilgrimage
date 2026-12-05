@@ -8,31 +8,17 @@ import { createCoastSky } from '../coastSky';
 import { createOverlookAirTraffic } from './overlookAirTraffic';
 import { OverlookAudio } from './overlookAudio';
 import { createOverlookCity, createOverlookCityGround } from './overlookCity';
-import { createOverlookDeck, OVERLOOK_DECK_OBSTACLES } from './overlookDeck';
+import { createOverlookDeck } from './overlookDeck';
 import { createOverlookHillside } from './overlookHillside';
 import { createOverlookCorridorPlan, createOverlookRoadDatum } from './overlookCorridorPlan';
 import { createOverlookEarthworks } from './overlookEarthworks';
 import { createOverlookRoadStructures } from './overlookRoadStructures';
-import { blocksPavilionFlight } from './overlookPavilionPlan';
-import { createOverlookSurface, DECK_LEVEL, gradeBeforeLocalWorks, loadOverlookSurvey, OVERLOOK_SURFACE_BOUNDS } from './overlookTerrain';
+import { createOverlookNavigation } from './overlookNavigation';
+import { createOverlookSurface, gradeBeforeLocalWorks, loadOverlookSurvey, OVERLOOK_SURFACE_BOUNDS } from './overlookTerrain';
 import { createOverlookTraffic } from './overlookTraffic';
-import { blocksUpperDeckWalking, isUpperDeck, overlookDeckGround } from './overlookUpperDeck';
 import { createOverlookViewGrade } from './overlookViewTerrain';
 
 const DAY_SUN = new THREE.Vector3(-0.66, 0.51, -0.55).normalize();
-const bounds = { minX: -34.35, maxX: 34.35, minZ: -23.15, maxZ: 23.75 };
-
-function insidePavilion(x: number, z: number): boolean {
-  return Math.abs(x) < 24.35 && z > 8.20 && !isUpperDeck(x, z);
-}
-
-function blocksDeckWalking(x: number, z: number, foot: number): boolean {
-  if (insidePavilion(x, z) || blocksUpperDeckWalking(x, z, foot)) return true;
-  return foot < DECK_LEVEL + 1.08 && OVERLOOK_DECK_OBSTACLES.some(
-    box => x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ,
-  );
-}
-
 export async function loadOverlookScene(): Promise<ExplorationScene> {
   const survey = await loadOverlookSurvey();
   const atmosphere = createCoastAtmosphere(DAY_SUN, {
@@ -87,6 +73,14 @@ export async function loadOverlookScene(): Promise<ExplorationScene> {
       || z - padding < terrainBounds.minZ || z + padding > terrainBounds.maxZ || corridors.isRoadway(x, z, padding),
   });
   const deck = createOverlookDeck(high, atmosphere.night);
+  deck.navigationGeometry.addObject(roadStructures.group);
+  for (const object of traffic.navigationObjects) deck.navigationGeometry.addObject(object);
+  // Terrain height sampling already owns horizontal cut surfaces. Add the real
+  // retaining walls and portal closures, rather than an artificial road boundary.
+  for (const object of earthworks.group.children) {
+    if (object.name.includes('retaining walls') || object.name.includes('soil sections')) deck.navigationGeometry.addObject(object);
+  }
+  const navigation = createOverlookNavigation(earthworks.sampleHeight, deck.navigationGeometry, EXPLORATION_WORLDS[1].places[0]);
   const scene = new THREE.Scene();
   scene.add(sky.dome, sky.clouds, ground.group, earthworks.group, roadStructures.group, deck.group, city.group, traffic.group, airTraffic.group,
     createOverlookHillside(heightAt, earthworks.sampleHeight));
@@ -98,12 +92,8 @@ export async function loadOverlookScene(): Promise<ExplorationScene> {
 
   return {
     id: 'overlook',
-    audio: new OverlookAudio(traffic.soundCorridors, surfaceHeight, earthworks.sampleHeight),
-    navigation: {
-      bounds, spawn: EXPLORATION_WORLDS[1].places[0], groundHeight: overlookDeckGround,
-      flightCeiling: DECK_LEVEL + 105, blocksWalking: blocksDeckWalking,
-      blocksFlight: (x, z, eyeY, clearance) => blocksPavilionFlight(x, z, eyeY - DECK_LEVEL, clearance),
-    },
+    audio: new OverlookAudio(traffic.soundCorridors, earthworks.sampleHeight, earthworks.sampleHeight, navigation.supportAt),
+    navigation,
     world: {
       scene,
       get artificialLightingMode() { return deck.artificialLightingMode; },

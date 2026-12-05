@@ -4,6 +4,8 @@ import { RESIDENCE_LABEL } from './world/residence/residenceFloor';
 import { RESIDENCE_ROOMS } from './world/residence/residencePlan';
 import { CINEMA_DESTINATIONS, CINEMA_LABEL } from './world/cinema/cinemaLayout';
 import { ATRIUM_DESTINATIONS, ATRIUM_LABEL } from './world/atrium/atriumLayout';
+import { DECK_LEVEL } from './world/overlook/overlookTerrain';
+import { OVERLOOK_UPPER_DECK_HEIGHT } from './world/overlook/overlookUpperDeck';
 import { LAKE_DESTINATIONS, LAKE_LABEL } from './world/lake/lakeLayout';
 
 export type ExplorationWorldId = 'coast' | 'overlook' | 'residence' | 'cinema' | 'atrium' | 'lake';
@@ -31,10 +33,10 @@ export const EXPLORATION_WORLDS = [
     id: 'overlook',
     label: '丘陵展望台',
     places: [
-      { id: 'main-deck', label: '中央展望デッキ', x: -7, z: -20.9, yaw: -0.64, pitch: -0.16 },
-      { id: 'west-terrace', label: '西テラス', x: -29, z: -21.2, yaw: 0.07, pitch: -0.10 },
-      { id: 'east-terrace', label: '東テラス', x: 29, z: -21.2, yaw: -0.82, pitch: -0.10 },
-      { id: 'upper-deck', label: '2階展望デッキ', x: 17.4, z: 13.35, yaw: -0.42, pitch: -0.16 },
+      { id: 'main-deck', floorY: DECK_LEVEL, label: '中央展望デッキ', x: -7, z: -20.9, yaw: -0.64, pitch: -0.16 },
+      { id: 'west-terrace', floorY: DECK_LEVEL, label: '西テラス', x: -29, z: -21.2, yaw: 0.07, pitch: -0.10 },
+      { id: 'east-terrace', floorY: DECK_LEVEL, label: '東テラス', x: 29, z: -21.2, yaw: -0.82, pitch: -0.10 },
+      { id: 'upper-deck', floorY: DECK_LEVEL + OVERLOOK_UPPER_DECK_HEIGHT, label: '2階展望デッキ', x: 17.4, z: 13.35, yaw: -0.42, pitch: -0.16 },
     ],
   },
   {

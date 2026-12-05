@@ -22,7 +22,7 @@ const tests = {
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
-  coast: ['coast-browser', 'exploration-ui.browser'], monitor: ['monitor-browser'],
+  coast: ['coast-browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser'],
   residence: ['residence-browser', 'residence-light-motion'],
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],

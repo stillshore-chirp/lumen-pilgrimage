@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "c1af68d4e685bb33401989c072c609527b44361a40de2d3501766527c71bbb78"
+      "sha256": "4246515020804d198e2f29381acb154443b1aa333f655efeea97b74d372b84a8"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -76,7 +76,7 @@
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "08a3396e248680226672c26194d2f281017ce51bc16978a1235307b972da1c4e"
+      "sha256": "77c28cce177db25eaecf8ea5dcbecf402be31cc4c63f78851133770110c577b4"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -96,7 +96,7 @@
     },
     {
       "path": "src/coast/coastDestinations.ts",
-      "sha256": "8f1ecaef6a05f92451157c75319e31c6cdf7ea88d08137d627cd66840cdaf90a"
+      "sha256": "2da34cc3ac5956ba13b7bf0075b75f4b91d92900ad9f0861476bdc5775d0107d"
     },
     {
       "path": "src/coast/desktopGrabOcclusion.ts",
@@ -208,7 +208,7 @@
     },
     {
       "path": "src/coast/world/overlook/overlookModel.ts",
-      "sha256": "6f645da5054ff4a9c3cc27e3ece2698d73c6d05b347872949a7b719d8a57bd73"
+      "sha256": "dc9eb6fcbf2567f6e1f81173b5f2d6bc0d7642df61ee60b05ff6216e41179d47"
     },
     {
       "path": "src/coast/world/overlook/overlookRoadSurface.ts",
@@ -224,7 +224,11 @@
     },
     {
       "path": "src/coast/world/overlook/overlookTraffic.ts",
-      "sha256": "158dbbcac22c7dee39bfb252cb92afb9c6ec9dc64a20325894e24e0158bb02bc"
+      "sha256": "f09f1861d218daf449e06a70f2ae22d6ac79c9851c3e312330f67e7b25db6cf2"
+    },
+    {
+      "path": "src/coast/world/overlook/overlookUpperDeck.ts",
+      "sha256": "143ff073486c1f6054bc0cfe5a7aa75c0d2d455877fccd52442cc98013b6c675"
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
@@ -462,7 +466,7 @@
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "08a3396e248680226672c26194d2f281017ce51bc16978a1235307b972da1c4e"
+      "sha256": "77c28cce177db25eaecf8ea5dcbecf402be31cc4c63f78851133770110c577b4"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",

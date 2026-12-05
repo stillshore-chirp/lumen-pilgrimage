@@ -49,6 +49,16 @@ function stairHeight(z: number): number {
   return (lower + upper) * flightRise;
 }
 
+export function overlookStairSupport(x: number, z: number): number | undefined {
+  return contains(stairs, x, z) ? DECK_LEVEL + stairHeight(z) : undefined;
+}
+
+export function overlookStairClearance(x: number, z: number): number | undefined {
+  const radius = 0.25;
+  return x >= stairs.minX - radius && x <= stairs.maxX + radius
+    && z >= stairs.minZ - radius && z <= stairs.maxZ + radius ? DECK_LEVEL + stairHeight(z) : undefined;
+}
+
 export function overlookDeckGround(x: number, z: number): number {
   if (contains(stairs, x, z)) return DECK_LEVEL + stairHeight(z);
   return DECK_LEVEL + (isUpperDeck(x, z) ? height : 0);

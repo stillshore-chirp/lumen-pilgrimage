@@ -23,7 +23,7 @@ const hooks = registerHooks({
   },
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (url === overlookUrl) result.source = String(result.source).replaceAll('import.meta.env.BASE_URL', "''");
+    if (url === overlookUrl || url.endsWith('/overlookAudio.ts')) result.source = String(result.source).replaceAll('import.meta.env.BASE_URL', "''");
     return result;
   },
 });
@@ -38,6 +38,9 @@ const { PAVILION_BODY, PAVILION_THRESHOLD, pavilionWing, pavilionEntrancePier } 
 const { createOverlookRoadStructures } = await import('../src/coast/world/overlook/overlookRoadStructures.ts');
 const { createOverlookViewGrade } = await import('../src/coast/world/overlook/overlookViewTerrain.ts');
 const { createCoastLighting } = await import('../src/coast/world/coastLighting.ts');
+const { createOverlookNavigation } = await import('../src/coast/world/overlook/overlookNavigation.ts');
+const { OverlookContactGeometry } = await import('../src/coast/world/overlook/overlookContactGeometry.ts');
+const { OverlookAudio, overlookFootstepSurface } = await import('../src/coast/world/overlook/overlookAudio.ts');
 hooks.deregister();
 
 const corridorFixtures = new Map();
@@ -817,4 +820,69 @@ test('road slabs keep closed support solids behind a single asphalt and fascia e
     traffic.dispose();
     if (!released) structures.dispose();
   }
+});
+
+
+test('overlook navigation opens the old rectangle and uses rendered terrain and finite structures', async () => {
+  const f = await fixture(), deck = pavingDeck();
+  const spawn = { x: -7, z: -20.9, yaw: 0, pitch: 0, floorY: 346 };
+  const navigation = createOverlookNavigation(f.earthworks.sampleHeight, deck.navigationGeometry, spawn);
+  assert.equal(navigation.bounds, undefined);
+  assert.equal(navigation.flightCeiling, undefined);
+  for (const [x, z] of [[-50, -50], [50, -50], [0, -200], [0, 100], [300, -400]]) {
+    assert.equal(navigation.groundHeight(x, z), f.earthworks.sampleHeight(x, z));
+    assert.equal(navigation.supportAt(x, z, Infinity), f.earthworks.sampleHeight(x, z));
+    assert.equal(navigation.blocksFlight(x, z, 600, .25), false, 'free air has no area or height wall');
+  }
+  assert.equal(navigation.groundHeight(30000, 0), undefined);
+  assert.equal(navigation.supportAt(30000, 0, Infinity), undefined, 'no invisible support outside the rendered field');
+  assert.equal(navigation.blocksWalking(0, 100, f.earthworks.sampleHeight(0, 100)), false, 'the old pavilion half-plane is gone');
+  for (const [x, z] of [[-7, -20.9], [-29, -21.2], [29, -21.2]]) {
+    assert.ok(Math.abs(navigation.supportAt(x, z, 346.025) - 346) < .006);
+  }
+  assert.ok(Math.abs(navigation.supportAt(17.4, 13.35, 353.225) - 353.2) < .006);
+  assert.ok(navigation.supportAt(17.4, 13.35, 346.025) < 347, 'lower support is selected below the upper slab');
+  assert.equal(navigation.blocksWalking(-.3, -21.8, 346), false, 'benches remain body-passable');
+  for (const [x, z] of [[0, -24], [-35, 0], [35, 0], [29, 24]]) {
+    assert.equal(navigation.blocksWalking(x, z, 346), true, 'visible parapets and rails block the body');
+    assert.equal(navigation.blocksFlight(x, z, 350, .25), false, 'air above a finite rail is open');
+  }
+  assert.equal(navigation.blocksFlight(0, 20, 350, .25), true, 'the pavilion shell remains solid');
+  for (const z of [-2.95, 0, 3, 4.2, 9, 11.3]) {
+    const support = navigation.supportAt(25.85, z, 354);
+    assert.ok(support >= 346 && support <= 353.2);
+    assert.equal(navigation.blocksWalking(25.85, z, support), false, 'continuous stairs do not collide with their own risers');
+  }
+});
+
+test('overlook road support follows the actual closed slab and keeps lower layers accessible', async () => {
+  const f = await fixture(), structures = createOverlookRoadStructures(f.plan), geometry = new OverlookContactGeometry();
+  try {
+    geometry.addObject(structures.group);
+    let checked = 0;
+    for (const road of f.plan.roads.slice(0, 4)) {
+      const frame = road.frames[Math.floor(road.frames.length * .7)];
+      const support = geometry.supportAt(frame.x, frame.z, frame.y + .01);
+      assert.ok(Math.abs(support - frame.y) < .002, 'asphalt and support share the same centre height');
+      const below = geometry.supportAt(frame.x, frame.z, frame.y - 4);
+      assert.ok(below === undefined || below < frame.y - 3, 'bridge top is not selected below the slab');
+      assert.equal(geometry.blocksSphere(frame.x, frame.y + .1, frame.z, .25), true);
+      checked++;
+    }
+    assert.equal(checked, 4);
+  } finally { structures.dispose(); }
+});
+
+
+test('overlook audio follows ground material and tolerates listener paths outside the terrain field', () => {
+  const audio = new OverlookAudio([], x => Math.abs(x) < 23000 ? 340 : undefined);
+  const listener = { x: 30000, y: 600, z: 0 }, source = { x: 0, y: 350, z: 0 };
+  const result = audio.terrainScreen(listener, source, 30000, 0);
+  assert.ok(Number.isFinite(result) && result >= 0 && result <= 1);
+  assert.equal(overlookFootstepSurface(50, -50, 330, 330), 'ground');
+  assert.equal(overlookFootstepSurface(-7, -20.9, 346, 345.65), 'deck');
+  assert.equal(overlookFootstepSurface(17.4, 13.35, 353.2, 340), 'deck');
+  assert.equal(overlookFootstepSurface(17.4, 13.35, 340, 340), 'ground', 'material follows the support layer below the upper deck');
+  assert.equal(overlookFootstepSurface(25.85, 0, 347.63636, 340), 'stair');
+  assert.equal(overlookFootstepSurface(1000, -1000, 200, 195), 'path', 'an elevated structure uses a hard surface');
 });

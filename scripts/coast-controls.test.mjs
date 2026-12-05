@@ -34,6 +34,8 @@ const hooks = registerHooks({
 const { CoastControls, describeCoastInputOperations } = await import(controlsUrl);
 const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { bindCoastSoundControls } = await import(soundControlsUrl);
+const { createOverlookDeck } = await import('../src/coast/world/overlook/overlookDeck.ts');
+const { createOverlookNavigation } = await import('../src/coast/world/overlook/overlookNavigation.ts');
 hooks.deregister();
 
 class FakeEventTarget {
@@ -1515,4 +1517,66 @@ test('posture presentation cannot survive water, jumping, flight, relocation, re
     begin(); f.controls.dispose();
     assert.equal(f.read(), f.camera.position.y);
   } finally { f.cleanup(); }
+});
+
+
+test('unbounded navigation keeps unsupported flight and falling finite on desktop and XR', () => {
+  const browser = createBrowser(), camera = new PerspectiveCamera();
+  const controls = createControls(browser, camera, {}, {
+    spawn: { x: 0, z: 0, yaw: 0, pitch: 0 }, groundHeight: x => x < 50 ? 0 : undefined,
+  });
+  const input = { forward: 0, right: 1, vertical: 1, jump: false, dive: false, flight: false };
+  try {
+    controls.toggleFlight(); camera.position.set(33, 450, 0);
+    browser.window.dispatch('keydown', { target: browser.canvas, code: 'Space' });
+    for (let i = 0; i < 5; i++) controls.update(.05);
+    assert.ok(camera.position.y > 451, 'optional ceiling does not retain the overlook height limit');
+    controls.releaseInput();
+    for (let i = 0; i < 10; i++) controls.updateXR(.05, input, { yaw: 0, headOffset: new Vector3(.6, .2, 0) });
+    assert.ok(camera.position.x > 34, 'body and tracked head cross the old bounds');
+    camera.position.set(30000, 600, 0);
+    controls.toggleFlight();
+    for (let i = 0; i < 20; i++) controls.update(.05);
+    assert.ok(camera.position.y < 600 && camera.position.y > 570);
+    assert.equal(controls.isGrounded, false);
+    assert.ok(camera.position.toArray().every(Number.isFinite));
+    controls.toggleFlight();
+    const height = camera.position.y;
+    for (let i = 0; i < 5; i++) controls.updateXR(.05, { ...input, right: 0 }, { yaw: 0, headOffset: new Vector3() });
+    assert.ok(camera.position.y > height, 'flight can resume above unsupported space');
+    controls.relocate({ x: 30000, z: 0, yaw: 0, pitch: 0 });
+    assert.ok(camera.position.toArray().every(Number.isFinite), 'unsupported poses never place the camera at infinity');
+  } finally { controls.dispose(); browser.cleanup(); }
+});
+
+test('overlook controls climb the preserved stair and land on terrain beyond the deck', () => {
+  const browser = createBrowser(), camera = new PerspectiveCamera();
+  const deck = createOverlookDeck({ value: 0 }, { value: 0 });
+  const navigation = createOverlookNavigation(() => 340, deck.navigationGeometry,
+    { x: 25.85, z: -3.4, yaw: Math.PI, pitch: 0, floorY: 346 });
+  const controls = createControls(browser, camera, {}, navigation);
+  try {
+    browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+    for (let i = 0; i < 52; i++) controls.update(.05);
+    assert.ok(camera.position.z > 12.5, `stairs must remain reachable: z=${camera.position.z}`);
+    assert.ok(Math.abs(camera.position.y - 354.85) < .02);
+    controls.releaseInput(); camera.rotation.y = 0;
+    browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+    for (let i = 0; i < 52; i++) controls.update(.05);
+    assert.ok(camera.position.z < -3.2 && Math.abs(camera.position.y - 347.65) < .02, 'stairs remain usable downhill');
+    controls.releaseInput(); controls.toggleFlight();
+    camera.position.set(29, 350, -20); camera.rotation.y = 0;
+    browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+    for (let i = 0; i < 12; i++) controls.update(.05);
+    assert.ok(camera.position.z < -30, 'flight crosses the visible parapet above its top');
+    controls.releaseInput(); controls.toggleFlight();
+    for (let i = 0; i < 35; i++) controls.update(.05);
+    assert.ok(Math.abs(camera.position.y - 341.65) < .001, 'land on actual terrain, not the old global deck height');
+    const start = camera.position.clone();
+    browser.window.dispatch('keydown', { target: browser.canvas, code: 'KeyW' });
+    for (let i = 0; i < 8; i++) controls.update(.05);
+    assert.ok(camera.position.distanceTo(start) > 2);
+    assert.ok(Math.abs(camera.position.y - 341.65) < .001);
+    assert.equal(controls.isGrounded, true);
+  } finally { controls.dispose(); browser.cleanup(); deck.dispose(); }
 });
