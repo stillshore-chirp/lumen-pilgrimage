@@ -77,6 +77,18 @@ flowchart LR
 
 Appと共通Hostは終了時に入力listenerを解除し、controllerの購読とUI専用入力を破棄します。Appのprivate AbortControllerは終了理由へ `null` を渡し、遅延完了時の `aborted` 判定とモニターの短い音量移行の中止にも使います。終了と画面のCloseは別の寿命です。[入力の回帰](../scripts/coast-controls.test.mjs) と [共有音の回帰](../scripts/monitor-audio.test.mjs) は購読解除、反復終了、遅れた音声開始の完了・失敗と中止時の寿命を確認します。
 
+## PCVRの通常画面へのミラー
+
+`?vr=pc` では [CoastApp](../src/coast/CoastApp.ts) が [ImmersiveMirror](../src/xr/ImmersiveMirror.ts) を所有し、主XR描画が完了した同じXR animation callback内で左眼の画像を通常画面のcanvasへ複写します。ワールドやThree.jsのsceneは再描画せず、CPUへの毎フレームの画素読戻しも行いません。対象はアプリがXRへ渡す眼の画像で、コンポジターの再投影、レンズ補正、Link転送後の最終像は含みません。[観測点の区別](learning/vr-evaluation.md#実眼画像を複写して観測する)
+
+従来型レイヤーでは公開された `XRWebGLLayer.framebuffer` と左眼のviewportを使い、opaque framebufferのattachmentは検査・変更しません。投影レイヤーでは現在の `XRFrame.getViewerPose(referenceSpace)` の左眼から `getViewSubImage()` の `colorTexture` とviewportを取り、所有する読取り用FBOへ一時的に取り付け、callbackから戻る前に外します。Three.js r184のMSAA resolve後に残るDRAW FBOを画像の取得元とは見なしません。[WebXRManagerのレイヤー取得とフレーム処理](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webxr/WebXRManager.js) · [WebGLTexturesのupdateMultisampleRenderTarget](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLTextures.js)
+
+左眼のviewportを `(x, y, width, height)` とし、`(x + width) × (y + height)` の単一サンプルRGBA8画像を確保します。GPUの複写・resolveでは取得元と取得先の座標境界を一致させ、GLSLの全画面三角形では同じ左眼領域だけを切り出して通常画面へ描きます。MSAAの取得元では寸法だけの一致では不十分です。[座標境界の条件](learning/vr-evaluation.md#実眼画像を複写して観測する)
+
+出力済みの符号値へtone mappingや色変換を重ねません。表示はcanvasのCSS寸法と内部描画寸法の差を考慮して縦横比を保ち、余白を黒で埋めます。raw GLで変更したFBO、read/draw buffer、program、VAO、texture・sampler、viewport、mask、clear色、enable状態は `finally` で復元します。読取り元のframebuffer完全性を同じXR callback内で検査し、不完全なら通常画面をクリア・更新せずミラーを利用不能にします。opaque framebufferのattachment検査やGL errorの反復読取りは行いません。
+
+画像は必要時に確保し、viewportの原点まで含む実際の確保領域を16,777,216画素（RGBA8で64 MiB）以下に制限します。各辺もGLの最大texture寸法以下とします。上限超過や複数texture array layerなどの非対応条件ではミラーを停止し、セッションごとに一度だけ固定の警告を出します。XR終了、context喪失・復元、ワールド交換、App終了時に所有資源を解放し、次のセッションで再生成します。CPU・ブラウザーの確認範囲と実機の限界は[検証手順](verification.md#pcvrミラーの直接検証)を参照してください。
+
 ## 仮想モニターの設計
 
 ここでは主要な実装接続を示します。遷移・権限・接続期限・対応ブラウザーの詳細は [仮想モニター仕様](monitor.md) を正本として参照してください。

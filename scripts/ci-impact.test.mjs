@@ -675,6 +675,27 @@ test('XR interaction browser inputs retain their dedicated gate without unrelate
   assert.deepEqual(browser(plan), ['xr-ui-browser']);
 });
 
+test('XR mirror test roots and source retain their existing CPU and browser gates', async t => {
+  const mirror = 'src/xr/ImmersiveMirror.ts';
+  const cpu = 'scripts/immersive-mirror.test.mjs';
+  const output = 'scripts/xr-mirror.browser.test.mjs';
+  const root = await fixture(t, {
+    [mirror]: 'export const mirror = 1;',
+    [cpu]: "import '../src/xr/ImmersiveMirror.ts';",
+    [output]: "import '../src/xr/ImmersiveMirror.ts';",
+  });
+  for (const [path, unit, browserGates] of [
+    [cpu, ['coast'], []], [output, [], ['xr-ui-browser']],
+    [mirror, ['build', 'coast'], ['xr-ui-browser']],
+  ]) {
+    const plan = await planAffected({ root, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, [], path);
+    assert.deepEqual(plan.blockingReasons, [], path);
+    assert.deepEqual(selected(plan), unit, path);
+    assert.deepEqual(browser(plan), browserGates, path);
+  }
+});
+
 test('XR fixture inputs select their CPU and dedicated browser consumers', async t => {
   const root = await fixture(t, {
     'scripts/simulated-xr.mjs': 'export const fixture = 1;',

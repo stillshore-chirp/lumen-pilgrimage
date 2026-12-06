@@ -5,6 +5,7 @@ import { CoastXR } from './CoastXR';
 import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransport';
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
+import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
@@ -117,6 +118,7 @@ export class CoastApp {
   private readonly travelStatus = document.createElement('p');
   private readonly xr: CoastXR;
   private readonly residenceShaders?: ResidenceShaderPreparation;
+  private readonly immersiveMirror?: ImmersiveMirror;
   private xrSupported = false;
   private xrStatus?: ImmersiveStatus;
   private unsubscribeXR?: () => void;
@@ -163,6 +165,7 @@ export class CoastApp {
   ) {
     this.worldId = loaded.id;
     this.pcVR = currentUrl.searchParams.get('vr') === 'pc';
+    if (this.pcVR) this.immersiveMirror = new ImmersiveMirror(this.renderer);
     this.quality = this.pcVR ? 'high' : 'light';
     this.xr = xr ?? new CoastXR(this.renderer);
     this.world = loaded.world;
@@ -718,6 +721,7 @@ export class CoastApp {
     this.xr.observeMainRender(this.renderer, 'before');
     this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
     this.xr.observeMainRender(this.renderer, 'after');
+    if (immersive && frame) this.immersiveMirror?.copy(frame);
     if (this.residenceShaders && this.xrSupported) {
       const state = this.residenceShaders.state;
       this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : viewer);
@@ -762,6 +766,7 @@ export class CoastApp {
     this.renderer.xr.removeEventListener('sessionend', this.onXRSessionEnd);
     this.audioControls.dispose();
     this.seatTransition?.dispose();
+    this.immersiveMirror?.dispose();
     this.resize.disconnect();
     this.controls.dispose();
     this.audio.dispose();
