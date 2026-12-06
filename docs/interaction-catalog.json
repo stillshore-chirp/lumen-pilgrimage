@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "af6eee98ad544117c91a36ee086799dbe796c044b0e5af359ce5dc9656fc3e26"
+      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "af6eee98ad544117c91a36ee086799dbe796c044b0e5af359ce5dc9656fc3e26"
+      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
