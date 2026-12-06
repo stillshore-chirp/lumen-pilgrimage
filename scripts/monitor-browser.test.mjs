@@ -1393,10 +1393,14 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
     });
     await sender.goto(new URL('?monitor=sender', url).href);
     await viewer.goto(new URL('?world=residence&place=living-theater&time=day', url).href);
-    assert.deepEqual(evidence.observerErrors, [], 'The actual built factory and render boundaries are each observed once');
-    assert.equal(evidence.bundles.length, 1, 'One application bundle carries the read-only observer');
-    await viewer.waitForFunction(() => window.cooperativeAV.world === 'residence', undefined, { polling: 25 });
-    await viewer.locator('[data-ui-entry]').waitFor({ state: 'visible' });
+    try {
+      await viewer.waitForFunction(() => window.cooperativeAV.world === 'residence', undefined, { polling: 25 });
+      await viewer.locator('[data-ui-entry]').waitFor({ state: 'visible' });
+    } finally {
+      // Lazy application imports finish after navigation; also retain the explicit marker failure if readiness fails.
+      assert.deepEqual(evidence.observerErrors, [], 'The actual built factory and render boundaries are each observed once');
+      assert.equal(evidence.bundles.length, 1, 'One application bundle carries the read-only observer');
+    }
     await requestPairing(sender, viewer); await button(sender, 'この視聴先を許可').click();
     await waitForVideo(viewer, 1);
     await viewer.evaluate(() => {
