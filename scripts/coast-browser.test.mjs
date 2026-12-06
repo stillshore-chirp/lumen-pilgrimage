@@ -2,6 +2,7 @@ import { finishPointerLook, resumeExploration, closeWorkspace, expectSoundState,
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -514,12 +515,18 @@ function observePosturePresentation() {
     const position = [0, 1, 2].map(axis => -(v[axis * 4] * v[12]
       + v[axis * 4 + 1] * v[13] + v[axis * 4 + 2] * v[14]));
     const listener = window.coastProbe.context?.listener;
+    const controls = window.postureControlReference;
+    const body = controls?.camera.position;
+    const eyeHeight = controls?.eyeHeight;
+    const support = body && Number.isFinite(eyeHeight)
+      ? controls.navigation.supportAt?.(body.x, body.z, body.y - eyeHeight + .025) : undefined;
     const row = { epoch, at: frameAt, observedAt: performance.now(), phase: probe.phase,
       position, view: [...v], projection: [...p], viewport: [...vp],
       drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], defaultTarget: current.target === null,
       cssViewport: [innerWidth, innerHeight], canvasCSS: [gl.canvas.clientWidth, gl.canvas.clientHeight], dpr: devicePixelRatio,
       program: record.serial, cameraUniform: record.cameraPosition ? [...record.cameraPosition] : null,
       listener: listener ? [listener.positionX.value, listener.positionY.value, listener.positionZ.value] : null,
+      support: support ?? null, eyeHeight: eyeHeight ?? null, grounded: controls?.isGrounded ?? null,
       menuOpen: Boolean(document.querySelector('#exploration-ui-dialog')?.open),
       inputState: inputState(),
       movement: document.querySelector('[data-ui-movement]')?.textContent };
@@ -560,7 +567,7 @@ test('desktop C renders a continuous posture transition without changing tracked
   const page = await newPage();
   const evidence = { scope: 'Actual main-draw camera and listener; logical foot/physics have separate Controls CPU evidence',
     walkingScope: 'Two real input paths and finite rendered positions only; equal standing/crouched/Shift speeds are the unchanged Controls unit contract, not ratios between different terrain samples',
-    transitions: [], walking: [], samplingCriteria: { durationMs: 180, endpointM: .001,
+    bundles: [], transitions: [], walking: [], samplingCriteria: { durationMs: 180, endpointM: .001,
       monotonicM: .0001, intermediateCount: 3, intermediateSpacingM: .002,
       timingTolerance: 'Two observed frame intervals; not input latency', frameStep: '1.5*.5*dt/180+.002' } };
   const snapshot = () => page.evaluate(() => window.posturePresentation.latest);
@@ -634,6 +641,15 @@ test('desktop C renders a continuous posture transition without changing tracked
       'Transition duration uses observed raw frame time, separate from input latency');
   };
   try {
+    await page.route('**/assets/CoastApp-*.js', async route => {
+      const response = await route.fetch(), source = await response.text();
+      const marker = 'this.world.prepareRender?.(';
+      assert.equal(source.split(marker).length - 1, 1, 'One existing pre-render boundary for read-only Controls observation');
+      const body = source.replace(marker, 'window.postureControlReference=this.controls,' + marker);
+      evidence.bundles.push({ originalSha256: createHash('sha256').update(source).digest('hex'),
+        observationSha256: createHash('sha256').update(body).digest('hex') });
+      await route.fulfill({ response, body });
+    });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript({ content: `(${installSimulatedXR.toString()})({layerType:'projection'});`
       + `(${installBrowserProbes.toString()})();(${observePosturePresentation.toString()})();` });
@@ -658,17 +674,27 @@ test('desktop C renders a continuous posture transition without changing tracked
 
     before = await mark('reverse-down'); await page.keyboard.press('c');
     await page.waitForFunction(y => {
-      const current = window.posturePresentation.latest.position[1]; return current < y - .08 && current > y - .4;
+      const probe = window.posturePresentation, current = probe.latest.position[1];
+      if (!(current < y - .08 && current > y - .4)) return false;
+      // Capture and mark in the existing frame predicate, without another
+      // protocol round trip before the real reversal key is dispatched.
+      probe.reversalBefore = structuredClone(probe.latest); probe.phase = 'reverse-up';
+      return true;
     }, standing.position[1], { timeout: 4000 });
-    const reversal = await mark('reverse-up'); await page.keyboard.press('c'); await endpoint(standing.position[1]);
+    await page.keyboard.press('c'); await endpoint(standing.position[1]);
+    const reversal = await page.evaluate(() => window.posturePresentation.reversalBefore);
     evidence.reversal = { from: before, at: reversal };
     await save();
     assert.ok(reversal.position[1] < standing.position[1] - .08 && reversal.position[1] > lowY + .1,
       'The second real C key reverses an unfinished transition');
     await checkTransition('reverse-up', reversal, standing.position[1]);
 
+    const menuEntry = await page.locator('[data-ui-entry]').boundingBox();
+    assert.ok(menuEntry, 'The actual menu entry is visible before the transition');
     before = await mark('menu-down'); await page.keyboard.press('c');
-    await page.locator('[data-ui-entry]').click();
+    // Premeasure the stationary target: locator stability waits otherwise open
+    // the menu after the 180ms posture transition has already completed.
+    await page.mouse.click(menuEntry.x + menuEntry.width / 2, menuEntry.y + menuEntry.height / 2);
     await endpoint(lowY);
     await checkTransition('menu-down', before, lowY);
     evidence.menuDuringTransition = await page.evaluate(lowY => window.posturePresentation.frames.some(row =>
@@ -691,14 +717,15 @@ test('desktop C renders a continuous posture transition without changing tracked
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     for (const posture of ['standing', 'crouch']) {
-      // Each trial starts on the same open, level support by ordinary travel. At yaw -.64,
+      // Each trial starts on the same open paving by ordinary travel. Its stone faces vary by ±1.5mm. At yaw -.64,
       // D400ms remains clear of the main-deck boundary, viewers, pavilion and upper deck.
       await travelTo(page, { world: 'overlook', place: 'main-deck', destinationLabel: '中央展望デッキ' });
       await page.waitForFunction(() => {
         const row = window.posturePresentation.latest;
         return document.querySelector('.exploration-world')?.textContent === '丘陵展望台'
           && row.movement === '歩行' && Math.hypot(row.position[0] + 7, row.position[2] + 20.9) < .001
-          && Math.abs(row.position[1] - 347.65) < .001;
+          && Number.isFinite(row.support) && row.grounded && row.eyeHeight === 1.65
+          && Math.abs(row.position[1] - row.support - 1.65) < .001;
       });
       await page.locator('canvas.coast-view').focus();
       if (posture === 'crouch') {
@@ -735,8 +762,13 @@ test('desktop C renders a continuous posture transition without changing tracked
       await save();
       assert.ok(input?.trusted && input.targetCanvas && !input.repeat && !input.ctrl && !input.meta && !input.alt
         && input.defaultPreventedAfterDispatch, 'The trusted D event reaches the normal Controls keyboard path');
-      assert.ok(Math.abs(to.position[1] - (posture === 'standing' ? 347.65 : 347.15)) < .001,
-        'Both stable eye heights keep their feet on the same level346 support');
+      const expectedEyeHeight = posture === 'standing' ? 1.65 : 1.15;
+      for (const row of [from, to]) {
+        assert.ok(Number.isFinite(row.support) && row.grounded && row.eyeHeight === expectedEyeHeight,
+          'Both stable postures use their expected eye height on an actual grounded support');
+        assert.ok(Math.abs(row.position[1] - row.support - expectedEyeHeight) < .001,
+          'Both stable eye heights keep their feet on the actual rendered paving support');
+      }
     }
     await save();
     assert.ok(evidence.walking.every(row => row.speed > .2 && row.to.position.every(Number.isFinite)),
@@ -791,8 +823,15 @@ test('desktop C renders a continuous posture transition without changing tracked
   }
 });
 
-test('the coast renders, wades, dives, flies, spatializes audio, and resets rendering quality', { timeout }, async t => {
+// Multiple cold constructions and timed movement/audio phases share a total budget;
+// every existing individual input/wait deadline is unchanged.
+test('the coast renders, wades, dives, flies, spatializes audio, and resets rendering quality', { timeout: 120_000 }, async t => {
+  const diagnosticStart = performance.now();
+  const reportStage = label => t.diagnostic(label + ' ELAPSED_MS=' + Math.round(performance.now() - diagnosticStart));
   const page = await newPage();
+  const abort = () => { void page.close().catch(() => {}); };
+  t.signal.addEventListener('abort', abort, { once: true });
+  t.after(() => t.signal.removeEventListener('abort', abort));
   const errors = [];
   const recordings = new Set();
   const externalRequests = new Set();
@@ -813,6 +852,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
   });
   await page.addInitScript(installBrowserProbes, { measureFootsteps: true });
   try {
+    reportStage('COAST_RENDER_STAGE=STARTUP_ASSETS');
     const sceneryAssets = Promise.all([
       'limestone.webp', 'sand.webp', 'cumulus.webp',
       'forest-litter.webp', 'forest-rock.webp', 'forest-mud.webp', 'forest-relief.webp',
@@ -841,6 +881,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     // Purpose-view typography, target size and 4K/reflow are exercised by exploration-ui.browser.test.mjs.
     await capture(page, 'lagoon-light');
 
+    reportStage('COAST_RENDER_STAGE=AUDIO_FAILURE_RECOVERY');
     await openView(page, 'environment.sound');
     const audioToggle = uiControl(workspace(page), 'settings.sound.environment');
     const audioRetry = uiControl(workspace(page), 'settings.sound.resume');
@@ -880,6 +921,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(await workspace(page).locator('[data-ui-status]').textContent(), '');
     await page.waitForFunction(signalLevel, undefined, { polling: 100 });
     await expectAudioRetirement(page, { generated: 2, live: 1, neverStarted: [1] });
+    reportStage('COAST_RENDER_STAGE=AUDIO_RUNNING');
     const graph = () => ({
       contexts: window.coastProbe.snapshot().filter(record => record.state !== 'closed').length,
       contextId: window.coastProbe.contexts,
@@ -917,6 +959,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       Math.abs(node.positionZ.value - z[i]) > 0.4), initialZ);
     await sampleRendering(page, 'light');
 
+    reportStage('COAST_RENDER_STAGE=QUALITY_HIGH');
     await setQuality(page, 'high');
     await openView(page, 'preferences.display');
     assert.equal(await quality.inputValue(), 'high');
@@ -933,6 +976,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await sampleRendering(page, 'high');
     await setQuality(page, 'light');
 
+    reportStage('COAST_RENDER_STAGE=MIX_AND_RESUME');
     const volume = page.getByRole('slider', { name: '全体音量' });
     await toggleSound(page, 'environment', { close: false, from: true });
     await expectSoundState(page, 'environment', false);
@@ -964,6 +1008,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(() => window.coastProbe.context.state === 'running');
     assert.equal(await page.evaluate(() => window.coastProbe.decoded), beforeSwitch.decoded);
 
+    reportStage('COAST_RENDER_STAGE=JUMP_AND_WADING');
     await closeWorkspace(page);
     await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
@@ -982,6 +1027,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     const wadingSteps = contacts.steps.filter(step => step.duration === 0.31).length;
     assert.ok(wadingSteps > 0, 'grounded wading plays its shallow-water sample');
     t.diagnostic(`Shallow-water samples during approach: ${wadingSteps}`);
+    reportStage('COAST_RENDER_STAGE=SWIMMING_AND_DIVING');
     const firstWater = await page.evaluate(audioPosition);
     await page.waitForFunction(z => window.coastProbe.context.listener.positionZ.value < z - 8.0, firstWater.z);
     await page.keyboard.up('w');
@@ -1011,6 +1057,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
       && window.coastProbe.context.listener.positionY.value > 0.57);
     await page.evaluate(setPad, { connected: false });
     const waterAfterDiving = await page.evaluate(audioPosition);
+    reportStage('COAST_RENDER_STAGE=FLIGHT_AND_GAMEPAD');
     await page.keyboard.press('f');
     await page.keyboard.down('Space');
     await page.waitForFunction(y => window.coastProbe.context.listener.positionY.value > y + 4, waterAfterDiving.y);
@@ -1061,6 +1108,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(await page.evaluate(() => window.coastProbe.context === window.coastProbe.originalContext), true);
     assert.equal(await page.evaluate(() => window.coastProbe.contexts), beforeSwitch.contextId,
       'The same recovered native context survives mix, resume, movement and quality changes');
+    reportStage('COAST_RENDER_STAGE=RELOAD_DEFAULTS');
     await setQuality(page, 'high');
     await page.reload({ waitUntil: 'commit' });
     await page.waitForFunction(width => document.querySelector('canvas.coast-view')?.width === width, lightWidth);
@@ -1074,6 +1122,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await closeWorkspace(page);
     assert.deepEqual([...externalRequests], []);
     assert.deepEqual(errors, []);
+    reportStage('COAST_RENDER_STAGE=COMPLETE');
   } finally {
     await page.close();
   }
@@ -1542,8 +1591,15 @@ test('both worlds accept the first movement key when the browser finishes focusi
   }
 });
 
-test('fast travel resets movement, connects the coast and overlook, and preserves rendered time of day', { timeout }, async () => {
+// The finite cross-world journey includes two cold Coast constructions.
+// The same 65s aggregate also expires on the unchanged baseline on this host.
+test('fast travel resets movement, connects the coast and overlook, and preserves rendered time of day', { timeout: 120_000 }, async t => {
+  const diagnosticStart = performance.now();
+  const reportStage = label => t.diagnostic(label + ' ELAPSED_MS=' + Math.round(performance.now() - diagnosticStart));
   const page = await newPage();
+  const abort = () => { void page.close().catch(() => {}); };
+  t.signal.addEventListener('abort', abort, { once: true });
+  t.after(() => t.signal.removeEventListener('abort', abort));
   const travel = page.locator('[data-ui-entry]');
   const dialog = workspace(page);
   const time = uiControl(dialog, 'settings.time');
@@ -1556,8 +1612,14 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
   await page.addInitScript(observeCameraWithoutAudio);
 
   async function arrive(label, world, place, time) {
+    const stages = { 'coast.forest': 'COAST_FOREST', 'coast.ridge': 'COAST_RIDGE', 'coast.vermilion': 'COAST_VERMILION',
+      'coast.lake': 'COAST_LAKE', 'overlook.main-deck': 'OVERLOOK_MAIN', 'overlook.west-terrace': 'OVERLOOK_WEST',
+      'overlook.east-terrace': 'OVERLOOK_EAST', 'coast.inlet': 'COAST_INLET' };
+    const stage = stages[`${world}.${place}`];
+    if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVE_${stage}`);
     await travelTo(page, { world, place, time, destinationLabel: label });
     await canvas.waitFor();
+    if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVED_${stage}`);
   }
 
   async function walkWithFocus(key, focused, modal = true) {
@@ -1602,6 +1664,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
   }
 
   try {
+    reportStage('COAST_TRAVEL_STAGE=STARTUP_AND_ENVIRONMENT_FOCUS');
     await page.goto(url, { waitUntil: 'commit' });
     const coastDay = await skyBrightness(canvas);
     await openView(page, 'environment.overview');
@@ -1612,6 +1675,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await page.waitForFunction(() => window.coastProbe.context?.state === 'running');
     await walkWithFocus('w', environment);
 
+    reportStage('COAST_TRAVEL_STAGE=QUALITY_AND_CONTROL_FOCUS');
     await setQuality(page, 'high');
     await openView(page, 'preferences.display');
     const quality = uiControl(dialog, 'settings.quality');
@@ -1641,6 +1705,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     assert.ok(coastNight > 5 && coastDay - coastNight > 65, `${coastDay} → ${coastNight}`);
     await capture(page, 'lagoon-night');
 
+    reportStage('COAST_TRAVEL_STAGE=POINTER_LOCK_AND_MODAL_INPUT');
     await resumeExploration(page);
     await page.waitForFunction(() => document.pointerLockElement?.matches('canvas.coast-view'));
     await page.keyboard.press('t');
@@ -1665,6 +1730,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await flight.click();
     assert.equal(await flight.getAttribute('aria-pressed'), 'true');
     await closeWorkspace(page);
+    reportStage('COAST_TRAVEL_STAGE=DESTINATIONS');
     for (const [label, id, x, z] of [
       ['密林の休憩所', 'forest', -28.05, 108.65],
       ['稜線', 'ridge', -109.9, 973.7],
@@ -1715,6 +1781,7 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
     await openView(page, 'environment.overview');
     assert.equal(await time.inputValue(), 'day');
     assert.deepEqual(errors, []);
+    reportStage('COAST_TRAVEL_STAGE=COMPLETE');
   } finally { await page.close(); }
 });
 
