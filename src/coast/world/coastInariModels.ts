@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { inariFinishes, timberGrain as grain, type InariFinish as Finish } from './coastInariFinishes';
+import { inariFinishes, inariFinishesSteps, timberGrain as grain, type InariFinish as Finish } from './coastInariFinishes';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 /** Base elevation in meters. Local +Z continues up the approach. */
 export interface InariPlacement {
@@ -678,39 +679,68 @@ function position(object: THREE.Object3D, placement: InariPlacement): void {
   object.scale.setScalar(placement.scale ?? 1);
 }
 
-function instanceArchitecture(group: THREE.Group, name: string, solids: Solid[], placements: readonly InariPlacement[],
-  materials: Record<Finish, THREE.MeshStandardMaterial>): void {
+function* instanceArchitectureSteps(group: THREE.Group, name: string, solids: Solid[], placements: readonly InariPlacement[],
+  materials: Record<Finish, THREE.MeshStandardMaterial>, ownBatch: (batch: THREE.InstancedMesh) => void): BuildSteps<void> {
   const transform = new THREE.Object3D();
   const color = new THREE.Color();
   for (const { finish, geometry } of solids) {
     const batch = new THREE.InstancedMesh(geometry, materials[finish], placements.length);
+    ownBatch(batch);
     batch.name = `${name} ${finish}`;
     batch.castShadow = batch.receiveShadow = true;
-    placements.forEach((placement, index) => {
+    for (const [index, placement] of placements.entries()) {
       position(transform, placement);
       transform.updateMatrix();
       batch.setMatrixAt(index, transform.matrix);
       const tone = 0.88 + grain(placement.x * 3.19 + placement.z * 2.47) * 0.21;
       color.setRGB(tone, tone, tone);
       batch.setColorAt(index, color);
-    });
+      // Complete matrix/color records own no live module scratch across tasks.
+      if ((index + 1) % 32 === 0) yield;
+    }
     batch.computeBoundingSphere();
     group.add(batch);
+    yield;
   }
 }
 
 export function createInariArchitecture(layout: InariArchitectureLayout, stone: THREE.Texture, stoneNormal: THREE.Texture): THREE.Group {
+  return drainBuild(createInariArchitectureSteps(layout, stone, stoneNormal));
+}
+
+export function* createInariArchitectureSteps(layout: InariArchitectureLayout, stone: THREE.Texture,
+  stoneNormal: THREE.Texture): BuildSteps<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'Gates, lanterns and hill shrine';
-  const materials = inariFinishes(stone, stoneNormal);
-  for (const style of ['path', 'main'] as const) {
-    const gates = layout.gates.filter(gate => (gate.style ?? 'path') === style);
-    if (gates.length) instanceArchitecture(group, `${style} torii`, torii(style === 'main'), gates, materials);
+  let materials: ReturnType<typeof inariFinishes> | undefined, complete = false;
+  const geometry = new Set<THREE.BufferGeometry>(), batches = new Set<THREE.InstancedMesh>();
+  const ownSolids = (solids: Solid[]) => { for (const solid of solids) geometry.add(solid.geometry); return solids; };
+  const ownBatch = (batch: THREE.InstancedMesh) => { batches.add(batch); };
+  try {
+    materials = yield* inariFinishesSteps(stone, stoneNormal);
+    for (const style of ['path', 'main'] as const) {
+      const gates = layout.gates.filter(gate => (gate.style ?? 'path') === style);
+      if (gates.length) yield* instanceArchitectureSteps(group, `${style} torii`, ownSolids(torii(style === 'main')), gates, materials, ownBatch);
+      yield;
+    }
+    if (layout.lanterns.length) yield* instanceArchitectureSteps(group, 'Stone lanterns', ownSolids(stoneLantern()), layout.lanterns, materials, ownBatch);
+    for (const kind of ['roumon', 'worship', 'small'] as const) {
+      const buildings = layout.buildings.filter(building => building.kind === kind);
+      if (buildings.length) yield* instanceArchitectureSteps(group, kind, ownSolids(kind === 'roumon' ? roumon() : worship(kind === 'small')), buildings, materials, ownBatch);
+      yield;
+    }
+    complete = true; return group;
+  } finally {
+    if (!complete) {
+      for (const batch of batches) batch.dispose();
+      for (const buffer of geometry) buffer.dispose();
+      const maps = new Set<THREE.Texture>();
+      for (const material of Object.values(materials ?? {})) {
+        for (const value of Object.values(material)) if (value instanceof THREE.Texture && value !== stone && value !== stoneNormal) maps.add(value);
+        material.dispose();
+      }
+      for (const map of maps) map.dispose();
+      group.clear();
+    }
   }
-  if (layout.lanterns.length) instanceArchitecture(group, 'Stone lanterns', stoneLantern(), layout.lanterns, materials);
-  for (const kind of ['roumon', 'worship', 'small'] as const) {
-    const buildings = layout.buildings.filter(building => building.kind === kind);
-    if (buildings.length) instanceArchitecture(group, kind, kind === 'roumon' ? roumon() : worship(kind === 'small'), buildings, materials);
-  }
-  return group;
 }

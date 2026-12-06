@@ -7,61 +7,76 @@ import { bindCoastSky, coastSkyGlsl, type CoastAtmosphere } from './coastAtmosph
 import { coastNoise } from './coastNoise';
 import { coastSwellGLSL } from './coastSwell';
 import { coastWaterOptics, SEA_WATER_SCATTER } from './coastWaterOptics';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
+import { computeVertexNormalsSteps } from './cooperativeNormals';
 
 // The sea shader only needs the coastal strip, at a higher sampling density than the uplands.
 const OCEAN_BATHYMETRY = { minX: -574, maxX: 574, minZ: -817, maxZ: 695 };
 
-function createCoastOceanGeometry(): THREE.BufferGeometry {
-  // Denser triangles at the beach carry the breaking lip. Open water stays a flat extension.
-  const xs = [-2445, -575, -315];
-  const zs = [-2580, -818];
-  for (let x = -315; x < 315;) {
-    x = Math.min(315, x + (x >= -100 && x < 100 ? 1.6 : 4.8));
-    xs.push(x);
-  }
-  xs.push(575, 2445);
-  for (let z = -818; z < 142;) {
-    const step = z >= 32 && z < 88 ? 1.25 : z >= -132 ? 3.0 : z >= -410 ? 7.0 : 16;
-    z = Math.min(142, z + step);
-    zs.push(z);
-  }
-  zs.push(384, 2120);
+function* createCoastOceanGeometrySteps(): BuildSteps<THREE.BufferGeometry> {
+  let geometry: THREE.BufferGeometry | undefined;
+  let completed = false;
+  try {
+    // Denser triangles at the beach carry the breaking lip. Open water stays a flat extension.
+    const xs = [-2445, -575, -315];
+    const zs = [-2580, -818];
+    for (let x = -315; x < 315;) {
+      x = Math.min(315, x + (x >= -100 && x < 100 ? 1.6 : 4.8));
+      xs.push(x);
+    }
+    xs.push(575, 2445);
+    for (let z = -818; z < 142;) {
+      const step = z >= 32 && z < 88 ? 1.25 : z >= -132 ? 3.0 : z >= -410 ? 7.0 : 16;
+      z = Math.min(142, z + step);
+      zs.push(z);
+    }
+    zs.push(384, 2120);
 
-  const positions = new Float32Array(xs.length * zs.length * 3);
-  const indices = new Uint16Array((xs.length - 1) * (zs.length - 1) * 6);
-  let vertex = 0;
-  for (const z of zs) {
-    for (const x of xs) {
-      positions[vertex++] = x;
-      positions[vertex++] = -z - 230;
-      positions[vertex++] = 0;
+    const positions = new Float32Array(xs.length * zs.length * 3);
+    yield;
+    const indices = new Uint16Array((xs.length - 1) * (zs.length - 1) * 6);
+    yield;
+    let vertex = 0;
+    for (const z of zs) {
+      for (const x of xs) {
+        positions[vertex++] = x;
+        positions[vertex++] = -z - 230;
+        positions[vertex++] = 0;
+        if (vertex % 192 === 0) yield;
+      }
     }
-  }
-  let index = 0;
-  for (let row = 0; row < zs.length - 1; row += 1) {
-    for (let col = 0; col < xs.length - 1; col += 1) {
-      const a = row * xs.length + col;
-      const b = a + xs.length;
-      indices[index++] = a;
-      indices[index++] = b;
-      indices[index++] = a + 1;
-      indices[index++] = a + 1;
-      indices[index++] = b;
-      indices[index++] = b + 1;
+    let index = 0;
+    for (let row = 0; row < zs.length - 1; row += 1) {
+      for (let col = 0; col < xs.length - 1; col += 1) {
+        const a = row * xs.length + col;
+        const b = a + xs.length;
+        indices[index++] = a;
+        indices[index++] = b;
+        indices[index++] = a + 1;
+        indices[index++] = a + 1;
+        indices[index++] = b;
+        indices[index++] = b + 1;
+        if (index % 384 === 0) yield;
+      }
     }
+    geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    yield* computeVertexNormalsSteps(geometry);
+    completed = true;
+    return geometry;
+  } finally {
+    if (!completed) geometry?.dispose();
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
-function createDepthTexture(): THREE.DataTexture {
+function* createDepthTextureSteps(): BuildSteps<THREE.DataTexture> {
   const width = 680;
   const height = 712;
   const depths = new Float32Array(width * height);
+  yield;
   const data = new Uint8Array(width * height * 4);
+  yield;
   const { minX, maxX, minZ, maxZ } = OCEAN_BATHYMETRY;
   const dx = (maxX - minX) / width;
   const dz = (maxZ - minZ) / height;
@@ -70,7 +85,9 @@ function createDepthTexture(): THREE.DataTexture {
     for (let col = 0; col < width; col += 1) {
       const x = minX + (col + 0.5) * dx;
       depths[row * width + col] = SEA_LEVEL - groundHeight(x, z);
+      if ((col + 1) % 64 === 0) yield;
     }
+    yield;
   }
   const pack = (value: number) => Math.round(THREE.MathUtils.clamp(value, 0, 1) * 255);
   for (let row = 0; row < height; row += 1) {
@@ -86,7 +103,9 @@ function createDepthTexture(): THREE.DataTexture {
       data[i * 4 + 1] = pack(0.5 + slopeX * 0.31);
       data[i * 4 + 2] = pack(0.5 + slopeZ * 0.31);
       data[i * 4 + 3] = pack((depth + 1.5) / 7);
+      if ((col + 1) % 64 === 0) yield;
     }
+    yield;
   }
   const texture = new THREE.DataTexture(data, width, height);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -94,7 +113,7 @@ function createDepthTexture(): THREE.DataTexture {
   return texture;
 }
 
-function createWaterDetailTexture(): THREE.DataTexture {
+function* createWaterDetailTextureSteps(): BuildSteps<THREE.DataTexture> {
   const size = 256;
   const cells = 16;
   const random = coastRandom(4618);
@@ -105,6 +124,7 @@ function createWaterDetailTexture(): THREE.DataTexture {
   }));
   const pointAt = (x: number, y: number) => points[((y + cells) % cells) * cells + (x + cells) % cells];
   const pixels = new Uint8Array(size * size * 2);
+  yield;
   const ease = (t: number) => t * t * (3 - 2 * t);
   for (let y = 0; y < size; y += 1) {
     const cy = Math.floor(y * cells / size);
@@ -132,6 +152,7 @@ function createWaterDetailTexture(): THREE.DataTexture {
       const i = (y * size + x) * 2;
       pixels[i] = Math.round(THREE.MathUtils.lerp(bottom, top, ease(fy)) * 255);
       pixels[i + 1] = Math.round(255 * (1 - THREE.MathUtils.smoothstep(gap, 0, 0.18)));
+      if ((x + 1) % 64 === 0) yield;
     }
   }
   const texture = new THREE.DataTexture(pixels, size, size, THREE.RGFormat);
@@ -171,7 +192,7 @@ const shoreBathymetry = /* glsl */`
   }
 `;
 
-function oceanShader(sand: THREE.Texture) {
+function oceanShader(sand: THREE.Texture, depth: THREE.DataTexture, waterDetail: THREE.DataTexture) {
   const { minX, maxX, minZ, maxZ } = OCEAN_BATHYMETRY;
   return {
     name: 'Shore breakers and reflected cliffs',
@@ -183,8 +204,8 @@ function oceanShader(sand: THREE.Texture) {
       uTime: { value: 0 },
       uWaterDetailLevel: { value: 0 },
       uLiveReflection: { value: 0 },
-      uDepth: { value: createDepthTexture() },
-      uWaterDetail: { value: createWaterDetailTexture() },
+      uDepth: { value: depth },
+      uWaterDetail: { value: waterDetail },
       uSand: { value: sand },
       uOffset: { value: new THREE.Vector2(minX, minZ) },
       uSpan: { value: new THREE.Vector2(maxX - minX, maxZ - minZ) },
@@ -457,57 +478,100 @@ function oceanShader(sand: THREE.Texture) {
 }
 
 export function createCoastOcean(time: THREE.IUniform<number>, atmosphere: CoastAtmosphere, sand: THREE.Texture) {
-  const mesh = new Reflector(createCoastOceanGeometry(), {
-    shader: oceanShader(sand), textureWidth: 840, textureHeight: 512, multisample: 0, clipBias: 0.0007,
-  });
-  mesh.name = 'Clear shoals and open sea';
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(0, SEA_LEVEL, -230);
-  mesh.receiveShadow = true;
-  const surface = mesh.material as THREE.ShaderMaterial;
-  surface.side = THREE.DoubleSide;
-  surface.lights = true;
-  surface.uniforms.uTime = time;
-  bindCoastSky(surface.uniforms, atmosphere);
+  return drainBuild(createCoastOceanSteps(time, atmosphere, sand));
+}
 
-  const reflectionEye = new THREE.Vector3();
-  const reflect = mesh.onBeforeRender;
-  const stereo = new PlanarReflectionPass(840, 512);
-  const desktopTexture = surface.uniforms.tDiffuse.value;
-  const desktopMatrix = surface.uniforms.textureMatrix.value;
-  const dispose = mesh.dispose.bind(mesh);
-  mesh.dispose = () => { stereo.dispose(); dispose(); };
-  let high = false;
-  let lastReflection = -Infinity;
-  let reflectedNight = atmosphere.night.value;
-  mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
-    reflectionEye.setFromMatrixPosition(camera.matrixWorld);
-    const canReflect = high && !PlanarReflectionPass.active(renderer)
-      && reflectionEye.y > SEA_LEVEL + 0.17 && reflectionEye.z < 164;
-    surface.uniforms.uLiveReflection.value = Number(canReflect);
-    if (!canReflect) {
-      lastReflection = -Infinity;
-      return;
+export interface CoastOcean {
+  mesh: Reflector;
+  setQuality(quality: CoastQuality): void;
+}
+
+/** Atmosphere, sand and time are borrowed; only a complete ocean transfers ownership. */
+export function* createCoastOceanSteps(time: THREE.IUniform<number>, atmosphere: CoastAtmosphere,
+  sand: THREE.Texture): BuildSteps<CoastOcean> {
+  const textures = new Set<THREE.Texture>();
+  let geometry: THREE.BufferGeometry | undefined;
+  let stereo: PlanarReflectionPass | undefined;
+  let disposeReflector: (() => void) | undefined;
+  let completed = false;
+  try {
+    geometry = yield* createCoastOceanGeometrySteps();
+    yield;
+    const depth = yield* createDepthTextureSteps(); textures.add(depth);
+    yield;
+    const detail = yield* createWaterDetailTextureSteps(); textures.add(detail);
+    yield;
+    const mesh = new Reflector(geometry, {
+      shader: oceanShader(sand, depth, detail), textureWidth: 840, textureHeight: 512, multisample: 0, clipBias: 0.0007,
+    });
+    disposeReflector = mesh.dispose.bind(mesh);
+    const surface = mesh.material as THREE.ShaderMaterial;
+    // Reflector clones texture uniforms, including the borrowed sand. Those clones are new owned resources.
+    for (const uniform of Object.values(surface.uniforms)) {
+      if (uniform.value instanceof THREE.Texture && uniform.value !== sand
+        && uniform.value !== mesh.getRenderTarget().texture) textures.add(uniform.value);
     }
-    if (renderer.xr.isPresenting) {
-      if (!(camera instanceof THREE.PerspectiveCamera)) { surface.uniforms.uLiveReflection.value = 0; return; }
-      const image = stereo.capture(renderer, scene, camera, mesh, time.value, { worldMatricesCurrent: true });
-      surface.uniforms.uLiveReflection.value = Number(Boolean(image));
-      if (image) { surface.uniforms.tDiffuse.value = image.texture; surface.uniforms.textureMatrix.value = image.matrix; }
-      return;
+    yield;
+    mesh.name = 'Clear shoals and open sea';
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, SEA_LEVEL, -230);
+    mesh.receiveShadow = true;
+    surface.side = THREE.DoubleSide;
+    surface.lights = true;
+    surface.uniforms.uTime = time;
+    bindCoastSky(surface.uniforms, atmosphere);
+
+    const reflectionEye = new THREE.Vector3();
+    const reflect = mesh.onBeforeRender;
+    const reflectionPass = stereo = new PlanarReflectionPass(840, 512);
+    const desktopTexture = surface.uniforms.tDiffuse.value;
+    const desktopMatrix = surface.uniforms.textureMatrix.value;
+    const dispose = mesh.dispose.bind(mesh);
+    mesh.dispose = () => { reflectionPass.dispose(); dispose(); };
+    yield;
+    let high = false;
+    let lastReflection = -Infinity;
+    let reflectedNight = atmosphere.night.value;
+    mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+      reflectionEye.setFromMatrixPosition(camera.matrixWorld);
+      const canReflect = high && !PlanarReflectionPass.active(renderer)
+        && reflectionEye.y > SEA_LEVEL + 0.17 && reflectionEye.z < 164;
+      surface.uniforms.uLiveReflection.value = Number(canReflect);
+      if (!canReflect) {
+        lastReflection = -Infinity;
+        return;
+      }
+      if (renderer.xr.isPresenting) {
+        if (!(camera instanceof THREE.PerspectiveCamera)) { surface.uniforms.uLiveReflection.value = 0; return; }
+        const image = reflectionPass.capture(renderer, scene, camera, mesh, time.value, { worldMatricesCurrent: true });
+        surface.uniforms.uLiveReflection.value = Number(Boolean(image));
+        if (image) { surface.uniforms.tDiffuse.value = image.texture; surface.uniforms.textureMatrix.value = image.matrix; }
+        return;
+      }
+      surface.uniforms.tDiffuse.value = desktopTexture; surface.uniforms.textureMatrix.value = desktopMatrix;
+      if (reflectedNight === atmosphere.night.value && time.value - lastReflection < 0.105) return;
+      reflectedNight = atmosphere.night.value;
+      lastReflection = time.value;
+      reflect.call(mesh, renderer, scene, camera, geometry, material, group);
+    };
+    // The originals were never published or uploaded; the material now owns Reflector's clones.
+    depth.dispose(); textures.delete(depth);
+    detail.dispose(); textures.delete(detail);
+    completed = true;
+    return {
+      mesh,
+      setQuality(quality: CoastQuality) {
+        high = quality === 'high';
+        surface.uniforms.uWaterDetailLevel.value = Number(high);
+        lastReflection = -Infinity;
+      },
+    };
+  } finally {
+    if (!completed) {
+      stereo?.dispose();
+      disposeReflector?.();
+      geometry?.dispose();
+      for (const texture of textures) texture.dispose();
     }
-    surface.uniforms.tDiffuse.value = desktopTexture; surface.uniforms.textureMatrix.value = desktopMatrix;
-    if (reflectedNight === atmosphere.night.value && time.value - lastReflection < 0.105) return;
-    reflectedNight = atmosphere.night.value;
-    lastReflection = time.value;
-    reflect.call(mesh, renderer, scene, camera, geometry, material, group);
-  };
-  return {
-    mesh,
-    setQuality(quality: CoastQuality) {
-      high = quality === 'high';
-      surface.uniforms.uWaterDetailLevel.value = Number(high);
-      lastReflection = -Infinity;
-    },
-  };
+  }
 }

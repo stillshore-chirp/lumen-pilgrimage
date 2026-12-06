@@ -5,17 +5,17 @@ import {
   COAST_FALLS, COAST_REST_SITES, SEA_LEVEL, UPLAND_FALL, coastPlantingDistance, coastRandom, coastTrailDistance,
   forestStreamDistance, groundHeight, groundSlope, inlandWaterLevel, smoothstep,
 } from './terrain';
-import { COAST_SUN_DIRECTION, createCoastAtmosphere, type CoastTimeOfDay } from './world/coastAtmosphere';
+import { COAST_SUN_DIRECTION, createCoastAtmosphere, createCoastAtmosphereSteps, type CoastTimeOfDay } from './world/coastAtmosphere';
 import { createCoastBirdLife } from './world/coastBirdLife';
 import { createForestRocks } from './world/coastForestRocks';
 import { createForestWater } from './world/coastForestWater';
-import { createInariTrail } from './world/coastInariTrail';
+import { createInariTrail, createInariTrailSteps } from './world/coastInariTrail';
 import { createCoastLandmarks, createCoastSeagrass, createCreekFlowers } from './world/coastLandmarks';
 import { createCoastLighting } from './world/coastLighting';
-import { createCoastOcean } from './world/coastOcean';
+import { createCoastOcean, createCoastOceanSteps } from './world/coastOcean';
 import { createCoastRestAreas } from './world/coastRestAreas';
 import { disposeCoastScenery, loadCoastScenery } from './world/coastSceneryAssets';
-import { createCoastSky } from './world/coastSky';
+import { createCoastSky, createCoastSkySteps } from './world/coastSky';
 import { createCoastTerrain, createCoastTerrainSteps, loadCoastTexture } from './world/coastSurface';
 import { createCoastVegetation, createCoastVegetationSteps } from './world/coastVegetation';
 import { createUplandLake } from './world/coastUplandLake';
@@ -100,6 +100,7 @@ function createShoreRocks(stone: THREE.Texture): THREE.Group {
 }
 
 type CoastParts = {
+  atmosphere: ReturnType<typeof createCoastAtmosphere>; birds: ReturnType<typeof createCoastBirdLife>;
   lighting: ReturnType<typeof createCoastLighting>; inariTrail: ReturnType<typeof createInariTrail>;
   sky: ReturnType<typeof createCoastSky>; terrain: ReturnType<typeof createCoastTerrain>; terrainSand: THREE.Texture;
   vegetation: ReturnType<typeof createCoastVegetation>; waterfalls: ReturnType<typeof createWaterfalls>;
@@ -117,9 +118,10 @@ export class CoastWorld {
   private readonly seaScattering = new THREE.Color(SEA_WATER_SCATTER);
   private readonly streamScattering = new THREE.Color(STREAM_WATER_SCATTER);
   private readonly waterFog = new THREE.Color();
-  private readonly atmosphere = createCoastAtmosphere(COAST_SUN_DIRECTION);
   // Only the private builder can observe missing parts. Public factory results are complete worlds.
   private readonly parts: Partial<CoastParts> = {};
+  private get atmosphere() { return this.parts.atmosphere!; }
+  private get birds() { return this.parts.birds!; }
   private get lighting() { return this.parts.lighting!; }
   private get inariTrail() { return this.parts.inariTrail!; }
   private get sky() { return this.parts.sky!; }
@@ -128,7 +130,6 @@ export class CoastWorld {
   private get waterfalls() { return this.parts.waterfalls!; }
   private get ocean() { return this.parts.ocean!; }
   private get lake() { return this.parts.lake!; }
-  private readonly birds = createCoastBirdLife();
   private quality: CoastQuality | undefined;
   private timeOfDay: CoastTimeOfDay = 'day';
   private lightingMode: WorldLightingMode = 'auto';
@@ -141,9 +142,9 @@ export class CoastWorld {
   private readonly sceneryAbort = new AbortController();
   private scenery: Awaited<ReturnType<typeof loadCoastScenery>> | undefined;
   private sceneryRoot: THREE.Object3D | undefined;
+  private sceneryReady: Promise<void> = Promise.resolve();
 
   constructor(mode?: typeof DEFER_COAST_BUILD) {
-    this.pendingRoots.add(this.birds.group);
     this.initialization = this.build();
     if (mode !== DEFER_COAST_BUILD) {
       try { drainBuild(this.initialization); } finally { this.initialization = undefined; }
@@ -170,8 +171,12 @@ export class CoastWorld {
   private *build(): BuildSteps<void> {
     let complete = false;
     try {
+      // Preserve the former resource-bearing field initializer order. A failed
+      // delegated build owns its unfinished resources; completed parts move here.
+      this.parts.atmosphere = yield* createCoastAtmosphereSteps(COAST_SUN_DIRECTION);
+      this.parts.birds = createCoastBirdLife(); this.ownRoot(this.birds.group);
       this.scene.fog = this.fog;
-      this.parts.sky = createCoastSky(this.atmosphere, { nightCloudOpacity: 0.26, milkyWay: true });
+      this.parts.sky = yield* createCoastSkySteps(this.atmosphere, { nightCloudOpacity: 0.26, milkyWay: true });
       this.scene.add(this.sky.dome, this.sky.clouds);
 
       const stone = this.ownTexture(loadCoastTexture('limestone.webp', true));
@@ -185,12 +190,12 @@ export class CoastWorld {
       this.pendingTextures.delete(this.terrain.mossRock);
       yield;
       this.scene.add(this.terrain.mesh, shoreRocks, forestRocks);
-      this.parts.ocean = createCoastOcean(this.time, this.atmosphere, sand); this.ownRoot(this.ocean.mesh); yield;
+      this.parts.ocean = yield* createCoastOceanSteps(this.time, this.atmosphere, sand); this.ownRoot(this.ocean.mesh); yield;
       this.parts.vegetation = yield* createCoastVegetationSteps(this.time, coastPlantingDistance, forestStreamDistance);
       this.ownRoot(this.vegetation);
       this.parts.lake = createUplandLake(this.time, this.atmosphere); this.ownRoot(this.lake.mesh); yield;
       const wood = this.ownTexture(loadCoastTexture('forest-bark.webp', true));
-      this.parts.inariTrail = createInariTrail(wood); this.ownRoot(this.inariTrail.group);
+      this.parts.inariTrail = yield* createInariTrailSteps(wood); this.ownRoot(this.inariTrail.group);
       this.pendingTextures.delete(wood);
       const forestWater = this.ownRoot(createForestWater(this.time, this.atmosphere.surfaceLight)); yield;
       const seagrass = this.ownRoot(createCoastSeagrass(this.time)); yield;
@@ -203,7 +208,7 @@ export class CoastWorld {
       this.parts.waterfalls = createWaterfalls([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
       this.scene.add(this.waterfalls.group, this.birds.group);
       this.parts.lighting = createCoastLighting(this.scene, this.atmosphere, groundHeight, { forestScattering: true });
-      void loadCoastScenery({ signal: this.sceneryAbort.signal }).then(scenery => {
+      this.sceneryReady = loadCoastScenery({ signal: this.sceneryAbort.signal }).then(scenery => {
         if (this.disposed) { disposeCoastScenery(scenery); return; }
         try {
           const landmarks = createCoastLandmarks(scenery);
@@ -232,6 +237,20 @@ export class CoastWorld {
     for (const texture of this.pendingTextures) texture.dispose();
     this.pendingRoots.clear(); this.pendingTextures.clear();
     for (const key of Object.keys(this.parts) as (keyof CoastParts)[]) delete this.parts[key];
+  }
+
+  /** Optional scenery retains its existing fallback policy. Shader inventories
+   * can explicitly wait until its load, landmark assembly and lighting bind end. */
+  async whenSceneryReady(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (!signal) return this.sceneryReady;
+    let onAbort = () => {};
+    const cancelled = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try { await Promise.race([this.sceneryReady, cancelled]); signal.throwIfAborted(); }
+    finally { signal.removeEventListener('abort', onAbort); }
   }
 
   diveObstacleHeight(x: number, z: number): number | undefined {
@@ -317,6 +336,6 @@ export class CoastWorld {
     this.parts.lake?.mesh.dispose();
     this.parts.lighting?.dispose();
     this.parts.sky?.dispose();
-    this.atmosphere.sky.value.dispose();
+    this.parts.atmosphere?.sky.value.dispose();
   }
 }

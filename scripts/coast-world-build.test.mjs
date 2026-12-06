@@ -50,10 +50,22 @@ test('world synchronous and cooperative assembly preserve component and scene or
 
 test('abort at a terrain checkpoint publishes no world and releases all partial owners once', async () => {
   reset(); const controller = new AbortController(); let published = false;
-  const restore = scheduling(() => { controller.abort(); return new Promise(() => {}); });
+  const restore = scheduling(() => {
+    if (state.events.includes('terrain')) { controller.abort(); return new Promise(() => {}); }
+    return Promise.resolve();
+  });
   try {
     await assert.rejects(CoastWorld.create({ signal: controller.signal }).then(value => { published = true; return value; }), { name: 'AbortError' });
     assert.equal(published, false); assert.equal(state.sceneryRequests, 0); allDisposed();
+  } finally { restore(); }
+});
+
+test('abort before atmosphere completion never constructs birds or a public scene', async () => {
+  reset(); const controller = new AbortController();
+  const restore = scheduling(async () => { controller.abort(); });
+  try {
+    await assert.rejects(CoastWorld.create({ signal: controller.signal }), { name: 'AbortError' });
+    assert.deepEqual(state.events, ['atmosphere']); assert.equal(state.sceneryRequests, 0); allDisposed();
   } finally { restore(); }
 });
 
@@ -76,4 +88,39 @@ test('already-aborted factory allocates no candidate resources', async () => {
   reset(); const controller = new AbortController(); controller.abort();
   await assert.rejects(CoastWorld.create({ signal: controller.signal }), { name: 'AbortError' });
   assert.equal(state.owned.length, 0);
+});
+
+test('explicit scenery readiness waits for landmark assembly and lighting without changing synchronous construction', async () => {
+  reset(); const world = new CoastWorld(); let ready = false;
+  const waiting = world.whenSceneryReady().then(() => { ready = true; });
+  try {
+    await Promise.resolve(); assert.equal(ready, false); assert.equal(state.sceneryLoads.length, 1);
+    assert.ok(!world.scene.children.some(value => value.name === 'landmarks'));
+    state.sceneryLoads[0].resolve({}); await waiting;
+    assert.equal(ready, true); assert.ok(world.scene.children.some(value => value.name === 'landmarks'));
+    assert.deepEqual(state.events.slice(-2), ['landmarks', 'scenery-lit']);
+  } finally { world.dispose(); disposeSceneDrawables(world.scene); }
+  assert.equal(state.sceneryDisposals, 1); allDisposed();
+});
+
+test('optional scenery failure preserves the completed world and resolves readiness through its fallback', async t => {
+  reset(); let messages = 0; t.mock.method(console, 'error', () => { messages++; });
+  const world = new CoastWorld();
+  try {
+    state.sceneryLoads[0].reject(new Error('Synthetic optional pack failure'));
+    await world.whenSceneryReady(); assert.equal(messages, 1);
+    assert.ok(!state.events.includes('landmarks')); assert.ok(world.scene.children.length > 0);
+  } finally { world.dispose(); disposeSceneDrawables(world.scene); }
+  allDisposed();
+});
+
+test('readiness cancellation settles without frames and disposed candidates cannot publish late scenery', async () => {
+  reset(); state.ignoreSceneryAbort = true;
+  const world = new CoastWorld(), controller = new AbortController(), waiting = world.whenSceneryReady(controller.signal);
+  controller.abort(); await assert.rejects(waiting, { name: 'AbortError' });
+  world.dispose(); disposeSceneDrawables(world.scene);
+  assert.equal(state.sceneryLoads[0].signal.aborted, true);
+  state.sceneryLoads[0].resolve({}); await world.whenSceneryReady();
+  assert.equal(state.sceneryDisposals, 1); assert.ok(!state.events.includes('landmarks'));
+  assert.equal(world.scene.children.length, 0); allDisposed();
 });

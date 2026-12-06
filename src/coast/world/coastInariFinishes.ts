@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 export type InariFinish = 'lacquer' | 'iron' | 'roof' | 'wood' | 'plaster' | 'granite' | 'rope';
 type Surface = Exclude<InariFinish, 'granite'>;
@@ -63,7 +64,7 @@ function surfaceTexel(finish: Surface, u: number, v: number, pixel: number): num
   }
 }
 
-function finishMap(finish: Surface): THREE.DataTexture {
+function* finishMapSteps(finish: Surface): BuildSteps<THREE.DataTexture> {
   const size = 256;
   const pixels = new Uint8ClampedArray(size * size * 4);
   const [low, high] = palette[finish];
@@ -78,6 +79,7 @@ function finishMap(finish: Surface): THREE.DataTexture {
         255,
       ], pixel * 4);
     }
+    yield;
   }
   const texture = new THREE.DataTexture(new Uint8Array(pixels.buffer), size, size);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -91,20 +93,34 @@ function finishMap(finish: Surface): THREE.DataTexture {
 }
 
 export function inariFinishes(stone: THREE.Texture, stoneNormal: THREE.Texture): Record<InariFinish, THREE.MeshStandardMaterial> {
-  const surface = (kind: Surface, roughness: number, bumpScale: number, metalness = 0) => {
-    const map = finishMap(kind);
-    return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness, metalness, vertexColors: true });
-  };
-  return {
-    lacquer: surface('lacquer', 0.48, 0.0019),
-    iron: surface('iron', 0.51, 0.0023, 0.30),
-    roof: surface('roof', 0.90, 0.007),
-    wood: surface('wood', 0.78, 0.004),
-    plaster: surface('plaster', 0.92, 0.0025),
-    granite: new THREE.MeshStandardMaterial({
+  return drainBuild(inariFinishesSteps(stone, stoneNormal));
+}
+
+/** Borrowed granite samplers stay with the caller. Only complete records transfer
+ * the generated maps/materials; cancellation discards unfinished pixel arrays. */
+export function* inariFinishesSteps(stone: THREE.Texture, stoneNormal: THREE.Texture):
+  BuildSteps<ReturnType<typeof inariFinishes>> {
+  const maps = new Set<THREE.Texture>(), materials = new Set<THREE.Material>();
+  function* surface(kind: Surface, roughness: number, bumpScale: number, metalness = 0): BuildSteps<THREE.MeshStandardMaterial> {
+    const map = yield* finishMapSteps(kind); maps.add(map);
+    const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness, metalness, vertexColors: true });
+    materials.add(material); return material;
+  }
+  let complete = false;
+  try {
+    const lacquer = yield* surface('lacquer', 0.48, 0.0019);
+    const iron = yield* surface('iron', 0.51, 0.0023, 0.30);
+    const roof = yield* surface('roof', 0.90, 0.007);
+    const wood = yield* surface('wood', 0.78, 0.004);
+    const plaster = yield* surface('plaster', 0.92, 0.0025);
+    const granite = new THREE.MeshStandardMaterial({
       map: stone, normalMap: stoneNormal, normalScale: new THREE.Vector2(0.78, 0.78),
       roughness: 0.94, vertexColors: true,
-    }),
-    rope: surface('rope', 0.92, 0.002),
-  };
+    });
+    materials.add(granite);
+    const rope = yield* surface('rope', 0.92, 0.002);
+    complete = true; return { lacquer, iron, roof, wood, plaster, granite, rope };
+  } finally {
+    if (!complete) { for (const material of materials) material.dispose(); for (const map of maps) map.dispose(); }
+  }
 }

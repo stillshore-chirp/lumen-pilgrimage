@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { INARI_COURT, INARI_INNER_COURT, INARI_WALKS, coastRandom, groundHeight, type CoastPoint } from '../terrain';
-import { createInariArchitecture, type InariGatePlacement, type InariPlacement } from './coastInariModels';
+import { createInariArchitectureSteps, type InariGatePlacement, type InariPlacement } from './coastInariModels';
 import { createInariGrove } from './coastInariGrove';
 import { InariStoneBatch, stoneCourse } from './coastInariStonework';
 import { loadCoastTexture } from './coastSurface';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 const [entrance, west, east] = INARI_WALKS;
 
@@ -56,15 +57,43 @@ function straightFrames(start: InariPlacement, end: InariPlacement, rows: number
   });
 }
 
-function stonework(texture: THREE.Texture, normal: THREE.Texture, worship: InariPlacement, shrine: InariPlacement): THREE.Group {
+/** Retire unpublished parts once, retaining all explicitly borrowed samplers. */
+function disposeTrailParts(roots: readonly THREE.Object3D[], extraMaterials: readonly THREE.Material[],
+  extraTextures: readonly THREE.Texture[], borrowed: readonly THREE.Texture[]): void {
+  const geometry = new Set<THREE.BufferGeometry>(), materials = new Set(extraMaterials), textures = new Set(extraTextures);
+  for (const root of roots) root.traverse(object => {
+    if (object instanceof THREE.InstancedMesh) object.dispose();
+    if (object instanceof THREE.Mesh) {
+      geometry.add(object.geometry);
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+    }
+  });
+  for (const material of materials) {
+    for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+    material.dispose();
+  }
+  for (const texture of textures) if (!borrowed.includes(texture)) texture.dispose();
+  for (const buffer of geometry) buffer.dispose();
+  for (const root of roots) root.clear();
+}
+
+function* stoneworkSteps(texture: THREE.Texture, normal: THREE.Texture, worship: InariPlacement,
+  shrine: InariPlacement): BuildSteps<THREE.Group> {
   const material = new THREE.MeshStandardMaterial({
     map: texture, normalMap: normal, normalScale: new THREE.Vector2(0.93, 0.93), roughness: 0.91, vertexColors: true,
   });
   const group = new THREE.Group();
   group.name = 'Worn granite paving and uphill stairs';
+  let complete = false;
+  try { yield* pavingSteps(group, material, worship, shrine); complete = true; return group; }
+  finally { if (!complete) disposeTrailParts([group], [material], [], [texture, normal]); }
+}
+
+function* pavingSteps(group: THREE.Group, material: THREE.MeshStandardMaterial, worship: InariPlacement,
+  shrine: InariPlacement): BuildSteps<void> {
   const random = coastRandom(187734);
-  function pave(batch: InariStoneBatch, frames: InariPlacement[], width: number, columns: number,
-    finish: 'flag' | 'step', curb = false): void {
+  function* pave(batch: InariStoneBatch, frames: InariPlacement[], width: number, columns: number,
+    finish: 'flag' | 'step', curb = false): BuildSteps<void> {
     for (let row = 0; row < frames.length - 1; row += 1) {
       const course = stoneCourse(frames[row], frames[row + 1]);
       const joints = [-width * 0.5];
@@ -84,6 +113,7 @@ function stonework(texture: THREE.Texture, normal: THREE.Texture, worship: Inari
         batch.slab(course, -edge - 0.18, -edge, 'edge');
         batch.slab(course, edge, edge + 0.18, 'edge');
       }
+      yield;
     }
   }
 
@@ -91,32 +121,35 @@ function stonework(texture: THREE.Texture, normal: THREE.Texture, worship: Inari
   const entranceSouth = { ...atZ(entrance.points, courtSouth), yaw: 0 };
   const entranceNorth = { ...atZ(entrance.points, courtNorth), yaw: 0 };
   const apron = new InariStoneBatch(50138);
-  pave(apron, trailFrames(entrance.points, atZ(entrance.points, 895), entranceSouth, 0.83), 3.2, 3, 'flag', true);
-  pave(apron, trailFrames(entrance.points, entranceNorth, atZ(entrance.points, 947), 0.83), 3.2, 3, 'flag', true);
+  yield* pave(apron, trailFrames(entrance.points, atZ(entrance.points, 895), entranceSouth, 0.83), 3.2, 3, 'flag', true);
+  yield* pave(apron, trailFrames(entrance.points, entranceNorth, atZ(entrance.points, 947), 0.83), 3.2, 3, 'flag', true);
   group.add(apron.mesh('Entrance flags and embedded curbs', material));
+  yield;
 
   const courtWidth = 8.15, courtX = INARI_COURT.x + 0.85;
   const court = new InariStoneBatch(50139);
-  pave(court, straightFrames(placement(courtX, courtSouth, 0), placement(courtX, courtNorth, 0), 13), courtWidth, 10, 'flag');
+  yield* pave(court, straightFrames(placement(courtX, courtSouth, 0), placement(courtX, courtNorth, 0), 13), courtWidth, 10, 'flag');
   const worshipSteps = across(worship, 0, -3.06);
-  pave(court, straightFrames({ ...worshipSteps, yaw: worship.yaw + Math.PI },
+  yield* pave(court, straightFrames({ ...worshipSteps, yaw: worship.yaw + Math.PI },
     placement(courtX - courtWidth * 0.5, INARI_COURT.z - 2.95, Math.PI * 0.5), 7), 2.55, 3, 'flag');
   group.add(court.mesh('Forecourt and worship hall approach', material));
+  yield;
 
   for (const [lane, pitch, name, seed] of [
     [west, 0.41, 'West dressed granite stairs', 50140], [east, 0.39, 'East dressed granite stairs', 50141],
   ] as const) {
     const stairs = new InariStoneBatch(seed);
     // Stone gives way to the hillside before the two trails merge.
-    pave(stairs, trailFrames(lane.points, atZ(lane.points, 952), atZ(lane.points, 1027.45), pitch), 2.41, 2, 'step');
+    yield* pave(stairs, trailFrames(lane.points, atZ(lane.points, 952), atZ(lane.points, 1027.45), pitch), 2.41, 2, 'step');
     group.add(stairs.mesh(name, material));
+    yield;
   }
 
   const upper = new InariStoneBatch(50142);
-  pave(upper, straightFrames(placement(INARI_INNER_COURT.x, 1033.55, shrine.yaw), across(shrine, 0, -2.44), 5),
+  yield* pave(upper, straightFrames(placement(INARI_INNER_COURT.x, 1033.55, shrine.yaw), across(shrine, 0, -2.44), 5),
     3.12, 4, 'flag');
   group.add(upper.mesh('Hill shrine foresteps', material));
-  return group;
+  yield;
 }
 
 function createLanternLight(placements: readonly InariPlacement[]): THREE.Group {
@@ -159,36 +192,45 @@ function createLanternLight(placements: readonly InariPlacement[]): THREE.Group 
   return light;
 }
 
-export function createInariTrail(wood: THREE.Texture) {
-  const granite = loadCoastTexture('trail-granite.webp', true);
-  const graniteNormal = loadCoastTexture('trail-granite-normal.webp', true);
-  graniteNormal.colorSpace = THREE.NoColorSpace;
-  const random = coastRandom(835556);
-  const main = atZ(entrance.points, 901.3);
-  const gate = atZ(entrance.points, 913.2);
-  const worship = placement(204.2, 923.6, -1.06);
-  const shrine = placement(253.9, 1038.9, -0.10);
-  const firstRow = [west, east].flatMap((lane, i) =>
-    stations(lane.points, i === 0 ? 1.39 : 1.48, 955, 1025).map((at): InariGatePlacement => ({
-      ...at, y: at.y - 0.08, scale: 0.98 + random() * 0.12, style: 'path',
-    })));
-  // Wider gateways mark the entrances to the two parallel stairs.
-  const pair = [west, east].map((lane): InariGatePlacement => ({
-    ...atZ(lane.points, 952.7), scale: 1.12, style: 'path',
-  }));
-  const lanterns = [
-    across(main, -4.0, -1.9), across(main, 4.0, -1.9),
-    across(gate, -4.9, -3.0), across(gate, 4.9, -3.0),
-    placement(211.5, 925.3, 0.23), placement(224.1, 924.6, -0.63),
-    placement(249.6, 1036.7, 0.24), placement(257.9, 1036.6, -0.26),
-  ];
-  const lanternLight = createLanternLight(lanterns);
-  const group = new THREE.Group();
-  group.name = 'Vermilion trail';
-  group.add(
-    stonework(granite, graniteNormal, worship, shrine),
-    createInariGrove(wood),
-    createInariArchitecture({
+export type InariTrail = { readonly group: THREE.Group; setLanterns(on: boolean): void };
+
+export function createInariTrail(wood: THREE.Texture): InariTrail {
+  return drainBuild(createInariTrailSteps(wood));
+}
+
+export function* createInariTrailSteps(wood: THREE.Texture): BuildSteps<InariTrail> {
+  const textures: THREE.Texture[] = [], roots: THREE.Object3D[] = [];
+  let complete = false;
+  try {
+    const granite = loadCoastTexture('trail-granite.webp', true); textures.push(granite);
+    const graniteNormal = loadCoastTexture('trail-granite-normal.webp', true); textures.push(graniteNormal);
+    graniteNormal.colorSpace = THREE.NoColorSpace;
+    const random = coastRandom(835556);
+    const main = atZ(entrance.points, 901.3);
+    const gate = atZ(entrance.points, 913.2);
+    const worship = placement(204.2, 923.6, -1.06);
+    const shrine = placement(253.9, 1038.9, -0.10);
+    const firstRow = [west, east].flatMap((lane, i) =>
+      stations(lane.points, i === 0 ? 1.39 : 1.48, 955, 1025).map((at): InariGatePlacement => ({
+        ...at, y: at.y - 0.08, scale: 0.98 + random() * 0.12, style: 'path',
+      })));
+    // Wider gateways mark the entrances to the two parallel stairs.
+    const pair = [west, east].map((lane): InariGatePlacement => ({
+      ...atZ(lane.points, 952.7), scale: 1.12, style: 'path',
+    }));
+    const lanterns = [
+      across(main, -4.0, -1.9), across(main, 4.0, -1.9),
+      across(gate, -4.9, -3.0), across(gate, 4.9, -3.0),
+      placement(211.5, 925.3, 0.23), placement(224.1, 924.6, -0.63),
+      placement(249.6, 1036.7, 0.24), placement(257.9, 1036.6, -0.26),
+    ];
+    const lanternLight = createLanternLight(lanterns);
+    roots.push(lanternLight);
+    const group = new THREE.Group();
+    group.name = 'Vermilion trail';
+    const paving = yield* stoneworkSteps(granite, graniteNormal, worship, shrine); roots.push(paving);
+    const grove = createInariGrove(wood); roots.push(grove); yield;
+    const architecture = yield* createInariArchitectureSteps({
       gates: [{ ...main, style: 'main' }, ...pair, ...firstRow],
       buildings: [
         { ...gate, y: gate.y - 0.09, kind: 'roumon' },
@@ -196,8 +238,9 @@ export function createInariTrail(wood: THREE.Texture) {
         { ...shrine, kind: 'small' },
       ],
       lanterns,
-    }, granite, graniteNormal),
-    lanternLight,
-  );
-  return { group, setLanterns(on: boolean) { lanternLight.visible = on; } };
+    }, granite, graniteNormal);
+    roots.push(architecture);
+    group.add(paving, grove, architecture, lanternLight);
+    complete = true; return { group, setLanterns(on: boolean) { lanternLight.visible = on; } };
+  } finally { if (!complete) disposeTrailParts(roots, [], textures, [wood]); }
 }

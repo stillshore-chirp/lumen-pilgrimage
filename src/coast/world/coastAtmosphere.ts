@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 export const COAST_SUN_DIRECTION = new THREE.Vector3(0.669, 0.556, -0.493).normalize();
 export type CoastTimeOfDay = 'day' | 'night';
@@ -55,11 +56,12 @@ function extinction(channel: number, rayleighDepth: number, aerosolDepth: number
   return Math.exp(-rayleighExtinction[channel] * rayleighDepth - aerosolExtinction * aerosolDepth);
 }
 
-function createSkyTexture(sunDirection: THREE.Vector3): THREE.DataTexture {
+function* createSkyTextureSteps(sunDirection: THREE.Vector3): BuildSteps<THREE.DataTexture> {
   // Single scattering integrated once for the fixed sun, with denser samples near the horizon.
   // Rayleigh/aerosol scale heights, extinction and phase functions follow the atmosphere models
   // described by Hillaire (2020) and Bruneton/Neyret (2008), with coastal aerosol loading.
   const pixels = new Uint16Array(skyWidth * skyHeight * 4);
+  yield;
   const radius = planetRadius + observerHeight;
   const sunHorizontal = Math.sqrt(1 - sunDirection.y ** 2);
   for (let y = 0; y < skyHeight; y += 1) {
@@ -97,6 +99,7 @@ function createSkyTexture(sunDirection: THREE.Vector3): THREE.DataTexture {
       const offset = 4 * (y * skyWidth + x);
       for (let c = 0; c < 3; c += 1) pixels[offset + c] = THREE.DataUtils.toHalfFloat(radiance[c]);
       pixels[offset + 3] = THREE.DataUtils.toHalfFloat(1);
+      if ((x + 1) % 32 === 0) yield;
     }
   }
   const texture = new THREE.DataTexture(pixels, skyWidth, skyHeight, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -107,42 +110,74 @@ function createSkyTexture(sunDirection: THREE.Vector3): THREE.DataTexture {
 }
 
 export function createCoastAtmosphere(daySunDirection: THREE.Vector3, options: CoastAtmosphereOptions = {}) {
-  const daytime = daySunDirection.clone().normalize();
-  const nighttime = (options.moonDirection ?? coastMoonDirection).clone().normalize();
-  const [rayleigh, aerosol] = opticalDepth(planetRadius + observerHeight, daytime.y);
-  const direct = new THREE.Color(extinction(0, rayleigh, aerosol), extinction(1, rayleigh, aerosol),
-    extinction(2, rayleigh, aerosol));
-  const sun = { value: daytime.clone() };
-  const solarColor = { value: direct.clone() };
-  const night = { value: 0 };
-  const surfaceLight = { value: new THREE.Color(1, 1, 1) };
-  return {
-    sun,
-    sky: { value: createSkyTexture(daytime) },
-    skyBakedSunY: { value: daytime.y },
-    solarColor,
-    night,
-    moonVisible: { value: 1 },
-    surfaceLight,
-    nightHorizon: { value: new THREE.Color(options.nightHorizon ?? 0x293a55) },
-    nightZenith: { value: new THREE.Color(options.nightZenith ?? new THREE.Color(0.006, 0.011, 0.026)) },
-    nightGlow: { value: new THREE.Color(options.nightGlow?.color ?? 0x000000) },
-    nightGlowDirection: { value: (options.nightGlow?.direction ?? new THREE.Vector3(0, 0, -1)).clone().normalize() },
-    starVisibility: { value: options.starVisibility ?? 1 },
-    aerialDistanceScale: { value: options.aerialDistanceScale ?? 1 },
-    submersion: { value: 0 },
-    setTimeOfDay(time: CoastTimeOfDay): void {
-      const dark = time === 'night';
-      night.value = Number(dark);
-      sun.value.copy(dark ? nighttime : daytime);
-      solarColor.value.copy(dark ? moonlight : direct);
-      if (dark) surfaceLight.value.copy(moonlitWater);
-      else surfaceLight.value.setRGB(1, 1, 1);
-    },
-  };
+  return drainBuild(createCoastAtmosphereSteps(daySunDirection, options));
 }
 
-export type CoastAtmosphere = ReturnType<typeof createCoastAtmosphere>;
+/** The returned sky texture is owned by the completed atmosphere; the input vectors are borrowed. */
+export function* createCoastAtmosphereSteps(daySunDirection: THREE.Vector3,
+  options: CoastAtmosphereOptions = {}): BuildSteps<CoastAtmosphere> {
+  let sky: THREE.DataTexture | undefined;
+  let completed = false;
+  try {
+    const daytime = daySunDirection.clone().normalize();
+    const nighttime = (options.moonDirection ?? coastMoonDirection).clone().normalize();
+    const [rayleigh, aerosol] = opticalDepth(planetRadius + observerHeight, daytime.y);
+    const direct = new THREE.Color(extinction(0, rayleigh, aerosol), extinction(1, rayleigh, aerosol),
+      extinction(2, rayleigh, aerosol));
+    const sun = { value: daytime.clone() };
+    const solarColor = { value: direct.clone() };
+    const night = { value: 0 };
+    const surfaceLight = { value: new THREE.Color(1, 1, 1) };
+    sky = yield* createSkyTextureSteps(daytime);
+    yield;
+    const atmosphere: CoastAtmosphere = {
+      sun,
+      sky: { value: sky },
+      skyBakedSunY: { value: daytime.y },
+      solarColor,
+      night,
+      moonVisible: { value: 1 },
+      surfaceLight,
+      nightHorizon: { value: new THREE.Color(options.nightHorizon ?? 0x293a55) },
+      nightZenith: { value: new THREE.Color(options.nightZenith ?? new THREE.Color(0.006, 0.011, 0.026)) },
+      nightGlow: { value: new THREE.Color(options.nightGlow?.color ?? 0x000000) },
+      nightGlowDirection: { value: (options.nightGlow?.direction ?? new THREE.Vector3(0, 0, -1)).clone().normalize() },
+      starVisibility: { value: options.starVisibility ?? 1 },
+      aerialDistanceScale: { value: options.aerialDistanceScale ?? 1 },
+      submersion: { value: 0 },
+      setTimeOfDay(time: CoastTimeOfDay): void {
+        const dark = time === 'night';
+        night.value = Number(dark);
+        sun.value.copy(dark ? nighttime : daytime);
+        solarColor.value.copy(dark ? moonlight : direct);
+        if (dark) surfaceLight.value.copy(moonlitWater);
+        else surfaceLight.value.setRGB(1, 1, 1);
+      },
+    };
+    completed = true;
+    return atmosphere;
+  } finally {
+    if (!completed) sky?.dispose();
+  }
+}
+
+export interface CoastAtmosphere {
+  sun: THREE.IUniform<THREE.Vector3>;
+  sky: THREE.IUniform<THREE.DataTexture>;
+  skyBakedSunY: THREE.IUniform<number>;
+  solarColor: THREE.IUniform<THREE.Color>;
+  night: THREE.IUniform<number>;
+  moonVisible: THREE.IUniform<number>;
+  surfaceLight: THREE.IUniform<THREE.Color>;
+  nightHorizon: THREE.IUniform<THREE.Color>;
+  nightZenith: THREE.IUniform<THREE.Color>;
+  nightGlow: THREE.IUniform<THREE.Color>;
+  nightGlowDirection: THREE.IUniform<THREE.Vector3>;
+  starVisibility: THREE.IUniform<number>;
+  aerialDistanceScale: THREE.IUniform<number>;
+  submersion: THREE.IUniform<number>;
+  setTimeOfDay(time: CoastTimeOfDay): void;
+}
 
 export const coastSkyGlsl = /* glsl */`
   uniform sampler2D uCoastSky;

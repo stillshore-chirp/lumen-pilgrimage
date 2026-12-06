@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "80052f949d5890b2a391f9eced0f8407f4df9f995bfe3eacde9ec8f610b83f19"
+      "sha256": "7202da58f9189c572b1e2d7ffdcc9bdd41d88020340229de8e06577eb9159d80"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -160,11 +160,11 @@
     },
     {
       "path": "src/coast/world/coastAtmosphere.ts",
-      "sha256": "843e59371c19062f6e6333b1550a31ab379d2fa78f669d37bf12003bb65ee19a"
+      "sha256": "03653d62a3df774e632f4e34ee5466063663dbaa31c339e1c16688436531b19f"
     },
     {
       "path": "src/coast/world/coastMilkyWay.ts",
-      "sha256": "9f9e0874902005b20f4b3c292bc2f0e5aa1cc26e79467a080cec2f7a72095910"
+      "sha256": "5c6d93865c7ed617eb8282691dd4abd0d92cdfbcb94c0d7999106b2d1e9ec3ed"
     },
     {
       "path": "src/coast/world/coastNoise.ts",
@@ -172,7 +172,7 @@
     },
     {
       "path": "src/coast/world/coastSky.ts",
-      "sha256": "03cae4ee606c872090f4787860314503e9b44ccc57c3a63a8828888c71eeb1a2"
+      "sha256": "b1b25c9073423aaebbf530f4e19ea4aa30d2066606c85f9967c9724141d07d6e"
     },
     {
       "path": "src/coast/world/coastSurface.ts",
