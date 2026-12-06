@@ -133,14 +133,34 @@ const atlas = /* glsl */ `
   uniform float cinemaLive;
   uniform vec3 cinemaLamps;
 
+  vec3 cinemaAtlasLinearBlend(vec3 a, vec3 b, vec3 c, vec3 d, vec2 fraction) {
+    // RGBA8 stores sqrt(light), so decode each texel before spatial interpolation.
+    return mix(mix(a * a, b * b, fraction.x), mix(c * c, d * d, fraction.x), fraction.y);
+  }
+
+  vec3 cinemaAtlasSpatial(sampler2D image, ivec2 first, ivec2 last, vec2 fraction) {
+    // Also retain the shared 1x1 black fallback's clamp-to-edge behavior.
+    ivec2 edge = textureSize(image, 0) - ivec2(1);
+    first = min(first, edge);
+    last = min(last, edge);
+    vec3 a = texelFetch(image, first, 0).rgb;
+    vec3 b = texelFetch(image, ivec2(last.x, first.y), 0).rgb;
+    vec3 c = texelFetch(image, ivec2(first.x, last.y), 0).rgb;
+    vec3 d = texelFetch(image, last, 0).rgb;
+    return cinemaAtlasLinearBlend(a, b, c, d, fraction);
+  }
+
   vec3 cinemaAtlas(float page, vec2 coord) {
-    // Probes are baked at cell centers. Clamp at a page's end texels to keep pages isolated.
-    vec2 probe = clamp(coord * cinemaProbes, vec2(0.5), cinemaProbes - 0.5);
-    vec2 center = vec2(page * cinemaProbes.x, 0.0) + probe;
-    vec2 uv = center / (cinemaProbes * vec2(${CINEMA_LIGHT_PAGES}.0, 1.0));
-    vec3 previous = texture2D(cinemaLightPrev, uv).rgb;
-    vec3 latest = texture2D(cinemaLightNext, uv).rgb;
-    return mix(previous * previous, latest * latest, cinemaLightBlend);
+    // Probe coordinates use texel centers. Clamp both taps to this page, including
+    // outer rows/columns; the atlas has no cross-page interpolation gutters.
+    vec2 local = clamp(coord * cinemaProbes - 0.5, vec2(0.0), cinemaProbes - 1.0);
+    ivec2 first = ivec2(floor(local));
+    ivec2 last = min(first + ivec2(1), ivec2(cinemaProbes) - ivec2(1));
+    ivec2 origin = ivec2(int(page * cinemaProbes.x), 0);
+    vec2 fraction = fract(local);
+    vec3 previous = cinemaAtlasSpatial(cinemaLightPrev, first + origin, last + origin, fraction);
+    vec3 latest = cinemaAtlasSpatial(cinemaLightNext, first + origin, last + origin, fraction);
+    return mix(previous, latest, cinemaLightBlend);
   }
 `;
 

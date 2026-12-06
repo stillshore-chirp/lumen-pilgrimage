@@ -41,6 +41,71 @@ function probe(transport, quality, page, column, row) {
   return transport.weights.subarray(index, index + transport.count);
 }
 
+test('actual atlas shader decodes each spatial tap before bilinear and temporal interpolation', () => {
+  const blend = cinemaRoomPars.match(/vec3 cinemaAtlasLinearBlend\(vec3 a, vec3 b, vec3 c, vec3 d, vec2 fraction\) \{([\s\S]*?)\n  \}/);
+  assert.ok(blend);
+  // vec3 multiplication/mix acts independently on each RGB component. Execute
+  // that actual trusted GLSL expression for one channel, not a parallel model.
+  const evaluate = new Function('a', 'b', 'c', 'd', 'fraction', 'mix', blend[1]);
+  const actual = (values, x, y) => evaluate(...values, { x, y }, (a, b, t) => a + (b - a) * t);
+  const expected = (values, x, y) => {
+    const weights = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y];
+    return values.reduce((sum, value, i) => sum + weights[i] * value ** 2, 0);
+  };
+  const fixtures = [
+    [0, 1, .5, .25],
+    [50, 43, 21, 20].map(value => value / 255), // saved center-floor neighbors
+    [21, 20, 21, 20].map(value => value / 255), // saved clamped rear-floor row
+    [.012, .012, .012, .012],
+  ];
+  for (const values of fixtures) for (const x of [0, .1777, .5, 1]) for (const y of [0, .507, .75, 1]) {
+    const value = actual(values, x, y), linear = expected(values, x, y);
+    assert.ok(Math.abs(value - linear) < 1e-15);
+    const weights = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y];
+    const encodedMean = values.reduce((sum, value, i) => sum + weights[i] * value, 0);
+    const variance = values.reduce((sum, item, i) => sum + weights[i] * (item - encodedMean) ** 2, 0);
+    assert.ok(value >= encodedMean ** 2 - 1e-15, 'decoding first removes the weighted-variance loss');
+    assert.ok(Math.abs(value - encodedMean ** 2 - variance) < 1e-15);
+    assert.ok(value >= Math.min(...values) ** 2 - 1e-15 && value <= Math.max(...values) ** 2 + 1e-15);
+  }
+  const center = fixtures[1], x = .1777, y = .507;
+  const encodedMean = center[0] * (1 - x) * (1 - y) + center[1] * x * (1 - y)
+    + center[2] * (1 - x) * y + center[3] * x * y;
+  assert.ok(actual(center, x, y) > encodedMean ** 2 * 1.15, 'known center fixture retains a material lost-energy signal');
+  const spatial = cinemaRoomPars.match(/vec3 cinemaAtlasSpatial\([\s\S]*?\n  \}/)?.[0];
+  assert.ok(spatial);
+  assert.equal((spatial.match(/texelFetch\(/g) ?? []).length, 4);
+  for (const tap of ['texelFetch(image, first, 0)', 'texelFetch(image, ivec2(last.x, first.y), 0)',
+    'texelFetch(image, ivec2(first.x, last.y), 0)', 'texelFetch(image, last, 0)']) assert.ok(spatial.includes(tap));
+  assert.ok(spatial.includes('first = min(first, edge)') && spatial.includes('last = min(last, edge)'));
+  assert.ok(spatial.includes('textureSize(image, 0) - ivec2(1)'), '1x1 black fallback clamps all four taps');
+  assert.ok(spatial.includes('return cinemaAtlasLinearBlend(a, b, c, d, fraction)'));
+  assert.ok(cinemaRoomPars.includes('clamp(coord * cinemaProbes - 0.5, vec2(0.0), cinemaProbes - 1.0)'));
+  assert.ok(cinemaRoomPars.includes('min(first + ivec2(1), ivec2(cinemaProbes) - ivec2(1))'));
+  assert.ok(cinemaRoomPars.includes('ivec2 origin = ivec2(int(page * cinemaProbes.x), 0)'));
+  assert.ok(cinemaRoomPars.includes('cinemaAtlasSpatial(cinemaLightPrev, first + origin, last + origin, fraction)'));
+  assert.ok(cinemaRoomPars.includes('cinemaAtlasSpatial(cinemaLightNext, first + origin, last + origin, fraction)'));
+  assert.ok(cinemaRoomPars.includes('return mix(previous, latest, cinemaLightBlend)'), 'temporal blend remains in decoded light');
+  const positionExpression = cinemaRoomPars.match(/vec2 local = ([^;]+);/);
+  assert.ok(positionExpression);
+  // The actual vec2 expression is componentwise; evaluate one axis with scalar
+  // clamp/constructor equivalents and independently require exact texel centers.
+  const position = new Function('coord', 'cinemaProbes', 'vec2', 'clamp', `return ${positionExpression[1]};`);
+  const axis = (coord, count) => position(coord, count, value => value, (value, low, high) => Math.max(low, Math.min(high, value)));
+  for (const quality of Object.values(cinemaLightQuality)) {
+    for (const count of [quality.probeColumns, quality.probeRows]) {
+      assert.equal(axis(-1, count), 0); assert.equal(axis(2, count), count - 1);
+      for (let index = 0; index < count; index++) assert.ok(Math.abs(axis((index + .5) / count, count) - index) < 1e-14);
+    }
+    for (const page of [0, 1, 7, 8]) for (const coord of [-1, 0, .5, 1, 2]) {
+      const local = axis(coord, quality.probeColumns), first = Math.floor(local);
+      const last = Math.min(first + 1, quality.probeColumns - 1), origin = page * quality.probeColumns;
+      assert.ok(first + origin >= origin && last + origin < origin + quality.probeColumns, 'outer taps never cross atlas pages');
+      assert.equal(Math.min(first + origin, 0), 0); assert.equal(Math.min(last + origin, 0), 0, 'black 1x1 fallback maps every tap to its only texel');
+    }
+  }
+});
+
 test('actual incidence shader preserves baked reference-plane energy at grazing rear floors', () => {
   // Evaluate the scalar GLSL body itself, rather than a duplicate CPU model.
   // Only trusted repository shader algebra is translated; expected values below
