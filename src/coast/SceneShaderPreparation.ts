@@ -4,7 +4,7 @@ import { restoreRendererCaptureState, saveRendererCaptureState } from './world/P
 
 type Program = NonNullable<WebGLRenderer['info']['programs']>[number];
 type State = 'pending' | 'ready' | 'failed' | 'cancelled' | 'disposed';
-type Failure = 'context-lost' | 'parallel-unavailable-in-xr' | 'environment-conversion' | 'timeout'
+type Failure = 'context-lost' | 'parallel-unavailable-in-xr' | 'environment-conversion' | 'foreign-root-lights' | 'timeout'
   | 'compile-or-reflection' | 'shader-diagnostic' | undefined;
 export interface SceneShaderPreparationOptions {
   readonly signal?: AbortSignal;
@@ -13,6 +13,9 @@ export interface SceneShaderPreparationOptions {
   readonly includeOrdinaryReflection?: boolean;
   /** Default 64; finite inputs are floored and clamped to 1..1024. */
   readonly maxBatchObjects?: number;
+  /** Borrowed light-free roots that normal handoff attaches later. No ownership transfer.
+   * Reset after late children/material changes; the supplied root list itself is snapshotted. */
+  readonly extraRoots?: readonly Object3D[];
 }
 
 /** r184 compile only needs traversal of its input. Replay real drawables without
@@ -50,6 +53,7 @@ export class SceneShaderPreparation {
   private readonly budget: number;
   private readonly timeout: number;
   private readonly batchSize: number;
+  private readonly extraRoots: readonly Object3D[];
   private cursor = 0;
   private submissionCount = 0;
   private maxBatchObjectCount = 0;
@@ -67,6 +71,7 @@ export class SceneShaderPreparation {
     this.timeout = Math.max(1, options.idleTimeoutMs ?? 5_000);
     this.batchSize = Number.isFinite(options.maxBatchObjects)
       ? Math.max(1, Math.min(1024, Math.floor(options.maxBatchObjects!))) : 64;
+    this.extraRoots = [...new Set(options.extraRoots ?? [])];
     options.signal?.addEventListener('abort', this.abort, { once: true });
     renderer.xr.addEventListener('sessionend', this.abort);
     renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
@@ -89,7 +94,7 @@ export class SceneShaderPreparation {
   }
   get coverage() {
     return { main: this.mainSubmitted, ordinaryReflection: this.ordinarySubmitted,
-      parallel: this.parallel !== null, programCount: this.reflected.size,
+      parallel: this.parallel !== null, programCount: this.reflected.size, extraRootCount: this.extraRoots.length,
       // These paths require their real owners/cameras/materials; compile(scene) does not visit them.
       shadowDepth: false, privatePasses: false, renderCallbacks: false, background: false, textureUpload: false } as const;
   }
@@ -106,7 +111,7 @@ export class SceneShaderPreparation {
     this.submissionCount = 0; this.maxBatchObjectCount = 0;
     this.phase = 'main'; this.cursor = 0;
     if (this.state === 'cancelled') return;
-    this.inventory();
+    if (!this.inventory()) { this.fail('foreign-root-lights'); return; }
     try {
       if (this.gl.isContextLost()) { this.fail('context-lost'); return; }
       this.parallel = this.gl.getExtension('KHR_parallel_shader_compile');
@@ -182,9 +187,12 @@ export class SceneShaderPreparation {
     this.retire('disposed');
   }
 
-  private inventory(): void {
+  private inventory(): boolean {
     this.lights.length = 0; this.materials.clear(); this.drawables.length = 0;
-    this.scene.traverse(object => {
+    const visited = new Set<Object3D>();
+    const visit = (object: Object3D): void => {
+      if (visited.has(object)) return;
+      visited.add(object);
       if (object instanceof Light) this.lights.push(object);
       const drawable = object as Object3D & { material?: Material | Material[]; isMesh?: boolean;
         isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
@@ -193,7 +201,15 @@ export class SceneShaderPreparation {
       if (material) this.drawables.push(object);
       if (Array.isArray(material)) material.forEach(value => this.materials.add(value));
       else if (material) this.materials.add(material);
+    };
+    this.scene.traverse(visit);
+    let lightFree = true;
+    for (const root of this.extraRoots) root.traverse(object => {
+      if (visited.has(object)) return;
+      if (object instanceof Light) { lightFree = false; return; }
+      visit(object);
     });
+    return lightFree;
   }
 
   private environmentsSupported(): boolean {
@@ -221,7 +237,8 @@ export class SceneShaderPreparation {
   private submit(camera: Camera, ordinary: boolean): void {
     const next = Math.min(this.drawables.length, this.cursor + this.batchSize);
     this.batch.objects = this.drawables.slice(this.cursor, next).filter(object => {
-      for (let ancestor: Object3D | null = object; ancestor; ancestor = ancestor.parent) if (ancestor === this.scene) return true;
+      for (let ancestor: Object3D | null = object; ancestor; ancestor = ancestor.parent)
+        if (ancestor === this.scene || this.extraRoots.includes(ancestor)) return true;
       return false;
     });
     const renderer = this.renderer, state = saveRendererCaptureState(renderer);

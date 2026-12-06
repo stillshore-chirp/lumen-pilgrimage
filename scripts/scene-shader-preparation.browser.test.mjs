@@ -78,6 +78,16 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
         renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
         document.body.append(renderer.domElement);
         const gl = renderer.getContext(), scene = makeScene();
+        const previousScene = new T.Scene(), foreignRoot = new T.Group();
+        previousScene.fog = new T.Fog(0xff0000, .1, 1);
+        previousScene.add(new T.PointLight(0xff0000, 30), foreignRoot);
+        const foreignGeometry = new T.BoxGeometry(.43, .43, .43);
+        foreignGeometry.setAttribute('color', new T.Float32BufferAttribute(
+          Array.from({ length: foreignGeometry.attributes.position.count }, () => [.9, .6, .8]).flat(), 3));
+        const foreignMaterial = new T.MeshStandardMaterial({ color: 0xcccccc, vertexColors: true, side: T.DoubleSide });
+        const foreignMesh = new T.Mesh(foreignGeometry, foreignMaterial);
+        foreignMesh.position.set(-2.5, 2.1, .3); foreignRoot.add(foreignMesh);
+        if (!batched) scene.add(foreignRoot); // Reference uses the normal handoff before whole-scene compile.
         const camera = new T.PerspectiveCamera(47, 128 / 96, .1, 60); camera.position.set(.1, 1.2, 8); camera.lookAt(0, .3, 0); camera.updateMatrixWorld(true);
         const main = targetKind === 'xr-like' ? new T.WebGLRenderTarget(128, 96) : null;
         if (main) { main.isXRRenderTarget = true; main.texture.colorSpace = T.SRGBColorSpace; }
@@ -93,12 +103,15 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
             tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, output: renderer.outputColorSpace });
         };
         const extension = gl.getExtension('KHR_parallel_shader_compile');
-        let preparation, restored = true, callbacks = 0, timings;
+        let preparation, restored = true, callbacks = 0, timings, borrowedParentsPreserved = true;
         try {
           if (batched) {
-            preparation = new T.SceneShaderPreparation(renderer, scene, targetKind === 'xr-like' ? { maxBatchObjects: 512 } : {});
+            preparation = new T.SceneShaderPreparation(renderer, scene, {
+              ...(targetKind === 'xr-like' ? { maxBatchObjects: 512 } : {}), extraRoots: [foreignRoot, foreignMesh] });
             for (; callbacks < 180 && preparation.pending; callbacks++) {
-              const before = state(); preparation.advance(camera); restored &&= before === state(); await tick();
+              const before = state(); preparation.advance(camera); restored &&= before === state();
+              borrowedParentsPreserved &&= foreignRoot.parent === previousScene && foreignMesh.parent === foreignRoot;
+              await tick();
             }
             if (preparation.state !== 'ready') return { ready: false, state: preparation.state, failure: preparation.failure };
             timings = preparation.timings;
@@ -119,6 +132,7 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
             if (pending.length) return { ready: false, state: 'reference-timeout' };
           }
           const preparedKeys = renderer.info.programs.map(program => program.cacheKey).sort();
+          if (batched) scene.add(foreignRoot); // Preparation must not have done this itself.
           const diagnosticsRunnable = renderer.info.programs.every(program => program.diagnostics?.runnable !== false);
           const images = [];
           for (const eye of [-1, 1]) {
@@ -133,6 +147,7 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
             images.push({ label: 'ordinary-reflection-key', data: encode(pixels), alpha255: pixels.every((value, i) => i % 4 !== 3 || value === 255) });
           } finally { T.restoreRendererCaptureState(renderer, saved); ordinary.dispose(); }
           return { ready: true, restored, parallel: extension !== null, callbacks, timings, diagnosticsRunnable,
+            borrowedParentsPreserved, foreignRootAttached: foreignRoot.parent === scene,
             keys: preparedKeys, keyDigest: await hash(JSON.stringify(preparedKeys)), images,
             glError: gl.getError(), contextLost: gl.isContextLost(), afterDrawKeys: renderer.info.programs.map(program => program.cacheKey).sort() };
         } finally { preparation?.dispose(); main?.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
@@ -163,6 +178,7 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
     assert.equal(result.batched.timings.batchObjectLimit, targetKind === 'xr-like' ? 512 : 64);
     assert.equal(result.batched.timings.maxBatchObjectCount, targetKind === 'xr-like' ? 512 : 64);
     assert.ok(result.batched.timings.drawableCount > result.batched.timings.batchObjectLimit, 'Each configuration crosses a real batch boundary');
+    assert.equal(result.batched.borrowedParentsPreserved, true); assert.equal(result.batched.foreignRootAttached, true);
     for (const row of [result.reference, result.batched]) { assert.equal(row.restored, true); assert.equal(row.diagnosticsRunnable, true); assert.equal(row.glError, 0); assert.equal(row.contextLost, false); }
     assert.equal(comparisons.length, 3);
     for (const row of comparisons) { assert.equal(row.different, 0); assert.equal(row.alpha255, true); }

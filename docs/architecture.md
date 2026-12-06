@@ -57,6 +57,8 @@ flowchart LR
 
 静的textureの転送は [SceneTexturePreparation](../src/coast/SceneTexturePreparation.ts) が別段階で進めます。Worldは到着地点・品質に対応する既存LODの候補だけを読取り、地形・樹皮のshader閉包にある参照も明示します。可視性・LOD履歴は変更しません。旧main/mirror後に実textureを最大1件ずつ `initTexture()` へ渡し、共有sampler/sourceとThreeのstate cacheを保持してactive unit/binding/UNPACKを復元します。動画・RT・Canvas等の非対象、未ロード、世代変更、上限超過はpartialとして通常描画へ残します。256MiBは型・mipmap込みの推定上限で、実VRAMの計測値ではありません。queueは参照を借用し、textureの解放は元Worldが所有します。準備のready/partial後にprogram段階へ移り、取消・終了・loss・品質変更は両方を退役します。
 
+VR rigと保持中の浮遊モニターはhandoffで新Sceneへ移るため、Worldだけのinventoryでは初回programを取り逃します。これらの既存rootを `extraRoots` で借用し、元の親を保ったまま移動先Sceneのlight/fog条件で準備します。重複objectを一度だけ扱い、借用材・programを解放しません。foreign rootのLightは対象外として明示的に拒否し、遅延child/material変更時はresetが必要です。到着時の実移設は従来のbind/rebindが所有します。
+
 この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。
 
 生成順序と出力の一致、取消、実XR callback・頭部姿勢・共有PCMの継続を別々に確認します。配列確保、分割外の部品生成、初回shader/driver/uploadは残り得るため、実際の最大停止と初回描画を測り、構築のsoft予算だけで快適性を保証しません。[検証](verification.md#ブラウザでの回帰テスト)

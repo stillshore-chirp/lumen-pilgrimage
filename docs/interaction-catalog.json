@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "237d69011329de37f863053486a30558b42b60fa385f07247eef5841156c7334"
+      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -474,7 +474,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "237d69011329de37f863053486a30558b42b60fa385f07247eef5841156c7334"
+      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
     },
     {
       "path": "src/coast/CoastControls.ts",

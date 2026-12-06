@@ -275,6 +275,8 @@ WebGLの検証エラーはJavaScript例外になるとは限らない。読取�
 
 shaderの並列compile拡張があっても、初回準備の全費用が非同期になるわけではない。Three r184の [`compile`](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) はdrawableごとのparameterとcache keyも処理する。既存programを共有する大量の非表示objectでも、この走査費用は残る。実drawableを小batchへ分け、元Sceneをtargetに渡す方式では、light・fog・environmentを保ち、reparentや独自keyによるvariantの省略を避ける。program集合と実画素の比較を別の新rendererで確認する。
 
+新Sceneだけの先行準備では、その後に移設するVR入力モデルや共有画面が抜ける。元の親を保つ実root参照を借用し、将来のtarget Sceneでcompileした結果を通常handoff後のprogram集合・画素と照合する。借用rootのLightや環境変換を無条件に受け入れず、許可する入力契約と遅延変更時のresetを定める。
+
 並列compileの完了確認と、診断・uniform取得の初回費用も分ける。旧画面の既存callback内で一件ずつ進め、診断を無効化しない。単位を細かくしすぎると、frameは継続していても準備完了が遅れる。最大描画間隔と操作から完了までの時間を両方測り、前準備の待ち時間を一つの描画停止と呼ばない。
 
 静的textureの [`initTexture`](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) はtexture unitとUNPACK状態を変更する。使用版の [WebGLTextures](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLTextures.js) と [WebGLState](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLState.js) を照合し、継承したrow/image/skipを転送中だけ正規化し、state cacheを通して復元する。texture設定やversion、所有権を変えず、shader閉包のmapと実際のLOD候補をWorldから明示する。未ロードや非対象をpartialに残し、推定byte上限を実VRAM測定と扱わない。

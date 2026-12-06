@@ -214,3 +214,65 @@ test('Coast 512 cancellation between ordinary batches releases its owned target 
   assert.equal(targetDisposals, 1); assert.equal(materialDisposals, 0); assert.equal(geometryDisposals, 0);
   assert.equal(f.probe.compiles, 3); assert.equal(f.renderer.info.programs.length, 2);
 });
+
+test('borrowed foreign roots retain parents and destination lighting while inventory deduplicates overlapping objects in order', t => {
+  const f = shaderPreparationFixture(t), old = new Group(), root = new Group();
+  const first = new Mesh(f.mesh.geometry, f.mesh.material), nested = new Mesh(f.mesh.geometry, f.mesh.material);
+  first.add(nested); root.add(first); old.add(root, new DirectionalLight());
+  const light = new DirectionalLight(); f.scene.add(light);
+  const roots = [root, first, root, f.scene];
+  f.preparation = new SceneShaderPreparation(f.renderer, f.scene, { extraRoots: roots, maxBatchObjects: 1 });
+  t.after(() => f.preparation.dispose()); roots.push(new Mesh(f.mesh.geometry, f.mesh.material));
+  for (let i = 0; i < 6; i++) f.preparation.advance(f.camera);
+  assert.deepEqual(f.probe.submissions.flatMap(row => row.objects), [f.mesh, first, nested, f.mesh, first, nested]);
+  assert.ok(f.probe.submissions.every(row => row.targetScene === f.scene));
+  assert.ok(f.probe.submissions.every(row => row.lights.length === 1 && row.lights[0] === light));
+  assert.equal(root.parent, old); assert.equal(first.parent, root); assert.equal(nested.parent, first);
+  assert.equal(f.preparation.coverage.extraRootCount, 3); assert.equal(f.preparation.timings.drawableCount, 3);
+});
+
+test('a requested borrowed root can stay detached, but children removed from all requested roots are not submitted', t => {
+  const f = shaderPreparationFixture(t), old = new Group(), root = new Group();
+  const retained = new Mesh(f.mesh.geometry, f.mesh.material), removed = new Mesh(f.mesh.geometry, f.mesh.material);
+  root.add(retained, removed); old.add(root);
+  f.preparation = new SceneShaderPreparation(f.renderer, f.scene, { extraRoots: [root], maxBatchObjects: 1 });
+  t.after(() => f.preparation.dispose()); root.removeFromParent(); removed.removeFromParent();
+  for (let i = 0; i < 6; i++) f.preparation.advance(f.camera);
+  assert.deepEqual(f.probe.submissions.flatMap(row => row.objects), [f.mesh, retained, f.mesh, retained]);
+  assert.equal(root.parent, null); assert.equal(retained.parent, root); assert.equal(removed.parent, null);
+});
+
+for (const boundary of ['exception', 'abort']) test(`borrowed foreign material sides and ownership survive ordinary ${boundary}`, t => {
+  const f = shaderPreparationFixture(t), controller = new AbortController(), old = new Group(), root = new Group();
+  const material = f.mesh.material.clone(), environment = new Texture(); environment.mapping = CubeUVReflectionMapping;
+  material.side = 2; material.envMap = environment;
+  const foreign = new Mesh(f.mesh.geometry, material); root.add(foreign); old.add(root);
+  let materialDisposals = 0, geometryDisposals = 0, textureDisposals = 0;
+  material.addEventListener('dispose', () => materialDisposals++);
+  f.mesh.geometry.addEventListener('dispose', () => geometryDisposals++);
+  environment.addEventListener('dispose', () => textureDisposals++);
+  f.preparation = new SceneShaderPreparation(f.renderer, f.scene, { extraRoots: [root], signal: controller.signal });
+  t.after(() => f.preparation.dispose()); f.preparation.advance(f.camera);
+  if (boundary === 'exception') {
+    f.probe.compileHook = () => { material.side = 1; }; f.probe.compileThrows = true;
+    f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'failed'); assert.equal(material.side, 2);
+  } else {
+    f.preparation.advance(f.camera); controller.abort(); assert.equal(f.preparation.state, 'cancelled');
+  }
+  f.preparation.dispose();
+  assert.equal(root.parent, old); assert.equal(foreign.parent, root); assert.equal(material.envMap, environment);
+  assert.equal(materialDisposals, 0); assert.equal(geometryDisposals, 0); assert.equal(textureDisposals, 0);
+  assert.equal(f.renderer.info.programs.length, 2);
+});
+
+test('foreign lights fail explicitly and foreign material environment conversion keeps the existing guard', t => {
+  const f = shaderPreparationFixture(t), root = new Group(), light = new DirectionalLight(); root.add(light);
+  f.preparation = new SceneShaderPreparation(f.renderer, f.scene, { extraRoots: [root] });
+  t.after(() => f.preparation.dispose());
+  assert.equal(f.preparation.failure, 'foreign-root-lights'); assert.equal(f.probe.compiles, 0); assert.equal(light.parent, root);
+  root.remove(light); const material = f.mesh.material.clone(), environment = new Texture(); material.envMap = environment;
+  root.add(new Mesh(f.mesh.geometry, material)); f.preparation.reset(); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.failure, 'environment-conversion'); assert.equal(f.probe.compiles, 0);
+  environment.mapping = CubeUVReflectionMapping; f.preparation.reset(); finish(f);
+  assert.equal(f.preparation.state, 'ready');
+});

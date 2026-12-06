@@ -629,9 +629,11 @@ function travelShaderFixture(t, options = {}) {
   const scene = { id: 'coast', world: destination }, controller = new AbortController();
   const url = new URL('https://fixture.invalid/?world=coast&place=inlet&time=night');
   f.app.travelBuildAbort = controller;
+  const borrowedScene = new Scene(), rig = new Group(), monitorRoot = new Group(); borrowedScene.add(rig, monitorRoot);
+  f.app.xr = { rig };
   let handoffs = 0;
-  f.app.monitor = { prepareWorldChange() { handoffs++; return Promise.resolve(() => {}); } };
-  return { ...f, ...shader, settings, uploads, destination, controller, scene, url, get handoffs() { return handoffs; } };
+  f.app.monitor = { grabTarget: { object: monitorRoot }, prepareWorldChange() { handoffs++; return Promise.resolve(() => {}); } };
+  return { ...f, ...shader, settings, uploads, destination, controller, scene, url, borrowedScene, rig, monitorRoot, get handoffs() { return handoffs; } };
 }
 const settleTravel = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
 
@@ -670,6 +672,29 @@ test('all authored Coast preparation poses match actual controls support and eye
     assert.deepEqual(record.camera.quaternion.toArray(), camera.quaternion.toArray(), pose.id);
     record.textures.dispose();
   }
+});
+
+for (const relation of ['nested', 'same-root']) test(`Coast preflight borrows ${relation} rig/monitor roots without duplicate objects or parent changes`, async t => {
+  const f = travelShaderFixture(t), material = new MeshStandardMaterial(), controllerMesh = new Mesh(undefined, material);
+  f.rig.add(controllerMesh);
+  if (relation === 'nested') { f.rig.add(f.monitorRoot); f.monitorRoot.add(new Mesh(controllerMesh.geometry, material)); }
+  else f.app.monitor.grabTarget.object = f.rig;
+  const rigParent = f.rig.parent, monitorParent = f.monitorRoot.parent;
+  let disposals = 0; material.addEventListener('dispose', () => { disposals++; });
+  const record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); controllerMesh.geometry.dispose(); material.dispose(); });
+  const rejected = assert.rejects(f.app.settleCoastTravelPreparation(record)); await settleTravel();
+  const expected = relation === 'nested' ? 3 : 2;
+  assert.equal(record.preparation.coverage.extraRootCount, relation === 'nested' ? 2 : 1);
+  assert.equal(record.preparation.timings.drawableCount, expected);
+  f.app.advanceShaderPreparation(f.camera, true);
+  // r184 compiles drawables via traverse; traverseVisible is reserved for light
+  // collection and deliberately empty on CompileBatch to avoid duplicate lights.
+  const seen = f.probe.submissions.at(-1).objects;
+  assert.equal(seen.length, expected); assert.equal(new Set(seen).size, expected);
+  assert.equal(f.rig.parent, rigParent); assert.equal(f.monitorRoot.parent, monitorParent);
+  f.controller.abort(); await rejected;
+  assert.equal(f.rig.parent, rigParent); assert.equal(f.monitorRoot.parent, monitorParent); assert.equal(disposals, 0);
 });
 
 test('actual travel uploads at most one selected texture per callback before shader submission, retaining partial coverage', async t => {
