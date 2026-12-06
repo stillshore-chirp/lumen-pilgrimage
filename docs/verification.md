@@ -382,6 +382,8 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 `monitor-browser.test.mjs` の `cooperative Coast construction` 条件は、住戸の実描画と合成WebRTCの再生から、実XRメニューで海岸へ移ります。Window RAFを保留した間も既存XR callbackで頭部姿勢と左右眼を更新し、同じsession・peer・stream・track・AudioContext/source、最終PCMと映像の進行を照合します。読取専用observerを入れた元/変更後bundleのhashを分け、factory内とfactory後の初回描画を別に測ります。250msは長い停止の回帰を検出する工学条件であり、XRの目標fpsや快適性の合格値ではありません。
 
+到着準備の所要時間と描画間隔は別に扱います。共通browser helperでは、別worldから海岸へ移る到着待ちだけを軽量25秒・高品質35秒とし、入力前の可用性・押下・同一world内の操作の期限は維持します。高品質ではcallbackごとに進めるprogram準備の総時間も含め、実際の段階進行・完了と描画継続を照合します。軽量の上記通し試験は独自の25秒期限と250ms条件を維持し、通常画面のクリックでは自動navigation barrierを到着確認と重複させません。XR終了後の再入場は通常画面1回の描画だけで完了とせず、期待world・終了数、公開entryの可視/有効・aria-busy=false・開始labelを確認します。再試行labelを準備成功とは扱いません。
+
 生成の一致は、同じgeneratorの同期/協調実行だけで判定しません。変更前sourceの独立閉包と、全attribute/index/instance・材/GLSL・texture byte・要求/child/乱数順を比較します。部分取消では借用textureを保ち、未接続root、専用map、GLTF decodeのImageBitmapも所有者の退役時に回収することを近傍CPU試験で確認します。program準備は現在target・通常RT・全program union、KHR完了後の診断、取消/終了/lossと旧world保持を個別に検査します。 [`scene-shader-preparation.browser.test.mjs`](../scripts/scene-shader-preparation.browser.test.mjs) は新しい実Three rendererをreference/batchごとに作り、defaultとXR相当の所有RTでprogram key集合と128×96の左右・通常RTのRGBAを厳密比較します。実drawableを再生する小batchと元Sceneを使い、reparent・独自のmaterial key省略は行いません。これはnative XRの試験ではありません。[`scene-texture-preparation.browser.test.mjs`](../scripts/scene-texture-preparation.browser.test.mjs) は48pxの制御した実Three出力で、事前転送の有無のRGBA、初回/再描画のupload回数、共有sourceのsampler差、非ゼロUNPACKを含むstate cache復元と旧sceneの再描画を比較します。Byte上限・deferred/partial・取消・LOD読取り・全5到着点と実Controlsの対応は近傍CPU試験へ分けます。VRAM実測や非対象textureの準備成功とは扱いません。`test:monitor:browser` は両fixture計4条件と本来の共有試験をファイル間でも直列に実行します。模擬XRからnative compositorの提示周期や実機の酔い改善を保証しません。
 
 ### XR出力境界の低輝度ステップ

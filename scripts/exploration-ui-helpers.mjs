@@ -176,7 +176,13 @@ export async function closeWorkspace(page) {
   // Focus restoration is an assertion at call sites, not something this helper repairs.
 }
 
-export async function diagnoseCoastArrivalFailure(page, t) {
+async function coastPreparationTimeout(page) {
+  // Measured High preparation commits after 26.1s while frames continue. These
+  // fixed arrival budgets do not change action or continuous-render deadlines.
+  return await page.evaluate(() => document.querySelector('.coast-ui')?.getAttribute('data-ui-applied-quality') === 'high') ? 35_000 : 25_000;
+}
+
+async function coastArrivalFailureStatus(page, arrivalBudgetMs = 25_000) {
   let timer;
   const unavailable = { currentWorld: 'unknown', travel: 'unavailable' };
   try {
@@ -188,12 +194,18 @@ export async function diagnoseCoastArrivalFailure(page, t) {
         travel: !status ? 'unavailable' : status.hidden ? 'hidden' : text.includes('\u8aad\u307f\u8fbc\u3081\u307e\u305b\u3093\u3067\u3057\u305f') ? 'failed'
           : text.includes('\u8aad\u307f\u8fbc\u3093\u3067\u3044\u307e\u3059') ? 'loading' : 'other' };
     }).catch(() => unavailable);
-    const status = await Promise.race([observation, new Promise(resolve => { timer = setTimeout(() => resolve(unavailable), 2000); })]);
-    t.diagnostic('COAST_RETURN_ARRIVAL_FAILURE=' + JSON.stringify(status));
+    return { ...await Promise.race([observation, new Promise(resolve => { timer = setTimeout(() => resolve(unavailable), 2000); })]), arrivalBudgetMs };
   } finally { clearTimeout(timer); }
 }
 
+export async function diagnoseCoastArrivalFailure(page, t) {
+  t.diagnostic('COAST_RETURN_ARRIVAL_FAILURE=' + JSON.stringify(await coastArrivalFailureStatus(page)));
+}
+
 export async function travelTo(page, { world, place, time, destinationLabel, arrivalTimeout }) {
+  const previousWorld = new URL(page.url()).searchParams.get('world') ?? 'coast';
+  const coastArrival = world === 'coast' && previousWorld !== 'coast';
+  const arrivalBudgetMs = arrivalTimeout ?? (coastArrival ? await coastPreparationTimeout(page) : undefined);
   let shell = await openPurpose(page, 'travel');
   await page.waitForFunction(() => document.querySelector('[data-ui-view="travel"]')?.dataset.uiTravelStage === 'worlds');
   await uiControl(shell, `nav.travel.world.${world}`).click();
@@ -204,10 +216,13 @@ export async function travelTo(page, { world, place, time, destinationLabel, arr
     const text = await destination.getAttribute('aria-label') ?? await destination.textContent();
     assert.ok(text?.includes(destinationLabel), 'The destination retains its visible place label');
   }
-  await destination.click();
+  // Coast preparation has its own arrival deadline; keep click actionability and
+  // dispatch on the default deadline without also waiting for navigation here.
+  await destination.click(coastArrival ? { noWaitAfter: true } : {});
   await page.waitForURL(address => address.searchParams.get('world') === world
     && address.searchParams.get('place') === place
-    && (time === undefined || address.searchParams.get('time') === time), { waitUntil: 'commit', timeout: arrivalTimeout });
+    && (time === undefined || address.searchParams.get('time') === time),
+  { waitUntil: 'commit', timeout: arrivalBudgetMs });
   await workspace(page).waitFor({ state: 'hidden' });
 }
 
@@ -304,6 +319,10 @@ export async function scrollXRTo(page, offset, { side = 'right' } = {}) {
 }
 
 export async function selectXRTarget(page, id, { side = 'right' } = {}) {
+  // Snapshot before admission/actuation: a successful commit changes this URL.
+  const previousWorld = new URL(page.url()).searchParams.get('world') ?? 'coast';
+  const coastPlace = previousWorld !== 'coast' && id.startsWith('travel.coast.') ? id.slice('travel.coast.'.length) : undefined;
+  const arrivalBudgetMs = coastPlace ? await coastPreparationTimeout(page) : undefined;
   const readTarget = id => {
     const target = window.xrFixture.ui.targets.find(target => target.id === id), rect = target?.rect;
     // Aim with at least one Canvas pixel of interior on either side. A floating
@@ -365,13 +384,24 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
         return before;
       }, { id, side });
       // Ending a session stops its XR frame clock; do not wait for another XR frame after exit.
-      if (id !== 'ui.exit') await page.waitForFunction(before => {
-        const fixture = window.xrFixture;
-        if (!fixture.ui.open) return true;
-        const draw = fixture.uiMainDraw;
-        return draw && draw.textureVersion >= fixture.ui.textureVersion
-          && [0, 1].every(eye => draw.mainEyeDraws?.[eye] > (before[eye] ?? 0));
-      }, beforeEyes);
+      if (id !== 'ui.exit') {
+        try {
+          await page.waitForFunction(({ before, coastPlace }) => {
+            if (coastPlace) {
+              const url = new URL(location.href);
+              if (url.searchParams.get('world') !== 'coast' || url.searchParams.get('place') !== coastPlace) return false;
+            }
+            const fixture = window.xrFixture;
+            if (!fixture.ui.open) return true;
+            const draw = fixture.uiMainDraw;
+            return draw && draw.textureVersion >= fixture.ui.textureVersion
+              && [0, 1].every(eye => draw.mainEyeDraws?.[eye] > (before[eye] ?? 0));
+          }, { before: beforeEyes, coastPlace }, coastPlace ? { timeout: arrivalBudgetMs } : {});
+        } catch (cause) {
+          if (!coastPlace) throw cause;
+          throw new Error('XR_COAST_ARRIVAL_FAILURE=' + JSON.stringify(await coastArrivalFailureStatus(page, arrivalBudgetMs)), { cause });
+        }
+      }
       return;
     }
     const ui = await page.evaluate(() => ({ offset: window.xrFixture.ui.scrollOffset, max: window.xrFixture.ui.maxScroll, height: window.xrFixture.ui.viewport.height }));
