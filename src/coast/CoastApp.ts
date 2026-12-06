@@ -596,6 +596,8 @@ export class CoastApp {
     let targetHistoryIndex: number;
     let finishAudioTransition: (() => void) | undefined;
     try {
+      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
+      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted) return;
       loaded = await loadExplorationScene(worldId);
       if (request !== this.travelRequest || this.disposed) {
         loaded.audio.dispose();

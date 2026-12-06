@@ -38,7 +38,7 @@ flowchart LR
 
 ## 起動と状態遷移
 
-画質変更と音響準備の前に行う2回のpresentation yieldは、[presentationYield](../src/xr/presentationYield.ts)で共通化します。提示中は現在の`XRSession.requestAnimationFrame()`を使い、通常画面ではWindow RAFを使います。セッション終了・登録時の0返却・登録失敗は通常画面へ切り替え、非表示の通常画面ではpaintを待ちません。非表示への遷移とAppのabortで保留handle・listenerを解放し、呼出側でも破棄状態と画質要求の世代を再確認します。独立した描画ループは追加しません。
+画質変更、移動先のワールド構築、音響準備の前に行う2回のpresentation yieldは、[presentationYield](../src/xr/presentationYield.ts)で共通化します。ワールド移動では先にloading状態を設定し、yield後に移動要求の世代・Appの破棄・abortを確認してからsceneを割り当てます。提示中は現在の`XRSession.requestAnimationFrame()`を使い、通常画面ではWindow RAFを使います。セッション終了・登録時の0返却・登録失敗は通常画面へ切り替え、非表示の通常画面ではpaintを待ちません。非表示への遷移とAppのabortで保留handle・listenerを解放し、呼出側でも破棄状態と画質要求の世代を再確認します。独立した描画ループは追加しません。
 
 - [explorationRoute.ts](../src/coast/explorationRoute.ts) の `parseStartupRoute` が起動入口を選び、`readInitialExplorationState` が読み込み後の初期到着点と時間帯を解釈する。同モジュールの `decideTravel` と `urlForTime` は移動先・時間帯を反映した URL を計算する。[main.ts](../src/main.ts) は `#app`、ワールドの遅延読み込み、起動中・エラー時の表示、配信ページへの振り分けを担当します。`?world=overlook` は丘陵展望台、`?world=residence` は都心の70階住戸、`?world=cinema` は映画館シアター（大）を読み込みます。 [OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts) · [ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts) · [CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)
 - `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、共通UI、フレームループと入力を接続します。[ExplorationViews](../src/coast/ui/ExplorationViews.ts) の「移動先」から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) の着地点と到着時の向きを使います。別ワールドへの移動は常に同じdocumentで行います。読込・準備が済んでから履歴を更新し、新しいAppへ同じレンダラー・XR・視聴controllerを引き渡し、前のワールドを破棄します。失敗時は表示中のワールドを保ち、履歴操作による失敗はその表示に対応する履歴へ戻します。

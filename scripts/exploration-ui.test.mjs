@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Group, PerspectiveCamera, Scene } from 'three';
@@ -15,7 +15,12 @@ const hooks = registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-    return nextLoad(url, context);
+    const result = nextLoad(url, context);
+    // Supply Vite's public base constant so the real scene loader reaches the
+    // controlled DOM allocation seam in CPU-only travel lifecycle tests.
+    if (url.endsWith('/coast/world/coastSurface.ts')) return { ...result, format: 'module',
+      source: stripTypeScriptTypes(String(result.source).replaceAll('import.meta.env.BASE_URL', "'/'"), { mode: 'transform' }) };
+    return result;
   },
 });
 const { dispatchUICommand } = await import('../src/coast/ui/ExplorationDispatch.ts');
@@ -494,6 +499,54 @@ test('actual startup consumer waits for XR presentation and does not prepare aud
   await f.xrFrame(); await first; assert.equal(preparations, 1); assert.equal(f.frames.length, 0);
   const retired = f.app.prepareStart(); f.app.disposed = true; f.app.events.abort(); await retired;
   await f.xrFrame(); assert.equal(preparations, 1);
+});
+
+function travelPresentationFixture(t, immersive) {
+  const f = qualityFixture(t, undefined, immersive), status = [], operations = [];
+  let allocations = 0, oldDisposals = 0;
+  const oldWorld = { dispose() { ++oldDisposals; } }, oldURL = new URL('https://fixture.invalid/?world=residence&place=living-theater&time=day');
+  const allocate = () => { ++allocations; throw new Error('fixture-scene-allocation'); };
+  // Stop the real CoastWorld loader at its first texture/canvas request, before
+  // terrain construction. No network, renderer or full world is created here.
+  globalThis.document.createElementNS = allocate; globalThis.document.createElement = allocate;
+  Object.assign(f.app, { travelRequest: 0, world: oldWorld, currentUrl: oldURL,
+    controls: { releaseInput() { operations.push('release-input'); } },
+    desktopGrab: { release() { operations.push('release-grab'); } },
+    showTravelStatus(_message, loading = false) { status.push(loading); operations.push(loading ? 'loading' : 'failed'); },
+  });
+  f.app.uiHost.close = () => operations.push('close');
+  return { ...f, status, operations, oldWorld, oldURL,
+    get allocations() { return allocations; }, get oldDisposals() { return oldDisposals; },
+    start() { return f.app.changeWorld(new URL('https://fixture.invalid/?world=coast&place=inlet&time=day')); },
+    frame: immersive ? f.xrFrame : f.frame };
+}
+
+for (const immersive of [false, true]) test(`actual travel requests loading before allocation and drops a superseded request on ${immersive ? 'XR' : 'Window'} frames`, async t => {
+  const f = travelPresentationFixture(t, immersive), pending = f.start();
+  assert.deepEqual(f.status, [true]); assert.equal(f.operations.at(-1), 'loading'); assert.equal(f.allocations, 0);
+  if (immersive) assert.equal(f.frames.length, 0, 'XR travel does not wait for the Window clock');
+  await f.frame(); assert.equal(f.allocations, 0); assert.deepEqual(f.status, [true]);
+  ++f.app.travelRequest;
+  await f.frame(); await pending;
+  assert.equal(f.allocations, 0); assert.equal(f.oldDisposals, 0); assert.deepEqual(f.status, [true]);
+  assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+});
+
+test('actual travel abort settles its presentation wait without allocating or changing the old world', async t => {
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); f.app.events.abort(); await pending;
+  await f.frame();
+  assert.equal(f.allocations, 0); assert.equal(f.oldDisposals, 0); assert.deepEqual(f.status, [true]);
+  assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+});
+
+test('actual travel begins the real scene loader only after its second presentation callback', async t => {
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  assert.equal(f.allocations, 0); await f.frame(); assert.equal(f.allocations, 0);
+  await f.frame(); await pending;
+  assert.equal(f.allocations, 1, 'The controlled texture request proves the real loader starts after presentation');
+  assert.deepEqual(f.status, [true, false], 'The controlled allocation failure retains the existing rollback status');
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
 });
 
 function sceneFocusFixture(t) {
