@@ -3751,13 +3751,44 @@ test('native residence upmix preserves discrete six channels and measured stereo
         node.type = type; node.frequency.value = frequency; node.Q.value = q;
         return node;
       }
-      // Independent native Biquads form H4+B4, including its phase, rather than a second JS DSP implementation.
+      // For Butterworth Q, H2(s)^2+L2(s)^2 is an AP2. Use independent
+      // native IIR processing with RBJ sin/cos coefficients, not kernel code.
+      // Four native Biquads exceeded the electrical error bound in a separate
+      // native/formal accuracy probe; their rendering is not an exact oracle.
       function referenceFold(context, input, merger, channel) {
-        for (const type of ['highpass', 'lowpass']) {
-          const first = filter(context, type, 80, -3.010299956639812);
-          const second = filter(context, type, 80, -3.010299956639812);
-          input.connect(first).connect(second).connect(merger, 0, channel);
-        }
+        const w0 = 2 * Math.PI * 80 / context.sampleRate, alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
+        const node = context.createIIRFilter([(1 - alpha) / a0, -2 * Math.cos(w0) / a0, 1],
+          [1, -2 * Math.cos(w0) / a0, (1 - alpha) / a0]);
+        input.connect(node).connect(merger, 0, channel);
+      }
+      function formalFoldSine(rate, frequency, start, frames, peak) {
+        // Evaluate the analog AP2 at the bilinear-warped input frequency.
+        // This does not reuse the native IIR coefficient calculation.
+        const x = Math.tan(Math.PI * frequency / rate) / Math.tan(Math.PI * 80 / rate);
+        const real = 1 - x * x, imaginary = Math.SQRT2 * x, norm = real * real + imaginary * imaginary;
+        const responseReal = (real * real - imaginary * imaginary) / norm, responseImaginary = -2 * real * imaginary / norm;
+        return Array.from({ length: frames }, (_, index) => {
+          const phase = 2 * Math.PI * frequency * (start + index) / rate;
+          return peak * (responseReal * Math.sin(phase) + responseImaginary * Math.cos(phase));
+        });
+      }
+      function legacyLfeCoefficients(rate) {
+        // Preserve the legacy API's positive Q in dB, not Butterworth Q.
+        const q = 10 ** (Math.SQRT1_2 / 20), w0 = 2 * Math.PI * 120 / rate, alpha = Math.sin(w0) / (2 * q), a0 = 1 + alpha;
+        return { q, b: [(1 - Math.cos(w0)) / (2 * a0), (1 - Math.cos(w0)) / a0, (1 - Math.cos(w0)) / (2 * a0)],
+          a: [1, -2 * Math.cos(w0) / a0, (1 - alpha) / a0] };
+      }
+      function formalLegacyLfe(rate, frequency, start, frames, peak, impulseFrame, impulseDelta) {
+        const { q, b, a } = legacyLfeCoefficients(rate);
+        const x = Math.tan(Math.PI * frequency / rate) / Math.tan(Math.PI * 120 / rate);
+        const re = 1 - x * x, im = x / q, norm = re * re + im * im;
+        const hr = re / norm, hi = -im / norm, radius = Math.sqrt(a[2]), theta = Math.acos(-a[1] / (2 * radius));
+        const poleImpulse = n => n < 0 ? 0 : radius ** n * Math.sin((n + 1) * theta) / Math.sin(theta);
+        return Array.from({ length: frames }, (_, index) => {
+          const frame = start + index, phase = 2 * Math.PI * frequency * frame / rate;
+          return peak * (hr * Math.sin(phase) + hi * Math.cos(phase))
+            + impulseDelta * b.reduce((sum, coefficient, offset) => sum + coefficient * poleImpulse(frame - impulseFrame - offset), 0);
+        });
       }
       async function render(rate, kind, channel = 0, frequency = 1000, sourceLevel = level) {
         const count = kind === 'six' ? 6 : kind === 'mono' ? 1 : 2;
@@ -3788,9 +3819,15 @@ test('native residence upmix preserves discrete six channels and measured stereo
           input.channelCountMode = 'explicit'; input.channelInterpretation = 'discrete';
           sourceSplit.connect(input, c); return input;
         });
+        let legacyLfeParameters;
         if (kind === 'six') {
-          const native = channel === 3 ? filter(context, 'lowpass', 120, Math.SQRT1_2) : context.createGain();
-          monoInputs[channel].connect(native).connect(merger, 0, 6);
+          if (channel === 3) {
+            const { b, a } = legacyLfeCoefficients(rate), calibrated = context.createIIRFilter(b, a);
+            const legacy = filter(context, 'lowpass', 120, Math.SQRT1_2);
+            monoInputs[channel].connect(calibrated).connect(merger, 0, 6);
+            monoInputs[channel].connect(legacy).connect(merger, 0, 7);
+            legacyLfeParameters = { requestedQDb: Math.SQRT1_2, actualQDb: legacy.Q.value, cutoff: legacy.frequency.value };
+          } else monoInputs[channel].connect(context.createGain()).connect(merger, 0, 6);
         } else {
           referenceFold(context, monoInputs[0], merger, 6);
           referenceFold(context, monoInputs.at(-1), merger, 7);
@@ -3806,9 +3843,24 @@ test('native residence upmix preserves discrete six channels and measured stereo
           rearRSSDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(outputs[2])),
           centerVsInputDb: dbRatio(energy(outputs[2]), energy(original)),
           rearVsInputDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(original)) };
+        if (kind === 'dualmono' && [20, 80, 1000].includes(frequency)) {
+          const formal = formalFoldSine(rate, frequency, start, end - start, sourceLevel);
+          metrics.referenceAccuracyRms = refs.map(data => difference(data, formal));
+          metrics.referenceAccuracyMaximum = refs.map(data => data.reduce((maximum, value, index) => Math.max(maximum, Math.abs(value - formal[index])), 0));
+        }
         if (kind === 'six') {
           metrics.identityError = difference(outputs[channel], refs[0]);
           metrics.crossfeedDb = dbRatio(outputs.reduce((sum, data, c) => sum + (c === channel ? 0 : energy(data)), 0), energy(refs[0]));
+          if (channel === 3) {
+            const impulseFrame = Math.round(rate * 1.25), delta = buffer.getChannelData(channel)[impulseFrame]
+              - sourceLevel * Math.sin(2 * Math.PI * frequency * impulseFrame / rate);
+            const formal = formalLegacyLfe(rate, frequency, start, end - start, sourceLevel, impulseFrame, delta);
+            metrics.legacyReferenceAccuracyRms = difference(refs[0], formal);
+            metrics.legacyReferenceAccuracyMaximum = refs[0].reduce((maximum, value, index) => Math.max(maximum, Math.abs(value - formal[index])), 0);
+            metrics.rawNativeBiquadDifferenceRms = difference(outputs[channel], refs[1]);
+            metrics.rawNativeBiquadVsCalibratedRms = difference(refs[1], refs[0]);
+            metrics.legacyLfeParameters = legacyLfeParameters;
+          }
         } else if (kind === 'mono') {
           metrics.foldError = difference(outputs[2].map((value, i) => value + outputs[3][i]), refs[0]);
         } else {
@@ -4245,7 +4297,15 @@ test('native residence upmix preserves discrete six channels and measured stereo
         source.disconnect(); node.disconnect(); node.port.close();
       }
       return { rows, stressRows, counters, renderer, roomComparisons, branchIntervention, temporal, performanceRows, impulses, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
-        renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level };
+        renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level,
+        electricalFoldReference: { type: 'native-IIR-AP2', productionKernelReused: false,
+          identity: 'H2(s)^2+L2(s)^2=(s^2-sqrt(2)*s+1)/(s^2+sqrt(2)*s+1)',
+          coefficients: 'RBJ APF normalized sin/cos; accuracy checked against independently evaluated bilinear analog response',
+          sources: ['https://www.w3.org/TR/audio-eq-cookbook/', 'https://www.w3.org/TR/2021/REC-webaudio-20210617/#IIRFilterNode'] },
+        legacyLfeReference: { type: 'native-IIR-LP2', cutoff: 120, requestedQDb: Math.SQRT1_2,
+          formalQ: 10 ** (Math.SQRT1_2 / 20), productionKernelReused: false,
+          accuracy: 'Independent analog-bilinear tone plus conjugate-pole impulse response',
+          rawNativeBiquad: 'Measured separately; no below-1e-6 claim for raw native rendering' } };
     }, tonePredictions);
     // Replay the actual native source samples in Node, without adding worklet messages or product APIs.
     const { MONITOR_SURROUND_KERNEL_SOURCE } = await import('../src/monitor/monitorSurroundProcessor.ts');
@@ -4288,10 +4348,17 @@ test('native residence upmix preserves discrete six channels and measured stereo
       }) };
     assert.ok(result.configurations.length > 30);
     for (const configuration of result.configurations) assert.deepEqual(configuration, [1, 1, 'max', 'discrete']);
+    const referenceAccuracy = result.rows.filter(row => row.referenceAccuracyRms);
+    assert.equal(referenceAccuracy.length, 6, 'both rates validate the native reference at20/80/1000Hz');
+    assert.ok(referenceAccuracy.every(row => row.referenceAccuracyRms.length === 2 && row.referenceAccuracyRms.every(error => error <= 2e-6)),
+      'the independent native reference must satisfy the original electrical bound against formal response');
+    const legacyReferenceAccuracy = result.rows.filter(row => row.legacyReferenceAccuracyRms !== undefined);
+    assert.equal(legacyReferenceAccuracy.length, 2, 'both sample rates validate the formal legacy LFE reference');
+    assert.ok(legacyReferenceAccuracy.every(row => row.legacyReferenceAccuracyRms <= 1e-6), 'the calibrated reference preserves the original LFE identity bound');
     for (const row of result.rows) {
       assert.equal(row.finite, true, `${row.rate}/${row.kind} remains finite`);
       if (row.kind === 'six') {
-        assert.ok(row.identityError <= 1e-6, `native channel ${row.channel} preserves its old native response`);
+        assert.ok(row.identityError <= 1e-6, `native channel ${row.channel} preserves its ${row.channel === 3 ? 'formal legacy LFE transfer' : 'old native response'}`);
         assert.ok(row.crossfeedDb <= -80, `native channel ${row.channel} stays discrete`);
       } else {
         assert.ok(Math.max(...row.peaks) <= 10 ** (-1 / 20) + 1e-6);
