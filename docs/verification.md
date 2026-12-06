@@ -366,7 +366,7 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 [`xr-visual-frame-probe.mjs`](../scripts/xr-visual-frame-probe.mjs) は映画館の固定時刻・視点・品質・照明で、両眼の実framebufferと左眼PCミラーを比較します。`XR_VISUAL_LIGHTING=on|off|auto`、`XR_VISUAL_SOURCE=none|black|white`、`XR_VISUAL_AISLE=none|left|right`、`XR_VISUAL_HEAD_HEIGHT` を条件として記録します。120frameの行列・画素変化、足元矩形と地物に当たる疎なray、alpha、照明uniform、mirror copyとGL状態を確認します。読戻しを含むため性能測定には使いません。画面の相対輝度は実照度・HMDの光学系やパネル輝度ではありません。
 
-アトリウムの固定出力比較では `XR_VISUAL_WORLD=atrium`、`XR_VISUAL_PLACE=concourse` と `XR_VISUAL_ATRIUM_VIEW=concourse|reverse|garden-close` を使えます。実眼の中心と向きが要求したworld姿勢へ一致することを記録し、同一条件の通常画面・両眼・PCミラーを比較します。この3視点を実歩行や全域可視性の証拠には使わず、庭側ガラスと影の更新・再利用は施設browser試験でも確認します。
+アトリウムの固定出力比較では `XR_VISUAL_WORLD=atrium`、`XR_VISUAL_PLACE=concourse` と `XR_VISUAL_ATRIUM_VIEW=concourse|reverse|garden-close` を使えます。実眼の中心と向きが要求したworld姿勢へ一致することを記録し、同一条件の通常画面・両眼・PCミラーを比較します。この3視点を実歩行や全域可視性の証拠には使わず、庭側ガラスと影の更新・再利用は施設browser試験でも確認します。 `XR_VISUAL_CAPTURE_FIRST_DELTA=1`は、最初に1codeを超える変化が出た各眼の画像、変化範囲と最大8画素の前後RGBAを追加保存します。追加のGL読戻しや許容値の変更は行わず、微小な固定画素の変化と広域の提示変化を切り分けます。
 
 `XR_MOTION_STATE_PROFILE=1` は描画と選択したGL状態取得の呼出数・CPU時間を分類します。追加のobserver費用を含むため、非計測時のprofileと区別し、CPU API時間をGPU実行時間と呼びません。アトリウムのbatch inventoryは論理頂点・index・material・instance数と重複を除いたgeometry buffer量です。総heapやGPUメモリーの測定ではありません。
 

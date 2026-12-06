@@ -119,8 +119,8 @@ export function installProbe(config) {
     return { pixels, width: w, height: h, viewport: [x, y, w, h], preserved: same(before, state(gl)),
       eye: view.eye, camera: renderer.xr.getCamera().cameras.find(camera => camera.viewport.x === x) };
   }
-  const previous = [], initialMatrices = [];
-  p.resetCapture = () => { previous.length = initialMatrices.length = 0; p.rows = []; p.images = {}; p.failure = null; p.active = true; };
+  const previous = [], initialMatrices = [], firstDeltaEyes = new Set();
+  p.resetCapture = () => { previous.length = initialMatrices.length = 0; firstDeltaEyes.clear(); p.rows = []; p.images = {}; p.failure = null; p.active = true; };
   window.xrVisualHook = app => {
     if (p.ready) {
       if (p.active) { p.draws = []; for (const object of app.xr.menu?.elements ?? []) object.visible = false; }
@@ -170,16 +170,28 @@ export function installProbe(config) {
         for (const [index, eye] of eyes.entries()) {
           p.captureStage = 'eye-metrics';
           const matrix = eye.camera.matrixWorld.toArray(); initialMatrices[index] ??= matrix;
-          let max = 0, changed = 0;
+          let max = 0, changed = 0, minX = eye.width, minY = eye.height, maxX = -1, maxY = -1;
+          const deltaSamples = [];
           if (previous[index]) for (let at = 0; at < eye.pixels.length; at += 4) {
             const delta = Math.max(...[0, 1, 2].map(c => Math.abs(eye.pixels[at + c] - previous[index][at + c])));
-            max = Math.max(max, delta); if (delta > 1) changed++;
+            max = Math.max(max, delta);
+            if (delta > 1) {
+              changed++;
+              if (config.captureFirstDelta) {
+                const x = at / 4 % eye.width, y = Math.floor(at / 4 / eye.width);
+                minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+                if (deltaSamples.length < 8) deltaSamples.push({ pixelBottomUp: [x, y],
+                  previousRGBA: Array.from(previous[index].subarray(at, at + 4)), currentRGBA: Array.from(eye.pixels.subarray(at, at + 4)) });
+              }
+            }
           }
           const bounds = [Math.floor(eye.width * .25), Math.floor(eye.height * .12), Math.floor(eye.width * .5), Math.floor(eye.height * .35)];
           row.eyes.push({ eye: eye.eye, viewport: eye.viewport, statePreserved: eye.preserved,
             camera: matrix, projection: eye.camera.projectionMatrix.toArray(),
             matrixDelta: Math.max(...matrix.map((v, i) => Math.abs(v - initialMatrices[index][i]))),
-            frameDelta: { maxRGB: max, fractionPixelsOver1: changed / (eye.width * eye.height) },
+            frameDelta: { maxRGB: max, fractionPixelsOver1: changed / (eye.width * eye.height),
+              ...(config.captureFirstDelta ? { boundsBottomUp: changed ? [minX, minY, maxX - minX + 1, maxY - minY + 1] : null,
+                samples: deltaSamples } : {}) },
             footRectangle: region(eye.pixels, eye.width, eye.height, bounds),
             middleRectangle: region(eye.pixels, eye.width, eye.height, [Math.floor(eye.width * .2), Math.floor(eye.height * .5),
               Math.floor(eye.width * .6), Math.floor(eye.height * .3)]),
@@ -187,6 +199,11 @@ export function installProbe(config) {
             middleSurfaceSamples: row.index === 0 ? surfaceSamples(app, eye, [Math.floor(eye.width * .2), Math.floor(eye.height * .5),
               Math.floor(eye.width * .6), Math.floor(eye.height * .3)]) : undefined });
           previous[index] = eye.pixels;
+          if (config.captureFirstDelta && changed > 0 && !firstDeltaEyes.has(index)) {
+            firstDeltaEyes.add(index);
+            p.images[`first-delta-frame-${row.index}-${eye.eye}`] = { png: encode(eye.pixels, eye.width, eye.height),
+              rgba: Array.from(eye.pixels), width: eye.width, height: eye.height };
+          }
           if ([0, Math.floor(config.frames / 2), config.frames - 1].includes(row.index)) {
             p.images[`frame-${row.index}-${eye.eye}`] = { png: encode(eye.pixels, eye.width, eye.height),
               rgba: Array.from(eye.pixels), width: eye.width, height: eye.height };
@@ -242,6 +259,8 @@ assert.ok(!atriumPose || world === 'atrium' && place === 'concourse');
 assert.ok(!atriumPose || Object.values(atriumPose).every(Number.isFinite)
   && Math.abs(atriumPose.x) <= 11.4 && atriumPose.z >= -60 && atriumPose.z <= 3 && atriumPose.y >= .5 && atriumPose.y <= 2);
 const frames = Number(process.env.XR_VISUAL_FRAMES ?? 120);
+assert.ok([undefined, '0', '1'].includes(process.env.XR_VISUAL_CAPTURE_FIRST_DELTA));
+const captureFirstDelta = process.env.XR_VISUAL_CAPTURE_FIRST_DELTA === '1';
 const pitch = atriumPose?.pitch ?? Number(process.env.XR_VISUAL_PITCH ?? -0.9);
 const headHeight = atriumPose?.y ?? Number(process.env.XR_VISUAL_HEAD_HEIGHT ?? 1.15);
 assert.ok(['base', 'projection'].includes(layerType));
@@ -292,7 +311,7 @@ try {
     pendingAssets.add(task); task.finally(() => pendingAssets.delete(task));
   });
   await page.addInitScript(installSimulatedXR, { layerType, eyeWidth: 320, eyeHeight: 320, reuseAnimationFrame: true, sources: [] });
-  await page.addInitScript(installProbe, { frames });
+  await page.addInitScript(installProbe, { frames, captureFirstDelta });
   await page.route('**/assets/CoastApp-*.js', async route => {
     const response = await route.fetch(), source = await response.text();
     const hook = 'this.world.prepareRender?.(', time = 'this.world.update(this.elapsed,';
@@ -376,7 +395,7 @@ try {
   result = { ...result, failure: result?.failure ?? error.code ?? (stage === 'browser-launch' ? 'BROWSER_LAUNCH_FAILED' : 'PROBE_EXECUTION_FAILED'), stage }; }
 finally { await Promise.allSettled([...pendingAssets]); await browser?.close(); await server?.close(); }
 const manifest = { schema: 'lumen-xr-visual-frame-probe/1', conditions: { layerType, world, place, lighting, quality, frames,
-  pitch, headHeight, worldSeconds: 42, eyeSize: 320, source, aisle, atriumView, requestedAtriumWorldPose: atriumPose, buildRoot: root,
+  pitch, headHeight, worldSeconds: 42, eyeSize: 320, source, aisle, atriumView, requestedAtriumWorldPose: atriumPose, captureFirstDelta, buildRoot: root,
   existingOrigin, browser: browser?.version(),
   limitations: ['Synthetic XR with actual Three base/projection render', 'Readback trace is not performance data',
     'Mirror is pre-compositor left-eye image; HMD transfer/optics unobserved', 'Foot rectangle is unsegmented image region',
