@@ -284,7 +284,7 @@ test('Home exposes VR and sharing first, and the same VR view exposes the option
     xrInteraction: { readInteractionPreferences: () => preferences.read(), setVignette: value => preferences.setVignette(value) } }, { restoreUiScale: false });
   const host = { revision: 1, worldRevision: 1, element: { style: { setProperty() {} } }, refresh() {} };
   const home = views.build({ kind: 'home' }, host);
-  assert.deepEqual(home.controls.slice(0, 2).map(command => [command.id, command.read().label]), [['nav.preferences.xr', 'VR'], ['nav.watch', '画面共有']]);
+  assert.deepEqual(home.controls.slice(0, 2).map(command => [command.id, command.read().label]), [['nav.preferences.xr', 'VR設定'], ['nav.watch', '画面共有']]);
   const xr = views.build({ kind: 'preferences', page: 'xr' }, host);
   assert.deepEqual(xr.controls.slice(0, 2).map(command => command.id), ['xr.session.entry', 'xr.comfort.vignette']);
   const vignette = xr.controls[1]; assert.equal(vignette.read().value, false);

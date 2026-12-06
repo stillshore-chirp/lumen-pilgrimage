@@ -337,7 +337,7 @@ export class ExplorationViews {
       this.nav('nav.environment.sky', '太陽と月', { kind: 'environment', page: 'sky' }, ['lake.panel'], undefined, overview);
       this.nav('nav.environment.objects', '湖畔の設置物と演奏', { kind: 'environment', page: 'objects' }, [], undefined, overview);
     }
-    for (const [page, label] of [['display', '描画と表示'], ['controls', '移動と操作方法'], ['xr', 'VR']] as const) {
+    for (const [page, label] of [['display', '描画と表示'], ['controls', '移動と操作方法'], ['xr', 'VR設定']] as const) {
       this.nav(`nav.preferences.${page}`, label, { kind: 'preferences', page }, [], undefined,
         [...(page === 'xr' ? home : []), ...preferencePages.map(candidate => ({ kind: 'preferences' as const, page: candidate }))]);
     }
