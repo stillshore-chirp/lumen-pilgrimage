@@ -287,6 +287,13 @@ export async function scrollXRTo(page, offset, { side = 'right' } = {}) {
 }
 
 export async function selectXRTarget(page, id, { side = 'right' } = {}) {
+  const readTarget = id => {
+    const target = window.xrFixture.ui.targets.find(target => target.id === id), rect = target?.rect;
+    // Aim with at least one Canvas pixel of interior on either side. A floating
+    // clip sliver is not a reliable fixture target even though its extent is >0.
+    return target && { enabled: target.enabled, usable: [rect?.x, rect?.y, rect?.width, rect?.height].every(Number.isFinite)
+      && rect.width >= 2 && rect.height >= 2 };
+  };
   const readyForSelection = () => {
     const ui = window.xrFixture?.ui;
     return ui && !ui.handheld.rearming && (!ui.open || ui.handheld.hitReady);
@@ -315,13 +322,12 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
       return;
     }
   }
-  if (!id.startsWith('ui.') && !(await page.evaluate(id => window.xrFixture.ui.targets.some(target => target.id === id), id))) {
+  if (!id.startsWith('ui.') && !(await page.evaluate(readTarget, id))?.usable) {
     await scrollXRTo(page, 0, { side });
   }
   for (let viewportIndex = 0; viewportIndex < 64; viewportIndex += 1) {
-    const target = await page.evaluate(id => window.xrFixture.ui.targets.find(target => target.id === id)
-      && { enabled: window.xrFixture.ui.targets.find(target => target.id === id).enabled }, id);
-    if (id === 'ui.open' || target) {
+    const target = await page.evaluate(readTarget, id);
+    if (id === 'ui.open' || target?.usable) {
       assert.ok(id === 'ui.open' || target.enabled, 'The selected XR action is available');
       await page.waitForFunction(readyForSelection);
       const beforeEyes = await page.evaluate(async ({ id, side }) => {
@@ -330,8 +336,11 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
         if (!ui || ui.handheld.rearming || (ui.open && !ui.handheld.hitReady)) {
           throw new Error('XR selection readiness changed before the input');
         }
-        if (id !== 'ui.open' && !ui.targets.some(target => target.id === id && target.enabled)) {
-          throw new Error('XR selection target changed before the input');
+        if (id !== 'ui.open') {
+          const target = ui.targets.find(target => target.id === id && target.enabled), rect = target?.rect;
+          if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 2 || rect.height < 2) {
+            throw new Error('XR selection target changed or has no paintable interior before the input');
+          }
         }
         const before = fixture.uiMainDraw?.mainEyeDraws?.slice() ?? [0, 0];
         fixture.aimAtTarget({ id, side });
