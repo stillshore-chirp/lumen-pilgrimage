@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { after, test } from 'node:test';
 import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
 import { ArrayCamera, BoxGeometry, DirectionalLight, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
   PerspectiveCamera, Raycaster, Scene, Vector3, Vector4 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
+const transformed = new Set([
+  new URL('../src/coast/world/residence/residenceShaderPreparation.ts', import.meta.url).href,
+  new URL('../src/coast/SceneShaderPreparation.ts', import.meta.url).href,
+]);
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
     return nextResolve(internal ? `${specifier}.ts` : specifier, context);
+  },
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    return transformed.has(url) ? { ...result, format: 'module',
+      source: stripTypeScriptTypes(String(result.source), { mode: 'transform' }) } : result;
   },
 });
 const { EXPLORATION_WORLDS, findDestination } = await import('../src/coast/coastDestinations.ts');
