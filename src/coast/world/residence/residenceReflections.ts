@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { getRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
+import { getRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState, saveRendererCaptureState } from '../PlanarReflectionPass';
 import type { CoastQuality } from '../../CoastWorld';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import type { ResidenceMaterials } from './residenceMaterials';
@@ -285,6 +285,10 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
     const autoClear = renderer.autoClear, autoShadow = renderer.shadowMap.autoUpdate, needsShadow = renderer.shadowMap.needsUpdate;
     const color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     const hidden = rendersHiddenInCaptures.map(object => ({ object, visible: object.visible }));
+    // High's captures restore the same eye entry state after every pass. Read the
+    // actual GL state once for this callback/eye, without changing restore order.
+    // Light's cached images must not acquire new per-frame state queries.
+    const restorationState = !light && (visible.length > 0 || useNearOcclusion) ? saveRendererCaptureState(renderer) : undefined;
     let floorCaptured = false;
     xrCaptureActive = true;
     try {
@@ -303,14 +307,14 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
         if (light && frame !== undefined) capture.lightVisibleFrames.set(camera, frame);
         const captureWidth = capture === mirror ? mirrorWidth : width;
         const image = capture.stereo.capture(renderer, scene, camera, capture.reflector, revision,
-          { worldMatricesCurrent: true, ...(light ? { cache: { width: captureWidth,
+          { worldMatricesCurrent: true, restorationState, ...(light ? { cache: { width: captureWidth,
             height: Math.max(1, Math.round(captureWidth * aspect)),
-            // Smooth Light head motion is sampled at most once per 36ms. Large
-            // jumps/snaps and newly visible surfaces bypass that temporal trade.
+            // Match desktop's pose thresholds without delaying eligible motion.
+            // Static/subthreshold eyes still reuse their own captured image.
             refresh: newlyVisible
               || schedule.needsUpdate(camera, seconds, { positionThresholdSquared: .0625, rotationDotThreshold: Math.cos(Math.PI / 24) })
               || schedule.needsUpdate(camera, seconds, { positionThresholdSquared: .000016,
-                rotationDotThreshold: .999995, movementIntervalSeconds: .036 }) } } : {}) });
+                rotationDotThreshold: .999995 }) } } : {}) });
         if (image?.updated) schedule.didUpdate(camera, seconds);
         if (!image) continue;
         capture.texture.value = image.texture;
@@ -327,7 +331,7 @@ export function createResidenceReflections(scene: THREE.Scene, exterior: THREE.O
         const viewport = 'viewport' in camera && camera.viewport instanceof THREE.Vector4 ? camera.viewport : undefined;
         const eyeSize = viewport ? new THREE.Vector2(viewport.z, viewport.w) : renderer.getDrawingBufferSize(new THREE.Vector2());
         const width = Math.min(960, Math.max(480, Math.round(eyeSize.x * .51)));
-        nearOcclusion.captureXR(renderer, scene, camera, width, Math.max(1, Math.round(width * eyeSize.y / eyeSize.x)), eyeSize);
+        nearOcclusion.captureXR(renderer, scene, camera, width, Math.max(1, Math.round(width * eyeSize.y / eyeSize.x)), eyeSize, restorationState);
         nearOcclusion.setActive(true);
       }
     } finally {

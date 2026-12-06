@@ -136,7 +136,7 @@
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
-      "sha256": "60ebfc591ab16981bfd9086a6b4755a8cc747292c1c36fad8af2dc5b21d14f08"
+      "sha256": "8a52d730bdbcd184eee4b86d9459aa424feef604409750244b65c0b1f67f3e01"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -384,11 +384,11 @@
     },
     {
       "path": "src/coast/world/residence/residenceReflections.ts",
-      "sha256": "198c3dc38df16d709700cb6f2c7b3a8eda6563fad873737fdd9cb2c54b47031a"
+      "sha256": "969b789a9a04135ff3bf8caab349c12d31859fb78c9d182bd123cbccaff24f8e"
     },
     {
       "path": "src/coast/world/residence/residenceScreenOcclusion.ts",
-      "sha256": "47421a83b55e036b174f95209c6f1a28664ff9ebc7a623905b3e63dd3bd521bc"
+      "sha256": "d370648c2d0697a72f09e8843deef1c93c2db1f1895bf29865c334d63330b3dd"
     },
     {
       "path": "src/coast/world/residence/residenceShell.ts",

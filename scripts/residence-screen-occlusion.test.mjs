@@ -11,6 +11,7 @@ const { createResidenceScreenOcclusion } = await import('../src/coast/world/resi
 const { createResidenceReflections } = await import('../src/coast/world/residence/residenceReflections.ts');
 const { createResidenceLighting } = await import('../src/coast/world/residence/residenceLighting.ts');
 const { createResidenceMaterials } = await import('../src/coast/world/residence/residenceMaterials.ts');
+const { saveRendererCaptureState } = await import('../src/coast/world/PlanarReflectionPass.ts');
 hooks.deregister();
 
 function setup() {
@@ -276,4 +277,24 @@ test('synthetic XR depth failure clears activation and restores owned state with
   const f=setup();enableXRCaptureFixture(f);f.ao.setActive(true);f.renderer.failAt=1;
   assert.throws(()=>f.ao.captureXR(f.renderer,f.scene,posedXREye(f.camera,-.032),480,480,new THREE.Vector2(480,480)),/controlled pass failure/);
   f.restored();assert.equal(f.shader.uniforms.residenceNearAO.value,0);assert.equal(f.scene.matrixWorldAutoUpdate,true);f.ao.dispose();
+});
+
+test('XR AO reuses a local entry snapshot while preserving masks and actual eye state after success or failure', () => {
+  for (const failAt of [0, 1, 4]) {
+    const f = setup(); enableXRCaptureFixture(f); f.ao.setActive(true); f.renderer.failAt = failAt;
+    const gl = f.renderer.getContext(), getParameter = gl.getParameter.bind(gl), queries = [];
+    gl.getParameter = key => { queries.push(key); return getParameter(key); };
+    const restorationState = saveRendererCaptureState(f.renderer);
+    assert.equal(queries.length, 4);
+    queries.length = 0;
+    const run = () => f.ao.captureXR(f.renderer, f.scene, posedXREye(f.camera, -.032), 480, 480,
+      new THREE.Vector2(480, 480), restorationState);
+    if (failAt) assert.throws(run, /controlled pass failure/); else run();
+    assert.deepEqual(queries, [gl.DEPTH_CLEAR_VALUE, gl.COLOR_WRITEMASK],
+      'only independently scoped clear/color values are queried; viewport/scissor/depth-mask reuse the actual entry snapshot');
+    f.restored();
+    assert.deepEqual(saveRendererCaptureState(f.renderer), restorationState);
+    assert.equal(f.shader.uniforms.residenceNearAO.value, failAt ? 0 : 1);
+    f.ao.dispose();
+  }
 });
