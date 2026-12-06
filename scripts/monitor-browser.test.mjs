@@ -2627,11 +2627,9 @@ test('XR quality adjusts both layer types and survives travel and desktop return
   }
 });
 
-function observeShaderPreparation(options) {
-  const supportsParallel = typeof options === 'boolean' ? options : options.supportsParallel;
-  const initialAllow = typeof options === 'boolean' ? false : options.initialAllow === true;
+function observeShaderPreparation(supportsParallel) {
   const completion = 0x91b1;
-  const probe = window.shaderPreparation = { allow: initialAllow, polls: 0, links: 0, firstUses: 0, throwCompletion: false };
+  const probe = window.shaderPreparation = { allow: false, polls: 0, links: 0, firstUses: 0, throwCompletion: false };
   const gl = WebGL2RenderingContext.prototype;
   const extension = gl.getExtension;
   const parameter = gl.getProgramParameter;
@@ -2666,8 +2664,10 @@ test('the residence prepares the first interior view before starting projection 
     page.on('pageerror', error => errors.push(error.message));
     try {
       await page.addInitScript(installSimulatedXR, 'projection');
-      await page.addInitScript(observeShaderPreparation, { supportsParallel: true, initialAllow: true });
-      await page.goto(new URL(`?world=residence&place=living-window&time=${time}`, url).href);
+      await page.addInitScript(observeShaderPreparation, true);
+      // Observe the initial controlled gate as soon as the document is available,
+      // without holding it closed while unrelated load-event resources finish.
+      await page.goto(new URL(`?world=residence&place=living-window&time=${time}`, url).href, { waitUntil: 'commit' });
       await page.locator('[data-ui-entry]').waitFor({ state: 'visible', timeout: 25_000 });
       await openView(page, 'preferences.xr');
       const entry = uiControl(page, 'xr.session.entry');
@@ -2677,20 +2677,17 @@ test('the residence prepares the first interior view before starting projection 
         return entry?.getClientRects().length > 0 && getComputedStyle(entry).visibility === 'visible'
           && !entry.disabled && entry.getAttribute('aria-busy') === 'false' && entry.textContent.trim() === startLabel;
       }, { startLabel: 'VR\u3092\u958b\u59cb', retryLabel: '\u63cf\u753b\u6e96\u5099\u3092\u3084\u308a\u76f4\u3059' }, { timeout: 25_000 });
-      await waitForReadyEntry();
-      // Exercise the controlled unfinished gate after real startup has completed.
-      const baselinePolls = await page.evaluate(() => {
-        const probe = window.shaderPreparation;
-        probe.allow = false;
-        return probe.polls;
-      });
-      await setQuality(page, 'high');
-      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
-      await openView(page, 'preferences.xr');
-      await page.waitForFunction(before => window.shaderPreparation.polls > before, baselinePolls, { timeout: 25_000 });
+      await page.waitForFunction(retryLabel => {
+        const entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+        if (entry?.textContent.trim() === retryLabel) throw new Error('XR_INITIAL_PREPARATION_RETRY_REQUIRED');
+        return window.shaderPreparation.polls > 0;
+      }, '\u63cf\u753b\u6e96\u5099\u3092\u3084\u308a\u76f4\u3059', { timeout: 25_000 });
       assert.equal(await entry.isDisabled(), true);
       assert.equal(await (await xrStatus(page)).innerText(), 'VRの描画を準備しています。');
       assert.equal(await page.evaluate(() => window.xrFixture.requests), 0);
+      await setQuality(page, 'high');
+      assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
+      await openView(page, 'preferences.xr');
       assert.equal(await entry.isDisabled(), true, 'Quality changes preserve the preparation gate');
 
       await page.evaluate(() => { window.shaderPreparation.allow = true; });
