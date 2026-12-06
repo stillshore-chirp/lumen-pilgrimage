@@ -670,7 +670,9 @@ export class MonitorReceiver extends MonitorSession<ReceiverConnection> {
           this.finish(connection, 'ended', '共有映像が終了しました。');
         }, { signal: abort, once: true });
       }
-      this.publishStream(connection);
+      // addTrack() changes our own container without firing its addtrack event.
+      // Notify the media owner even after the initial video was published.
+      this.publishStream(connection, true);
     }, { signal: abort });
     await peer.setRemoteDescription(snapshot.offer);
     abort.throwIfAborted();
@@ -678,13 +680,13 @@ export class MonitorReceiver extends MonitorSession<ReceiverConnection> {
     await this.request(connection, 'answer', { description: answer });
   }
 
-  private publishStream(connection: ReceiverConnection): void {
+  private publishStream(connection: ReceiverConnection, mediaChanged = false): void {
     const { peer, stream } = connection;
     const video = stream && liveTrack(stream.getVideoTracks());
     if (peer?.connectionState !== 'connected' || !stream || !video) return;
     connection.video = video;
     this.clearConnectionTimer(connection);
-    if (!connection.streamPublished) {
+    if (!connection.streamPublished || mediaChanged) {
       connection.streamPublished = true;
       this.onStream(stream);
     }

@@ -647,15 +647,16 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
     assert.equal(await workspace(viewer).locator('[data-ui-control="monitor.audio.toggle"]').count(), 1);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オフ');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     assert.equal(await viewer.evaluate(() => window.monitorSound.read().some(context => context.hasStream)), false);
     await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await waitForMix(viewer, { natural: false, monitor: false });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '全体音量が0%' }).waitFor();
     await setSliderValue(viewer, '全体音量', 100);
     await waitForMix(viewer, { natural: true, monitor: true });
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オン');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     // Simulate persisted pageshow to observe the master callback on an existing monitor.
     await viewer.evaluate(() => {
       const key = 'lumen-pilgrimage:sound';
@@ -687,17 +688,18 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     const volume = viewer.getByRole('slider', { name: 'モニター音量' });
     await volume.press('Home');
     await waitForMix(viewer, { natural: true, monitor: false });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声の音量が0%' }).waitFor();
     await volume.press('End');
     await waitForMix(viewer, { natural: true, monitor: true });
 
     const audioOutput = sender.getByRole('combobox', { name: '共有する音声' });
     await audioOutput.selectOption('pc');
     await sender.waitForFunction(() => !window.captureFixture.streams[0].getAudioTracks()[0].enabled);
-    const pcOnly = '配信元で「配信元のみ」が選ばれているため、視聴側の音声は停止中です。';
+    const pcOnly = '配信元で「共有元のみ」が選ばれています。配信画面で「共有元と共有先」または「共有先のみ」を選んでください。';
     await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: pcOnly }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
-    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     const description = await audioToggle.evaluate(button => button.getAttribute('aria-describedby').split(/\s+/)
       .map(id => document.getElementById(id)?.textContent).join(' '));
     assert.ok(description.includes(pcOnly), 'The disabled native control describes the actual output restriction');
@@ -707,9 +709,9 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await waitForMix(viewer, { natural: true, monitor: true });
     assert.equal(await audioToggle.isEnabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オン');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     await audioOutput.selectOption('viewer');
-    await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /現在は「両方」/ }).waitFor();
+    await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /現在は「共有元と共有先」/ }).waitFor();
     await waitForMix(viewer, { natural: true, monitor: true });
 
     const audioMode = viewer.getByRole('combobox', { name: 'モニターの音響' });
@@ -988,10 +990,10 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     await audioToggle.click();
     await audioStatus.filter({ hasText: 'もう一度押すと取り消せます。' }).waitFor();
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 開始待ち');
+    assert.equal(await audioToggle.textContent(), '音声の開始を取り消す');
     await audioToggle.press('Space');
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オフ');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     const resumedAt = await viewer.evaluate(async () => {
       await window.monitorSound.releaseMonitorResume();
       return window.monitorSound.read().find(context => context.hasStream).time;
@@ -1029,6 +1031,104 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
   } finally {
     await Promise.all([sender.context().close(), viewer.context().close()]);
+  }
+});
+
+test('late native receiver audio attaches without restarting video and trusted recovery resumes the same context', { timeout }, async () => {
+  const sender = await newPage(), viewer = await newPage();
+  const evidence = { scope: 'Native WebRTC and final-destination Web Audio PCM; synthetic source and picker, no OS capture or physical hearing',
+    stages: [], identities: {}, programmaticTrackEvents: null };
+  const evidenceDirectory = join(process.cwd(), 'node_modules', '.cache', 'lumen-local-setup', 'vr-usability');
+  async function observeStage(reason) {
+    const observation = await viewer.evaluate(selector => {
+      const video = document.querySelector(selector), stream = video?.srcObject;
+      return {
+        contexts: window.monitorSound.read().map(row => ({ state: row.state, hasStream: row.hasStream,
+          rms: row.rms, peak: row.peak, sourceCount: row.streamSources })),
+        audioTrackCount: stream?.getAudioTracks().length ?? 0,
+        videoTrackCount: stream?.getVideoTracks().length ?? 0,
+        peerCount: window.monitorPeers.length,
+      };
+    }, videoSelector);
+    evidence.stages.push({ reason, ...observation });
+  }
+  function holdReceiverAudio() {
+    const NativePeer = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends NativePeer {
+      addEventListener(type, listener, options) {
+        if (type !== 'track') return super.addEventListener(type, listener, options);
+        return super.addEventListener(type, event => {
+          if (event.track.kind === 'audio') window.releaseSharedAudioTrack = () => listener.call(this, event);
+          else listener.call(this, event);
+        }, options);
+      }
+    };
+  }
+  try {
+    await sender.addInitScript({ content: `(${installSyntheticCapture.toString()})();(${observePeers.toString()})();` });
+    await viewer.addInitScript({ content: `(${observePeers.toString()})();(${observeAudio.toString()})();(${holdReceiverAudio.toString()})();` });
+    await sender.goto(new URL('?monitor=sender', url).href);
+    await viewer.goto(url.href);
+    await requestPairing(sender, viewer);
+    await button(sender, 'この視聴先を許可').click();
+    await viewer.waitForFunction(selector => {
+      const video = document.querySelector(selector);
+      return video?.srcObject && video.readyState >= 2 && !video.paused && window.releaseSharedAudioTrack;
+    }, videoSelector);
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    await audioToggle.click();
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声のトラックを待っています' }).waitFor();
+    await observeStage('receiver-missing');
+    assert.equal(await viewer.evaluate(() => window.monitorSound.read().filter(row => row.hasStream).length), 0,
+      'context activation without a received audio track does not invent a media source');
+    const media = await viewer.evaluateHandle(selector => {
+      const video = document.querySelector(selector), stream = video.srcObject;
+      window.programmaticTrackEvents = 0;
+      stream.addEventListener('addtrack', () => { ++window.programmaticTrackEvents; });
+      return { video, stream, peer: window.monitorPeers[0] };
+    }, videoSelector);
+    await viewer.evaluate(() => window.releaseSharedAudioTrack());
+    await viewer.waitForFunction(() => window.monitorSound.read().some(row => row.hasStream && row.state === 'running' && row.rms > .001));
+    await observeStage('ready-after-late-track');
+    evidence.programmaticTrackEvents = await viewer.evaluate(() => window.programmaticTrackEvents);
+    assert.equal(evidence.programmaticTrackEvents, 0,
+      'the native AV container does not emit addtrack for the receiver script addition');
+    evidence.identities.afterAttach = await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return { sameVideo: video === before.video, sameAVContainer: video.srcObject === before.stream, videoPlaying: !video.paused,
+        samePeer: window.monitorPeers[0] === before.peer, peerConnected: before.peer.connectionState === 'connected',
+        oneAudioTrack: video.srcObject.getAudioTracks().length === 1 };
+    }, videoSelector);
+    assert.ok(Object.values(evidence.identities.afterAttach).every(value => value === true));
+    const audioOwner = await viewer.evaluateHandle(() => window.monitorSound.sourceReferences()[0]);
+    await audioOwner.evaluate(async ({ context }) => { await context.suspend(); });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: 'ブラウザーの音声再生が停止' }).waitFor();
+    await observeStage('context-suspended');
+    assert.equal(await audioToggle.textContent(), '音声を再開');
+    await audioToggle.click();
+    await viewer.waitForFunction(() => window.monitorSound.read().some(row => row.hasStream && row.state === 'running' && row.rms > .001));
+    await observeStage('ready-after-trusted-resume');
+    evidence.identities.afterResume = await audioOwner.evaluate(before => {
+      const current = window.monitorSound.sourceReferences()[0];
+      return { sameContext: current.context === before.context, sameSource: current.source === before.source,
+        sameAudioContainer: current.stream === before.stream };
+    });
+    assert.ok(Object.values(evidence.identities.afterResume).every(value => value === true),
+      'recovery preserves the native source, context and track container');
+    await audioToggle.click();
+    await viewer.waitForFunction(() => window.monitorSound.read().every(row => !row.hasStream || row.peak < .0001));
+    await audioOwner.evaluate(async ({ context }) => { await context.suspend(); await context.resume(); });
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
+    await viewer.waitForFunction(() => window.monitorSound.read().every(row => !row.hasStream || row.peak < .0001));
+    await observeStage('off-after-native-resume');
+  } finally {
+    try {
+      await mkdir(evidenceDirectory, { recursive: true });
+      await writeFile(join(evidenceDirectory, 'audio-late-receiver-evidence.json'), `${JSON.stringify(evidence, null, 2)}\n`);
+    } finally {
+      await Promise.all([sender.context().close(), viewer.context().close()]);
+    }
   }
 });
 
@@ -1733,10 +1833,10 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
     const silentPicture = await screenPixels(viewer, 'cinema-silent-portrait');
     assert.ok(silentPicture.count > 2_000);
     assert.ok(Math.abs(silentPicture.width / silentPicture.height - 9 / 16) < .12);
-    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声が取得されていません' }).waitFor();
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声を取得できていません' }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     await button(sender, '共有を停止').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     assert.equal((await screenPixels(viewer)).count, 0);
@@ -2551,7 +2651,7 @@ test('audio routing recovers from a lost acknowledgment and keeps screen sharing
     });
     const output = sender.getByRole('combobox', { name: '共有する音声' });
     const pending = sender.getByRole('status').filter({ hasText: '音声の設定を視聴先に反映中です。' });
-    const viewerPCOnly = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '配信元のみ' });
+    const viewerPCOnly = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有元のみ' });
 
     await sender.route(audioPath, async route => {
       applied.resolve((await route.fetch()).ok());
@@ -2878,7 +2978,7 @@ async function audioDiagnostic(sender, viewer) {
       const tracks = peers.flatMap(peer => peer.getReceivers().map(receiver => receiver.track));
       const video = document.querySelector('[data-monitor-video]');
       const toggle = document.querySelector('[data-ui-control="monitor.audio.toggle"]');
-      const fixedTexts = ['モニター音声 オン', 'モニター音声 オフ', 'モニター音声 再試行', 'モニター音声 停止中', 'モニター音声 開始中'];
+      const fixedTexts = ['音声を止める', '共有映像の音を再生', '音声を再開', '音声の開始を取り消す'];
       const text = toggle?.textContent?.trim();
       const before = window.containerLifecycle;
       const inboundAudio = [];

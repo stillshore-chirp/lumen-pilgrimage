@@ -60,7 +60,7 @@ const rect = (y: number, x = 32, width = 1216, height: number = IMMERSIVE_LAYOUT
 const rowY = (index: number) => IMMERSIVE_LAYOUT.bodyTop + index * (IMMERSIVE_LAYOUT.rowHeight + IMMERSIVE_LAYOUT.rowGap);
 export function commandValueText(command: UICommand, value: UIValue | undefined): string {
   if (command.semantics.kind === 'text' && command.semantics.sensitive) return '';
-  if (command.semantics.kind === 'toggle') return value ? 'オン' : 'オフ';
+  if (command.semantics.kind === 'toggle') return command.semantics.stateText === 'none' ? '' : value ? 'オン' : 'オフ';
   if (command.semantics.kind === 'choice') return command.semantics.options.find(option => option.value === value)?.label ?? '';
   if (command.semantics.kind === 'range') return `${value ?? ''}${command.semantics.unit}`;
   return value === undefined ? '' : String(value);
@@ -147,7 +147,7 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
             { id: `${command.id}:submit`, label: command.semantics.submitLabel ?? '入力を確定', availability: state.availability,
               action: { kind: 'text-submit', commandId: command.id } }]
           : [{ id: command.id, label: state.label, availability: state.availability, busy: state.busy,
-            selected: command.semantics.kind === 'toggle' ? state.value === true : undefined, action }] });
+            selected: command.semantics.kind === 'toggle' && command.semantics.stateText !== 'none' ? state.value === true : undefined, action }] });
     }
   }
   const pages = Math.max(1, Math.ceil(items.length / IMMERSIVE_LAYOUT.rowsPerPage));

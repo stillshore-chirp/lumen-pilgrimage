@@ -39,6 +39,7 @@ export class MonitorView {
   };
   private readonly desktop = new MonitorDesktop(this.screen);
   private readonly audio = new MonitorAudio();
+  private readonly unsubscribeAudio = this.audio.subscribe(() => this.notify());
   private audioCapabilities = -1;
   private audioStatus: MonitorAudioStatus = 'idle';
   private surroundProcessing: ReturnType<MonitorAudio['getSurroundProcessing']> = null;
@@ -112,7 +113,7 @@ export class MonitorView {
   get blocksSceneInput(): boolean { return this.placementMode !== null; }
   get isGrabbing(): boolean { return this.xr.isGrabbing; }
   get displayActionLabel(): string { return this.visibilityLabel(); }
-  get audioActionLabel(): string { return `モニター音声 ${this.audioPresentation().label}`; }
+  get audioActionLabel(): string { return this.audioPresentation().label; }
   get canToggleAudio(): boolean { return this.audioPresentation().availability.enabled; }
   get canSetFloatingPose(): boolean { return this.screen.isFloating; }
 
@@ -133,6 +134,7 @@ export class MonitorView {
         placementMode: this.placementMode, placement: { positionMeters: [position.x, position.y, position.z], uniformScale: scale.x } },
       audio: { available: this.state.audio.available, senderOutput: this.state.audio.output,
         requestedOn: this.audioPlayback === 'on' || this.audioStart !== null, playback: sound.playback,
+        reason: sound.reason, statusLabel: sound.statusLabel, recoveryCommandId: sound.recoveryCommandId,
         detail: sound.detail, toggleAvailability: sound.availability, volume: this.audio.getVolume(),
         mode: this.audio.getMode(), modes: this.audioChoices() },
       video: { needsPlayGesture: this.videoNeedsPlay,
@@ -379,6 +381,7 @@ export class MonitorView {
     this.events.abort();
     this.listeners.clear();
     this.unsubscribeXR();
+    this.unsubscribeAudio();
     this.xr.dispose();
     this.audio.dispose();
     this.screen.dispose();
@@ -439,25 +442,58 @@ export class MonitorView {
     return (this.audio.supportsSpatial() ? 1 : 0) | (this.audio.supportsSurround() ? 2 : 0)
       | (this.audio.supportsCinema() ? 4 : 0) | (this.audio.supportsOutput('atrium') ? 8 : 0) | (this.audio.supportsOutput('cafe') ? 16 : 0);
   }
-  private audioPresentation(): { playback: MonitorSnapshot['audio']['playback']; detail: string; label: string; availability: UIAvailability } {
+  private audioPresentation(): Pick<MonitorSnapshot['audio'], 'playback' | 'reason' | 'statusLabel' | 'detail' | 'recoveryCommandId'>
+    & { label: string; availability: UIAvailability } {
     const status = this.audio.getStatus();
+    const readiness = this.audio.readReadiness();
     const { phase, audio } = this.state;
     const canPlay = phase === 'connected' && audio.available && audio.output !== 'pc' && status !== 'unavailable';
-    const on = this.audioPlayback === 'on' && status === 'ready';
-    let detail = '';
-    if (phase === 'connected') {
-      if (!audio.available) detail = '配信元から共有音声が取得されていません。';
-      else if (audio.pcPlaybackSuppressed) detail = '共有音声は停止中です。配信元で共有対象を選び直すと配信元の再生を再開できます。';
-      else if (audio.output === 'pc') detail = '配信元で「配信元のみ」が選ばれているため、視聴側の音声は停止中です。';
-      else if (status === 'unavailable') detail = 'この視聴ブラウザーで共有音声を再生できません。';
-      else if (this.audioStart) detail = '共有音声を開始しています。もう一度押すと取り消せます。';
-      else if (this.audioPlayback === 'retry' || this.audioPlayback === 'on' && !on) detail = '共有音声を再生できません。音声をオンにして再試行してください。';
-      else if (on && this.audio.getMode() === 'surround') detail = this.audio.getSurroundDetail();
-      else if (audio.output === 'viewer') detail = '配信元で「視聴先のみ」が選ばれています。';
-    }
-    const playback = !canPlay ? 'unavailable' : this.audioStart ? 'starting' : on ? 'on' : this.audioPlayback === 'retry' ? 'retry' : 'off';
-    return { playback, detail, label: !canPlay && phase === 'connected' ? '停止中' : this.audioStart ? '開始待ち' : on ? 'オン' : 'オフ',
-      availability: canPlay ? monitorAvailable : monitorUnavailable('monitor-audio-unavailable', detail || '共有映像に接続すると音声を開始できます。') };
+    const gate = this.cinemaAudioGate();
+    let reason: MonitorSnapshot['audio']['reason'];
+    if (phase !== 'connected') reason = 'not-connected';
+    else if (!audio.available) reason = 'source-missing';
+    else if (audio.output === 'pc') reason = 'sender-muted';
+    else if (status === 'unavailable') reason = 'unavailable';
+    else if (this.audioStart) reason = 'starting';
+    else if (this.audioPlayback === 'off') reason = 'off';
+    else if (status === 'stream-unavailable') reason = 'graph-unavailable';
+    else if (this.audioPlayback === 'retry' || status === 'gesture-required' || status === 'idle') reason = 'context-suspended';
+    else if (readiness.track === 'missing') reason = 'receiver-missing';
+    else if (readiness.track === 'muted') reason = 'track-muted';
+    else if (readiness.track === 'disabled') reason = 'track-disabled';
+    else if (!readiness.graph) reason = 'graph-unavailable';
+    else if (readiness.masterVolume === 0) reason = 'master-zero';
+    else if (readiness.volume === 0) reason = 'volume-zero';
+    else reason = gate ?? 'ready';
+    const descriptions: Record<MonitorSnapshot['audio']['reason'], readonly [string, string, string?]> = {
+      'not-connected': ['未接続', '音声付きの共有映像に接続すると再生できます。'],
+      'source-missing': ['音声なし', '配信元から共有音声を取得できていません。配信画面で共有対象を選び直し、ブラウザーの音声共有をオンにしてください。'],
+      'sender-muted': ['送信停止中', audio.pcPlaybackSuppressed
+        ? '共有先への音声送信は停止中です。元のタブの音も抑止されています。配信画面で音声付きの共有対象を選び直してください。'
+        : '配信元で「共有元のみ」が選ばれています。配信画面で「共有元と共有先」または「共有先のみ」を選んでください。'],
+      unavailable: ['再生不可', 'この視聴ブラウザーで共有音声を再生できません。'],
+      starting: ['開始待ち', '共有音声を開始しています。もう一度押すと取り消せます。'],
+      off: ['停止中', '共有映像の音は停止中です。「共有映像の音を再生」で開始します。環境音とは別の設定です。', 'monitor.audio.toggle'],
+      'context-suspended': ['再開待ち', 'ブラウザーの音声再生が停止しています。「音声を再開」で再試行してください。', 'monitor.audio.toggle'],
+      'receiver-missing': ['受信待ち', '共有音声のトラックを待っています。続く場合は配信画面で音声付きの共有対象を選び直してください。'],
+      'track-muted': ['入力待ち', '共有音声の入力が一時停止しています。共有元の再生状態を確認してください。入力が戻ると再生を続けます。'],
+      'track-disabled': ['入力停止中', '受信した共有音声が停止しています。配信画面の音声設定を確認してください。'],
+      'graph-unavailable': ['再試行待ち', '共有音声の再生準備ができていません。「音声を再開」で再試行してください。', 'monitor.audio.toggle'],
+      'volume-zero': ['音量0%', '共有音声の音量が0%です。共有音声の音量を上げると再生します。', 'monitor.audio.volume'],
+      'master-zero': ['全体音量0%', '全体音量が0%です。全体音量を上げると共有音声も再生します。', 'settings.sound.master'],
+      'cinema-paused': ['上映停止中', '映画館の上映が停止しているため、共有音声も停止しています。上映を再開すると音声も続きます。'],
+      'cinema-hidden': ['投影停止中', '映画館への投影が停止しているため、共有音声も停止しています。スクリーンに映すと音声も続きます。', 'monitor.display.visibility'],
+      'video-blocked': ['映像再生待ち', 'ブラウザーが共有映像の再生を止めています。「映像を再生」を押すと音声も続きます。', 'monitor.video.retry'],
+      ready: ['再生中', this.audio.getMode() === 'surround' ? this.audio.getSurroundDetail()
+        : '共有音声を、この端末の既定の音声出力へ再生しています。VRではOSやヘッドセット側の出力先も適用されます。'],
+    };
+    const [statusLabel, detail, recoveryCommandId] = descriptions[reason];
+    const retry = reason === 'context-suspended' || reason === 'graph-unavailable';
+    const playback = !canPlay ? 'unavailable' : this.audioStart ? 'starting' : reason === 'ready' ? 'on' : retry ? 'retry' : 'off';
+    const label = this.audioStart ? '音声の開始を取り消す' : retry ? '音声を再開'
+      : this.audioPlayback === 'on' ? '音声を止める' : '共有映像の音を再生';
+    return { playback, reason, statusLabel, detail, recoveryCommandId, label,
+      availability: canPlay ? monitorAvailable : monitorUnavailable('monitor-audio-unavailable', detail) };
   }
   private measureAvailability(): UIAvailability {
     return this.measurement ? monitorUnavailable('monitor-measurement-pending', '3秒間計測しています。')
@@ -487,13 +523,24 @@ export class MonitorView {
   }
   private syncSharedAudio(): void {
     const { available, output } = this.state.audio;
+    this.audio.setEnabled(this.audioPlayback === 'on' && available && output !== 'pc' && this.cinemaAudioGate() === null);
+  }
+  private cinemaAudioGate(): 'cinema-paused' | 'cinema-hidden' | 'video-blocked' | null {
     const cinema = this.theater?.cinema;
     const usesCinema = !this.screen.isFloating || this.audio.getMode() === 'cinema';
     const videoPlaying = this.screen.isVisible && this.screen.projectedTexture !== null;
-    this.audio.setEnabled(this.audioPlayback === 'on' && available && output !== 'pc'
-      && (!cinema || !usesCinema || !cinema.paused() && videoPlaying));
+    if (!cinema || !usesCinema) return null;
+    return cinema.paused() ? 'cinema-paused' : this.videoNeedsPlay ? 'video-blocked' : !videoPlaying ? 'cinema-hidden' : null;
   }
   private setStream(stream: MediaStream | null): void {
+    if (stream && this.video.srcObject === stream) {
+      // A late received audio track updates the existing AV container. Its
+      // programmatic addTrack() emits no event; preserve the playing video.
+      this.audio.setStream(stream);
+      this.normalizeAudioMode();
+      this.notify();
+      return;
+    }
     this.videoNeedsPlay = false;
     this.video.pause();
     this.video.srcObject = stream;

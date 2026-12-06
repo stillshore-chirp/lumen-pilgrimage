@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9b84e2363088c05d86dc73a97efb84197483d539b875a3f124e41078eb681601"
+      "sha256": "f411da5a7ef3599f77ab9e8332afb307933ebc7f96533d6fdb977141a33f38d9"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -120,7 +120,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationCommands.ts",
-      "sha256": "d416ca10160d71ee781a586a9068bd63f25465d464fd5adf508d3791fc020139"
+      "sha256": "19f4d8c513176ce6459080f1d75b47dd168614a2eacf9dfb3135b34d545a7387"
     },
     {
       "path": "src/coast/ui/ExplorationRegistry.ts",
@@ -428,15 +428,15 @@
     },
     {
       "path": "src/monitor/monitorCapture.ts",
-      "sha256": "a5424797b4b38e7ef45040fe4aa0b37ad1d73cf70d9d2d07781caca6e55b2bf8"
+      "sha256": "2304a92d2809211d7d23186c2567be3826ff6d5cca0e1da214616e1c0d68c6b0"
     },
     {
       "path": "src/monitor/monitorCommands.ts",
-      "sha256": "5548d51cfbf41b6b81911b1f6fb8d06f3b9d8fc8b0e5e25676bf259de38f79b2"
+      "sha256": "36b0a72916d6d176a73380d84be2114327f67a404a732cd8cdbf8c61e02f66d3"
     },
     {
       "path": "src/monitor/monitorControllerTypes.ts",
-      "sha256": "a5abe64f3e8a9d8661fbd32c268fe4dc5c547967b5f299a1e47a5a9f580ff930"
+      "sha256": "1552ae8c536722a13abd83408e35bede130a4d4de0f7fdf1e55210f072d82778"
     },
     {
       "path": "src/monitor/monitorPairing.ts",
@@ -444,15 +444,15 @@
     },
     {
       "path": "src/monitor/monitorSender.ts",
-      "sha256": "28929e8f4ddca59dddb92e8567fa88091b1035c6840963fa630760924e3be32f"
+      "sha256": "277923acf0b7b682c0abbeac7472921b58b17593eb2795353a564936631e0d5a"
     },
     {
       "path": "src/monitor/monitorSenderController.ts",
-      "sha256": "ec90ae1650e3f9492e340eb928a61884c3f8184bfa9d8af97bfde2c0c0fa75da"
+      "sha256": "811f193c9cf113ba91d15a8904191b94900ae2a43b3feb2569c9ab088a4f8d29"
     },
     {
       "path": "src/monitor/monitorSession.ts",
-      "sha256": "4e48368fa40ae16a315469edd37012626fb1b580ea03bc25019c6e36cbd329ef"
+      "sha256": "fb36b5366f1c1945fd72a5ec31ae99cbee1c8c37ad29e29bf4c24fd4d8bf970d"
     },
     {
       "path": "src/monitor/monitorVideoMetrics.ts",
@@ -460,13 +460,13 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
+      "sha256": "5a55a62e7bb2e77e6cf7d09269b143f5ff43f207f86327cf47aaa7c48fa16f85"
     }
   ],
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9b84e2363088c05d86dc73a97efb84197483d539b875a3f124e41078eb681601"
+      "sha256": "f411da5a7ef3599f77ab9e8332afb307933ebc7f96533d6fdb977141a33f38d9"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -518,15 +518,15 @@
     },
     {
       "path": "src/monitor/monitorCommands.ts",
-      "sha256": "5548d51cfbf41b6b81911b1f6fb8d06f3b9d8fc8b0e5e25676bf259de38f79b2"
+      "sha256": "36b0a72916d6d176a73380d84be2114327f67a404a732cd8cdbf8c61e02f66d3"
     },
     {
       "path": "src/monitor/monitorSender.ts",
-      "sha256": "28929e8f4ddca59dddb92e8567fa88091b1035c6840963fa630760924e3be32f"
+      "sha256": "277923acf0b7b682c0abbeac7472921b58b17593eb2795353a564936631e0d5a"
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
+      "sha256": "5a55a62e7bb2e77e6cf7d09269b143f5ff43f207f86327cf47aaa7c48fa16f85"
     }
   ],
   "operations": [
@@ -15830,15 +15830,15 @@
       "options": [
         {
           "value": "pc",
-          "label": "配信元のみ"
+          "label": "共有元のみ"
         },
         {
           "value": "viewer",
-          "label": "視聴先のみ"
+          "label": "共有先のみ"
         },
         {
           "value": "both",
-          "label": "両方"
+          "label": "共有元と共有先"
         }
       ],
       "classification": "baseline-binding",

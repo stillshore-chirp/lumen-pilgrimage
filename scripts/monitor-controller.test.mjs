@@ -41,15 +41,18 @@ class TestVideo extends EventTarget {
   readyState = 0;
   videoWidth = 0;
   videoHeight = 0;
+  pauses = 0;
+  plays = 0;
   setAttribute() {}
-  pause() {}
-  play() { return Promise.resolve(); }
+  pause() { ++this.pauses; }
+  play() { ++this.plays; return Promise.resolve(); }
   remove() {}
 }
 class TestTrack extends EventTarget {
   kind;
   readyState = 'live';
   enabled = true;
+  muted = false;
   contentHint = '';
   constructor(kind) { super(); this.kind = kind; }
   getSettings() { return { displaySurface: 'browser', width: 1280, height: 720, frameRate: 60 }; }
@@ -61,6 +64,33 @@ class TestStream extends EventTarget {
   getTracks() { return this.tracks; }
   getVideoTracks() { return this.tracks.filter(track => track.kind === 'video'); }
   getAudioTracks() { return this.tracks.filter(track => track.kind === 'audio'); }
+  addTrack(track) { this.tracks.push(track); }
+  removeTrack(track) { this.tracks = this.tracks.filter(candidate => candidate !== track); }
+}
+
+function installAudioContext(environment) {
+  const contexts = [];
+  const parameter = () => ({ value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} });
+  const node = () => ({ connect(next) { return next; }, disconnect() {} });
+  class Context extends EventTarget {
+    state = 'suspended';
+    currentTime = 1;
+    destination = node();
+    listener = {};
+    sources = [];
+    resumes = 0;
+    constructor() { super(); contexts.push(this); }
+    async resume() { ++this.resumes; this.state = 'running'; this.dispatchEvent(new Event('statechange')); }
+    async close() { this.state = 'closed'; }
+    createMediaStreamSource(stream) { const source = { ...node(), stream }; this.sources.push(source); return source; }
+    createGain() { return { ...node(), gain: parameter() }; }
+    createDynamicsCompressor() {
+      return { ...node(), threshold: parameter(), knee: parameter(), ratio: parameter(), attack: parameter(), release: parameter() };
+    }
+    createWaveShaper() { return node(); }
+  }
+  environment.define('AudioContext', Context);
+  return contexts;
 }
 function browser(t, getDisplayMedia = () => Promise.reject(new DOMException('', 'AbortError'))) {
   const previous = new Map();
@@ -131,6 +161,100 @@ test('controller derives volume and scene placement from domain state without a 
   assert.equal(monitor.read().display.placementMode, null);
   assert.equal(media.length, 1, 'rebind does not allocate another video');
   assert.equal(monitor.read().display.target, 'floating');
+});
+
+test('shared audio reports the effective media path and recovers the same requested stream', async t => {
+  const environment = browser(t), contexts = installAudioContext(environment);
+  const { monitor } = viewer(t);
+  const stream = new TestStream([new TestTrack('video')]);
+  const connected = { phase: 'connected', detail: '共有中', audio: { available: true, output: 'both' } };
+  monitor.setConnectionState(connected);
+  monitor.setStream(stream);
+  assert.equal(monitor.read().audio.reason, 'off');
+  assert.equal(monitor.audioActionLabel, '共有映像の音を再生');
+  await monitor.toggleAudio();
+  assert.equal(contexts[0].state, 'running');
+  const context = contexts[0], createSource = context.createMediaStreamSource;
+  assert.equal(monitor.read().audio.reason, 'receiver-missing');
+  assert.equal(monitor.read().audio.requestedOn, true);
+  assert.notEqual(monitor.read().audio.playback, 'on', 'an unlocked context alone cannot claim audible media');
+  const track = new TestTrack('audio');
+  const videoPauses = monitor.video.pauses, videoPlays = monitor.video.plays;
+  context.createMediaStreamSource = () => { throw new Error('test-requested source failure'); };
+  stream.addTrack(track);
+  monitor.setStream(stream);
+  assert.equal(monitor.video.pauses, videoPauses, 'same-stream notification preserves video playback');
+  assert.equal(monitor.video.plays, videoPlays);
+  assert.equal(monitor.read().audio.reason, 'graph-unavailable');
+  await monitor.toggleAudio();
+  assert.equal(monitor.read().audio.reason, 'graph-unavailable', 'a failed graph retry is distinct from a blocked context');
+  context.createMediaStreamSource = createSource;
+  await monitor.toggleAudio();
+  assert.equal(monitor.read().audio.reason, 'ready');
+  assert.equal(monitor.read().audio.playback, 'on');
+  const source = context.sources[0];
+  let notifications = 0;
+  monitor.subscribe(() => { ++notifications; });
+  const beforeMute = notifications;
+  track.muted = true; track.dispatchEvent(new Event('mute'));
+  assert.equal(monitor.read().audio.reason, 'track-muted');
+  assert.notEqual(monitor.read().audio.playback, 'on');
+  assert.ok(notifications > beforeMute, 'muted input is visible without waiting for a render frame');
+  track.muted = false; track.dispatchEvent(new Event('unmute'));
+  assert.equal(monitor.read().audio.reason, 'ready');
+  monitor.setVolume(0);
+  assert.equal(monitor.read().audio.reason, 'volume-zero');
+  assert.equal(monitor.read().audio.recoveryCommandId, 'monitor.audio.volume');
+  monitor.setVolume(.75); monitor.setMasterVolume(0);
+  assert.equal(monitor.read().audio.reason, 'master-zero');
+  assert.notEqual(monitor.read().audio.playback, 'on');
+  monitor.setMasterVolume(1);
+  monitor.setConnectionState({ ...connected, audio: { available: true, output: 'pc' } });
+  assert.equal(monitor.read().audio.reason, 'sender-muted');
+  assert.equal(monitor.read().audio.requestedOn, true);
+  monitor.setConnectionState(connected);
+  assert.equal(monitor.read().audio.reason, 'ready');
+  context.state = 'suspended'; context.dispatchEvent(new Event('statechange'));
+  assert.equal(monitor.read().audio.reason, 'context-suspended');
+  assert.equal(monitor.audioActionLabel, '音声を再開');
+  await monitor.toggleAudio();
+  assert.equal(monitor.read().audio.reason, 'ready');
+  assert.equal(contexts.length, 1);
+  assert.equal(context.sources[0], source);
+  assert.equal(monitor.video.srcObject, stream);
+  // An intentional movie stop is distinct from context/input failure.
+  let paused = true;
+  monitor.theater = { cinema: { paused: () => paused, project() {} } };
+  Object.defineProperty(monitor.screen, 'isFloating', { configurable: true, get: () => false });
+  Object.defineProperty(monitor.screen, 'projectedTexture', { configurable: true, get: () => ({}) });
+  monitor.screen.group.visible = true;
+  monitor.syncSharedAudio();
+  assert.equal(monitor.read().audio.reason, 'cinema-paused');
+  assert.equal(monitor.read().audio.requestedOn, true);
+  paused = false; monitor.screen.group.visible = false; monitor.syncSharedAudio();
+  assert.equal(monitor.read().audio.reason, 'cinema-hidden');
+  monitor.videoNeedsPlay = true; monitor.syncSharedAudio();
+  assert.equal(monitor.read().audio.reason, 'video-blocked');
+  assert.equal(monitor.read().audio.recoveryCommandId, 'monitor.video.retry');
+  monitor.videoNeedsPlay = false;
+  monitor.screen.group.visible = true; monitor.syncSharedAudio();
+  assert.equal(monitor.read().audio.reason, 'ready');
+  monitor.theater = null;
+  delete monitor.screen.isFloating; delete monitor.screen.projectedTexture;
+  await monitor.toggleAudio();
+  context.state = 'suspended'; context.dispatchEvent(new Event('statechange'));
+  assert.equal(monitor.read().audio.reason, 'off', 'suspension never converts an explicit stop into a start request');
+  assert.equal(context.resumes, 2);
+  await monitor.toggleAudio();
+  stream.removeTrack(track);
+  monitor.setStream(stream);
+  assert.equal(monitor.read().audio.reason, 'receiver-missing');
+  monitor.setConnectionState({ ...connected, audio: { available: false, output: 'both' } });
+  assert.equal(monitor.read().audio.reason, 'source-missing');
+  assert.match(monitor.read().audio.detail, /選び直し/);
+  monitor.setConnectionState({ phase: 'ended', detail: '終了', audio: { available: false, output: 'both' } });
+  monitor.setConnectionState(connected);
+  assert.equal(monitor.read().audio.requestedOn, false, 'a new connection starts off');
 });
 
 test('approval is UI-only and safe snapshots/catalog do not read or contain pairing values', async t => {
@@ -217,23 +341,23 @@ test('sender readonly pairing commands and metadata can be constructed without a
   assert.equal(JSON.stringify(descriptors).includes('test-role'), false);
 });
 
-test('audio toggle projects current playback while retaining intent across output restrictions and recovery', () => {
+test('audio action projects retained intent while its status describes effective playback', () => {
   const available = Object.freeze({ enabled: true });
   const unavailable = Object.freeze({ enabled: false, reason: Object.freeze({ code: 'monitor-audio-unavailable', message: '共有音声は停止中です。' }) });
   const cases = [
-    { name: 'new pairing begins off', requestedOn: false, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
-    { name: 'both output is on', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
-    { name: 'pc-only stops the current control but retains on intent', requestedOn: true, playback: 'unavailable', availability: unavailable, label: 'モニター音声 停止中', pressed: false, output: 'pc' },
-    { name: 'both output restores the retained on intent', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
-    { name: 'source audio loss retains intent without claiming playback', requestedOn: true, playback: 'unavailable', availability: unavailable, label: 'モニター音声 停止中', pressed: false },
-    { name: 'source audio return restores current on state', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
-    { name: 'interrupted playback is not pressed solely because intent remains on', requestedOn: true, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
-    { name: 'starting remains pressed and cancelable', requestedOn: true, playback: 'starting', availability: available, label: 'モニター音声 開始待ち', pressed: true, busy: true },
-    { name: 'canceled start is off', requestedOn: false, playback: 'off', availability: available, label: 'モニター音声 オフ', pressed: false },
-    { name: 'failed start can retry without claiming current playback', requestedOn: false, playback: 'retry', availability: available, label: 'モニター音声 オフ', pressed: false },
-    { name: 'retry start is cancelable', requestedOn: true, playback: 'starting', availability: available, label: 'モニター音声 開始待ち', pressed: true, busy: true },
-    { name: 'retry completion is on', requestedOn: true, playback: 'on', availability: available, label: 'モニター音声 オン', pressed: true },
-    { name: 'ended pairing has no retained on intent', requestedOn: false, playback: 'unavailable', availability: unavailable, label: 'モニター音声 オフ', pressed: false },
+    { name: 'new pairing begins off', requestedOn: false, playback: 'off', availability: available, label: '共有映像の音を再生' },
+    { name: 'both output is on', requestedOn: true, playback: 'on', availability: available, label: '音声を止める' },
+    { name: 'pc-only retains intent with unavailable playback', requestedOn: true, playback: 'unavailable', availability: unavailable, label: '音声を止める', output: 'pc' },
+    { name: 'both output restores retained intent', requestedOn: true, playback: 'on', availability: available, label: '音声を止める' },
+    { name: 'source audio loss retains intent without claiming playback', requestedOn: true, playback: 'unavailable', availability: unavailable, label: '音声を止める' },
+    { name: 'source audio return restores playback', requestedOn: true, playback: 'on', availability: available, label: '音声を止める' },
+    { name: 'interrupted playback retains intent and offers recovery', requestedOn: true, playback: 'retry', availability: available, label: '音声を再開' },
+    { name: 'starting remains cancelable', requestedOn: true, playback: 'starting', availability: available, label: '音声の開始を取り消す', busy: true },
+    { name: 'canceled start is off', requestedOn: false, playback: 'off', availability: available, label: '共有映像の音を再生' },
+    { name: 'failed start offers retry', requestedOn: false, playback: 'retry', availability: available, label: '音声を再開' },
+    { name: 'retry start is cancelable', requestedOn: true, playback: 'starting', availability: available, label: '音声の開始を取り消す', busy: true },
+    { name: 'retry completion is on', requestedOn: true, playback: 'on', availability: available, label: '音声を止める' },
+    { name: 'ended pairing has no retained intent', requestedOn: false, playback: 'unavailable', availability: unavailable, label: '共有映像の音を再生' },
   ];
   let current;
   let reads = 0;
@@ -252,7 +376,7 @@ test('audio toggle projects current playback while retaining intent across outpu
     const before = reads;
     const state = command.read();
     assert.equal(reads, before + 1, `${scenario.name}: one coherent domain snapshot`);
-    assert.equal(state.value, scenario.pressed, scenario.name);
+    assert.equal(state.value, scenario.requestedOn, scenario.name);
     assert.equal(state.availability, scenario.availability, scenario.name);
     assert.equal(state.status, detail, scenario.name);
     assert.equal(state.label, scenario.label, scenario.name);
@@ -261,7 +385,8 @@ test('audio toggle projects current playback while retaining intent across outpu
     const projection = projectImmersiveView({ id: 'watch.sound', revision: 1, worldRevision: 1, title: '共有音声',
       breadcrumb: ['操作', '映像を見る'], controls: [command], status: [], close() {} }, 0);
     const target = projection.targets.find(item => item.id === command.id);
-    assert.equal(target.selected, scenario.pressed, `${scenario.name}: XR uses the same current toggle value`);
+    assert.equal(command.semantics.stateText, 'none');
+    assert.equal(target.selected, undefined, `${scenario.name}: XR shows the action and effective status instead of an intent-on marker`);
     assert.equal(target.availability, scenario.availability, scenario.name);
     if (scenario.busy) {
       assert.equal(state.availability.enabled, true, 'Pending audio remains cancelable');

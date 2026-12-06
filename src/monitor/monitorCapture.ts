@@ -26,9 +26,9 @@ interface AudioSelection {
 }
 
 const outputLabels: Record<MonitorOutput, string> = {
-  pc: '配信元のみ',
-  viewer: '視聴先のみ',
-  both: '両方',
+  pc: '共有元のみ',
+  viewer: '共有先のみ',
+  both: '共有元と共有先',
 };
 
 export function captureErrorMessage(error: unknown): string {
@@ -133,15 +133,15 @@ export class MonitorCapture {
       if (current && browserTab && this.supportsSuppressingTabPlayback) {
         return {
           audio: { available: true, output: current },
-          explanation: `現在の出力先は「${outputLabels[current]}」です。「視聴先のみ」に切り替えるには、音声付きのタブを選び直してください。`,
+          explanation: `現在の出力先は「${outputLabels[current]}」です。「共有先のみ」に切り替えるには、音声付きのタブを選び直してください。`,
           requiresReselection: true,
         };
       }
       return {
         audio: { available: true, output: 'both' },
         explanation: browserTab && this.supportsSuppressingTabPlayback
-          ? 'PC側の再生停止を確認できないため「両方」で共有しています。'
-          : '「視聴先のみ」は対応ブラウザで音声付きのタブを共有するときに使えます。現在は「両方」で共有しています。',
+          ? '元のタブの再生抑止設定を確認できないため「共有元と共有先」で共有しています。'
+          : '「共有先のみ」は対応ブラウザーで音声付きのタブを共有するときに使えます。現在は「共有元と共有先」で共有しています。',
       };
     }
     if (suppressed && output !== 'viewer') {
@@ -151,7 +151,7 @@ export class MonitorCapture {
           : { available: true, output: 'viewer' },
         explanation: output === 'pc'
           ? '視聴側への音声送信を停止しました。PC側の再生を戻すには、共有対象を選び直してください。'
-          : '現在の出力先は「視聴先のみ」です。「両方」に切り替えるには、音声付きの共有対象を選び直してください。',
+          : '現在の出力先は「共有先のみ」です。「共有元と共有先」に切り替えるには、音声付きの共有対象を選び直してください。',
         requiresReselection: true,
       };
     }

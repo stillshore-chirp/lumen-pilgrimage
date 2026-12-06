@@ -264,7 +264,7 @@ export class CoastApp {
         const state = this.monitor?.read();
         if (!state || (!state.connection.active && !state.connection.localPairingPending)) return '';
         const target = state.display.targets.find(item => item.id === state.display.target)?.label ?? '浮遊モニター';
-        return state.connection.phase === 'connected' ? `${target} · 共有音声 ${state.audio.requestedOn ? 'オン' : 'オフ'}` : '画面共有の接続を準備中';
+        return state.connection.phase === 'connected' ? `${target} · ${state.audio.statusLabel}` : '画面共有の接続を準備中';
       },
       appliedQuality: () => this.quality, pendingQuality: () => this.qualityTarget,
       lockView: this.lockView, prepareBrowser: task => this.prepareBrowser(task),

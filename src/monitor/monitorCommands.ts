@@ -19,7 +19,7 @@ const modes = [
   ['stereo', 'ヘッドホンのステレオ'], ['spatial', 'モニター左右から'], ['television', 'リビングのテレビから'],
   ['surround', 'リビングの5.1chスピーカー'], ['cinema', '映画館の空間音響'], ['atrium', '館内スピーカー'], ['cafe', 'カフェのスピーカー'],
 ] as const;
-const outputs = [{ value: 'pc', label: '配信元のみ' }, { value: 'viewer', label: '視聴先のみ' }, { value: 'both', label: '両方' }] as const;
+const outputs = [{ value: 'pc', label: '共有元のみ' }, { value: 'viewer', label: '共有先のみ' }, { value: 'both', label: '共有元と共有先' }] as const;
 function descriptor(id: string, kind: UIOperationDescriptor['kind'], adapter: string, invokes: boolean,
   featureBindings: UIOperationDescriptor['featureBindings'] = [{ featureId: id }],
   extra: Partial<Pick<UIOperationDescriptor, 'surface' | 'sensitive' | 'options' | 'browserPreparation'>> = {}): UIOperationDescriptor {
@@ -95,10 +95,10 @@ const monitorDefinitions: readonly Definition<MonitorCommandsContext>[] = [
     ? monitorAvailable : monitorUnavailable('monitor-placement-inactive', '配置の調整は終了しています。') }),
     ({ monitor, hooks }) => { monitor.setPlacementMode(null); hooks.placementChanged?.(); }, 'none', []),
   { descriptor: descriptor('monitor.audio.toggle', 'toggle', 'monitor', true),
-    create: ({ monitor }) => ({ id: 'monitor.audio.toggle', activation: 'transient-user', semantics: { kind: 'toggle' },
+    create: ({ monitor }) => ({ id: 'monitor.audio.toggle', activation: 'transient-user', semantics: { kind: 'toggle', stateText: 'none' },
       read: () => {
         const audio = monitor.read().audio;
-        return { label: monitor.audioActionLabel, value: audio.playback === 'on' || audio.playback === 'starting',
+        return { label: monitor.audioActionLabel, value: audio.requestedOn,
           availability: audio.toggleAvailability, status: audio.detail, busy: audio.playback === 'starting' };
       }, invoke: () => monitor.toggleAudio() }) },
   { descriptor: descriptor('monitor.audio.volume', 'range', 'monitor', true),

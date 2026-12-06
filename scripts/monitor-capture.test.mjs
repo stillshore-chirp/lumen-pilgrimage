@@ -51,7 +51,7 @@ test('opens the native chooser immediately with audio requested and no default P
   assert.ok(stream.getTracks().every(track => track.readyState === 'ended'));
 });
 
-test('VR-only requires a captured browser tab and reported PC-side playback suppression', async () => {
+test('viewer-only requires a captured browser tab and reported PC-side playback suppression', async () => {
   for (const [surface, suppression, output] of [
     ['browser', true, 'viewer'],
     ['browser', false, 'both'],
@@ -66,7 +66,7 @@ test('VR-only requires a captured browser tab and reported PC-side playback supp
     const selection = capture.selectAudio('viewer');
     assert.deepEqual(selection.audio, { available: true, output });
     assert.equal(selection.requiresReselection, undefined);
-    assert.match(selection.explanation, output === 'both' ? /「両方」/ : /PC側再生を停止する設定/);
+    assert.match(selection.explanation, output === 'both' ? /「共有元と共有先」/ : /PC側再生を停止する設定/);
     capture.stop();
   }
 });

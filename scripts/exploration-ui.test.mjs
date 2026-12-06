@@ -664,6 +664,21 @@ test('VR status presentation preserves fresh dispatch eligibility, synchronous a
   assert.deepEqual(views.registry.catalog(), catalog); assert.deepEqual(views.registry.registeredCommandIds(), ids);
 });
 
+test('action-labelled toggles preserve intent without a misleading visible on state in DOM or XR', t => {
+  hostDOMFixture(t);
+  const command = { id: 'audio.action', activation: 'none', semantics: { kind: 'toggle', stateText: 'none' },
+    read: () => ({ label: '音声を再開', value: true, status: '再開操作が必要です。', availability: { enabled: true } }), invoke() {} };
+  const view = { id: 'audio.view', revision: 1, worldRevision: 1, title: '音声', breadcrumb: [], controls: [command], status: [], close() {} };
+  const host = Object.create(ExplorationUIHost.prototype); host.currentModel = view; host.options = { onControlFocus() {} };
+  const rendered = host.renderControl(command); rendered.update(command);
+  assert.equal(rendered.native.textContent, '音声を再開'); assert.equal(rendered.native.getAttribute('aria-pressed'), 'true');
+  const xr = projectImmersiveView(view, 0);
+  assert.equal(xr.rows[0].detail.includes('オン'), false); assert.equal(xr.targets[0].selected, undefined);
+  assert.equal(xr.targets[0].action.value, false, 'Display policy does not rewrite the command intent');
+  const ordinary = { ...command, id: 'ordinary.toggle', semantics: { kind: 'toggle' } };
+  assert.equal(projectImmersiveView({ ...view, controls: [ordinary] }, 0).targets[0].selected, true);
+});
+
 function hostDOMFixture(t) {
   class ElementPort {
     constructor(tagName) { this.tagName = tagName; }
