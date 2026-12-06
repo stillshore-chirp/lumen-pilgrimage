@@ -216,10 +216,18 @@ export const cinemaRoomPars = /* glsl */ `
     return sqrt(clamp((z - ${CINEMA_LIGHT_NEAR}) / ${CINEMA_LIGHT_DEPTH}, 0.0, 1.0));
   }
 
+  float cinemaReferenceIncidence(float actualCosine, float referenceCosine) {
+    if (isnan(actualCosine) || isinf(actualCosine) || isnan(referenceCosine) || isinf(referenceCosine)) return 0.0;
+    if (referenceCosine <= 0.000001 || actualCosine <= 0.0) return 0.0;
+    return min(2.2, actualCosine / referenceCosine);
+  }
+
   float cinemaIncidence(vec3 n, vec3 receiver, vec3 towardScreen) {
     // The bake integrates the rectangle. This local correction turns the probe's
     // reference plane toward the actual material normal without moving the color field.
-    return min(2.2, max(0.0, dot(n, towardScreen)) / max(0.16, dot(receiver, towardScreen)));
+    // Its receiving cosine is already baked: matching normals must give one,
+    // including grazing rear floors, rather than applying a second cosine loss.
+    return cinemaReferenceIncidence(dot(n, towardScreen), dot(receiver, towardScreen));
   }
 
   vec3 cinemaReceive(vec3 p, vec3 n, float heightAboveTread, vec3 towardScreen) {
