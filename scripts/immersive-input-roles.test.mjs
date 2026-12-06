@@ -96,6 +96,9 @@ test('the guide has thirteen source-derived meanings in both roles without unkno
       pointSource: source(hand === 'left' ? 'right' : 'left', known ? 'meta-quest-touch-plus' : 'unverified-profile'),
       effectivePointHand: hand === 'left' ? 'right' : 'left', temporaryPointer: false, inputMode: 'configured-controller' });
     assert.deepEqual(Object.keys(meanings), [...IMMERSIVE_GUIDE_MEANINGS]);
+    assert.match(meanings['snap-turn'], /本文をスクロール.*中央へ戻すと止まります/);
+    assert.match(meanings['snap-turn'], /ポインターと決定操作/);
+    assert.doesNotMatch(meanings['snap-turn'], /上下で項目を選び/);
     if (!known) assert.equal(/\b[ABXY]\b/.test(Object.values(meanings).join(' ')), false);
     assert.ok(meanings['saved-role-unchanged'].includes(hand === 'left' ? '移動が左手' : '移動が右手'));
   }
