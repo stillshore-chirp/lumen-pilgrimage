@@ -78,6 +78,16 @@ test('abort inside vegetation releases its partial geometry and the completed un
   } finally { restore(); }
 });
 
+test('abort at the waterfall checkpoint releases all completed parts before lighting or scenery starts', async () => {
+  reset(); const controller = new AbortController();
+  const restore = scheduling(async () => { if (state.events.includes('falls')) controller.abort(); });
+  try {
+    await assert.rejects(CoastWorld.create({ signal: controller.signal }), { name: 'AbortError' });
+    assert.ok(state.events.includes('falls')); assert.ok(!state.events.includes('lighting'));
+    assert.equal(state.sceneryRequests, 0); allDisposed();
+  } finally { restore(); }
+});
+
 test('failure after unattached components releases scene and orphan roots together', () => {
   reset(); state.fail = 'flowers';
   assert.throws(() => new CoastWorld(), /Synthetic component failure/);

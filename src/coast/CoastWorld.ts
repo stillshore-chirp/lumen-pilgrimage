@@ -207,6 +207,7 @@ export class CoastWorld {
 
       this.parts.waterfalls = createWaterfalls([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
       this.scene.add(this.waterfalls.group, this.birds.group);
+      yield;
       this.parts.lighting = createCoastLighting(this.scene, this.atmosphere, groundHeight, { forestScattering: true });
       this.sceneryReady = loadCoastScenery({ signal: this.sceneryAbort.signal }).then(scenery => {
         if (this.disposed) { disposeCoastScenery(scenery); return; }
