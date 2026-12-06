@@ -12,7 +12,7 @@ import { installXRHandheldMeasurement, summarizeXRHandheldTrials } from './xr-ha
 import { runXRPreferencesDOMMeasurement } from './xr-preferences-dom-measurement.mjs';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, openRemoteDevice, openView, selectXRTarget as selectSharedXRTarget, startXR as startSharedXR,
-  scrollXRTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+  scrollXRTo, setQuality, uiControl, workspace } from './exploration-ui-helpers.mjs';
 
 const timeout = 150_000;
 let activeMenuHand = 'left';
@@ -317,6 +317,97 @@ async function verifyGripOracle(page, label) {
   }
   await saveEvidence(label, { observed, errors }); return observed;
 }
+
+test('XR-PRESENTATION-CLOCK-01 quality and travel complete on XR frames while Window RAF is withheld', { timeout }, async t => {
+  activeMenuHand = 'left';
+  const page = await newPage(t, { world: 'overlook', place: 'main-deck', layerType: 'base' });
+  await setQuality(page, 'light'); await startXR(page); await waitStereo(page); await openXRHome(page);
+  const side = pointHand(page), observations = [];
+  await page.evaluate(() => {
+    const f = window.xrFixture;
+    window.xrPresentationClockRegression = { session: f.session, sources: [...f.session.inputSources],
+      gamepads: f.session.inputSources.map(source => source.gamepad), ui: document.querySelector('.coast-ui') };
+  });
+  const restore = () => page.evaluate(() => window.xrPresentationClockRegression?.restore?.()).catch(() => {});
+  async function completeWhileWindowIsWithheld(id, expected) {
+    await readyForSelection(page);
+    await page.evaluate(async ({ id, side }) => {
+      const f = window.xrFixture; f.aimAtTarget({ id, side });
+      await f.mutate({ side, axes: [0, 0], frames: 3 });
+    }, { id, side });
+    await readyForSelection(page);
+    const before = await page.evaluate(({ id, side }) => {
+      const f = window.xrFixture, p = window.xrPresentationClockRegression, ui = f.ui;
+      if (!ui.hitReady || ui.handheld.rearming || !ui.targets.some(target => target.id === id && target.enabled)) throw Error('XR_TARGET_NOT_READY');
+      const pointer = f.session.inputSources.find(source => source.handedness === side);
+      if (!pointer || pointer.gamepad.axes.some(value => Math.abs(value) > .18)
+        || pointer.gamepad.buttons.some(button => button.pressed)) throw Error('XR_POINTER_NOT_NEUTRAL');
+      const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+      const queue = new Map(), restored = new Map(); let next = -1;
+      p.withheld = true; p.queued = p.executed = p.cancelled = 0; p.sentinelRan = false;
+      window.requestAnimationFrame = callback => { const handle = next--; queue.set(handle, callback); ++p.queued; return handle; };
+      window.cancelAnimationFrame = handle => {
+        if (queue.delete(handle)) { ++p.cancelled; return; }
+        if (restored.has(handle)) { const native = restored.get(handle); restored.delete(handle); ++p.cancelled; return cancel.call(window, native); }
+        return cancel.call(window, handle);
+      };
+      p.restore = () => {
+        if (!p.withheld) return;
+        p.withheld = false; window.requestAnimationFrame = request;
+        for (const [handle, callback] of queue) restored.set(handle, request.call(window, time => {
+          restored.delete(handle); ++p.executed; callback(time);
+          if (!restored.size) window.cancelAnimationFrame = cancel;
+        }));
+        queue.clear(); if (!restored.size) window.cancelAnimationFrame = cancel;
+      };
+      // Verify that the withheld Window clock is effective even when the fixed consumer never uses it.
+      window.requestAnimationFrame(() => { p.sentinelRan = true; });
+      return { frames: f.frames, requests: f.requests, ends: f.ends };
+    }, { id, side });
+    try {
+      await page.evaluate(({ id, side }) => {
+        const f = window.xrFixture; f.aimAtTarget({ id, side });
+        return f.mutate({ side, select: true });
+      }, { id, side });
+      // Explicit timer polling: default RAF polling would itself depend on the clock under test.
+      // Keep the page's existing timeout; this is a completion regression, not a response-time proxy.
+      await page.waitForFunction(({ before, expected }) => {
+        const f = window.xrFixture, ui = document.querySelector('.coast-ui');
+        if (f.frames < before.frames + 8) return false;
+        if (expected === 'quality') return ui?.dataset.uiAppliedQuality === 'high' && !ui.dataset.uiPendingQuality;
+        const url = new URL(location.href);
+        return url.searchParams.get('world') === 'coast' && url.searchParams.get('place') === 'inlet'
+          && ui !== window.xrPresentationClockRegression.ui;
+      }, { before, expected }, { polling: 25 });
+      const actual = await page.evaluate(() => {
+        const f = window.xrFixture, p = window.xrPresentationClockRegression, ui = document.querySelector('.coast-ui');
+        return { frames: f.frames, requests: f.requests, ends: f.ends, sameSession: f.session === p.session,
+          sessionEnded: f.session.ended, sameSources: p.sources.length === f.session.inputSources.length
+            && p.sources.every((source, index) => source === f.session.inputSources[index] && source.gamepad === p.gamepads[index]),
+          applied: ui.dataset.uiAppliedQuality, pending: ui.dataset.uiPendingQuality ?? null,
+          rootChanged: ui !== p.ui, withheld: p.withheld, queued: p.queued, executed: p.executed, sentinelRan: p.sentinelRan };
+      });
+      observations.push({ action: expected, before, actual });
+      assert.ok(actual.frames >= before.frames + 8); assert.equal(actual.sameSession, true); assert.equal(actual.sameSources, true);
+      assert.equal(actual.sessionEnded, false); assert.equal(actual.requests, before.requests); assert.equal(actual.ends, before.ends);
+      assert.equal(actual.withheld, true); assert.ok(actual.queued >= 1); assert.equal(actual.executed, 0); assert.equal(actual.sentinelRan, false);
+      assert.equal(actual.pending, null);
+      if (expected === 'quality') { assert.equal(actual.applied, 'high'); assert.equal(actual.rootChanged, false); }
+      else assert.equal(actual.rootChanged, true);
+    } finally { await restore(); }
+  }
+  try {
+    await selectXRTarget(page, 'nav.preferences'); await selectXRTarget(page, 'settings.quality');
+    await completeWhileWindowIsWithheld('settings.quality:high', 'quality');
+    // Choice editors remain open after applying a value.
+    await selectXRTarget(page, 'settings.quality:light');
+    await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'light'
+      && !document.querySelector('.coast-ui')?.dataset.uiPendingQuality);
+    await openXRHome(page); await selectXRTarget(page, 'nav.travel'); await selectXRTarget(page, 'nav.travel.world.coast');
+    await completeWhileWindowIsWithheld('travel.coast.inlet', 'travel');
+    await saveEvidence('presentation-clock-quality-travel', observations);
+  } finally { await restore(); }
+});
 
 test('XR-MENU-SCROLL-01 direct entries, held scrolling, clipped targets and Back use the actual stereo menu', { timeout }, async t => {
   const page = await newPage(t, { highResolution: true }); await startXR(page); await waitStereo(page); await openXRHome(page);

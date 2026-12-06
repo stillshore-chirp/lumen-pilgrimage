@@ -399,16 +399,29 @@ test('sensitive draft survives an ordinary refresh but retires on same-structure
   input.value = 'SYNTHETIC-EDIT'; stack.bindWorld(); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 2);
 });
 
-function qualityFixture(t, onApply) {
-  const originalFrame = globalThis.requestAnimationFrame, frames = [], feedback = [], applied = [];
-  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
-  t.after(() => originalFrame === undefined ? delete globalThis.requestAnimationFrame : globalThis.requestAnimationFrame = originalFrame);
+function qualityFixture(t, onApply, immersive = false) {
+  const originals = Object.fromEntries(['requestAnimationFrame', 'cancelAnimationFrame', 'document']
+    .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const frames = [], xrFrames = [], feedback = [], applied = [], cancelled = new Set(), handles = new WeakMap();
+  let nextHandle = 0;
+  const queue = (callback, target) => { const handle = ++nextHandle; handles.set(callback, handle); target.push(callback); return handle; };
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: document });
+  globalThis.requestAnimationFrame = callback => queue(callback, frames);
+  globalThis.cancelAnimationFrame = handle => cancelled.add(handle);
+  t.after(() => { for (const [key, descriptor] of Object.entries(originals)) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+  } });
+  const session = Object.assign(new EventTarget(), { requestAnimationFrame: callback => queue(callback, xrFrames),
+    cancelAnimationFrame: handle => cancelled.add(handle) });
   const app = Object.assign(Object.create(CoastApp.prototype), {
     quality: 'light', qualityTarget: undefined, qualityRequest: 0, disposed: false,
+    renderer: { xr: { isPresenting: immersive, getSession: () => session } }, events: new AbortController(),
     uiHost: { refresh() { feedback.push({ applied: app.quality, requested: app.qualityTarget }); } },
     applyQuality(value) { app.quality = value; applied.push(value); onApply?.(app, value); },
   });
-  return { app, frames, feedback, applied, async frame() { for (const callback of frames.splice(0)) callback(0); await Promise.resolve(); } };
+  const frame = async target => { for (const callback of target.splice(0)) if (!cancelled.has(handles.get(callback))) callback(0); await Promise.resolve(); };
+  return { app, frames, xrFrames, feedback, applied, frame: () => frame(frames), xrFrame: () => frame(xrFrames) };
 }
 
 test('quality stays selectable while busy, displays the requested value and preserves the applied value until completion', async t => {
@@ -461,6 +474,26 @@ test('quality preparation cannot apply or refresh after its app is retired', asy
   f.app.disposed = true; ++f.app.qualityRequest;
   await f.frame(); await f.frame(); await completion;
   assert.deepEqual(f.applied, []); assert.equal(f.feedback.length, feedback); assert.equal(f.app.quality, 'light');
+});
+
+test('actual quality consumer progresses on XR with Window withheld and preserves latest-request cancellation', async t => {
+  const f = qualityFixture(t, undefined, true);
+  const superseded = f.app.requestQuality('high'); await f.app.requestQuality('light');
+  const latest = f.app.requestQuality('high');
+  assert.equal(f.frames.length, 0); assert.equal(f.app.quality, 'light');
+  await f.xrFrame(); assert.equal(f.app.quality, 'light');
+  await f.xrFrame(); await Promise.all([superseded, latest]);
+  assert.deepEqual(f.applied, ['high']); assert.equal(f.app.qualityTarget, undefined); assert.equal(f.frames.length, 0);
+});
+
+test('actual startup consumer waits for XR presentation and does not prepare audio after retirement', async t => {
+  const f = qualityFixture(t, undefined, true); let preparations = 0;
+  f.app.audio = { prepare() { ++preparations; return Promise.resolve(); } };
+  const first = f.app.prepareStart(); assert.equal(preparations, 0);
+  await f.xrFrame(); assert.equal(preparations, 0);
+  await f.xrFrame(); await first; assert.equal(preparations, 1); assert.equal(f.frames.length, 0);
+  const retired = f.app.prepareStart(); f.app.disposed = true; f.app.events.abort(); await retired;
+  await f.xrFrame(); assert.equal(preparations, 1);
 });
 
 function sceneFocusFixture(t) {

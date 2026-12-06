@@ -6,6 +6,7 @@ import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransp
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
+import { yieldPresentationFrames } from '../xr/presentationYield';
 import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
@@ -297,7 +298,7 @@ export class CoastApp {
   private async prepareStart(): Promise<void> {
     if (!this.audio.prepare) return;
     // Give the existing startup/loading status a paint before synchronous context construction.
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
     if (this.disposed) return;
     await this.audio.prepare().catch(() => undefined);
   }
@@ -510,7 +511,7 @@ export class CoastApp {
     this.qualityTarget = quality === this.quality ? undefined : quality;
     this.uiHost.refresh();
     if (!this.qualityTarget) return;
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
     if (this.disposed || request !== this.qualityRequest) return;
     try { this.applyQuality(quality); }
     finally { if (request === this.qualityRequest) { this.qualityTarget = undefined; this.uiHost.refresh(); } }

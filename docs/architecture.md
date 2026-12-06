@@ -38,8 +38,10 @@ flowchart LR
 
 ## 起動と状態遷移
 
+画質変更と音響準備の前に行う2回のpresentation yieldは、[presentationYield](../src/xr/presentationYield.ts)で共通化します。提示中は現在の`XRSession.requestAnimationFrame()`を使い、通常画面ではWindow RAFを使います。セッション終了・登録時の0返却・登録失敗は通常画面へ切り替え、非表示の通常画面ではpaintを待ちません。非表示への遷移とAppのabortで保留handle・listenerを解放し、呼出側でも破棄状態と画質要求の世代を再確認します。独立した描画ループは追加しません。
+
 - [explorationRoute.ts](../src/coast/explorationRoute.ts) の `parseStartupRoute` が起動入口を選び、`readInitialExplorationState` が読み込み後の初期到着点と時間帯を解釈する。同モジュールの `decideTravel` と `urlForTime` は移動先・時間帯を反映した URL を計算する。[main.ts](../src/main.ts) は `#app`、ワールドの遅延読み込み、起動中・エラー時の表示、配信ページへの振り分けを担当します。`?world=overlook` は丘陵展望台、`?world=residence` は都心の70階住戸、`?world=cinema` は映画館シアター（大）を読み込みます。 [OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts) · [ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts) · [CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)
-- `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、共通UI、フレームループと入力を接続します。[ExplorationViews](../src/coast/ui/ExplorationViews.ts) の「移動する」から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) の着地点と到着時の向きを使います。別ワールドへの移動は常に同じdocumentで行います。読込・準備が済んでから履歴を更新し、新しいAppへ同じレンダラー・XR・視聴controllerを引き渡し、前のワールドを破棄します。失敗時は表示中のワールドを保ち、履歴操作による失敗はその表示に対応する履歴へ戻します。
+- `CoastApp` は読み込み済みワールドへ初期状態を適用し、レンダラー、カメラ、共通UI、フレームループと入力を接続します。[ExplorationViews](../src/coast/ui/ExplorationViews.ts) の「移動先」から移動先を受け取り、[coastDestinations.ts](../src/coast/coastDestinations.ts) の着地点と到着時の向きを使います。別ワールドへの移動は常に同じdocumentで行います。読込・準備が済んでから履歴を更新し、新しいAppへ同じレンダラー・XR・視聴controllerを引き渡し、前のワールドを破棄します。失敗時は表示中のワールドを保ち、履歴操作による失敗はその表示に対応する履歴へ戻します。
 - `main.ts` は非同期の `CoastApp.start()` を待ち、起動失敗を共通のエラー表示へつなぎます。準備APIを持つ音響では、操作を有効にする前に `prepare()` を待ちます。[CoastAudio](../src/coast/CoastAudio.ts) の準備はContext生成だけを行い、音声の再開や素材・graphの開始はしません。保存したオン設定の復元はその後に行い、自動再生が保留された場合は利用者の操作で再試行します。
 - [CoastXR](../src/coast/CoastXR.ts) はワールドを交換しても同じ没入型セッションとXR rigを維持します。到着姿勢と支持面へXRの床と向きを合わせ、追跡中の視点を景観更新と音響へ渡します。通常画面の視野角は保存設定、没入型の両眼投影はヘッドセットに従います。[XRセッション](../src/xr/ImmersiveSession.ts) · [入力契約](worlds.md#フレームと入力)
 - VRの操作設定は [ImmersivePreferences](../src/xr/ImmersivePreferences.ts) の一つの状態から通常画面・XRへ投影します。`CoastXR` は設定と現在の追跡・入力源から実行時の役割と可用性を解決します。モデルのgrip座標、照準のtarget-ray座標、メニューの安定化座標は用途を分け、同じrigとreference spaceへ結び付けます。メニューの入力占有は表示の有無と別に管理し、近接安全のため一時的に隠れたときもシーン操作へ入力を漏らしません。[操作設計](interaction-design.md#vrへの投影)

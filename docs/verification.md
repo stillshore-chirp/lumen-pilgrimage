@@ -536,6 +536,8 @@ npm run test:ui:xr:browser
 
 常設入口の表示条件は `XR-HANDS-21` で左右それぞれを確認します。物理メニューボタンが使える間は両眼の主描画回数が0でrayからも開けず、物理ボタンでは開閉できることを照合します。メニュー手の追跡喪失時は代替入口が両眼へ描画され、追跡復帰で古い押下を取り消すことも確認します。手・視線・汎用コントローラーと観測の無効状態は、対応する既存ケースを併用します。
 
+`XR-PRESENTATION-CLOCK-01`は、通常画面のWindow RAF callbackだけを保留し、session RAFと実際のray選択を継続する条件で画質変更とワールド移動を確認します。Windowのsentinelが未実行のまま完了し、同じsession・input source・gamepad、XR frame進行と新しいUI rootへの移管を維持することを要求します。通常画面が必ず停止するという仮定や、物理HMD症状の再現とは区別します。
+
 既存のブラウザー統合試験でcontrollerの姿勢をそろえる箇所は、[`prepareSimulatedXRMenu`](../scripts/simulated-xr-menu-setup.mjs)で追跡中の頭に対するgrip姿勢を明示し、実両眼の完全な濃さ・texture upload・hit許可を待ちます。現在の通常パネルはworld固定であり、このgrip姿勢を手元配置の必要条件や追従の証拠には使いません。fixtureの既定値や安全域外を調べる入力は変更せず、ボタン・スティック・グリップを勝手に中立へ戻しません。続けて把持の物理挙動を測るケースは、画面を閉じて保存したraw gripを復元します。native selectの送信とXRフレームの更新も分け、入力送信直後の古いsnapshotを描画済みとして扱いません。
 
 | 対象 | 入力と観測 | 判定と証拠 |

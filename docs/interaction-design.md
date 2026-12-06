@@ -124,6 +124,8 @@ system keyboardなどは実セッションで能力を検出します。対応�
 
 Event Timingが観測できない試料は欠測にし、semantic状態変化や次paintのproxyでnative値を捏造しません。次paintと非同期処理の完了は別の事象です。XRの入力処理・次フレーム・描画提出も区別し、物理的な発光までの遅延と呼びません。3D負荷、初期化、品質切替、閉じたUIの更新、不要な描画buffer再確保を実測に基づいて切り分けます。
 
+画質変更と移動先の音響準備は、処理中表示を提示するための2回のcallbackを現在のpresentation clockで待ちます。XR提示中はsession RAFを使い、Window RAFの継続を前提にしません。通常画面は従来どおり2回のWindow RAFを使い、非表示ならpaintを待ちません。セッション終了時は通常画面へ切り替え、Appの破棄時は保留を取消します。これは[WebXR §4.3](https://www.w3.org/TR/2026/CRD-webxr-20261204/#animation-frames)が認めるWindowの描画機会の停止に対応するもので、全XR環境でWindow RAFが停止するという前提ではありません。模擬条件の因果確認と、実機での症状の確認は分けます。
+
 ## 研究根拠と判定の限界
 
 | 原典・確認箇所 | 設計への適用 | 限界 |
