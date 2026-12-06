@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { getEventListeners } from 'node:events';
@@ -1547,6 +1547,75 @@ test('unbounded navigation keeps unsupported flight and falling finite on deskto
     controls.relocate({ x: 30000, z: 0, yaw: 0, pitch: 0 });
     assert.ok(camera.position.toArray().every(Number.isFinite), 'unsupported poses never place the camera at infinity');
   } finally { controls.dispose(); browser.cleanup(); }
+});
+
+test('overlook landing joints permit the recorded gamepad descent at small frame steps', async t => {
+  const deck = createOverlookDeck({ value: 0 }, { value: 0 });
+  const evidence = [];
+  try {
+    await t.test('shallow joint clearance keeps both authored landing guards solid', () => {
+      const navigation = createOverlookNavigation(() => 340, deck.navigationGeometry,
+        { x: 25.85, z: 13.5, floorY: 353.2, yaw: 0, pitch: 0 });
+      const foot = 353.1815, previousFoot = 353.2;
+      assert.equal(navigation.blocksWalking(25.85, 13, foot, previousFoot, 1.65), false,
+        'the previous tile is floor during the measured 18.5mm joint descent');
+      assert.equal(navigation.blocksWalking(27.15, 13, foot, previousFoot, 1.65), true,
+        'the actual outer landing guard still blocks the unchanged body capsule');
+      assert.equal(navigation.blocksWalking(21, 12.1, foot, previousFoot, 1.65), true,
+        'the actual front terrace guard remains solid');
+    });
+    for (const rate of [144, 60]) await t.test(`${rate}Hz`, () => {
+      const start = [25.582714080810547, 354.8500061035156, 13.485917091369629];
+      const yaw = Math.atan2(-0.727493166923523, 0.6788129210472107);
+      const gamepad = { connected: true, mapping: 'standard',
+        axes: [-0.7653320401481402, -0.7423857151150691, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      const browser = createBrowser([gamepad]), camera = new PerspectiveCamera();
+      // Real authored floor/rail triangles; low terrain cannot mask the landing.
+      const navigation = createOverlookNavigation(() => 340, deck.navigationGeometry,
+        { x: start[0], z: start[2], floorY: start[1] - 1.65, yaw, pitch: 0 });
+      const row = { rate, start, target: [25.85, -4], tolerance: .27, timeLimitSeconds: 15,
+        axes: [...gamepad.axes], supports: 0, blocked: 0, blockers: [], samples: [], minDistance: Infinity };
+      let step = 0;
+      const observed = { ...navigation,
+        supportAt(...args) { row.supports++; return navigation.supportAt(...args); },
+        blocksWalking(x, z, foot, previousFoot, bodyHeight) {
+          const result = navigation.blocksWalking(x, z, foot, previousFoot, bodyHeight);
+          if (result) {
+            row.blocked++;
+            if (row.blockers.length < 16) row.blockers.push({ step, x, z, foot, previousFoot,
+              drop: previousFoot - foot, support: navigation.supportAt(x, z, previousFoot + .025),
+              blockedAtPreviousFoot: navigation.blocksWalking(x, z, previousFoot, previousFoot, bodyHeight) });
+          }
+          return result;
+        },
+      };
+      const controls = createControls(browser, camera, {}, observed);
+      camera.position.set(...start);
+      try {
+        for (; step < rate * 15; step++) {
+          controls.update(1 / rate);
+          const distance = Math.hypot(camera.position.x - 25.85, camera.position.z + 4);
+          row.minDistance = Math.min(row.minDistance, distance);
+          if (step % Math.ceil(rate / 4) === 0 && row.samples.length < 64) {
+            row.samples.push({ step, position: camera.position.toArray(), distance });
+          }
+          if (distance < .27) break;
+        }
+        row.steps = step; row.final = camera.position.toArray();
+        row.reached = row.minDistance < .27;
+        row.lowerHeight = Math.abs(camera.position.y - (346 + controls.eyeHeight)) < .12;
+        evidence.push(row);
+        t.diagnostic(JSON.stringify({ rate, reached: row.reached, minDistance: row.minDistance,
+          final: row.final, blocked: row.blocked, firstBlocker: row.blockers[0] ?? null }));
+        assert.equal(row.reached, true, 'the original fixed stick must reach the unchanged .27m target within 15s');
+        assert.equal(row.lowerHeight, true, 'the descent must return to the original lower-deck height');
+      } finally { controls.dispose(); browser.cleanup(); }
+    });
+  } finally {
+    if (process.env.COAST_WALK_EVIDENCE) writeFileSync(process.env.COAST_WALK_EVIDENCE, JSON.stringify(evidence));
+    deck.dispose();
+  }
 });
 
 test('overlook controls climb the preserved stair and land on terrain beyond the deck', () => {
