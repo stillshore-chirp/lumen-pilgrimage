@@ -5,7 +5,6 @@ import { test, after } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, ShaderLib, Texture, Vector3, Vector4 } from 'three';
-import { COAST_SUN_DIRECTION, createCoastAtmosphere } from '../src/coast/world/coastAtmosphere.ts';
 import { PRIMARY_RAINBOW_ANGLE } from '../src/coast/world/coastSprayRainbow.ts';
 import {
   COAST_BOUNDS, COAST_FALLS, COAST_WALKS, FOREST_STREAM, FOREST_WALKS, SEA_LEVEL, SPAWN,
@@ -28,6 +27,7 @@ const hooks = registerHooks({
     return result;
   },
 });
+const { COAST_SUN_DIRECTION, createCoastAtmosphere } = await import('../src/coast/world/coastAtmosphere.ts');
 const { airCutoff, soundReach, terrainOcclusion, waterReflection } = await import(acousticsUrl);
 const { createOverlookSurface, gradeOverlookSurvey, gradeBeforeLocalWorks, gradeOverlookView, loadOverlookSurvey, OVERLOOK_SURFACE_BOUNDS } = await import(overlookUrl);
 const { createOverlookTraffic } = await import(trafficUrl);
