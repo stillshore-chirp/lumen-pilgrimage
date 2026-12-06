@@ -47,7 +47,7 @@ flowchart LR
 
 ## 共通UIと入力の所有
 
-ホームの5目的は「移動する」「映像を見る」「音・環境を整える」「設備を使う」「表示・操作」です。[RouteStack](../src/coast/ui/ExplorationRouteStack.ts) が経路、操作IDによるフォーカス、スクロール位置を保持し、Hostが単一のdialogを開閉します。「戻る」は前のframe、「閉じる」は起点の操作または探索画面へ戻します。全体入口はホーム、視聴中の明示入口は現在の視聴操作、設備の入口は同じ住戸で保持している部屋・種類を開きます。UIを閉じても接続、音、設備の運転は終了しません。
+ホームは「VR」「画面共有」を先頭に置き、「移動先」「音・環境」「設備」「表示・操作」を続けます。映画館の「上映・場内設定」は別の直接入口です。[RouteStack](../src/coast/ui/ExplorationRouteStack.ts) が経路、操作IDによるフォーカス、スクロール位置を保持し、Hostが単一のdialogを開閉します。「戻る」は前のframe、「閉じる」は起点の操作または探索画面へ戻します。全体入口はホーム、視聴中の明示入口は現在の視聴操作、設備の入口は同じ住戸で保持している部屋・種類を開きます。UIを閉じても接続、音、設備の運転は終了しません。
 
 [Registry](../src/coast/ui/ExplorationRegistry.ts) に実commandを登録し、通常画面のHTMLと [ImmersiveProjection](../src/xr/ImmersiveProjection.ts) が同じview・getter・可否から表示を作ります。値・pending・不可理由はdomainのcontrollerが正本です。DOMの表示文字、`disabled`、選択欄からdomain状態を逆算しません。選択や数値の操作は実行直前にも可否を読み直し、古いview/worldの入力を拒否します。worldの識別はHostを作り直しても再利用しません。
 

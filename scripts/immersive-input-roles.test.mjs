@@ -34,7 +34,7 @@ for (const menuHand of ['left', 'right']) test(`${menuHand} menu role preserves 
   menu.gamepad.axes[3] = 0; point.gamepad.axes[2] = 0; f.step(); point.gamepad.axes[2] = 1;
   assert.equal(f.step().snap, -Math.PI / 6); assert.equal(f.step().snap, 0);
   point.gamepad.axes[2] = 0; f.step(true); point.gamepad.axes[3] = 1;
-  assert.equal(f.step(true).menuStep, 1); assert.equal(f.step(true).snap, 0);
+  assert.equal(f.step(true).menuScroll, 1); assert.equal(f.step(true).menuScroll, 1); assert.equal(f.step(true).snap, 0);
   button(menu, 5, true); button(point, 4, true); const masked = f.step(true);
   assert.equal(masked.flight, false); assert.equal(masked.jump, false); assert.equal(masked.vertical, 0);
 });

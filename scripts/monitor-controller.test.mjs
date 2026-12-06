@@ -143,7 +143,7 @@ test('controller derives volume and scene placement from domain state without a 
   const { monitor, media, binding, sceneInput } = viewer(t);
   assert.equal(media.length, 1);
   assert.ok(media[0] instanceof TestVideo);
-  assert.ok(document.created.flatMap(element => element.drawnText ?? []).includes('操作の「映像を見る」から接続できます'));
+  assert.ok(document.created.flatMap(element => element.drawnText ?? []).includes('メニューの「画面共有」から接続できます'));
   monitor.setVolume(.42);
   assert.equal(monitor.read().audio.volume, .42);
   monitor.setVisible(true);

@@ -2,12 +2,13 @@ import './immersive-test-loader.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { traceVisualAnchor } from './xr-visual-anchor-trace.mjs';
 const { ImmersiveMenuAnchor, ImmersivePanelClearance } = await import('../src/xr/ImmersiveMenuAnchor.ts');
 
 function setup() {
   const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
   const grip = new Matrix4().makeTranslation(-.25, 1.35, -.65), source = {};
-  const anchor = new ImmersiveMenuAnchor(); anchor.begin(viewer, 0);
+  const anchor = new ImmersiveMenuAnchor(); anchor.begin(viewer, 0, 'hand');
   const step = (now, options = {}) => anchor.update({ viewer, gripWorld: grip, gripSource: source,
     forceViewer: false, neutral: true, hasCapture: false, reducedMotion: false, now, ...options });
   return { viewer, grip, source, anchor, step };
@@ -17,7 +18,7 @@ test('hand anchor uses world up and opening head direction while leaving raw hea
   const q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 2.8);
   f.grip.compose(new Vector3(-.25, 1.35, -.65), q, new Vector3(1, 1, 1));
   const before = f.grip.toArray(), head = f.viewer.matrix.toArray();
-  f.anchor.begin(f.viewer, 0); f.step(0, { reducedMotion: true });
+  f.anchor.begin(f.viewer, 0, 'hand'); f.step(0, { reducedMotion: true });
   assert.equal(f.anchor.visible, true); assert.equal(f.anchor.width, .60); assert.equal(f.anchor.opacity, 1);
   const expected = new Vector3(-.25, 1.65, -.65).add(new Vector3(0, 0, -.08).applyAxisAngle(new Vector3(0, 1, 0), .3));
   assert.ok(new Vector3().setFromMatrixPosition(f.anchor.matrix).distanceTo(expected) < 1e-10);
@@ -82,7 +83,7 @@ test('hand position switches to a stable forward panel without hiding or requiri
   const matrix = f.anchor.matrix.toArray();
   f.grip.elements[14] = -.65; f.step(200); f.step(1000);
   assert.deepEqual(f.anchor.matrix.toArray(), matrix); assert.equal(f.anchor.consumeCancellation(), false);
-  f.anchor.end(); f.anchor.begin(f.viewer, 1100); f.step(1100);
+  f.anchor.end(); f.anchor.begin(f.viewer, 1100, 'hand'); f.step(1100);
   assert.equal(f.anchor.activeMode, 'hand', 'Closing and reopening restores hand placement when suitable');
 });
 
@@ -136,8 +137,75 @@ test('lost anchor vanishes immediately, then uses viewer fallback after 300ms an
 test('rotated/transformed rig world coordinates remain finite and panel/hit geometry uses one matrix', () => {
   const f = setup(), rig = new Matrix4().compose(new Vector3(8, 2, -4), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .8), new Vector3(1, 1, 1));
   f.viewer.position.applyMatrix4(rig); f.viewer.quaternion.setFromRotationMatrix(rig); f.grip.premultiply(rig);
-  f.anchor.begin(f.viewer, 0); f.step(0, { reducedMotion: true });
+  f.anchor.begin(f.viewer, 0, 'hand'); f.step(0, { reducedMotion: true });
   assert.equal(f.anchor.visible, true); assert.ok(f.anchor.matrix.elements.every(Number.isFinite));
   assert.ok(f.anchor.clearance.safe());
   f.anchor.end(); assert.equal(f.anchor.visible, false); assert.equal(f.anchor.opacity, 0);
+});
+
+test('settled 3-axis tracking jitter cannot repeatedly reanchor, fade or quarantine input', () => {
+  for (const rate of [72, 90, 120]) for (const scenario of ['stationary', 'jitter']) {
+    const { summary, rows } = traceVisualAnchor(scenario, rate);
+    assert.equal(summary.settled.epochChanges, 0, `${scenario}/${rate} presentation epochs`);
+    assert.equal(summary.settled.visibilityChanges, 0);
+    assert.equal(summary.settled.partialOpacityFrames, 0);
+    assert.equal(summary.settled.unreadyFrames, 0);
+    assert.equal(summary.settled.readyChanges, 0);
+    assert.ok(summary.settled.maxPositionFromFirstMetres < .006, '4 mm per-axis input remains bounded');
+    assert.ok(rows.every(row => row.position.every(Number.isFinite) && row.orientation.every(Number.isFinite)));
+  }
+});
+
+test('press freeze stays exact through 3-axis jitter and source replacement rearm terminates', () => {
+  for (const rate of [72, 90, 120]) {
+    const held = traceVisualAnchor('press-jitter', rate).rows.filter(row => row.index >= 60 && row.index < 130);
+    for (const row of held) {
+      assert.deepEqual(row.position, held[0].position);
+      assert.deepEqual(row.orientation, held[0].orientation);
+      assert.equal(row.epoch, held[0].epoch);
+      assert.equal(row.capture, true);
+    }
+    const changed = traceVisualAnchor('source-change', rate).rows;
+    assert.ok(changed.slice(100).every(row => row.ready && row.opacity === 1 && row.visible));
+    assert.equal(new Set(changed.slice(100).map(row => row.epoch)).size, 1);
+  }
+});
+
+test('default reading surface is world fixed across hand motion, grip loss and recovery', () => {
+  for (const rate of [72, 90, 120]) for (const scenario of ['jitter', 'tracking-gaps', 'band-crossing', 'source-change']) {
+    const { summary, rows } = traceVisualAnchor(scenario, rate);
+    assert.equal(summary.placement, 'world');
+    assert.equal(summary.settled.maxPositionFromFirstMetres, 0);
+    assert.equal(summary.settled.maxAngleFromFirstRadians, 0);
+    assert.equal(summary.settled.epochChanges, 0);
+    assert.equal(summary.settled.visibilityChanges, 0);
+    assert.equal(summary.settled.partialOpacityFrames, 0);
+    assert.ok(rows.every(row => row.mode === 'viewer-fallback'));
+  }
+});
+
+test('world-fixed panel recovers after sustained behind-gaze dwell and defers during capture', () => {
+  const f = setup(); f.anchor.begin(f.viewer, 0); f.step(0); f.step(120); f.anchor.consumeCancellation();
+  const initial = f.anchor.matrix.toArray(), epoch = f.anchor.epoch;
+  f.viewer.rotation.y = Math.PI;
+  f.step(200); f.step(799);
+  assert.deepEqual(f.anchor.matrix.toArray(), initial);
+  f.step(800, { hasCapture: true }); f.step(1500, { hasCapture: true });
+  assert.deepEqual(f.anchor.matrix.toArray(), initial); assert.equal(f.anchor.epoch, epoch);
+  f.step(1510); f.step(2109); assert.deepEqual(f.anchor.matrix.toArray(), initial);
+  f.step(2110);
+  assert.notDeepEqual(f.anchor.matrix.toArray(), initial); assert.equal(f.anchor.epoch, epoch + 1);
+  assert.equal(f.anchor.consumeCancellation(), true); assert.equal(f.anchor.opacity, 1);
+  assert.ok(f.anchor.clearance.safe());
+  const placed = f.anchor.matrix.toArray(); f.step(3000);
+  assert.deepEqual(f.anchor.matrix.toArray(), placed); assert.equal(f.anchor.consumeCancellation(), false);
+});
+
+test('world-fixed reading surface still relocates immediately for face clearance during capture', () => {
+  const f = setup(); f.anchor.begin(f.viewer, 0); f.step(0); f.step(120); f.anchor.consumeCancellation();
+  const initial = f.anchor.matrix.toArray();
+  f.viewer.position.z = -1.1; f.step(130, { hasCapture: true });
+  assert.notDeepEqual(f.anchor.matrix.toArray(), initial);
+  assert.equal(f.anchor.consumeCancellation(), true); assert.ok(f.anchor.clearance.safe());
+  assert.equal(f.anchor.visible, true); assert.equal(f.anchor.opacity, 1);
 });

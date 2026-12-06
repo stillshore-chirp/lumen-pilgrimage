@@ -141,10 +141,12 @@ export class ExplorationViews {
     const select = (ids: readonly string[]) => this.registry.select(ids);
     if (route.kind === 'home') {
       title = 'メニュー'; id = 'home';
-      controls = select(['nav.travel', 'nav.watch', 'nav.environment', 'nav.equipment', 'nav.preferences']);
+      breadcrumb.length = 0;
+      controls = select(['nav.preferences.xr', 'nav.watch', ...(this.context.cinema ? ['nav.watch.screening'] : []),
+        'nav.travel', 'nav.environment', 'nav.equipment', 'nav.preferences']);
       status = [this.context.status()].filter(Boolean);
     } else if (route.kind === 'travel') {
-      title = '移動する'; id = 'travel'; breadcrumb.push(title);
+      title = '移動先'; id = 'travel'; breadcrumb.push(title);
       const world = EXPLORATION_WORLDS.find(item => item.id === route.worldId);
       if (world) {
         title = world.label; breadcrumb.push(world.label);
@@ -155,7 +157,7 @@ export class ExplorationViews {
         status = ['ワールドを選ぶと到着地点を表示します。この選択だけでは移動しません。', this.context.status()].filter(Boolean);
       }
     } else if (route.kind === 'environment') {
-      title = '音・環境を整える'; id = `environment.${route.page}`; breadcrumb.push(title);
+      title = '音・環境'; id = `environment.${route.page}`; breadcrumb.push(title);
       const sound = this.context.sound.read();
       if (route.page === 'overview') controls = [
         ...select(overviewControls),
@@ -176,11 +178,11 @@ export class ExplorationViews {
       const navigation = select(preferencePages.map(page => `nav.preferences.${page}`));
       if (route.page === 'xr') {
         title = 'VR'; breadcrumb.push(title);
-        controls = [...select(['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry', 'xr.comfort.vignette']), ...navigation];
+        controls = [...select(['xr.session.entry', 'xr.comfort.vignette', 'xr.menu.hand', 'xr.menu.motion', 'xr.input.guide']), ...navigation];
       } else controls = [...navigation, ...select(route.page === 'display' ? ['settings.quality', 'settings.fov', 'settings.fov.reset', 'settings.uiScale']
         : ['exploration.flight', 'exploration.posture', 'help.exploration'])];
     } else if (route.kind === 'watch' || route.kind === 'browser-preparation') {
-      title = '映像を見る'; breadcrumb.push(title);
+      title = '画面共有'; breadcrumb.push(title);
       const page = route.kind === 'watch' ? route.page : route.task === 'screening-files' ? 'screening' : 'source';
       const monitor = this.context.monitor();
       if (enteredRoute) this.monitorPreparationPending = !monitor;
@@ -188,6 +190,7 @@ export class ExplorationViews {
       const shown = page === 'source' && connected ? 'session' : page;
       id = `watch.${shown}`;
       if (shown === 'screening') {
+        title = '上映・場内設定'; breadcrumb[breadcrumb.length - 1] = title;
         controls = select(watchControls.screening.filter(id => id !== 'cinema.error.detail'
           || ['cinema.material-open-failed', 'cinema.playback-failed'].includes(this.context.cinema?.readScreening().status.code ?? '')));
         if (this.context.cinema) status = [this.context.cinema.readScreening().status.message, cinemaScreenLightHint];
@@ -212,6 +215,7 @@ export class ExplorationViews {
               : ['monitor.placement.left', 'monitor.placement.right', 'monitor.placement.up', 'monitor.placement.down', 'monitor.placement.near', 'monitor.placement.far']),
           'monitor.display.reset', 'monitor.placement.done']);
         status = [state.connection.detail, state.connection.localPairingDetail,
+          shown === 'session' ? state.audio.statusLabel : '',
           shown === 'sound' ? state.audio.detail : '', shown === 'placement' ? '映像面をドラッグするか、方向ボタンで調整します。完了すると視聴操作へ戻ります。' : ''].filter(Boolean);
       }
       if (this.context.cinema && shown !== 'screening' && !controls.some(command => command.id === 'nav.watch.screening')) {
@@ -219,7 +223,7 @@ export class ExplorationViews {
       }
       if ((shown === 'source' || shown === 'session') && !controls.some(command => command.id === 'xr.session.entry')) controls = [...controls, ...select(['xr.session.entry'])];
     } else if (route.kind === 'equipment') {
-      title = '設備を使う'; id = `equipment.${route.page}`; breadcrumb.push(title);
+      title = '設備'; id = `equipment.${route.page}`; breadcrumb.push(title);
       if (route.roomId !== undefined) this.remoteRoom = route.roomId;
       controls = this.context.sections.length ? [
         ...select(['residence.remote.room', 'residence.remote.category', 'residence.remote.plan']),
@@ -311,10 +315,10 @@ export class ExplorationViews {
   private defineNavigation(): void {
     const c = this.context;
     const home: UIRoute[] = [{ kind: 'home' }];
-    this.nav('nav.travel', '移動する', { kind: 'travel' }, ['travel.directory'], undefined, home);
-    this.nav('nav.watch', '映像を見る', () => ({ kind: 'watch', page: c.monitor()?.hasActiveConnection ? 'session' : 'source' }), ['monitor.panel'], undefined, home);
-    this.nav('nav.environment', '音・環境を整える', { kind: 'environment', page: 'overview' }, [], undefined, home);
-    this.nav('nav.equipment', '設備を使う', () => ({ kind: 'equipment', page: this.remoteRoom ? 'devices' : 'rooms', roomId: this.remoteRoom }), ['residence.remote.open'],
+    this.nav('nav.travel', '移動先', { kind: 'travel' }, ['travel.directory'], undefined, home);
+    this.nav('nav.watch', '画面共有', () => ({ kind: 'watch', page: c.monitor()?.hasActiveConnection ? 'session' : 'source' }), ['monitor.panel'], undefined, home);
+    this.nav('nav.environment', '音・環境', { kind: 'environment', page: 'overview' }, [], undefined, home);
+    this.nav('nav.equipment', '設備', () => ({ kind: 'equipment', page: this.remoteRoom ? 'devices' : 'rooms', roomId: this.remoteRoom }), ['residence.remote.open'],
       () => c.sections.length ? available : unavailable('equipment.world-unavailable', 'この場所には遠隔操作できる住戸設備がありません。', 'nav.travel.world.residence'), home);
     this.nav('nav.preferences', '表示・操作', { kind: 'preferences', page: 'display' }, [], undefined, home);
     const travelRoutes: UIRoute[] = [{ kind: 'travel' }];
@@ -335,12 +339,12 @@ export class ExplorationViews {
     }
     for (const [page, label] of [['display', '描画と表示'], ['controls', '移動と操作方法'], ['xr', 'VR']] as const) {
       this.nav(`nav.preferences.${page}`, label, { kind: 'preferences', page }, [], undefined,
-        preferencePages.map(candidate => ({ kind: 'preferences', page: candidate })));
+        [...(page === 'xr' ? home : []), ...preferencePages.map(candidate => ({ kind: 'preferences' as const, page: candidate }))]);
     }
     this.nav('nav.watch.display', '表示先・配置', { kind: 'watch', page: 'display' }, [], undefined, watchRoutesFor('nav.watch.display'));
     this.nav('nav.watch.sound', '共有音声', { kind: 'watch', page: 'sound' }, [], undefined, watchRoutesFor('nav.watch.sound'));
-    if (c.cinema) this.nav('nav.watch.screening', '上映素材と場内設定', { kind: 'watch', page: 'screening' }, ['cinema.panel'], undefined,
-      watchRoutes.filter(route => route.page !== 'screening'));
+    if (c.cinema) this.nav('nav.watch.screening', '上映・場内設定', { kind: 'watch', page: 'screening' }, ['cinema.panel'], undefined,
+      [...home, ...watchRoutes.filter(route => route.page !== 'screening')]);
     this.action('watch.close', '探索へ戻る', () => this.host.close(), () => ({}), watchRoutesFor('watch.close'), []);
     this.action('monitor.prepare', '視聴操作を準備しています', () => {
       if (c.monitor() && this.monitorPreparationPending) {
@@ -424,10 +428,10 @@ export class ExplorationViews {
     ], () => c.xrInteraction.readInteractionPreferences().menuMotion, value => {
       if (value !== 'system' && value !== 'reduced') return;
       c.xrInteraction.setMenuMotion(value); this.host.refresh();
-    }, [xrRoute], () => available, () => ({ status: '演出を省いても、手元への追従と選択の反応は保ちます。' }), []);
+    }, [xrRoute], () => available, () => ({ status: '演出を省いても、メニューの固定位置と選択の反応は保ちます。' }), []);
     this.register({ id: 'xr.comfort.vignette', activation: 'none', semantics: { kind: 'toggle' },
-      read: () => ({ label: '移動時のビネット', value: c.xrInteraction.readInteractionPreferences().vignette,
-        status: 'オンにすると、VRでの移動中に視野の周辺を暗くし、中央を残します。初期設定はオフです。', availability: available }),
+      read: () => ({ label: '移動時の視野制限（ビネット）', value: c.xrInteraction.readInteractionPreferences().vignette,
+        status: '移動中だけ視野の周辺を暗くします。初期設定はオフです。', availability: available }),
       invoke: () => { c.xrInteraction.setVignette(!c.xrInteraction.readInteractionPreferences().vignette); this.host.refresh(); } }, [xrRoute], []);
     this.register({ id: 'xr.input.guide', activation: 'none', semantics: { kind: 'output' }, read: () => {
       const runtime = c.xrInteraction.readInteractionRuntime();

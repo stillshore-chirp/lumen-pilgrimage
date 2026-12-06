@@ -329,7 +329,9 @@ export class CoastXR {
       if (this.menuOpen) this.closeMenu();
       else if (binding.ui) this.openWorkspace();
       else binding.openMenu();
-    } else if (this.menuOpen) this.menu?.handle(input.menuStep, false);
+    } else if (this.menuOpen) {
+      this.menu?.scroll(input.menuScroll * 720 * (Number.isFinite(dt) ? Math.max(0, Math.min(.05, dt)) : 0));
+    }
     else {
       if (input.snap) this.snap(input.snap);
       this.rotation.setFromQuaternion(this.pose.quaternion, 'YXZ');

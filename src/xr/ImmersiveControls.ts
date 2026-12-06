@@ -10,12 +10,12 @@ export interface ImmersiveSourceState {
 }
 export interface ImmersiveInput extends CoastXRMovement {
   menu: boolean;
-  menuStep: number;
+  menuScroll: number;
   snap: number;
 }
 export const IDLE_XR_INPUT: ImmersiveInput = {
   menu: false, flight: false, jump: false, dive: false,
-  forward: 0, right: 0, vertical: 0, menuStep: 0, snap: 0,
+  forward: 0, right: 0, vertical: 0, menuScroll: 0, snap: 0,
 };
 interface Buttons { menu: boolean; flight: boolean; jump: boolean; dive: boolean }
 const released = (): Buttons => ({ menu: false, flight: false, jump: false, dive: false });
@@ -224,7 +224,9 @@ export class ImmersiveControls {
       if (focus !== this.focusSource || step || result.menu) this.stickReady = false;
       this.focusSource = focus;
       if (Math.max(Math.abs(focusX), Math.abs(focusY)) <= I.stickNeutral) this.stickReady = true;
-      result.menuStep = menuOpen ? step : 0; result.snap = menuOpen || !step ? 0 : -step * I.snapRadians;
+      result.menuScroll = menuOpen && Math.abs(focusY) > I.deadzone
+        ? Math.sign(focusY) * (Math.abs(focusY) - I.deadzone) / (1 - I.deadzone) : 0;
+      result.snap = menuOpen || !step ? 0 : -step * I.snapRadians;
     }
     this.buttons = current;
     return result;

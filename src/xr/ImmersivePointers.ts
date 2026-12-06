@@ -46,6 +46,7 @@ export class ImmersivePointers {
       menu.removeSource(source); this.onTrackingLost?.(source); menu.point(this.noHit); return;
     }
     this.valid = true;
+    menu.drag(source, this.ray);
     const hit = menu.point(this.ray);
     if (!menu.open && !hit) return;
     this.inverse.copy(this.rig.matrixWorld).invert();

@@ -19,12 +19,13 @@ export type ImmersiveAction =
   | { readonly kind: 'text' | 'text-submit'; readonly commandId: string }
   | { readonly kind: 'detail'; readonly commandId: string }
   | { readonly kind: 'recovery'; readonly commandId: string }
-  | { readonly kind: 'back' | 'close' | 'exit' | 'previous' | 'next' };
+  | { readonly kind: 'back' | 'close' | 'exit' | 'scroll-track' | 'scroll-thumb' };
 export interface ImmersiveTarget {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
   readonly rect: ImmersiveRect;
+  readonly paintRect?: ImmersiveRect;
   readonly availability: UIAvailability;
   readonly selected?: boolean;
   readonly busy?: boolean;
@@ -37,6 +38,7 @@ export interface ImmersiveRow {
   readonly output: boolean;
   readonly sensitive: boolean;
   readonly rangeFraction?: number;
+  readonly affordance?: 'navigation' | 'toggle' | 'edit' | 'action';
   readonly rect: ImmersiveRect;
 }
 export interface ImmersiveProjection {
@@ -48,16 +50,26 @@ export interface ImmersiveProjection {
   readonly rows: readonly ImmersiveRow[];
   readonly targets: readonly ImmersiveTarget[];
   readonly status: string;
-  readonly page: number;
-  readonly pages: number;
+  readonly viewport: ImmersiveRect;
+  readonly scrollOffset: number;
+  readonly contentHeight: number;
+  readonly maxScroll: number;
+  readonly scrollbar?: { readonly track: ImmersiveRect; readonly thumb: ImmersiveRect };
 }
 export const IMMERSIVE_LAYOUT = {
   width: 1280, height: 960, worldWidth: 1.5, distance: 1.5,
-  bodyTop: 168, rowHeight: 136, rowGap: 8, rowsPerPage: 4,
+  bodyTop: 168, bodyHeight: 576, rowHeight: 136, rowGap: 8, rowWidth: 1136,
 } as const;
 const AVAILABLE: UIAvailability = { enabled: true };
-const rect = (y: number, x = 32, width = 1216, height: number = IMMERSIVE_LAYOUT.rowHeight): ImmersiveRect => ({ x, y, width, height });
+const rect = (y: number, x = 32, width: number = IMMERSIVE_LAYOUT.rowWidth, height: number = IMMERSIVE_LAYOUT.rowHeight): ImmersiveRect => ({ x, y, width, height });
 const rowY = (index: number) => IMMERSIVE_LAYOUT.bodyTop + index * (IMMERSIVE_LAYOUT.rowHeight + IMMERSIVE_LAYOUT.rowGap);
+export const immersiveContentHeight = (count: number): number => Math.max(0, count * (IMMERSIVE_LAYOUT.rowHeight + IMMERSIVE_LAYOUT.rowGap) - IMMERSIVE_LAYOUT.rowGap);
+export function clipImmersiveRect(value: ImmersiveRect, viewport: ImmersiveRect): ImmersiveRect | undefined {
+  const x = Math.max(value.x, viewport.x), y = Math.max(value.y, viewport.y);
+  const width = Math.min(value.x + value.width, viewport.x + viewport.width) - x;
+  const height = Math.min(value.y + value.height, viewport.y + viewport.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : undefined;
+}
 export function commandValueText(command: UICommand, value: UIValue | undefined): string {
   if (command.semantics.kind === 'text' && command.semantics.sensitive) return '';
   if (command.semantics.kind === 'toggle') return command.semantics.stateText === 'none' ? '' : value ? 'オン' : 'オフ';
@@ -80,8 +92,8 @@ export function channelColor(value: UIValue | undefined, channel: 0 | 1 | 2, nex
 }
 
 /** Derived display data only. Sensitive readers are deliberately never called here. */
-export function projectImmersiveView(view: UIViewModel, requestedPage: number, editorId?: string, detailId?: string,
-  measuredGuideRows?: readonly string[]): ImmersiveProjection {
+export function projectImmersiveView(view: UIViewModel, requestedOffset: number, editorId?: string, detailId?: string,
+  measuredDetailRows?: readonly string[]): ImmersiveProjection {
   const editor = view.controls.find(command => command.id === editorId);
   const detail = view.controls.find(command => command.id === detailId);
   const editorState = editor?.read();
@@ -90,9 +102,8 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
   if (detail && detailState) {
     const message = [detailState.label, commandValueText(detail, detailState.value), detailState.status,
       !detailState.availability.enabled ? detailState.availability.reason.message : ''].filter(Boolean).join('\n');
-    // Detail text is paginated as readable paragraphs, not squeezed into a line.
-    const paragraphs = detail.id === 'xr.input.guide' && measuredGuideRows
-      ? measuredGuideRows : message.match(/[^\n]{1,52}|\n/g)?.filter(text => text !== '\n') ?? [];
+    // Long details share the continuous content viewport, never a page switch.
+    const paragraphs = measuredDetailRows ?? message.match(/[^\n]{1,48}|\n/g)?.filter(text => text !== '\n') ?? [];
     for (const [index, text] of paragraphs.entries()) items.push({ row: { id: `detail-${index}`, label: text, detail: '', output: true, sensitive: false }, actions: [] });
     if (!detailState.availability.enabled && detailState.availability.reason.recoveryCommandId) {
       const id = detailState.availability.reason.recoveryCommandId;
@@ -125,9 +136,10 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
         ] });
     }
   } else {
-    const visiblePage = Math.max(0, Math.min(Math.max(0, Math.ceil(view.controls.length / 4) - 1), requestedPage));
+    const visibleOffset = Math.max(0, Math.min(Math.max(0, immersiveContentHeight(view.controls.length) - IMMERSIVE_LAYOUT.bodyHeight), Number.isFinite(requestedOffset) ? requestedOffset : 0));
     for (const [index, command] of view.controls.entries()) {
-      if (index < visiblePage * 4 || index >= visiblePage * 4 + 4) {
+      const y = index * (IMMERSIVE_LAYOUT.rowHeight + IMMERSIVE_LAYOUT.rowGap) - visibleOffset;
+      if (y + IMMERSIVE_LAYOUT.rowHeight <= 0 || y >= IMMERSIVE_LAYOUT.bodyHeight) {
         items.push({ row: { id: command.id, label: '', detail: '', output: true, sensitive: false }, actions: [] });
         continue;
       }
@@ -140,7 +152,10 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
           : command.semantics.kind === 'text' ? { kind: 'text', commandId: command.id }
             : { kind: 'command', commandId: command.id, value: command.semantics.kind === 'toggle' ? !state.value : undefined };
       items.push({ row: { id: command.id, label: state.label,
-        detail: sensitive ? '入力内容はこの画面だけに表示します' : [commandValueText(command, state.value), state.busy ? '処理中' : '', !state.availability.enabled ? '利用条件を確認' : ''].filter(Boolean).join('  '), output, sensitive },
+        detail: sensitive ? '入力内容はこの画面だけに表示します' : [commandValueText(command, state.value), state.busy ? '処理中' : '',
+          !state.availability.enabled ? state.availability.reason.message : state.status].filter(Boolean).join('  '), output, sensitive,
+        affordance: command.id.startsWith('nav.') ? 'navigation' : command.semantics.kind === 'toggle' && command.semantics.stateText !== 'none' ? 'toggle'
+          : action.kind === 'edit' ? 'edit' : output ? undefined : 'action' },
         actions: output && !sensitive ? [{ id: command.id, label: state.label, availability: AVAILABLE, action: { kind: 'detail', commandId: command.id } }]
           : output ? [] : command.semantics.kind === 'text' && command.invoke
           ? [{ id: command.id, label: '入力する', availability: state.availability, action },
@@ -150,25 +165,41 @@ export function projectImmersiveView(view: UIViewModel, requestedPage: number, e
             selected: command.semantics.kind === 'toggle' && command.semantics.stateText !== 'none' ? state.value === true : undefined, action }] });
     }
   }
-  const pages = Math.max(1, Math.ceil(items.length / IMMERSIVE_LAYOUT.rowsPerPage));
-  const page = Math.max(0, Math.min(pages - 1, requestedPage));
+  const contentHeight = immersiveContentHeight(items.length);
+  const maxScroll = Math.max(0, contentHeight - IMMERSIVE_LAYOUT.bodyHeight);
+  const scrollOffset = Math.max(0, Math.min(maxScroll, Number.isFinite(requestedOffset) ? requestedOffset : 0));
+  const viewport = rect(IMMERSIVE_LAYOUT.bodyTop, 32, IMMERSIVE_LAYOUT.rowWidth, IMMERSIVE_LAYOUT.bodyHeight);
   const rows: ImmersiveRow[] = [], targets: ImmersiveTarget[] = [];
-  for (const [index, item] of items.slice(page * 4, page * 4 + 4).entries()) {
-    rows.push({ ...item.row, rect: rect(rowY(index)) });
-    for (const [part, action] of item.actions.entries()) targets.push({ ...action,
-      rect: item.actions.length === 2 ? rect(rowY(index), part === 0 ? 32 : 1008, part === 0 ? 960 : 240, IMMERSIVE_LAYOUT.rowHeight)
-        : item.actions.length === 3 ? rect(rowY(index) + 12, part === 0 ? 32 : part === 1 ? 160 : 1120, part === 1 ? 944 : 112, 112) : rect(rowY(index)) });
+  for (const [index, item] of items.entries()) {
+    const y = rowY(index) - scrollOffset;
+    if (!clipImmersiveRect(rect(y), viewport)) continue;
+    rows.push({ ...item.row, rect: rect(y) });
+    for (const [part, action] of item.actions.entries()) {
+      const area = item.actions.length === 2 ? rect(y, part === 0 ? 32 : 928, part === 0 ? 880 : 240)
+        : item.actions.length === 3 ? rect(y + 12, part === 0 ? 32 : part === 1 ? 160 : 1056, part === 1 ? 880 : 112, 112) : rect(y);
+      const clipped = clipImmersiveRect(area, viewport);
+      if (clipped) targets.push({ ...action, rect: clipped, paintRect: area });
+    }
+  }
+  let scrollbar: ImmersiveProjection['scrollbar'];
+  if (maxScroll > 0) {
+    const track = rect(IMMERSIVE_LAYOUT.bodyTop, 1200, 48, IMMERSIVE_LAYOUT.bodyHeight);
+    const thumbHeight = Math.max(64, track.height * IMMERSIVE_LAYOUT.bodyHeight / contentHeight);
+    const thumb = rect(track.y + scrollOffset / maxScroll * (track.height - thumbHeight), track.x, track.width, thumbHeight);
+    scrollbar = { track, thumb };
+    targets.push({ id: 'ui.scroll-thumb', label: 'スクロール位置', rect: thumb, availability: AVAILABLE, action: { kind: 'scroll-thumb' } },
+      { id: 'ui.scroll-track', label: 'スクロール位置を選択', rect: track, availability: AVAILABLE, action: { kind: 'scroll-track' } });
   }
   const backAvailable = Boolean(editorId || detailId || view.back || view.canGoBack);
   for (const [index, [kind, label, enabled]] of ([
-    ['back', '戻る', backAvailable], ['previous', '前のページ', page > 0], ['next', '次のページ', page + 1 < pages],
+    ['back', '戻る', backAvailable],
     ['close', '探索へ戻る', true], ['exit', 'VRを終了', true],
   ] as const).entries()) targets.push({ id: `ui.${kind}`, label,
-    availability: enabled ? AVAILABLE : { enabled: false, reason: { code: 'UI_BOUNDARY', message: kind === 'back' ? '最初の画面です。' : 'この方向のページはありません。' } },
-    rect: rect(836, 32 + index * 246, 232, 92), action: { kind } });
+    availability: enabled ? AVAILABLE : { enabled: false, reason: { code: 'UI_BOUNDARY', message: '最初の画面です。' } },
+    rect: rect(836, 32 + index * 416, 384, 92), action: { kind } });
   return { viewId: view.id, viewRevision: view.revision, worldRevision: view.worldRevision,
     title: detailState?.label ?? editorState?.label ?? view.title, breadcrumb: view.breadcrumb, rows, targets,
-    status: view.status.join('  '), page, pages };
+    status: view.status.join('  '), viewport, contentHeight, scrollOffset, maxScroll, scrollbar };
 }
 export function immersiveInvocation(view: Pick<UIViewModel, 'id' | 'revision' | 'worldRevision'>, commandId: string): UIInvocation {
   return { source: 'xr', gesture: 'xr-select', at: performance.now(), viewId: view.id,

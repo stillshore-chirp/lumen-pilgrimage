@@ -12,7 +12,7 @@ import { installXRHandheldMeasurement, summarizeXRHandheldTrials } from './xr-ha
 import { runXRPreferencesDOMMeasurement } from './xr-preferences-dom-measurement.mjs';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, openRemoteDevice, openView, selectXRTarget as selectSharedXRTarget, startXR as startSharedXR,
-  uiControl, workspace } from './exploration-ui-helpers.mjs';
+  scrollXRTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 
 const timeout = 150_000;
 let activeMenuHand = 'left';
@@ -45,8 +45,8 @@ function observeMainFrames() {
   }
 }
 function observePublicCanvas() {
-  const labels = { '操作': 'home', '操作メニュー': 'home', '移動する': 'travel', '映像を見る': 'watch',
-    '音・環境を整える': 'environment', '設備を使う': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit' };
+  const labels = { '操作': 'home', '操作メニュー': 'home', '移動先': 'travel', '画面共有': 'watch',
+    '音・環境': 'environment', '設備': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit' };
   const output = { headings: {}, buttons: {}, paints: 0 }; window.xrPublicCanvas = output;
   const rectangles = new WeakMap(), context = CanvasRenderingContext2D.prototype;
   const rounded = context.roundRect, fillText = context.fillText;
@@ -217,13 +217,14 @@ async function target(page, id) {
   return page.evaluate(id => window.xrFixture.ui.targets.find(target => target.id === id), id);
 }
 async function showTarget(page, id) {
-  for (let step = 0; step < 24 && (await state(page)).page > 0; ++step) await selectXRTarget(page, 'ui.previous');
-  for (let step = 0; step < 24; ++step) {
+  await scrollXRTo(page, 0, { side: pointHand(page) });
+  for (let step = 0; step < 64; ++step) {
     if (await target(page, id)) return;
-    assert.equal((await target(page, 'ui.next'))?.enabled, true, 'The target is reachable through bounded pages');
-    await selectXRTarget(page, 'ui.next');
+    const ui = await state(page);
+    assert.ok(ui.scrollOffset < ui.maxScroll, 'The target is reachable through continuous content');
+    await scrollXRTo(page, Math.min(ui.maxScroll, ui.scrollOffset + ui.viewport.height / 2), { side: pointHand(page) });
   }
-  assert.fail('The target was not found in bounded pages');
+  assert.fail('The target was not found in bounded continuous content');
 }
 
 const saveEvidence = (name, value) => writeFile(join(evidence, `${name}.json`), JSON.stringify(value, null, 2) + '\n');
@@ -266,6 +267,44 @@ async function verifyGripOracle(page, label) {
   }
   await saveEvidence(label, { observed, errors }); return observed;
 }
+
+test('XR-MENU-SCROLL-01 direct entries, held scrolling, clipped targets and Back use the actual stereo menu', { timeout }, async t => {
+  const page = await newPage(t, { highResolution: true }); await startXR(page); await waitStereo(page); await openXRHome(page);
+  const home = await state(page);
+  assert.deepEqual(home.targets.filter(target => !target.id.startsWith('ui.')).slice(0, 2).map(target => target.id), ['nav.preferences.xr', 'nav.watch']);
+  assert.equal(home.targets.some(target => ['ui.next', 'ui.previous'].includes(target.id)), false);
+  await capture(page, 'menu-scroll-home', [2048, 1539]);
+  await selectXRTarget(page, 'nav.preferences.xr');
+  assert.equal((await state(page)).viewId, 'preferences.xr');
+  assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
+  await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, true);
+  await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
+  const side = pointHand(page);
+  await mutate(page, { side, axes: [0, 0], frames: 3 });
+  await mutate(page, { side, axes: [0, 1], frames: 4 }); const first = await state(page);
+  await mutate(page, { side, axes: [0, 1], frames: 4 }); const held = await state(page);
+  assert.ok(first.scrollOffset > 0 && held.scrollOffset > first.scrollOffset, 'The same held stick keeps moving the content');
+  assert.ok(held.scrollOffset - first.scrollOffset <= 144 + 1e-6, 'Bounded frame delta prevents a page-sized jump');
+  assert.equal(held.hitReady, false, 'New row selection remains closed during held scrolling');
+  await mutate(page, { side, axes: [0, 0], frames: 3 }); await readyForSelection(page);
+  const clipped = await state(page), viewport = clipped.viewport;
+  assert.ok(clipped.targets.filter(target => !target.id.startsWith('ui.')).every(target => target.rect.y >= viewport.y
+    && target.rect.y + target.rect.height <= viewport.y + viewport.height), 'Hit rectangles remain inside the painted content clip');
+  assert.ok(clipped.scrollbar.thumb.height < clipped.scrollbar.track.height);
+  await capture(page, 'menu-scroll-partial-content', [2048, 1539]);
+  await showTarget(page, 'xr.input.guide'); const restoreOffset = (await state(page)).scrollOffset;
+  await selectXRTarget(page, 'xr.input.guide'); assert.equal((await state(page)).scrollOffset, 0);
+  await scrollXRTo(page, (await state(page)).maxScroll, { side }); const end = await state(page);
+  assert.equal(end.scrollOffset, end.maxScroll);
+  for (const id of ['ui.back', 'ui.close', 'ui.exit']) assert.ok(end.targets.some(target => target.id === id));
+  await capture(page, 'menu-scroll-detail-end', [2048, 1539]);
+  await selectXRTarget(page, 'ui.back'); assert.ok(Math.abs((await state(page)).scrollOffset - restoreOffset) < 1);
+  await openXRHome(page); await selectXRTarget(page, 'nav.watch');
+  assert.match((await state(page)).viewId, /^watch\.(source|session)$/);
+  await saveEvidence('menu-scroll-direct-input', { home, first, held, clipped, end, restoredOffset: restoreOffset,
+    scope: 'Actual synthetic input and stereo output; physical HMD operation remains separate' });
+  await exitXR(page);
+});
 
 roleTest('XR-QUALITY-22 actual quality commands retain XR layer dimensions and apply supported foveation', { timeout }, async t => {
   for (const layerType of ['base', 'projection']) await t.test(layerType, async t => {
@@ -678,7 +717,7 @@ roleTest('XR-SHARED-01 shared semantics and utilities reach both actual eyes', {
   await view(page, 'preferences');
   for (const id of ['settings.fov', 'settings.fov.reset', 'settings.uiScale']) {
     // Disabled controls remain discoverable and expose their reason through a real ray.
-    if (!(await target(page, id))) await selectXRTarget(page, 'ui.next');
+    if (!(await target(page, id))) await showTarget(page, id);
     const entry = await target(page, id); assert.equal(entry.enabled, false);
     assert.equal(entry.reasonCode, id === 'settings.uiScale' ? 'display.desktop-ui-scale' : 'display.headset-fov');
     await tap(page, id, { side: pointHand(page) }); await selectXRTarget(page, 'ui.back');
@@ -954,7 +993,7 @@ function observeGuideCanvas() {
     return clear.apply(this, arguments);
   };
   prototype.fillText = function (value, x, y) {
-    if (output.enabled && panel(this) && y >= 176 && y < 736 && /\b48px\b/.test(this.font))
+    if (output.enabled && panel(this) && y >= 190 && y <= 722 && /\b44px\b/.test(this.font))
       output.glyphs.push({ value: String(value), x, y, font: this.font, width: this.measureText(value).width });
     return text.apply(this, arguments);
   };
@@ -966,7 +1005,7 @@ function guideSource(side, { profile = 'meta-quest-touch-plus', buttons = 7, kin
   return { handedness: side, profiles: [profile], targetRayMode: kind === 'gaze' ? 'gaze' : 'tracked-pointer',
     ...(kind === 'controller' ? { gamepad: { mapping: 'xr-standard', buttons: Array.from({ length: buttons }, () => ({ pressed: false, value: 0 })) } } : {}) };
 }
-test('XR-HANDS-11 complete live guide is painted across every page for six capability states', { timeout: timeout * 4 }, async t => {
+test('XR-HANDS-11 complete live guide is painted through continuous scroll for six capability states', { timeout: timeout * 4 }, async t => {
   const { describeImmersiveGuide } = await import('../src/xr/ImmersiveRoles.ts');
   const conditions = [
     { id: 'touch-left', role: 'left', pointer: 'right', mode: 'configured-controller' },
@@ -985,14 +1024,25 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
     await view(page, 'preferences', 'xr'); await showTarget(page, 'xr.input.guide');
     await page.evaluate(() => { window.xrGuidePaint.enabled = true; });
     await selectXRTarget(page, 'xr.input.guide');
+    if (condition.mode === 'hand' || condition.mode === 'gaze') {
+      await readyForSelection(page);
+      await page.evaluate(async side => {
+        const fixture = window.xrFixture;
+        fixture.aimAtTarget({ id: 'ui.scroll-track', side, fractionY: .99 });
+        await fixture.mutate({ select: true, side });
+      }, pointHand(page));
+      await page.waitForFunction(() => Math.abs(window.xrFixture.ui.scrollOffset - window.xrFixture.ui.maxScroll) < 1);
+      await scrollXRTo(page, 0, { side: pointHand(page) });
+    }
     const pages = [], seen = new Set();
     for (let index = 0; index < 24; ++index) {
       await readyForSelection(page);
       const actual = await page.evaluate(() => ({ paint: structuredClone(window.xrGuidePaint), ui: structuredClone(window.xrFixture.ui) }));
-      assert.equal(actual.ui.viewId, 'preferences.xr'); assert.equal(actual.ui.guide.page, index);
+      assert.equal(actual.ui.viewId, 'preferences.xr');
+      assert.ok(index === 0 || actual.ui.guide.scrollOffset > pages.at(-1).ui.guide.scrollOffset);
       assert.ok(actual.paint.enabled && actual.paint.generation > 0 && actual.paint.glyphs.length > 0);
-      assert.ok(actual.paint.glyphs.every(glyph => glyph.x >= 0 && glyph.y >= 176 && glyph.y < 736 && glyph.width <= 1168 + 1e-6
-        && glyph.x + glyph.width <= 1280 && /48px/.test(glyph.font)), 'Actual guide glyphs fit their measured row');
+      assert.ok(actual.paint.glyphs.every(glyph => glyph.x >= 0 && glyph.y >= 168 && glyph.y < 744 && glyph.width <= 1088 + 1e-6
+        && glyph.x + glyph.width <= 1168 && /44px/.test(glyph.font)), 'Actual guide glyphs fit their measured row');
       for (const id of actual.ui.guide.meaningIds) { assert.ok(guideMeanings.includes(id)); seen.add(id); }
       pages.push(actual);
       const aimedGeometry = await aimViewAtPanel(page);
@@ -1003,10 +1053,10 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
       await capture(page, `guide-${condition.id}-page-${index}-aimed`, [2048, 1539]);
       assert.ok(corners.every(eye => eye.every(point => point.every(Number.isFinite) && Math.abs(point[0]) <= 1 && Math.abs(point[1]) <= 1 && Math.abs(point[2]) <= 1)),
         'Looking at the actual panel includes every guide/footer corner in both actual eye viewports');
-      if (index + 1 === actual.ui.guide.pages) break;
-      assert.equal((await target(page, 'ui.next')).enabled, true); await selectXRTarget(page, 'ui.next');
+      if (actual.ui.guide.scrollOffset === actual.ui.guide.maxScroll) break;
+      await scrollXRTo(page, Math.min(actual.ui.guide.maxScroll, actual.ui.guide.scrollOffset + actual.ui.viewport.height), { side: pointHand(page) });
     }
-    assert.equal(pages.length, pages[0].ui.guide.pages);
+    assert.equal(pages.at(-1).ui.guide.scrollOffset, pages.at(-1).ui.guide.maxScroll);
     assert.deepEqual([...seen].sort(), guideMeanings.slice().sort());
     const controllerSources = (condition.sources ?? [{ side: 'left' }, { side: 'right' }]).filter(source => (source.kind ?? 'controller') === 'controller');
     const makeSource = side => { const source = controllerSources.find(value => value.side === side); return source && guideSource(side,
@@ -1014,10 +1064,13 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
     const expected = describeImmersiveGuide({ menuHand: condition.role, menuSource: makeSource(condition.role),
       pointSource: makeSource(condition.role === 'left' ? 'right' : 'left'), effectivePointHand: condition.pointer === 'none' ? undefined : condition.pointer,
       temporaryPointer: condition.mode === 'single-controller-fallback', inputMode: condition.mode });
-    const painted = normalizeGlyphs(pages.map(page => page.paint.glyphs.map(glyph => glyph.value).join('')).join(''));
+    const contentLines = new Map();
+    for (const sample of pages) for (const glyph of sample.paint.glyphs)
+      contentLines.set(Math.round((glyph.y + sample.ui.guide.scrollOffset) * 1000), glyph.value);
+    const painted = normalizeGlyphs([...contentLines.entries()].sort((a, b) => a[0] - b[0]).map(([, line]) => line).join(''));
     for (const id of guideMeanings) assert.equal(painted.includes(normalizeGlyphs(expected[id])), true, `The actual painted pages preserve ${id} completely`);
-    await saveEvidence(`guide-${condition.id}`, { condition, meanings: [...seen], pages: pages.map(actual => ({ page: actual.ui.guide.page,
-      pages: actual.ui.guide.pages, meaningIds: actual.ui.guide.meaningIds, generation: actual.paint.generation, aimed: actual.aimed,
+    await saveEvidence(`guide-${condition.id}`, { condition, meanings: [...seen], viewports: pages.map(actual => ({ scrollOffset: actual.ui.guide.scrollOffset,
+      maxScroll: actual.ui.guide.maxScroll, meaningIds: actual.ui.guide.meaningIds, generation: actual.paint.generation, aimed: actual.aimed,
       glyphHash: createHash('sha256').update(actual.paint.glyphs.map(glyph => glyph.value).join('')).digest('hex'),
       glyphs: actual.paint.glyphs.map(({ value, ...geometry }) => ({ ...geometry, codepoints: [...value].length })) })),
       completeParagraphs: guideMeanings.length, scope: 'Authored guide output and synthetic actual stereo frames; no physical HMD readability claim' });

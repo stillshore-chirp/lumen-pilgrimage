@@ -726,7 +726,7 @@ test('automatic tab zoom changes the browser layout and returns to the same task
     // This is CSS viewport reflow after resetting actual tab zoom, a separate condition.
     await page.setViewportSize({ width: 320, height: 300 });
     await requireView(page, 'environment.overview');
-    await workspace(page).getByRole('heading', { name: '音・環境を整える', exact: true }).focus();
+    await workspace(page).getByRole('heading', { name: '音・環境', exact: true }).focus();
     const firstBodyControl = uiControl(workspace(page), 'settings.sound.environment');
     for (let step = 0; step < 20 && !(await firstBodyControl.evaluate(node => node === document.activeElement)); step += 1) {
       await page.keyboard.press('Tab');

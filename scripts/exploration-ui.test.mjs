@@ -123,7 +123,8 @@ test('production catalog preserves the legacy bindings and separates additional 
       assert.ok(result.registeredCommandIds.includes(id));
       assert.ok(byId.get(id).routes.some(route => route.kind === 'travel' && route.worldId === destinationWorld.id));
     }
-    for (const id of ['nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    for (const id of ['nav.preferences.xr', 'nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    if (world.id === 'cinema') assert.ok(byId.get('nav.watch.screening').routes.some(route => route.kind === 'home'));
     assert.deepEqual(byId.get('settings.uiScale').options.map(option => option.value), ['100', '125', '150', '200']);
     assert.deepEqual(byId.get('exploration.posture').options.map(option => option.value), ['standing', 'crouch']);
     assert.deepEqual(byId.get('xr.menu.hand').options.map(option => option.value), ['left', 'right']);
@@ -270,6 +271,21 @@ test('actual view placement exit clears controller mode and restores its display
   views.routeChanged({ kind: 'preferences', page: 'display' }); assert.equal(mode, null);
   mode = 'scale'; host.currentRoute = { kind: 'watch', page: 'placement' }; host.back(); assert.equal(mode, null);
   assert.deepEqual(writes, [null, null, null]);
+});
+
+test('Home exposes VR and sharing first, and the same VR view exposes the optional vignette immediately', () => {
+  const preferences = new ImmersivePreferences({ storage: null, mediaQuery: null });
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined, status: () => '',
+    xrInteraction: { readInteractionPreferences: () => preferences.read(), setVignette: value => preferences.setVignette(value) } }, { restoreUiScale: false });
+  const host = { revision: 1, worldRevision: 1, element: { style: { setProperty() {} } }, refresh() {} };
+  const home = views.build({ kind: 'home' }, host);
+  assert.deepEqual(home.controls.slice(0, 2).map(command => [command.id, command.read().label]), [['nav.preferences.xr', 'VR'], ['nav.watch', '画面共有']]);
+  const xr = views.build({ kind: 'preferences', page: 'xr' }, host);
+  assert.deepEqual(xr.controls.slice(0, 2).map(command => command.id), ['xr.session.entry', 'xr.comfort.vignette']);
+  const vignette = xr.controls[1]; assert.equal(vignette.read().value, false);
+  assert.match(vignette.read().label, /視野制限.*ビネット/); assert.match(vignette.read().status, /周辺/);
+  vignette.invoke(); assert.equal(preferences.read().vignette, true);
+  preferences.dispose();
 });
 
 test('actual host exposes stack Back to shared views without replacing a custom Back callback', () => {
@@ -869,7 +885,7 @@ test('the actual VR settings keep first-four priority, synchronous choices and f
   host.openHome(); host.push({ kind: 'preferences', page: 'xr' });
   const model = host.readView(), hand = host.controls.get('xr.menu.hand').native;
   assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['メニュー', '表示・操作', 'VR']);
-  assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry', 'xr.comfort.vignette',
+  assert.deepEqual(model.controls.map(command => command.id), ['xr.session.entry', 'xr.comfort.vignette', 'xr.menu.hand', 'xr.menu.motion', 'xr.input.guide',
     'nav.preferences.display', 'nav.preferences.controls', 'nav.preferences.xr']);
   assert.equal(model.canGoBack, true); assert.equal(hand.value, 'left'); hand.focus();
   const invoke = (id, value, fields = {}) => {
@@ -1307,6 +1323,7 @@ test('cold watch readiness keeps the presented cinema target and captured invoca
   assert.ok(host.revision > secondReadyRevision, 'Only this explicit action expands the second ready task');
   assert.equal(reloads, 1, 'Opening a ready task does not request another resource load');
   const connected = { read: () => ({ connection: { active: true, phase: 'connected', detail: '', localPairingDetail: '' },
+    audio: { statusLabel: '停止中', detail: '音声は明示的な操作で開始します。' },
     display: { placementMode: null } }) };
   monitor = connected;
   const connectedView = views.build({ kind: 'watch', page: 'source' }, host);

@@ -132,7 +132,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
+      "sha256": "af6eee98ad544117c91a36ee086799dbe796c044b0e5af359ce5dc9656fc3e26"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
+      "sha256": "af6eee98ad544117c91a36ee086799dbe796c044b0e5af359ce5dc9656fc3e26"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -7352,6 +7352,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7370,6 +7373,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -7390,6 +7396,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7408,6 +7417,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -7428,6 +7440,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7446,6 +7461,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -8215,6 +8233,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "watch",
               "page": "display"

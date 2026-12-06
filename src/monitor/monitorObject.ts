@@ -174,7 +174,7 @@ export class MonitorObject {
     context.fillText(text, centerX, 260, STATUS_WIDTH - 132);
     context.fillStyle = '#b3c6c3';
     context.font = '26px system-ui, sans-serif';
-    context.fillText('操作の「映像を見る」から接続できます', centerX, 326, STATUS_WIDTH - 132);
+    context.fillText('メニューの「画面共有」から接続できます', centerX, 326, STATUS_WIDTH - 132);
     this.statusTexture.needsUpdate = true;
   }
 
