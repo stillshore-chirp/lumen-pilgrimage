@@ -703,7 +703,7 @@ export class MonitorAudio {
         const version = attach.version;
         let finished = false;
         const ticket = {
-          valid: () => ownsBranch() && this.mode === 'surround' && context.state === 'running'
+          valid: () => ownsBranch() && audible()
             && attach.silentAt(version, context.currentTime),
           finish: () => {
             if (finished) return;
@@ -713,12 +713,31 @@ export class MonitorAudio {
         };
         return new Promise<typeof ticket | null>(resolve => {
           if (signal.aborted) { resolve(null); return; }
-          const timer = setTimeout(() => {
+          // Allow a short audio-clock stall without abandoning this attempt. The
+          // 128ms cap bounds glitch suppression; user/context transitions never wait.
+          const deadline = performance.now() + 128;
+          let remaining = 16;
+          let settled = false;
+          let timer: ReturnType<typeof setTimeout>;
+          const settle = (value: typeof ticket | null) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
             signal.removeEventListener('abort', cancel);
-            resolve(ticket);
-          }, 8);
-          const cancel = () => { clearTimeout(timer); resolve(null); };
+            context.removeEventListener('statechange', stateChanged);
+            resolve(value);
+          };
+          const wake = () => {
+            remaining -= 1;
+            if (!ownsBranch() || !audible() || attach.version !== version || ticket.valid()
+              || remaining === 0 || performance.now() >= deadline) settle(ticket);
+            else timer = setTimeout(wake, 8);
+          };
+          const cancel = () => settle(null);
+          const stateChanged = () => { if (context.state !== 'running') settle(ticket); };
           signal.addEventListener('abort', cancel, { once: true });
+          context.addEventListener('statechange', stateChanged);
+          timer = setTimeout(wake, 8);
         });
       };
       const routing = createMonitorSurroundRouting(context, source, playback?.inputs ?? panners, { layout, splitter, lowpass },
