@@ -37,6 +37,32 @@ function commit(root, paths) {
   return git(root, 'rev-parse', 'HEAD');
 }
 
+test('PCVR launcher source selects build and its focused gate without unrelated worlds or package changes', async t => {
+  const launcher = 'scripts/pcvr-chrome.mjs', cases = 'scripts/pcvr-chrome.test.mjs';
+  const root = await fixture(t, {
+    [launcher]: 'export const launch = () => {};',
+    [cases]: "import { launch } from './pcvr-chrome.mjs'; launch();",
+    'scripts/coast-controls.test.mjs': "import '../src/coast/CoastControls.ts';",
+    'src/coast/CoastControls.ts': 'export const controls = 1;',
+  });
+  const plan = await planAffected({ root, changedPaths: [launcher] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(selected(plan), ['build', 'pcvr']);
+  assert.deepEqual(browser(plan), []);
+  const testOnly = await planAffected({ root, changedPaths: [cases] });
+  assert.deepEqual(testOnly.fallbackReasons, []);
+  assert.deepEqual(selected(testOnly), ['pcvr']);
+});
+
+test('production PCVR launcher import graph retains only its focused CPU gate', async () => {
+  const plan = await planAffected({ root: repository, changedPaths: ['scripts/pcvr-chrome.mjs'] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(selected(plan), ['build', 'pcvr']);
+  assert.deepEqual(browser(plan), []);
+});
+
 // These repository cases exercise the actual production import/readFile graph, including
 // generated audio that is consumed without a JS import. They do not copy the planner roster.
 test('offline koto synthesis and production tools do not acquire world or browser suites', async () => {

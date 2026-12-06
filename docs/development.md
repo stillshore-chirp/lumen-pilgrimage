@@ -13,6 +13,10 @@ npm run dev
 
 Vite が表示した URL を Chrome で開きます。入り江から始まり、丘陵展望台、住戸、映画館はファストトラベルか `?world=overlook`、`?world=residence`、`?world=cinema` で直接開けます。操作の入口は[README](../README.md#起動と操作)、ビルド後のプレビューは[運用ガイド](operations.md)にあります。
 
+Windows PCVRの互換起動には `npm run pcvr:compat` を使います。ビルド後に `127.0.0.1:4173` のプレビューと、インストール済みChromeの専用一時profileを起動します。すでにプレビューが動いている場合は `npm run pcvr:browser` で専用Chromeだけ開けます。既存の `npm run pcvr` は、従来どおり既定browserを開く入口です。
+
+専用起動はPlaywrightを使用し、通常のChrome profileには接続しません。ChromeのsandboxとGPUを有効にしたまま、WebXR layerのBlink feature設定だけを切り替えます。ゲームを開く前にAPI公開状態を確認し、設定が効かない場合は停止します。この事前確認はXRセッション・機器・描画の試験ではありません。終了と比較用オプションは[Windows PCVR](verification.md#windows-pcvr)、ランチャーのCPU回帰は `npm run test:pcvr` を参照してください。
+
 材質・照明と分離した色出力の切り分けには、独立した `/tools/xr-color-probe.html` を開きます。通常ゲームから読み込まず、追加依存もありません。開発サーバーと配布ビルドの両方で同じ入口を使えます。[XR色診断の手順と取得範囲](verification.md#xr色診断)を参照してください。
 
 ## 技術と検証ツール
