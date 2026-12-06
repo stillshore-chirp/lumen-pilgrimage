@@ -228,9 +228,22 @@ const lighting = process.env.XR_VISUAL_LIGHTING ?? 'on';
 const quality = process.env.XR_VISUAL_QUALITY ?? 'light';
 const source = process.env.XR_VISUAL_SOURCE ?? 'none';
 const aisle = process.env.XR_VISUAL_AISLE ?? 'none';
+const atriumView = process.env.XR_VISUAL_ATRIUM_VIEW ?? 'none';
+// Fixed output comparisons in the existing ground-floor concourse. These are
+// synthetic tracked poses, not a claim about traversability or real walking.
+const atriumViews = {
+  concourse: { x: 0, y: 1.65, z: 0, yaw: 0, pitch: 0 },
+  reverse: { x: 0, y: 1.65, z: 0, yaw: Math.PI, pitch: 0 },
+  'garden-close': { x: 0, y: 1.65, z: 2.63, yaw: Math.PI, pitch: .02 },
+};
+assert.ok(['none', ...Object.keys(atriumViews)].includes(atriumView));
+const atriumPose = atriumView === 'none' ? null : atriumViews[atriumView];
+assert.ok(!atriumPose || world === 'atrium' && place === 'concourse');
+assert.ok(!atriumPose || Object.values(atriumPose).every(Number.isFinite)
+  && Math.abs(atriumPose.x) <= 11.4 && atriumPose.z >= -60 && atriumPose.z <= 3 && atriumPose.y >= .5 && atriumPose.y <= 2);
 const frames = Number(process.env.XR_VISUAL_FRAMES ?? 120);
-const pitch = Number(process.env.XR_VISUAL_PITCH ?? -0.9);
-const headHeight = Number(process.env.XR_VISUAL_HEAD_HEIGHT ?? 1.15);
+const pitch = atriumPose?.pitch ?? Number(process.env.XR_VISUAL_PITCH ?? -0.9);
+const headHeight = atriumPose?.y ?? Number(process.env.XR_VISUAL_HEAD_HEIGHT ?? 1.15);
 assert.ok(['base', 'projection'].includes(layerType));
 assert.ok(['cinema', 'coast', 'residence', 'atrium', 'lake', 'overlook'].includes(world));
 assert.match(place, /^[a-z0-9-]+$/);
@@ -252,7 +265,9 @@ const servedJavaScript = {}, pendingAssets = new Set();
 for (const path of ['scripts/xr-visual-frame-probe.mjs', 'scripts/xr-visual-session-entry.mjs', 'scripts/simulated-xr.mjs']) harnessSources[path] = hash(await readFile(path));
 for (const path of ['src/coast/CoastApp.ts', 'src/coast/world/cinema/cinemaLighting.ts',
   'src/coast/world/cinema/cinemaLightShaders.ts', 'src/coast/world/residence/residenceScreenOcclusion.ts',
-  'src/coast/world/residence/residenceReflections.ts', 'src/xr/ImmersiveMirror.ts', 'src/xr/ImmersiveMenuAnchor.ts', 'package-lock.json']) {
+  'src/coast/world/residence/residenceReflections.ts', 'src/coast/world/atrium/AtriumWorld.ts',
+  'src/coast/world/atrium/atriumBatches.ts', 'src/coast/world/atrium/atriumLayout.ts', 'src/coast/world/atrium/atriumFrontPlan.ts',
+  'src/xr/ImmersiveMirror.ts', 'src/xr/ImmersiveMenuAnchor.ts', 'package-lock.json']) {
   runtimeSources[path] = hash(await readFile(resolve(root, path)));
 }
 let result;
@@ -294,7 +309,7 @@ try {
   stage = 'xr-entry';
   entryDiagnostics = await enterVisualSyntheticXR(page, 'xrVisual');
   stage = 'capture';
-  await page.evaluate(async ({ lighting, pitch, headHeight, source, aisle }) => {
+  await page.evaluate(async ({ lighting, pitch, headHeight, source, aisle, atriumPose }) => {
     const p = window.xrVisual, f = window.xrFixture;
     p.app.xr.closeMenu(); p.app.world.setArtificialLightingMode?.(lighting);
     if (source !== 'none') {
@@ -307,6 +322,14 @@ try {
       p.app.world.theater.cinema.project(texture, 16 / 9);
     }
     await f.mutate({ head: { pitch, y: headHeight }, frames: 12 });
+    if (atriumPose) {
+      const eyes = p.app.renderer.xr.getCamera().cameras, rig = p.app.xr.rig;
+      const target = eyes[0].position.clone().set(atriumPose.x, atriumPose.y, atriumPose.z);
+      rig.worldToLocal(target);
+      const world = rig.matrixWorld.elements, rigYaw = Math.atan2(world[8], world[0]);
+      await f.mutate({ head: { x: target.x, y: target.y, z: target.z, yaw: atriumPose.yaw - rigYaw,
+        pitch: atriumPose.pitch }, frames: 12 });
+    }
     if (aisle !== 'none') {
       const eyes = p.app.renderer.xr.getCamera().cameras;
       const target = eyes[0].position.clone().set(aisle === 'left' ? -6.66 : 6.66,
@@ -317,10 +340,15 @@ try {
     }
     for (const object of p.app.xr.menu?.elements ?? []) object.visible = false;
     p.active = true;
-  }, { lighting, pitch, headHeight, source, aisle });
+  }, { lighting, pitch, headHeight, source, aisle, atriumPose });
   await page.waitForFunction(() => window.xrVisual.failure || window.xrVisual.rows.length >= window.xrVisual.config.frames, null, { timeout: 120_000 });
   result = await page.evaluate(() => ({ failure: window.xrVisual.failure, captureStage: window.xrVisual.captureStage,
     rows: window.xrVisual.rows, images: window.xrVisual.images }));
+  const firstEyes = result.rows[0]?.eyes;
+  result.actualWorldPose = firstEyes?.length === 2 ? {
+    position: [12, 13, 14].map(index => (firstEyes[0].camera[index] + firstEyes[1].camera[index]) / 2),
+    yaw: Math.atan2(firstEyes[0].camera[8], firstEyes[0].camera[10]),
+  } : null;
   stage = 'persistence';
   for (const [name, image] of Object.entries(result.images)) {
     const rgba = Buffer.from(image.rgba); await writeFile(join(output, `${name}.rgba`), rgba);
@@ -337,6 +365,9 @@ try {
     noGLError: result.rows.every(row => row.glError === 0),
     noSeatTransitionCover: result.rows.every(row => !row.darkness),
     opaqueFootRectangle: result.rows.every(row => row.eyes.every(eye => eye.footRectangle.alphaMin === 255)),
+    requestedAtriumWorldPose: !atriumPose || result.actualWorldPose !== null
+      && result.actualWorldPose.position.every((value, index) => Math.abs(value - [atriumPose.x, atriumPose.y, atriumPose.z][index]) <= 1e-5)
+      && Math.abs(Math.atan2(Math.sin(result.actualWorldPose.yaw - atriumPose.yaw), Math.cos(result.actualWorldPose.yaw - atriumPose.yaw))) <= 1e-5,
   };
   if (Object.values(result.validation).some(value => !value)) result.failure ??= 'DIRECT_OUTPUT_INVARIANT_FAILED';
   assert.equal(result.failure, null); assert.equal(result.rows.length, frames);
@@ -345,7 +376,7 @@ try {
   result = { ...result, failure: result?.failure ?? error.code ?? (stage === 'browser-launch' ? 'BROWSER_LAUNCH_FAILED' : 'PROBE_EXECUTION_FAILED'), stage }; }
 finally { await Promise.allSettled([...pendingAssets]); await browser?.close(); await server?.close(); }
 const manifest = { schema: 'lumen-xr-visual-frame-probe/1', conditions: { layerType, world, place, lighting, quality, frames,
-  pitch, headHeight, worldSeconds: 42, eyeSize: 320, source, aisle, buildRoot: root,
+  pitch, headHeight, worldSeconds: 42, eyeSize: 320, source, aisle, atriumView, requestedAtriumWorldPose: atriumPose, buildRoot: root,
   existingOrigin, browser: browser?.version(),
   limitations: ['Synthetic XR with actual Three base/projection render', 'Readback trace is not performance data',
     'Mirror is pre-compositor left-eye image; HMD transfer/optics unobserved', 'Foot rectangle is unsegmented image region',

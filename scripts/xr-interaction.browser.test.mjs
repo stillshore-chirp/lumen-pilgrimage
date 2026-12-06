@@ -46,7 +46,8 @@ function observeMainFrames() {
 }
 function observePublicCanvas() {
   const labels = { 'メニュー': 'home', '操作': 'home', '操作メニュー': 'home', '移動先': 'travel', '画面共有': 'watch',
-    '音・環境': 'environment', '設備': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit' };
+    '音・環境': 'environment', '設備': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit',
+    '移動時の視野制限（ビネット）': 'vignette' };
   const output = { headings: {}, buttons: {}, paints: 0 }; window.xrPublicCanvas = output;
   const rectangles = new WeakMap(), context = CanvasRenderingContext2D.prototype;
   const rounded = context.roundRect, fillText = context.fillText;
@@ -325,7 +326,14 @@ test('XR-MENU-SCROLL-01 direct entries, held scrolling, clipped targets and Back
   await capture(page, 'menu-scroll-home', [2048, 1539]);
   await selectXRTarget(page, 'nav.preferences.xr');
   assert.equal((await state(page)).viewId, 'preferences.xr');
+  const initialVR = await state(page);
+  assert.equal(initialVR.scrollOffset, 0);
+  assert.deepEqual(initialVR.targets.filter(target => !target.id.startsWith('ui.')).slice(0, 2).map(target => target.id), ['xr.session.entry', 'xr.comfort.vignette']);
   assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
+  assert.match(await uiControl(page, 'xr.comfort.vignette').textContent(), /移動時の視野制限（ビネット）.*オフ/);
+  assert.match(await page.locator('[data-ui-command-status="xr.comfort.vignette"]').textContent(), /移動中だけ視野の周辺を暗くします.*初期設定はオフ/);
+  assert.equal(await page.evaluate(() => Boolean(window.xrPublicCanvas.buttons.vignette)), true, 'The authored vignette label reached the actual Canvas sink');
+  await capture(page, 'menu-vr-preferences-initial', [2048, 1539]);
   await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, true);
   await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
   const side = pointHand(page);
@@ -350,7 +358,7 @@ test('XR-MENU-SCROLL-01 direct entries, held scrolling, clipped targets and Back
   await selectXRTarget(page, 'ui.back'); assert.ok(Math.abs((await state(page)).scrollOffset - restoreOffset) < 1);
   await openXRHome(page); await selectXRTarget(page, 'nav.watch');
   assert.match((await state(page)).viewId, /^watch\.(source|session)$/);
-  await saveEvidence('menu-scroll-direct-input', { home, first, held, clipped, end, restoredOffset: restoreOffset,
+  await saveEvidence('menu-scroll-direct-input', { home, initialVR, first, held, clipped, end, restoredOffset: restoreOffset,
     scope: 'Actual synthetic input and stereo output; physical HMD operation remains separate' });
   await exitXR(page);
 });
