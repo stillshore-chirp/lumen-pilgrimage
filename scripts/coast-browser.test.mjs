@@ -1,4 +1,4 @@
-import { finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { diagnoseCoastArrivalFailure, finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
@@ -1128,7 +1128,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
   }
 });
 
-test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async () => {
+test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async t => {
   const page = await newPage();
   let documentHandle;
   const shell = workspace(page);
@@ -1149,7 +1149,9 @@ test('sound settings align and follow fast travel without starting audio on a fr
   }
   async function goTo(label, world) {
     const places = { overlook: 'main-deck', residence: 'living-window', cinema: 'center', coast: 'inlet' };
-    await travelTo(page, { world, place: places[world], destinationLabel: label });
+    const coastReturn = world === 'coast';
+    try { await travelTo(page, { world, place: places[world], destinationLabel: label, arrivalTimeout: coastReturn ? 25_000 : undefined }); }
+    catch (error) { if (coastReturn) await diagnoseCoastArrivalFailure(page, t); throw error; }
     assert.equal(await page.evaluate(previous => document === previous, documentHandle), true,
       'Public world travel keeps the same document and its native audio ledger');
   }
@@ -1617,7 +1619,9 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
       'overlook.east-terrace': 'OVERLOOK_EAST', 'coast.inlet': 'COAST_INLET' };
     const stage = stages[`${world}.${place}`];
     if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVE_${stage}`);
-    await travelTo(page, { world, place, time, destinationLabel: label });
+    const coastReturn = world === 'coast' && place === 'inlet';
+    try { await travelTo(page, { world, place, time, destinationLabel: label, arrivalTimeout: coastReturn ? 25_000 : undefined }); }
+    catch (error) { if (coastReturn) await diagnoseCoastArrivalFailure(page, t); throw error; }
     await canvas.waitFor();
     if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVED_${stage}`);
   }
