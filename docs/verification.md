@@ -384,6 +384,22 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 生成の一致は、同じgeneratorの同期/協調実行だけで判定しません。変更前sourceの独立閉包と、全attribute/index/instance・材/GLSL・texture byte・要求/child/乱数順を比較します。部分取消では借用textureを保ち、未接続root、専用map、GLTF decodeのImageBitmapも所有者の退役時に回収することを近傍CPU試験で確認します。program準備は現在target・通常RT・全program union、KHR完了後の診断、取消/終了/lossと旧world保持を個別に検査します。 [`scene-shader-preparation.browser.test.mjs`](../scripts/scene-shader-preparation.browser.test.mjs) は新しい実Three rendererをreference/batchごとに作り、defaultとXR相当の所有RTでprogram key集合と128×96の左右・通常RTのRGBAを厳密比較します。実drawableを再生する小batchと元Sceneを使い、reparent・独自のmaterial key省略は行いません。これはnative XRの試験ではありません。`test:monitor:browser` はこの2条件と本来の共有試験をファイル間でも直列に実行します。模擬XRからnative compositorの提示周期や実機の酔い改善を保証しません。
 
+### XR出力境界の低輝度ステップ
+
+[`xr-visual-luminance-steps.mjs`](../scripts/xr-visual-luminance-steps.mjs) は、0〜32のRGB8符号値と、独立したsRGB参照値からThree.js r184のOETFへ通す線形入力を分けて検査します。左右眼と同一callbackのPCミラーから1行ずつを保存し、alpha、GL error、copy範囲、前後のGL状態も照合します。保存物は細い検査列と数値で、共有映像や画面全体は収録しません。
+
+```sh
+# 各条件を直列に実行。出力先はXR_LUMINANCE_OUTPUTで分けられます。
+XR_LUMINANCE_GPU=software node scripts/xr-visual-luminance-steps.mjs
+XR_LUMINANCE_GPU=hardware node scripts/xr-visual-luminance-steps.mjs
+```
+
+このCLIは所有するPlaywrightページでRGBA8のbase、原点をずらした4x MSAA、projection相当の3条件を作ります。実際の `ImmersiveMirror` と色変換shader chunkを使いますが、rendererとXR sessionは制御fixtureです。アプリのThree.js renderer全体、native opaque framebuffer、compositor、HMDの黒レベルを測った結果ではありません。既知のsoftware rendererを優先分類し、明示したGPU vendor以外はunknownとして、要求したbackendの確認を不合格にします。
+
+nativeの追加観測は、既存の許可済みセッションがある専用検証ページだけに明示的に接続します。ページ遷移前に `installLuminanceStepsOnPage(page)` を登録し、実行中の同ページで `window.xrLuminanceSteps.captureRegisteredNative()` を呼びます。すでにApp参照を公開した検証ページでは `registerApp()` による接続も可能です。App参照を持たない未計測ページへ後付けするために、再読み込みやVRの終了・再開は行いません。このhelperにセッション開始経路はありません。
+
+native経路は一致するXR callbackを2回待ち、終了・context loss・5秒のcallback期限で解除します。この期限は同期driver呼出しの強制中断を保証しません。opaque attachmentの形式と符号化は照会せず、取得不可の理由とnullを保存します。制御fixtureの成功からnative経路の成功や、HMDの知覚上の暗さの解消を推定しません。物理機材での確認は運用確認として別に記録します。
+
 ### PCVRミラーの直接検証
 
 `?vr=pc` のミラーは、同じXRフレームで主描画を終えた左眼をPCのcanvasへ複写します。[実装契約](architecture.md#pcvrの通常画面へのミラー)と[観測点](learning/vr-evaluation.md#実眼画像を複写して観測する)を確認し、通常画面から描き直した比較画像と区別します。
