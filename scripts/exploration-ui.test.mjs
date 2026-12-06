@@ -501,6 +501,32 @@ test('actual startup consumer waits for XR presentation and does not prepare aud
   await f.xrFrame(); assert.equal(preparations, 1);
 });
 
+for (const immersive of [false, true]) test(`travel cancellation settles actual candidate preparation without another ${immersive ? 'XR' : 'Window'} frame`, async t => {
+  const f = qualityFixture(t, undefined, immersive), request = new AbortController();
+  let audioPreparations = 0;
+  f.app.audio = { prepare() { ++audioPreparations; return Promise.resolve(); } };
+  const pending = f.app.prepareStart(request.signal);
+  await (immersive ? f.xrFrame() : f.frame());
+  request.abort(); await pending;
+  assert.equal(f.app.events.signal.aborted, true);
+  assert.equal(audioPreparations, 0, 'The retired candidate never begins audio preparation');
+  // The fake Window queue retains cancelled handles; settlement above requires
+  // no new frame. A later queued callback must remain unable to start audio.
+  await (immersive ? f.xrFrame() : f.frame());
+  assert.equal(audioPreparations, 0);
+});
+
+test('request cancellation also settles an already pending candidate audio preparation', async t => {
+  const f = qualityFixture(t, undefined, true), request = new AbortController();
+  let audioPreparations = 0, finish;
+  f.app.audio = { prepare() { ++audioPreparations; return new Promise(resolve => { finish = resolve; }); } };
+  const pending = f.app.prepareStart(request.signal);
+  await f.xrFrame(); await f.xrFrame(); assert.equal(audioPreparations, 1);
+  request.abort(); await pending;
+  assert.equal(f.app.events.signal.aborted, true); assert.equal(f.frames.length, 0);
+  finish(); await Promise.resolve(); assert.equal(audioPreparations, 1);
+});
+
 function travelPresentationFixture(t, immersive) {
   const f = qualityFixture(t, undefined, immersive), status = [], operations = [];
   let allocations = 0, oldDisposals = 0;

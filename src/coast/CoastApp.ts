@@ -293,15 +293,33 @@ export class CoastApp {
 
   private async startRuntime(previous?: CoastApp): Promise<void> {
     await this.prepareStart();
-    if (!this.disposed) this.commitStart(previous);
+    if (!this.disposed && !this.events.signal.aborted) this.commitStart(previous);
   }
 
-  private async prepareStart(): Promise<void> {
-    if (!this.audio.prepare) return;
-    // Give the existing startup/loading status a paint before synchronous context construction.
-    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
-    if (this.disposed) return;
-    await this.audio.prepare().catch(() => undefined);
+  private async prepareStart(requestSignal?: AbortSignal): Promise<void> {
+    // A cancelled travel retires its unpublished candidate, including waits when
+    // neither the Window nor XR clock will produce another callback.
+    const abort = () => this.events.abort(null);
+    requestSignal?.addEventListener('abort', abort, { once: true });
+    if (requestSignal?.aborted) abort();
+    try {
+      if (!this.audio.prepare || this.disposed || this.events.signal.aborted) return;
+      // Give the existing loading status a paint before context construction.
+      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
+      if (this.disposed || this.events.signal.aborted) return;
+      const preparation = this.audio.prepare().catch(() => undefined);
+      await new Promise<void>(resolve => {
+        const signal = this.events.signal;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true; signal.removeEventListener('abort', finish); resolve();
+        };
+        signal.addEventListener('abort', finish, { once: true });
+        void preparation.then(finish);
+        if (signal.aborted) finish();
+      });
+    } finally { requestSignal?.removeEventListener('abort', abort); }
   }
 
   private commitStart(previous?: CoastApp): void {
@@ -615,15 +633,15 @@ export class CoastApp {
     let finishAudioTransition: (() => void) | undefined;
     try {
       await yieldPresentationFrames(this.renderer.xr, build.signal);
-      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted) return;
+      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted || build.signal.aborted) return;
       loaded = await loadExplorationScene(worldId, build.signal);
-      if (request !== this.travelRequest || this.disposed) {
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
         this.disposeUnstartedScene(loaded);
         return;
       }
       finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(build.signal,
         loaded.world.monitorAudio ?? null, loaded.world.theater ?? null) : undefined;
-      if (request !== this.travelRequest || this.disposed) {
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
         finishAudioTransition?.();
         this.disposeUnstartedScene(loaded);
         return;
@@ -632,8 +650,8 @@ export class CoastApp {
       next = new CoastApp(this.mount, loaded, url, this.renderer, targetHistoryIndex, this.xr);
       // Keep the document and its local File handles alive on both legs of the trip.
       next.hasRetainedCinemaScreening = this.shouldKeepCinemaFiles;
-      await next.prepareStart();
-      if (request !== this.travelRequest || this.disposed) {
+      await next.prepareStart(build.signal);
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
         finishAudioTransition?.(); next.disposeWorld(); return;
       }
     } catch {
