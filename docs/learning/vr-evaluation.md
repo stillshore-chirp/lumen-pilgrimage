@@ -279,6 +279,8 @@ shaderの並列compile拡張があっても、初回準備の全費用が非同�
 
 並列compileの完了確認と、診断・uniform取得の初回費用も分ける。旧画面の既存callback内で一件ずつ進め、診断を無効化しない。単位を細かくしすぎると、frameは継続していても準備完了が遅れる。最大描画間隔と操作から完了までの時間を両方測り、前準備の待ち時間を一つの描画停止と呼ばない。
 
+進捗監視の時計も、観測対象へ始点を合わせる。CPU側のbatch投入や途中の通常描画の経過だけで、GPU完了待ちが停滞したと判定しない。最初の未完了応答から待機を数え、期限後もreadyの候補を先に確認する。照会をsoft予算で分割する場合は、先頭の未完了だけで後続のreadyを見落とさないよう、残る候補を次のcallbackへ引き継ぐ。[待機時計の実装例](../../src/coast/SceneShaderPreparation.ts)はreflection進行・fresh reset・取消で時計を更新する。この監視時間をGPU自体のcompile時間の実測と混同しない。
+
 静的textureの [`initTexture`](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) はtexture unitとUNPACK状態を変更する。使用版の [WebGLTextures](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLTextures.js) と [WebGLState](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLState.js) を照合し、継承したrow/image/skipを転送中だけ正規化し、state cacheを通して復元する。texture設定やversion、所有権を変えず、shader閉包のmapと実際のLOD候補をWorldから明示する。未ロードや非対象をpartialに残し、推定byte上限を実VRAM測定と扱わない。
 
 ## フレーム予算を数値で読む――合成例
