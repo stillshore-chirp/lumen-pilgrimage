@@ -90,10 +90,73 @@ test('first-use exceptions and non-runnable diagnostics remain failures', t => {
   assert.equal(f.preparation.failure, 'shader-diagnostic');
 });
 
-test('unfinished programs time out, and the explicit reset preserves a real retry', t => {
-  const f = fixture(t); submit(f); f.probe.now = 5_001; f.preparation.advance(f.camera);
+test('the first false KHR poll starts the unchanged five-second idle budget and explicit reset permits retry', t => {
+  const f = fixture(t); submit(f);
+  f.probe.now = 20_000; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending', 'Time before the first actual non-ready result is not a GPU wait');
+  assert.equal(f.probe.uniformCalls, 0); assert.equal(f.probe.polls, 2);
+  f.probe.now = 24_999; f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'pending');
+  f.probe.now = 25_001; f.preparation.advance(f.camera);
   assert.equal(f.preparation.failure, 'timeout'); assert.equal(f.probe.uniformCalls, 0);
   f.preparation.reset(); finish(f); assert.equal(f.preparation.state, 'ready');
+});
+
+test('more than five seconds between main and ordinary batch submissions does not report a GPU timeout', t => {
+  const f = fixture(t, { maxBatchObjects: 1 });
+  f.scene.add(new Mesh(f.mesh.geometry, f.mesh.material), new Mesh(f.mesh.geometry, f.mesh.material));
+  f.preparation.reset();
+  for (let i = 0; i < 6; i++) {
+    f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'pending');
+    f.probe.now += 6_001;
+  }
+  assert.equal(f.preparation.timings.submissionCount, 6);
+  assert.equal(f.preparation.coverage.main, true); assert.equal(f.preparation.coverage.ordinaryReflection, true);
+  assert.equal(f.probe.polls, 0, 'No status query has occurred during the finite submission phases');
+  f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'pending');
+  f.probe.now += 5_001; f.preparation.advance(f.camera); assert.equal(f.preparation.failure, 'timeout');
+});
+
+test('ready programs after a long callback gap progress before an idle expiry is considered', t => {
+  const f = fixture(t); submit(f); f.preparation.advance(f.camera);
+  f.probe.now = 6_000; f.probe.complete = true; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending'); assert.equal(f.probe.uniformCalls, 1);
+  f.probe.now = 12_000; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'ready'); assert.equal(f.probe.uniformCalls, 2);
+});
+
+test('an expired wait gives a later ready program its budgeted turn after a first false result', t => {
+  const f = fixture(t, { budgetMs: 2 }); submit(f); f.preparation.advance(f.camera);
+  let firstReady = false;
+  f.renderer.getContext().getProgramParameter = handle => {
+    f.probe.polls++; f.probe.now += 3; // One status query exhausts this callback's soft budget.
+    return handle !== f.programs[0].program || firstReady;
+  };
+  f.probe.now = 6_000; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending'); assert.equal(f.probe.uniformCalls, 0);
+  f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending'); assert.equal(f.probe.uniformCalls, 1);
+  firstReady = true; f.probe.now = 12_000; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'ready'); assert.equal(f.probe.uniformCalls, 2);
+});
+
+test('reflection progress clears the previous wait before another false poll starts its own idle budget', t => {
+  const f = fixture(t); submit(f); f.preparation.advance(f.camera);
+  f.probe.now = 6_000; f.probe.complete = true; f.preparation.advance(f.camera);
+  assert.equal(f.probe.uniformCalls, 1);
+  f.probe.now = 12_000; f.probe.complete = false; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending');
+  f.probe.now = 16_999; f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'pending');
+  f.probe.now = 17_001; f.preparation.advance(f.camera); assert.equal(f.preparation.failure, 'timeout');
+});
+
+for (const freshness of ['signature', 'session-reset']) test(`${freshness} clears a previous generation's GPU idle wait`, t => {
+  const f = fixture(t); submit(f); f.preparation.advance(f.camera);
+  f.probe.now = 20_000;
+  if (freshness === 'signature') f.renderer.outputColorSpace = 'srgb-linear';
+  else { f.renderer.xr.dispatchEvent({ type: 'sessionend' }); assert.equal(f.preparation.state, 'cancelled'); f.preparation.reset(); }
+  submit(f); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending'); assert.equal(f.probe.uniformCalls, 0);
+  f.probe.now = 25_001; f.preparation.advance(f.camera); assert.equal(f.preparation.failure, 'timeout');
 });
 
 test('abort settles a waiter immediately and disposes only the owned target, never cached programs', async t => {

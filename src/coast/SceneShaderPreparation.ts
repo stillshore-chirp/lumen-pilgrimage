@@ -49,6 +49,7 @@ export class SceneShaderPreparation {
   private preparationState: State = 'pending';
   private failureCode: Failure;
   private deadline = 0;
+  private expiryUnchecked: Set<Program> | undefined;
   private target?: WebGLRenderTarget;
   private readonly budget: number;
   private readonly timeout: number;
@@ -128,10 +129,8 @@ export class SceneShaderPreparation {
       if (this.signature !== undefined) this.reset();
       if (!this.pending) return;
       this.signature = signature;
-      this.deadline = performance.now() + this.timeout;
     }
     if (!this.pending) return;
-    if (performance.now() >= this.deadline) { this.fail('timeout'); return; }
     try {
       if (!this.environmentsSupported()) { this.fail('environment-conversion'); return; }
       if (this.phase !== 'reflect') {
@@ -144,7 +143,6 @@ export class SceneShaderPreparation {
           this.phase = !ordinary && this.options.includeOrdinaryReflection !== false ? 'ordinary' : 'reflect';
           this.cursor = 0;
         }
-        this.deadline = performance.now() + this.timeout;
         // A submission is an indivisible r184 operation; yield even if it happened to be cheap.
         return;
       }
@@ -154,9 +152,17 @@ export class SceneShaderPreparation {
       for (let i = 0; i < attempts; i++) {
         const program = this.queue.shift()!;
         // The old scene may release a material between callbacks; never query a deleted shared handle.
-        if (!active.has(program)) continue;
+        if (!active.has(program)) { this.expiryUnchecked?.delete(program); continue; }
         if (this.parallel && !this.gl.getProgramParameter(program.program as WebGLProgram,
           this.parallel.COMPLETION_STATUS_KHR)) {
+          // Main/ordinary submissions and delayed callbacks are not evidence of
+          // a GPU wait. Start the unchanged idle budget only after an actual false.
+          const now = performance.now();
+          if (this.deadline === 0) this.deadline = now + this.timeout;
+          if (now >= this.deadline && this.expiryUnchecked === undefined) {
+            this.expiryUnchecked = new Set(this.queue); this.expiryUnchecked.add(program);
+          }
+          this.expiryUnchecked?.delete(program);
           this.queue.push(program);
           if (performance.now() - start >= this.budget) break;
           continue;
@@ -170,11 +176,16 @@ export class SceneShaderPreparation {
         if (this.gl.isContextLost()) { this.fail('context-lost'); return; }
         const diagnostic = (program as Program & { diagnostics?: { runnable: boolean } }).diagnostics;
         if (diagnostic?.runnable === false) { this.fail('shader-diagnostic'); return; }
-        this.reflected.add(program); this.deadline = performance.now() + this.timeout;
+        this.reflected.add(program); this.deadline = 0; this.expiryUnchecked = undefined;
         break; // At most one potentially expensive first-use reflection per callback.
       }
       if (this.queue.length === 0) {
-        this.disposeTarget(); this.setState('ready');
+        this.deadline = 0; this.expiryUnchecked = undefined; this.disposeTarget(); this.setState('ready');
+      } else if (this.deadline !== 0 && performance.now() >= this.deadline && this.expiryUnchecked?.size === 0) {
+        // Query readiness first: a ready program after a long callback gap is
+        // progress. A soft-budget break must give later candidates an opportunity
+        // in subsequent callbacks before declaring that no program can progress.
+        this.fail('timeout');
       }
     } catch { this.fail('compile-or-reflection'); }
   }
@@ -279,12 +290,12 @@ export class SceneShaderPreparation {
   private collectPrograms(): void {
     if (!this.pending) return;
     for (const program of this.renderer.info.programs ?? []) {
-      if (!this.queued.has(program)) { this.queued.add(program); this.queue.push(program); }
+      if (!this.queued.has(program)) { this.queued.add(program); this.queue.push(program); this.expiryUnchecked?.add(program); }
     }
   }
   private disposeTarget(): void { this.target?.dispose(); this.target = undefined; }
   private retire(state: State): void {
-    this.queue = []; this.batch.objects = []; this.queued.clear(); this.reflected.clear(); this.disposeTarget(); this.setState(state);
+    this.deadline = 0; this.expiryUnchecked = undefined; this.queue = []; this.batch.objects = []; this.queued.clear(); this.reflected.clear(); this.disposeTarget(); this.setState(state);
   }
   private setState(state: State): void {
     this.preparationState = state;

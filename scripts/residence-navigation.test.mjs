@@ -128,12 +128,15 @@ test('residence shader preparation keeps a five-second unfinished program failed
   const { probe, preparation, camera } = shaderPreparationProbe(t);
   preparation.advance(camera);
   assert.equal(preparation.state, 'pending');
+  preparation.advance(camera); // Submit the ordinary-target variant before polling.
+  preparation.advance(camera); // The first actual unfinished response starts the deadline.
+  assert.equal(preparation.state, 'pending');
   probe.now = 5_001;
   preparation.advance(camera);
   assert.equal(preparation.state, 'failed');
   assert.equal(probe.uniformCalls, 0);
   preparation.advance(camera);
-  assert.equal(probe.compiles, 1, 'Failure does not retry or unlock by itself');
+  assert.equal(probe.compiles, 2, 'Failure does not retry or unlock by itself');
 
   preparation.reset();
   assert.equal(preparation.state, 'pending');
