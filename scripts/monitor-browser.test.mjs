@@ -246,6 +246,8 @@ function observeAudio() {
     },
     holdSurroundModule: false,
     rejectSurroundModule: false,
+    pinSurroundModuleRejection: false,
+    surroundModuleRejections: 0,
     monitorResume: 'native',
     heldResumeInUserGesture: false,
     rejectedResumeInUserGesture: false,
@@ -297,7 +299,8 @@ function observeAudio() {
           return fetch(module).then(response => response.text()).then(text => {
             if (!text.includes("registerProcessor('monitor-surround'")) return addModule(module, ...options);
             if (window.monitorSound.rejectSurroundModule) {
-              window.monitorSound.rejectSurroundModule = false;
+              window.monitorSound.surroundModuleRejections++;
+              if (!window.monitorSound.pinSurroundModuleRejection) window.monitorSound.rejectSurroundModule = false;
               throw new Error('Test-requested surround module rejection');
             }
             return addModule(module, ...options).then(() => new Promise(resolve => {
@@ -5016,6 +5019,7 @@ window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.c
         await waitForVideo(viewer, 1);
         await viewer.evaluate(({ rejectModule, holdModule }) => {
           window.monitorSound.rejectSurroundModule = rejectModule; window.monitorSound.holdSurroundModule = holdModule;
+          window.monitorSound.pinSurroundModuleRejection = rejectModule;
         }, condition);
         await openView(viewer, 'watch.sound');
         await uiControl(viewer, 'monitor.audio.toggle').click();
@@ -5197,6 +5201,8 @@ window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.c
           window.upmixLifetime = { source: source.source, context, stream: source.stream, tracks: source.stream.getTracks(),
             peer: window.monitorPeers[0], node };
           return { nodeType: node.constructor.name, formats: [...formats], sampleRate: context.sampleRate,
+            moduleRejections: window.monitorSound.surroundModuleRejections,
+            moduleRejectionPinned: window.monitorSound.pinSurroundModuleRejection,
             timeProgress: context.currentTime - start, feeds, ears: earWindows,
             sourceMetadataChannels: source.stream.getAudioTracks()[0]?.getSettings().channelCount ?? null,
             windowScope: 'Unnormalized native Analyser PCM snippets, not a continuous recording or dropout counter',
@@ -5210,18 +5216,27 @@ window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.c
         observation.phase = 'source-metadata-observed';
         assert.ok(capture.timeProgress >= .3 && capture.feeds.every(row => row.finite) && capture.ears.every(row => row.finite));
         assert.ok(capture.ears.some(row => row.rms > .00001), 'the actual residence spatial output remains audible');
+        assert.equal(capture.moduleRejectionPinned, condition.rejectModule, 'only the requested module-failure condition pins rejection');
         if (!condition.rejectModule) {
+          assert.equal(capture.moduleRejections, 0, 'ordinary and held module paths retain their default behavior');
           const actual = capture.formats.at(-1);
           assert.ok([1, 2].includes(actual), 'actual RTC input count is observed independently of fake metadata6');
           assert.ok(capture.feeds[3].rms > .00001, 'generated common bass reaches the physical sub feed');
           if (condition.channels === 1) assert.ok(capture.feeds[2].rms > .00001, 'coherent mono/dualmono retains a center feed');
           else assert.ok([0, 1, 4, 5].every(channel => capture.feeds[channel].rms > 1e-7), 'stereo residuals reach distinct front and surround feeds');
         } else {
+          assert.ok(capture.moduleRejections >= 1, 'fallback PCM is measured after an actual requested module rejection');
           assert.equal(capture.formats.length, 0);
           assert.ok(capture.feeds[0].rms > .00001 && capture.feeds[1].rms > .00001, 'module failure retains the legacy native surround route');
           const detail = await viewer.locator('.exploration-control').filter({ has: uiControl(viewer, 'monitor.audio.toggle') }).textContent();
           assert.match(detail, /自動拡張/);
         }
+        if (condition.rejectModule) await viewer.evaluate(() => {
+          // Keep rejection active through fallback PCM; release only before the
+          // existing explicit stereo-to-surround recovery action below.
+          window.monitorSound.pinSurroundModuleRejection = false;
+          window.monitorSound.rejectSurroundModule = false;
+        });
         await mode.selectOption('stereo');
         await viewer.waitForFunction(() => window.monitorSound.read().find(row => row.hasStream)?.stereo > .98);
         await mode.selectOption('surround');
