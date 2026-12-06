@@ -4,6 +4,7 @@ import type { CoastAtmosphere } from './coastAtmosphere';
 import { coastNoise } from './coastNoise';
 import { createCascadeGeometry, type CascadeImpact } from './coastCascadeGeometry';
 import { coastSprayRainbow } from './coastSprayRainbow';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 function currentMaterial(time: THREE.IUniform<number>, atmosphere: CoastAtmosphere): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -85,7 +86,7 @@ function currentMaterial(time: THREE.IUniform<number>, atmosphere: CoastAtmosphe
 }
 
 function impactFoam(fall: CoastWaterfall, width: number, time: THREE.IUniform<number>,
-  light: THREE.IUniform<THREE.Color>): THREE.Mesh {
+  light: THREE.IUniform<THREE.Color>): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const { impact, direction } = fall;
   const level = coastWaterLevel(impact.x, impact.z);
   const rows = 24;
@@ -194,7 +195,7 @@ function billowTexture(): THREE.DataTexture {
 }
 
 function sprayMesh(inputs: SprayInputs[], time: THREE.IUniform<number>, atmosphere: CoastAtmosphere,
-  mist: boolean): THREE.Mesh {
+  mist: boolean): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const origin: number[] = [];
   const motion: number[] = [];
   const plume: number[] = [];
@@ -356,21 +357,49 @@ export function createWaterfalls(
   group: THREE.Group;
   update: (elapsed: number) => void;
 } {
+  return drainBuild(createWaterfallsSteps(falls, time, atmosphere));
+}
+
+/** Each complete fall is owned before yielding. Time/atmosphere are borrowed;
+ * only this candidate's geometry, materials and billow maps are retired on exit. */
+export function* createWaterfallsSteps(falls: CoastWaterfall[], time: THREE.IUniform<number>,
+  atmosphere: CoastAtmosphere): BuildSteps<ReturnType<typeof createWaterfalls>> {
   const group = new THREE.Group();
   group.name = 'Waterfalls, drifting spray and rainbows';
   const current = currentMaterial(time, atmosphere);
   const sprays: SprayInputs[] = [];
-  for (const [index, fall] of falls.entries()) {
-    const { geometry, impacts } = createCascadeGeometry(fall, index);
-    const water = new THREE.Mesh(geometry, current);
-    water.name = `Feeder and falling current: ${fall.id}`;
-    water.renderOrder = 1;
-    group.add(water);
-    for (const impact of impacts) {
-      if (impact.kind === 'pool') group.add(impactFoam(fall, impact.width, time, atmosphere.surfaceLight));
-      sprays.push({ fall, impact });
+  const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.ShaderMaterial>([current]), maps = new Set<THREE.Texture>();
+  const own = (mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>) => {
+    geometries.add(mesh.geometry); materials.add(mesh.material);
+    const billow: unknown = mesh.material.uniforms.uBillow?.value;
+    if (billow instanceof THREE.Texture) maps.add(billow);
+    return mesh;
+  };
+  let complete = false;
+  try {
+    for (const [index, fall] of falls.entries()) {
+      const { geometry, impacts } = createCascadeGeometry(fall, index); geometries.add(geometry);
+      const water = new THREE.Mesh(geometry, current);
+      water.name = `Feeder and falling current: ${fall.id}`;
+      water.renderOrder = 1;
+      group.add(water);
+      for (const impact of impacts) {
+        if (impact.kind === 'pool') group.add(own(impactFoam(fall, impact.width, time, atmosphere.surfaceLight)));
+        sprays.push({ fall, impact });
+      }
+      yield;
+    }
+    const droplets = own(sprayMesh(sprays, time, atmosphere, false));
+    const mist = own(sprayMesh(sprays, time, atmosphere, true));
+    group.add(droplets, mist);
+    yield;
+    complete = true; return { group, update: elapsed => { time.value = elapsed; } };
+  } finally {
+    if (!complete) {
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of materials) material.dispose();
+      for (const texture of maps) texture.dispose();
+      group.clear();
     }
   }
-  group.add(sprayMesh(sprays, time, atmosphere, false), sprayMesh(sprays, time, atmosphere, true));
-  return { group, update: elapsed => { time.value = elapsed; } };
 }

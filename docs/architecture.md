@@ -49,7 +49,7 @@ flowchart LR
 
 ## 海岸生成の継続と取消
 
-`CoastWorld.create({ signal })` は、通常の `new CoastWorld()` と同じ順序のgeneratorを協調実行します。地形の頂点/index、Three r184と同じFloat32演算順の法線、植生試行・root・instanceに加え、海面depth/detail、大気・星空のtexture行/画素、Inariの仕上げmap・石段・建築instanceの境界で制御を返します。[構築driver](../src/coast/cooperativeBuild.ts)は既定2msのsoft予算で `scheduler.yield()`、利用不能なら `setTimeout(0)` を使い、別の描画loopやWindow RAFを構築の時計にしません。これは各部品の最大時間やXR frameの保証ではありません。
+`CoastWorld.create({ signal })` は、通常の `new CoastWorld()` と同じ順序のgeneratorを協調実行します。地形の頂点/index、Three r184と同じFloat32演算順の法線、植生試行・root・instanceに加え、海面depth/detail、大気・星空のtexture行/画素、Inariの仕上げmap・石段・建築instanceと各滝の完成境界で制御を返します。[構築driver](../src/coast/cooperativeBuild.ts)は既定2msのsoft予算で `scheduler.yield()`、利用不能なら `setTimeout(0)` を使い、別の描画loopやWindow RAFを構築の時計にしません。これは各部品の最大時間やXR frameの保証ではありません。
 
 `CoastApp` は移動ごとのAbortControllerを所有し、別の移動、同一worldへの移動、履歴、時刻変更、退役で古い構築を取り消します。完成前のsceneは公開せず、旧worldの提示と共有接続を保ちます。factoryが返る前の取消・例外は生成側が未接続root・専用mapを含め解放し、返った後の古い候補はAppがspecial資源とscene drawablesを解放します。GLTFの部分失敗・取消後に届くpackも生成側の一つのownerが回収します。
 

@@ -20,7 +20,7 @@ import { createCoastTerrain, createCoastTerrainSteps, loadCoastTexture } from '.
 import { createCoastVegetation, createCoastVegetationSteps } from './world/coastVegetation';
 import { createUplandLake } from './world/coastUplandLake';
 import { createUplandTrailDetails } from './world/coastUplandDetails';
-import { createWaterfalls } from './world/coastWaterfall';
+import { createWaterfalls, createWaterfallsSteps } from './world/coastWaterfall';
 import { SEA_WATER_SCATTER, STREAM_WATER_SCATTER } from './world/coastWaterOptics';
 import { drainBuild, runCooperativeBuild, type BuildSteps } from './cooperativeBuild';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
@@ -205,7 +205,7 @@ export class CoastWorld {
       this.scene.add(this.ocean.mesh, this.lake.mesh, this.vegetation, forestWater, seagrass,
         flowers, restAreas, uplandDetails, this.inariTrail.group);
 
-      this.parts.waterfalls = createWaterfalls([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
+      this.parts.waterfalls = yield* createWaterfallsSteps([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
       this.scene.add(this.waterfalls.group, this.birds.group);
       yield;
       this.parts.lighting = createCoastLighting(this.scene, this.atmosphere, groundHeight, { forestScattering: true });

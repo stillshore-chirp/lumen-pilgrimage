@@ -55,6 +55,7 @@ export function* createInariTrailSteps(map) { return createInariTrail(map); }
 export const createForestWater = () => group('forestWater'), createCoastSeagrass = () => group('seagrass');
 export const createCreekFlowers = () => group('flowers'), createCoastRestAreas = (_, map) => group('rest', map);
 export const createUplandTrailDetails = (_, map) => group('details', map), createWaterfalls = () => ({ group: group('falls') });
+export function* createWaterfallsSteps() { return createWaterfalls(); }
 export function createCoastLighting() { mark('lighting'); return { setQuality() {}, dispose() {}, addScenery() { mark('scenery-lit'); } }; }
 export function loadCoastScenery({ signal }) {
   state.sceneryRequests++;
