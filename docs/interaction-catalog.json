@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "9941191fcce07813d0743af4ce648040eb340b6dadeb59a77c56ceadc92939af"
+      "sha256": "07686022e663afc70be78c1f3b5edf0a2d8bacb7dad88915b4111823b12cca50"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
+      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -97,6 +97,10 @@
     {
       "path": "src/coast/coastDestinations.ts",
       "sha256": "2da34cc3ac5956ba13b7bf0075b75f4b91d92900ad9f0861476bdc5775d0107d"
+    },
+    {
+      "path": "src/coast/cooperativeBuild.ts",
+      "sha256": "4659ccfa7be8561088766fa29b3d90edd64ed8ad6be184b2da40e164cc803e25"
     },
     {
       "path": "src/coast/desktopGrabOcclusion.ts",
@@ -156,11 +160,11 @@
     },
     {
       "path": "src/coast/world/coastAtmosphere.ts",
-      "sha256": "843e59371c19062f6e6333b1550a31ab379d2fa78f669d37bf12003bb65ee19a"
+      "sha256": "03653d62a3df774e632f4e34ee5466063663dbaa31c339e1c16688436531b19f"
     },
     {
       "path": "src/coast/world/coastMilkyWay.ts",
-      "sha256": "9f9e0874902005b20f4b3c292bc2f0e5aa1cc26e79467a080cec2f7a72095910"
+      "sha256": "5c6d93865c7ed617eb8282691dd4abd0d92cdfbcb94c0d7999106b2d1e9ec3ed"
     },
     {
       "path": "src/coast/world/coastNoise.ts",
@@ -168,11 +172,15 @@
     },
     {
       "path": "src/coast/world/coastSky.ts",
-      "sha256": "03cae4ee606c872090f4787860314503e9b44ccc57c3a63a8828888c71eeb1a2"
+      "sha256": "b1b25c9073423aaebbf530f4e19ea4aa30d2066606c85f9967c9724141d07d6e"
     },
     {
       "path": "src/coast/world/coastSurface.ts",
-      "sha256": "34ac2dcbe4dd384a4fbfd3146ae6a623085c6d94af5eeab651b2eabecb12a8ba"
+      "sha256": "858c0db828f44a9da2aa7eb048edb320faf15c2108aabc9d8e4398f89aa6501f"
+    },
+    {
+      "path": "src/coast/world/cooperativeNormals.ts",
+      "sha256": "70de2a07ab2656704d64ff1356522e2338e2fb07fbed780843b6dbf31e1eb47a"
     },
     {
       "path": "src/coast/world/lake/lakeAndon.ts",
@@ -466,7 +474,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
+      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
     },
     {
       "path": "src/coast/CoastControls.ts",

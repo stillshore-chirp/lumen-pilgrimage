@@ -85,6 +85,8 @@ LODでも冠の外形と大きな枝間の空隙を残す。近景の葉を減�
 
 丸みを付けた表面と、単純な接触用の箱は一致しない。三方向の角を半径`r`の球面で丸めた場合、元の角から丸め面までの最大差は`r × (√3 − 1)`となる。例えば`r=12 mm`なら約8.8 mmで、箱の外側にカメラを止める判定はその分だけ保守的になる。描画の全頂点が箱内にあることを検査し、実メッシュへのレイと通常表示の接近を合わせて、見えない大きな境界を作っていないか確認する。丸みは実寸で生成し、単位cubeを非等方に拡大して半径まで引き延ばさない。
 
+床の細部を実形状にすると、支持点と身体capsuleの更新も細部へ応答する。中心の支持点が浅い目地へ下がる一方、身体の裾が出発側の高い敷石に重なると、床を障害物と誤判定して前進が止まる。[実デッキの検証例](../verification.md#ブラウザでの回帰テスト)では18.5mmの下りを144Hz・60Hzの同一入力で再現し、直前の支持面も床の除外面へ含めて是正した。身体の実高さと欄干は維持している。粗い時間刻みでは目地を飛び越してしまうため、細かい更新と、通過させる床・遮断する障害物を一組で検証する。
+
 ### 実形状・法線マップ・遠景の代理表現
 
 実ジオメトリは位置を変える。面の向き、境界、遮蔽、反射の出発点、両眼の視差を変えられる。normal map は面の位置を変えず、フラグメントの法線を変えて照明応答だけを変える。Three.js の `MeshStandardMaterial` でも、normal map は実形状を変えず、bump map は照明にだけ作用し、displacement map は頂点位置を変えて影や遮蔽へ影響すると明記されている。[Three.js `MeshStandardMaterial` の仕様](https://threejs.org/docs/pages/MeshStandardMaterial.html) はこの境界を実装上の契約として扱う。
@@ -331,6 +333,14 @@ LOD生成後の診断は次の順で行う。
 - [Brent Burley, *Physically Based Shading at Disney*](https://www.disneyanimation.com/publications/physically-based-shading-at-disney/)。測定材質に対して、少数の制御で一貫したBRDFを作る設計思想を参照した。
 - [Bruce Walter et al., *Microfacet Models for Refraction through Rough Surfaces*](https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html)。粗い表面の反射・屈折とサンプリングの根拠に使った。実験ではエッチングガラスを扱う。
 - [zeux/meshoptimizer — simplification and LOD](https://github.com/zeux/meshoptimizer#simplification)。属性-aware simplification、シーム保護、画面サイズに基づく誤差判定の実装資料として使った。実例では歩行経路を通して、両眼での接点と連続移動の見え方を確認する。
+
+## 長い手続き生成を分ける
+
+出力する形を保ちながら応答を改善するには、同じ生成順序を小さな単位に分け、ブラウザーへ制御を返します。棄却された植生の配置試行も処理時間を使うため、採用した要素だけをcheckpointに数えると長い区間が残ります。三角形の法線では、Float32への加算・書込・正規化の順序まで保ち、独立した従来計算と全byteを比べます。Three r184の[計算原典](https://github.com/mrdoob/three.js/blob/r184/src/core/BufferGeometry.js)に対応する派生処理には、[MIT通知](../../public/licenses/ATTRIBUTION.md)を同梱します。
+
+[scheduler.yieldの仕様](https://wicg.github.io/scheduling-apis/#dom-scheduler-yield)は継続taskを選ぶ方法を定めます。対応を確認し、利用不能な環境ではmacrotaskへ戻る代替を使います。生成側のsoft予算は、配列確保、個別部品、GC、driver、初回uploadの上限を保証しません。最大停止、XR更新、入力、音声は実出力で別々に確認します。
+
+完成前の候補は利用側へ公開せず、取消・例外で未接続の形状や専用mapも解放します。完成後の所有者へ渡す時点を明示し、遅れて届くモデルも同じ終了契約に含めます。同期と協調実行で同じ手順を共有しても、変更前との形の一致は独立した比較で確認します。
 
 ---
 

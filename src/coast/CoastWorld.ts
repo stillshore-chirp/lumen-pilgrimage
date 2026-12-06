@@ -5,23 +5,25 @@ import {
   COAST_FALLS, COAST_REST_SITES, SEA_LEVEL, UPLAND_FALL, coastPlantingDistance, coastRandom, coastTrailDistance,
   forestStreamDistance, groundHeight, groundSlope, inlandWaterLevel, smoothstep,
 } from './terrain';
-import { COAST_SUN_DIRECTION, createCoastAtmosphere, type CoastTimeOfDay } from './world/coastAtmosphere';
+import { COAST_SUN_DIRECTION, createCoastAtmosphere, createCoastAtmosphereSteps, type CoastTimeOfDay } from './world/coastAtmosphere';
 import { createCoastBirdLife } from './world/coastBirdLife';
 import { createForestRocks } from './world/coastForestRocks';
 import { createForestWater } from './world/coastForestWater';
-import { createInariTrail } from './world/coastInariTrail';
+import { createInariTrail, createInariTrailSteps } from './world/coastInariTrail';
 import { createCoastLandmarks, createCoastSeagrass, createCreekFlowers } from './world/coastLandmarks';
 import { createCoastLighting } from './world/coastLighting';
-import { createCoastOcean } from './world/coastOcean';
+import { createCoastOcean, createCoastOceanSteps } from './world/coastOcean';
 import { createCoastRestAreas } from './world/coastRestAreas';
-import { loadCoastScenery } from './world/coastSceneryAssets';
-import { createCoastSky } from './world/coastSky';
-import { createCoastTerrain, loadCoastTexture } from './world/coastSurface';
-import { createCoastVegetation } from './world/coastVegetation';
+import { disposeCoastScenery, loadCoastScenery } from './world/coastSceneryAssets';
+import { createCoastSky, createCoastSkySteps } from './world/coastSky';
+import { createCoastTerrain, createCoastTerrainSteps, loadCoastTexture } from './world/coastSurface';
+import { createCoastVegetation, createCoastVegetationSteps } from './world/coastVegetation';
 import { createUplandLake } from './world/coastUplandLake';
 import { createUplandTrailDetails } from './world/coastUplandDetails';
-import { createWaterfalls } from './world/coastWaterfall';
+import { createWaterfalls, createWaterfallsSteps } from './world/coastWaterfall';
 import { SEA_WATER_SCATTER, STREAM_WATER_SCATTER } from './world/coastWaterOptics';
+import { drainBuild, runCooperativeBuild, type BuildSteps } from './cooperativeBuild';
+import { disposeSceneDrawables } from './disposeSceneDrawables';
 
 export type CoastQuality = 'light' | 'high';
 
@@ -97,6 +99,15 @@ function createShoreRocks(stone: THREE.Texture): THREE.Group {
   return props;
 }
 
+type CoastParts = {
+  atmosphere: ReturnType<typeof createCoastAtmosphere>; birds: ReturnType<typeof createCoastBirdLife>;
+  lighting: ReturnType<typeof createCoastLighting>; inariTrail: ReturnType<typeof createInariTrail>;
+  sky: ReturnType<typeof createCoastSky>; terrain: ReturnType<typeof createCoastTerrain>; terrainSand: THREE.Texture;
+  vegetation: ReturnType<typeof createCoastVegetation>; waterfalls: ReturnType<typeof createWaterfalls>;
+  ocean: ReturnType<typeof createCoastOcean>; lake: ReturnType<typeof createUplandLake>;
+};
+const DEFER_COAST_BUILD = Symbol('Deferred coast construction');
+
 export class CoastWorld {
   readonly scene = new THREE.Scene();
   private readonly time = { value: 0 };
@@ -107,55 +118,174 @@ export class CoastWorld {
   private readonly seaScattering = new THREE.Color(SEA_WATER_SCATTER);
   private readonly streamScattering = new THREE.Color(STREAM_WATER_SCATTER);
   private readonly waterFog = new THREE.Color();
-  private readonly atmosphere = createCoastAtmosphere(COAST_SUN_DIRECTION);
-  private readonly lighting: ReturnType<typeof createCoastLighting>;
-  private readonly inariTrail: ReturnType<typeof createInariTrail>;
-  private readonly sky: ReturnType<typeof createCoastSky>;
-  private readonly terrain: ReturnType<typeof createCoastTerrain>;
-  private readonly terrainSand: THREE.Texture;
-  private readonly vegetation: ReturnType<typeof createCoastVegetation>;
-  private readonly waterfalls: ReturnType<typeof createWaterfalls>;
-  private readonly ocean: ReturnType<typeof createCoastOcean>;
-  private readonly lake: ReturnType<typeof createUplandLake>;
-  private readonly birds = createCoastBirdLife();
+  // Only the private builder can observe missing parts. Public factory results are complete worlds.
+  private readonly parts: Partial<CoastParts> = {};
+  private get atmosphere() { return this.parts.atmosphere!; }
+  private get birds() { return this.parts.birds!; }
+  private get lighting() { return this.parts.lighting!; }
+  private get inariTrail() { return this.parts.inariTrail!; }
+  private get sky() { return this.parts.sky!; }
+  private get terrain() { return this.parts.terrain!; }
+  private get vegetation() { return this.parts.vegetation!; }
+  private get waterfalls() { return this.parts.waterfalls!; }
+  private get ocean() { return this.parts.ocean!; }
+  private get lake() { return this.parts.lake!; }
   private quality: CoastQuality | undefined;
   private timeOfDay: CoastTimeOfDay = 'day';
   private lightingMode: WorldLightingMode = 'auto';
   private disposed = false;
   private diveObstacles: ((x: number, z: number) => number | undefined) | undefined;
+  private initialization: BuildSteps<void> | undefined;
+  private readonly pendingRoots = new Set<THREE.Object3D>();
+  private readonly pendingTextures = new Set<THREE.Texture>();
+  private partialDisposed = false;
+  private readonly sceneryAbort = new AbortController();
+  private scenery: Awaited<ReturnType<typeof loadCoastScenery>> | undefined;
+  private sceneryRoot: THREE.Object3D | undefined;
+  private sceneryReady: Promise<void> = Promise.resolve();
 
-  constructor() {
-    this.scene.fog = this.fog;
-    this.sky = createCoastSky(this.atmosphere, { nightCloudOpacity: 0.26, milkyWay: true });
-    this.scene.add(this.sky.dome, this.sky.clouds);
+  constructor(mode?: typeof DEFER_COAST_BUILD) {
+    this.initialization = this.build();
+    if (mode !== DEFER_COAST_BUILD) {
+      try { drainBuild(this.initialization); } finally { this.initialization = undefined; }
+    }
+  }
 
-    const stone = loadCoastTexture('limestone.webp', true);
-    const sand = this.terrainSand = loadCoastTexture('sand.webp', true);
-    this.terrain = createCoastTerrain(stone, sand, this.time);
-    this.scene.add(this.terrain.mesh, createShoreRocks(stone), createForestRocks(this.terrain.mossRock));
-    this.ocean = createCoastOcean(this.time, this.atmosphere, sand);
-    this.vegetation = createCoastVegetation(this.time, coastPlantingDistance, forestStreamDistance);
-    this.lake = createUplandLake(this.time, this.atmosphere);
-    const wood = loadCoastTexture('forest-bark.webp', true);
-    this.inariTrail = createInariTrail(wood);
-    this.scene.add(this.ocean.mesh, this.lake.mesh, this.vegetation,
-      createForestWater(this.time, this.atmosphere.surfaceLight), createCoastSeagrass(this.time),
-      createCreekFlowers(), createCoastRestAreas(COAST_REST_SITES, wood, stone), createUplandTrailDetails(this.time, wood),
-      this.inariTrail.group);
+  static async create(options: { signal?: AbortSignal } = {}): Promise<CoastWorld> {
+    options.signal?.throwIfAborted();
+    const world = new CoastWorld(DEFER_COAST_BUILD);
+    try {
+      await runCooperativeBuild(world.initialization!, options);
+      options.signal?.throwIfAborted();
+      world.initialization = undefined;
+      return world;
+    } catch (error) {
+      world.initialization?.return(undefined); world.initialization = undefined;
+      world.disposePartial(); throw error;
+    }
+  }
 
-    this.waterfalls = createWaterfalls([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
-    this.scene.add(this.waterfalls.group, this.birds.group);
-    this.lighting = createCoastLighting(this.scene, this.atmosphere, groundHeight, { forestScattering: true });
-    void loadCoastScenery().then(scenery => {
-      if (this.disposed) return;
-      const landmarks = createCoastLandmarks(scenery);
-      this.scene.add(landmarks.group);
-      this.diveObstacles = landmarks.diveObstacleHeight;
-      this.lighting.addScenery(landmarks.group);
-    }).catch(() => {
-      if (!this.disposed) console.error('Could not load the local coast scenery models.');
+  private ownRoot<T extends THREE.Object3D>(root: T): T { this.pendingRoots.add(root); return root; }
+  private ownTexture(texture: THREE.Texture): THREE.Texture { this.pendingTextures.add(texture); return texture; }
+
+  private *build(): BuildSteps<void> {
+    let complete = false;
+    try {
+      // Preserve the former resource-bearing field initializer order. A failed
+      // delegated build owns its unfinished resources; completed parts move here.
+      this.parts.atmosphere = yield* createCoastAtmosphereSteps(COAST_SUN_DIRECTION);
+      this.parts.birds = createCoastBirdLife(); this.ownRoot(this.birds.group);
+      this.scene.fog = this.fog;
+      this.parts.sky = yield* createCoastSkySteps(this.atmosphere, { nightCloudOpacity: 0.26, milkyWay: true });
+      this.scene.add(this.sky.dome, this.sky.clouds);
+
+      const stone = this.ownTexture(loadCoastTexture('limestone.webp', true));
+      const sand = this.parts.terrainSand = this.ownTexture(loadCoastTexture('sand.webp', true));
+      this.parts.terrain = yield* createCoastTerrainSteps(stone, sand, this.time);
+      this.pendingTextures.delete(stone); this.pendingTextures.delete(sand);
+      this.ownRoot(this.terrain.mesh);
+      this.pendingTextures.add(this.terrain.mossRock);
+      const shoreRocks = this.ownRoot(createShoreRocks(stone)); yield;
+      const forestRocks = this.ownRoot(createForestRocks(this.terrain.mossRock));
+      this.pendingTextures.delete(this.terrain.mossRock);
+      yield;
+      this.scene.add(this.terrain.mesh, shoreRocks, forestRocks);
+      this.parts.ocean = yield* createCoastOceanSteps(this.time, this.atmosphere, sand); this.ownRoot(this.ocean.mesh); yield;
+      this.parts.vegetation = yield* createCoastVegetationSteps(this.time, coastPlantingDistance, forestStreamDistance);
+      this.ownRoot(this.vegetation);
+      this.parts.lake = createUplandLake(this.time, this.atmosphere); this.ownRoot(this.lake.mesh); yield;
+      const wood = this.ownTexture(loadCoastTexture('forest-bark.webp', true));
+      this.parts.inariTrail = yield* createInariTrailSteps(wood); this.ownRoot(this.inariTrail.group);
+      this.pendingTextures.delete(wood);
+      const forestWater = this.ownRoot(createForestWater(this.time, this.atmosphere.surfaceLight)); yield;
+      const seagrass = this.ownRoot(createCoastSeagrass(this.time)); yield;
+      const flowers = this.ownRoot(createCreekFlowers()); yield;
+      const restAreas = this.ownRoot(createCoastRestAreas(COAST_REST_SITES, wood, stone)); yield;
+      const uplandDetails = this.ownRoot(createUplandTrailDetails(this.time, wood)); yield;
+      this.scene.add(this.ocean.mesh, this.lake.mesh, this.vegetation, forestWater, seagrass,
+        flowers, restAreas, uplandDetails, this.inariTrail.group);
+
+      this.parts.waterfalls = yield* createWaterfallsSteps([...COAST_FALLS, UPLAND_FALL], this.time, this.atmosphere);
+      this.scene.add(this.waterfalls.group, this.birds.group);
+      yield;
+      this.parts.lighting = createCoastLighting(this.scene, this.atmosphere, groundHeight, { forestScattering: true });
+      this.sceneryReady = loadCoastScenery({ signal: this.sceneryAbort.signal }).then(scenery => {
+        if (this.disposed) { disposeCoastScenery(scenery); return; }
+        try {
+          const landmarks = createCoastLandmarks(scenery);
+          this.scenery = scenery; this.sceneryRoot = landmarks.group;
+          this.scene.add(landmarks.group);
+          this.diveObstacles = landmarks.diveObstacleHeight;
+          this.lighting.addScenery(landmarks.group);
+        } catch (error) {
+          this.sceneryRoot?.removeFromParent(); disposeCoastScenery(scenery, this.sceneryRoot);
+          this.scenery = undefined; this.sceneryRoot = undefined; throw error;
+        }
+      }).catch(() => {
+        if (!this.disposed) console.error('Could not load the local coast scenery models.');
+      });
+      this.setQuality('light');
+      complete = true; this.pendingRoots.clear(); this.pendingTextures.clear();
+    } finally { if (!complete) this.disposePartial(); }
+  }
+
+  private disposePartial(): void {
+    if (this.partialDisposed) return;
+    this.partialDisposed = true; this.dispose();
+    const scene = new THREE.Scene(); scene.add(this.scene);
+    for (const root of this.pendingRoots) scene.add(root);
+    disposeSceneDrawables(scene); this.scene.clear();
+    for (const texture of this.pendingTextures) texture.dispose();
+    this.pendingRoots.clear(); this.pendingTextures.clear();
+    for (const key of Object.keys(this.parts) as (keyof CoastParts)[]) delete this.parts[key];
+  }
+
+  /** Optional scenery retains its existing fallback policy. Shader inventories
+   * can explicitly wait until its load, landmark assembly and lighting bind end. */
+  async whenSceneryReady(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (!signal) return this.sceneryReady;
+    let onAbort = () => {};
+    const cancelled = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
     });
-    this.setQuality('light');
+    try { await Promise.race([this.sceneryReady, cancelled]); signal.throwIfAborted(); }
+    finally { signal.removeEventListener('abort', onAbort); }
+  }
+
+  /** Borrowed candidates only. Hidden vegetation levels are predicted by their
+   * existing LOD policy; no world update, visibility or texture settings change. */
+  texturePreparationCandidates(camera: THREE.Camera): readonly THREE.Texture[] {
+    const textures = new Set(this.terrain.preparationTextures);
+    const add = (value: unknown): void => {
+      if (value instanceof THREE.Texture) textures.add(value);
+      else if (Array.isArray(value)) for (const entry of value) add(entry);
+    };
+    const material = (value: THREE.Material): void => {
+      if (!value.visible) return;
+      for (const property of Object.values(value)) add(property);
+      if (value instanceof THREE.ShaderMaterial) for (const uniform of Object.values(value.uniforms)) add(uniform.value);
+      for (const texture of this.vegetation.preparationTexturesFor(value)) textures.add(texture);
+    };
+    const visit = (object: THREE.Object3D, selectedRoot = false): void => {
+      if (!object.visible && !selectedRoot) return;
+      if (object.layers.test(camera.layers)) {
+        const drawable = object as THREE.Object3D & { material?: THREE.Material | THREE.Material[];
+          customDepthMaterial?: THREE.Material; customDistanceMaterial?: THREE.Material };
+        for (const value of drawable.material ? Array.isArray(drawable.material) ? drawable.material : [drawable.material] : []) material(value);
+        if (object.castShadow) {
+          if (drawable.customDepthMaterial) material(drawable.customDepthMaterial);
+          if (drawable.customDistanceMaterial) material(drawable.customDistanceMaterial);
+        }
+      }
+      for (const child of object.children) visit(child);
+    };
+    visit(this.scene);
+    let visible = true;
+    for (let ancestor: THREE.Object3D | null = this.vegetation; ancestor; ancestor = ancestor.parent) visible &&= ancestor.visible;
+    if (visible) for (const level of this.vegetation.texturePreparationLevels(camera)) visit(level, true);
+    return Object.freeze([...textures]);
   }
 
   diveObstacleHeight(x: number, z: number): number | undefined {
@@ -228,14 +358,19 @@ export class CoastWorld {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.terrain.disposeTextures();
-    this.vegetation.disposeTextures();
+    this.sceneryAbort.abort();
+    if (this.scenery) {
+      this.sceneryRoot?.removeFromParent(); disposeCoastScenery(this.scenery, this.sceneryRoot);
+      this.scenery = undefined; this.sceneryRoot = undefined; this.diveObstacles = undefined;
+    }
+    this.parts.terrain?.disposeTextures();
+    this.parts.vegetation?.disposeTextures();
     // Reflector owns a distinct wrapper; the original terrain sampler stays here.
-    this.terrainSand.dispose();
-    this.ocean.mesh.dispose();
-    this.lake.mesh.dispose();
-    this.lighting.dispose();
-    this.sky.dispose();
-    this.atmosphere.sky.value.dispose();
+    if (this.parts.terrainSand && !this.pendingTextures.has(this.parts.terrainSand)) this.parts.terrainSand.dispose();
+    this.parts.ocean?.mesh.dispose();
+    this.parts.lake?.mesh.dispose();
+    this.parts.lighting?.dispose();
+    this.parts.sky?.dispose();
+    this.parts.atmosphere?.sky.value.dispose();
   }
 }

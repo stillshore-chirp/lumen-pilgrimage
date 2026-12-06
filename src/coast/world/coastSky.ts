@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { coastRandom } from '../terrain';
 import { bindCoastSky, coastSkyGlsl, type CoastAtmosphere, type CoastTimeOfDay } from './coastAtmosphere';
-import { coastMilkyWayGlsl, createCoastMilkyWay, sampleGalacticStars } from './coastMilkyWay';
+import { coastMilkyWayGlsl, createCoastMilkyWaySteps, sampleGalacticStarsSteps, type CoastMilkyWay } from './coastMilkyWay';
 import { loadCoastTexture } from './coastSurface';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 const atlas = [
   { x: 0, y: 0, w: 0.49, h: 0.49 },
@@ -27,28 +28,34 @@ const cloudBanks = [
   { tile: 1, x: -1290, y: 215, z: 166, width: 600, height: 315, opacity: 0.82 },
 ];
 
-function createStars(atmosphere: CoastAtmosphere, galaxy?: ReturnType<typeof createCoastMilkyWay>) {
-  const random = coastRandom(21791);
-  const positions: number[] = [];
-  const photometry: number[] = [];
-  const fieldSize = galaxy ? 4400 : 1900;
-  for (let i = 0; i < fieldSize; i += 1) {
-    const azimuth = random() * Math.PI * 2;
-    const y = 0.012 + random() * 0.988;
-    const horizontal = Math.sqrt(1 - y * y);
-    positions.push(Math.cos(azimuth) * horizontal, y, Math.sin(azimuth) * horizontal);
-    photometry.push(Math.pow(random(), 3.7), random());
-  }
-  if (galaxy) sampleGalacticStars(random, positions, photometry);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('photometry', new THREE.Float32BufferAttribute(photometry, 2));
-  const pixelFactor = { value: 1 };
-  const material = new THREE.ShaderMaterial({
-    depthWrite: false,
-    depthTest: false,
-    uniforms: { uStarVisibility: atmosphere.starVisibility, uStarPixelFactor: pixelFactor, ...galaxy?.uniforms },
-    vertexShader: /* glsl */`
+function* createStarsSteps(atmosphere: CoastAtmosphere, galaxy?: CoastMilkyWay): BuildSteps<THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>> {
+  let geometry: THREE.BufferGeometry | undefined;
+  let material: THREE.ShaderMaterial | undefined;
+  let completed = false;
+  try {
+    const random = coastRandom(21791);
+    const positions: number[] = [];
+    const photometry: number[] = [];
+    const fieldSize = galaxy ? 4400 : 1900;
+    for (let i = 0; i < fieldSize; i += 1) {
+      if (i % 128 === 0) yield;
+      const azimuth = random() * Math.PI * 2;
+      const y = 0.012 + random() * 0.988;
+      const horizontal = Math.sqrt(1 - y * y);
+      positions.push(Math.cos(azimuth) * horizontal, y, Math.sin(azimuth) * horizontal);
+      photometry.push(Math.pow(random(), 3.7), random());
+    }
+    if (galaxy) yield* sampleGalacticStarsSteps(random, positions, photometry);
+    geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('photometry', new THREE.Float32BufferAttribute(photometry, 2));
+    yield;
+    const pixelFactor = { value: 1 };
+    material = new THREE.ShaderMaterial({
+      depthWrite: false,
+      depthTest: false,
+      uniforms: { uStarVisibility: atmosphere.starVisibility, uStarPixelFactor: pixelFactor, ...galaxy?.uniforms },
+      vertexShader: /* glsl */`
       attribute vec2 photometry;
       uniform float uStarPixelFactor;
       varying vec3 vStarDirection;
@@ -61,7 +68,7 @@ function createStars(atmosphere: CoastAtmosphere, galaxy?: ReturnType<typeof cre
         gl_PointSize = ${galaxy ? '(1.25 + 3.20 * pow(photometry.x, 0.68)) * uStarPixelFactor' : '1.8 + 2.3 * photometry.x'};
       }
     `,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */`
       uniform float uStarVisibility;
       varying vec3 vStarDirection;
       varying vec2 vPhotometry;
@@ -83,28 +90,51 @@ function createStars(atmosphere: CoastAtmosphere, galaxy?: ReturnType<typeof cre
         #include <colorspace_fragment>
       }
     `,
-  });
-  bindCoastSky(material.uniforms, atmosphere);
-  const stars = new THREE.Points(geometry, material);
-  stars.name = 'Stars above the aerosol horizon';
-  stars.renderOrder = -99;
-  stars.frustumCulled = false;
-  stars.visible = false;
-  if (galaxy) stars.onBeforeRender = renderer => { pixelFactor.value = renderer.getPixelRatio(); };
-  return stars;
+    });
+    yield;
+    bindCoastSky(material.uniforms, atmosphere);
+    const stars = new THREE.Points(geometry, material);
+    stars.name = 'Stars above the aerosol horizon';
+    stars.renderOrder = -99;
+    stars.frustumCulled = false;
+    stars.visible = false;
+    if (galaxy) stars.onBeforeRender = renderer => { pixelFactor.value = renderer.getPixelRatio(); };
+    completed = true;
+    return stars;
+  } finally {
+    if (!completed) { geometry?.dispose(); material?.dispose(); }
+  }
 }
 
 type CoastSkyOptions = { nightCloudOpacity: number; milkyWay: boolean };
 
 export function createCoastSky(atmosphere: CoastAtmosphere, options: number | CoastSkyOptions = 0.53) {
-  const nightCloudOpacity = typeof options === 'number' ? options : options.nightCloudOpacity;
-  const galaxy = typeof options !== 'number' && options.milkyWay ? createCoastMilkyWay() : undefined;
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: false,
-    uniforms: { ...galaxy?.uniforms },
-    vertexShader: /* glsl */`
+  return drainBuild(createCoastSkySteps(atmosphere, options));
+}
+
+export interface CoastSky {
+  dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  clouds: THREE.Group;
+  setTimeOfDay(time: CoastTimeOfDay): void;
+  dispose(): void;
+}
+
+export function* createCoastSkySteps(atmosphere: CoastAtmosphere,
+  options: number | CoastSkyOptions = 0.53): BuildSteps<CoastSky> {
+  const ownedGeometry = new Set<THREE.BufferGeometry>();
+  const ownedMaterial = new Set<THREE.Material>();
+  const ownedTexture = new Set<THREE.Texture>();
+  let completed = false;
+  try {
+    const nightCloudOpacity = typeof options === 'number' ? options : options.nightCloudOpacity;
+    const galaxy = typeof options !== 'number' && options.milkyWay ? yield* createCoastMilkyWaySteps() : undefined;
+    if (galaxy) { ownedTexture.add(galaxy.radiance); yield; }
+    const material = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      uniforms: { ...galaxy?.uniforms },
+      vertexShader: /* glsl */`
       varying vec3 vSkyDirection;
       void main() {
         vSkyDirection = position;
@@ -112,7 +142,7 @@ export function createCoastSky(atmosphere: CoastAtmosphere, options: number | Co
         gl_Position.z = gl_Position.w;
       }
     `,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */`
       varying vec3 vSkyDirection;
       ${coastSkyGlsl}
       ${galaxy ? coastMilkyWayGlsl : ''}
@@ -123,65 +153,81 @@ export function createCoastSky(atmosphere: CoastAtmosphere, options: number | Co
         #include <colorspace_fragment>
       }
     `,
-  });
-  bindCoastSky(material.uniforms, atmosphere);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(2170, 28, 18), material);
-  dome.name = 'Open sky, sun and moon';
-  dome.renderOrder = -100;
-  dome.frustumCulled = false;
-  const stars = createStars(atmosphere, galaxy);
-  dome.add(stars);
+    });
+    ownedMaterial.add(material); yield;
+    bindCoastSky(material.uniforms, atmosphere);
+    const domeGeometry = new THREE.SphereGeometry(2170, 28, 18);
+    ownedGeometry.add(domeGeometry); yield;
+    const dome = new THREE.Mesh(domeGeometry, material);
+    dome.name = 'Open sky, sun and moon';
+    dome.renderOrder = -100;
+    dome.frustumCulled = false;
+    const stars = yield* createStarsSteps(atmosphere, galaxy);
+    ownedGeometry.add(stars.geometry); ownedMaterial.add(stars.material); yield;
+    dome.add(stars);
 
-  const texture = loadCoastTexture('cumulus.webp');
-  const clouds = new THREE.Group();
-  clouds.name = 'Cumulus and distant banks';
-  const materials: { material: THREE.MeshBasicMaterial; daylight: THREE.Color; opacity: number }[] = [];
-  for (const bank of cloudBanks) {
-    const { x, y, w, h } = atlas[bank.tile];
-    const geometry = new THREE.PlaneGeometry(bank.width, bank.height);
-    const uv = geometry.getAttribute('uv');
-    for (let i = 0; i < uv.count; i += 1) {
-      uv.setXY(i, x + w * uv.getX(i), 1 - y - h * (1 - uv.getY(i)));
+    const texture = loadCoastTexture('cumulus.webp');
+    ownedTexture.add(texture); yield;
+    const clouds = new THREE.Group();
+    clouds.name = 'Cumulus and distant banks';
+    const materials: { material: THREE.MeshBasicMaterial; daylight: THREE.Color; opacity: number }[] = [];
+    for (const bank of cloudBanks) {
+      const { x, y, w, h } = atlas[bank.tile];
+      const geometry = new THREE.PlaneGeometry(bank.width, bank.height);
+      ownedGeometry.add(geometry); yield;
+      const uv = geometry.getAttribute('uv');
+      for (let i = 0; i < uv.count; i += 1) {
+        uv.setXY(i, x + w * uv.getX(i), 1 - y - h * (1 - uv.getY(i)));
+      }
+      const sunward = new THREE.Vector3(bank.x, 0, bank.z).normalize()
+        .dot(atmosphere.sun.value);
+      const cloudMaterial = new THREE.MeshBasicMaterial({
+        map: texture, color: new THREE.Color(0.95 + 0.13 * sunward, 0.98 + 0.06 * sunward, 1.00 - 0.08 * sunward),
+        transparent: true, opacity: bank.opacity, alphaTest: 0.018,
+        side: THREE.DoubleSide, depthWrite: false, fog: false,
+      });
+      ownedMaterial.add(cloudMaterial); yield;
+      const cloud = new THREE.Mesh(geometry, cloudMaterial);
+      materials.push({ material: cloud.material, daylight: cloud.material.color.clone(), opacity: bank.opacity });
+      cloud.position.set(bank.x, bank.y, bank.z);
+      cloud.lookAt(0, bank.y, 30);
+      // Keep the distant planes behind nearby transparent spray.
+      cloud.renderOrder = -20;
+      clouds.add(cloud);
     }
-    const sunward = new THREE.Vector3(bank.x, 0, bank.z).normalize()
-      .dot(atmosphere.sun.value);
-    const cloud = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-      map: texture, color: new THREE.Color(0.95 + 0.13 * sunward, 0.98 + 0.06 * sunward, 1.00 - 0.08 * sunward),
-      transparent: true, opacity: bank.opacity, alphaTest: 0.018,
-      side: THREE.DoubleSide, depthWrite: false, fog: false,
-    }));
-    materials.push({ material: cloud.material, daylight: cloud.material.color.clone(), opacity: bank.opacity });
-    cloud.position.set(bank.x, bank.y, bank.z);
-    cloud.lookAt(0, bank.y, 30);
-    // Keep the distant planes behind nearby transparent spray.
-    cloud.renderOrder = -20;
-    clouds.add(cloud);
-  }
-  return {
-    dome, clouds,
-    setTimeOfDay(time: CoastTimeOfDay): void {
-      const night = time === 'night';
-      stars.visible = night && atmosphere.starVisibility.value > 0;
-      for (const { material, daylight, opacity } of materials) {
-        if (night) {
-          material.color.copy(daylight).multiply(atmosphere.nightHorizon.value).multiplyScalar(1.3);
-        } else {
-          material.color.copy(daylight);
+    completed = true;
+    return {
+      dome, clouds,
+      setTimeOfDay(time: CoastTimeOfDay): void {
+        const night = time === 'night';
+        stars.visible = night && atmosphere.starVisibility.value > 0;
+        for (const { material, daylight, opacity } of materials) {
+          if (night) {
+            material.color.copy(daylight).multiply(atmosphere.nightHorizon.value).multiplyScalar(1.3);
+          } else {
+            material.color.copy(daylight);
+          }
+          material.opacity = night ? opacity * nightCloudOpacity : opacity;
         }
-        material.opacity = night ? opacity * nightCloudOpacity : opacity;
-      }
-    },
-    dispose(): void {
-      stars.geometry.dispose();
-      material.dispose();
-      stars.material.dispose();
-      dome.geometry.dispose();
-      galaxy?.radiance.dispose();
-      for (const cloud of clouds.children) {
-        if (cloud instanceof THREE.Mesh) cloud.geometry.dispose();
-      }
-      for (const { material } of materials) material.dispose();
-      texture.dispose();
-    },
-  };
+      },
+      dispose(): void {
+        stars.geometry.dispose();
+        material.dispose();
+        stars.material.dispose();
+        dome.geometry.dispose();
+        galaxy?.radiance.dispose();
+        for (const cloud of clouds.children) {
+          if (cloud instanceof THREE.Mesh) cloud.geometry.dispose();
+        }
+        for (const { material } of materials) material.dispose();
+        texture.dispose();
+      },
+    };
+  } finally {
+    if (!completed) {
+      for (const geometry of ownedGeometry) geometry.dispose();
+      for (const material of ownedMaterial) material.dispose();
+      for (const texture of ownedTexture) texture.dispose();
+    }
+  }
 }

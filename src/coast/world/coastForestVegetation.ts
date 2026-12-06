@@ -4,6 +4,7 @@ import {
 } from '../terrain';
 import type { FloorForm } from './coastPlantMeshes';
 import type { TreeForm } from './coastTreeMeshes';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 export type Plant = { x: number; y: number; z: number; width: number; height: number; yaw: number; tone: number };
 export type Tree = Plant & { form: TreeForm };
@@ -36,12 +37,18 @@ function forestOpening(x: number, z: number, canopy: boolean): number {
 
 export function plantForest(trailDistance: PlantingDistance, streamDistance: PlantingDistance):
   { trees: Tree[]; understory: FloorPlant[] } {
+  return drainBuild(plantForestSteps(trailDistance, streamDistance));
+}
+
+export function* plantForestSteps(trailDistance: PlantingDistance, streamDistance: PlantingDistance):
+  BuildSteps<ReturnType<typeof plantForest>> {
   const trees: Tree[] = [];
   const understory: FloorPlant[] = [];
   const treeRandom = coastRandom(2805473);
   const floorRandom = coastRandom(7789483);
   const patchRandom = coastRandom(4159523);
   const { minX, maxX, minZ, maxZ } = FOREST_LIMITS;
+  let attempts = 0;
 
   function addTree(x: number, z: number, width: number, height: number, form: TreeForm): void {
     const pathClearance = trailDistance(x, z);
@@ -73,6 +80,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   const treeSpacing = 5.7;
   for (let row = minZ; row < maxZ; row += treeSpacing) {
     for (let column = minX; column < maxX; column += treeSpacing) {
+      if (++attempts % 32 === 0) yield;
       const x = column + treeRandom() * treeSpacing;
       const z = row + treeRandom() * treeSpacing;
       if (!isInlandForest(x, z)) continue;
@@ -94,6 +102,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   const uplandRandom = coastRandom(944619);
   for (let row = 466; row < 1210; row += 8.4) {
     for (let column = -373; column < 477; column += 8.4) {
+      if (++attempts % 32 === 0) yield;
       const x = column + uplandRandom() * 8.4;
       const z = row + uplandRandom() * 8.4;
       if (z <= maxZ && x >= minX && x <= maxX) continue;
@@ -132,6 +141,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   for (const walk of [...FOREST_WALKS, ...UPLAND_WALKS]) {
     const points = walk.points;
     for (let i = 2; i < points.length - 1; i += 2 + Math.floor(floorRandom() * 1.7)) {
+      if (++attempts % 32 === 0) yield;
       const point = points[i];
       if (point.z < minZ + 1) continue;
       const dx = points[i + 1].x - points[i - 1].x;
@@ -148,6 +158,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
           plantFloor(x, z, blueprints[Math.floor(floorRandom() * blueprints.length)], width, width * (0.87 + floorRandom() * 0.29));
         }
         for (let clump = 0; clump < 4; clump += 1) {
+          if (++attempts % 32 === 0) yield;
           const px = x + (floorRandom() - 0.5) * 2.67;
           const pz = z + (floorRandom() - 0.5) * 2.67;
           const size = 0.31 + floorRandom() * 0.77;
@@ -160,6 +171,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   const floorSpacing = 3.15;
   for (let row = minZ; row < maxZ; row += floorSpacing) {
     for (let column = minX; column < maxX; column += floorSpacing) {
+      if (++attempts % 32 === 0) yield;
       const x = column + floorRandom() * floorSpacing;
       const z = row + floorRandom() * floorSpacing;
       if (!isInlandForest(x, z)) continue;
@@ -185,6 +197,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   for (const walk of FOREST_WALKS) {
     const points = walk.points;
     for (let i = 1; i < points.length - 1; i += 1) {
+      if (++attempts % 32 === 0) yield;
       const point = points[i];
       const byEntry = walk.id === 'approach' && point.z >= 170;
       const byFork = (walk.id === 'ford' || walk.id === 'ravine') && point.z < 239;
@@ -199,6 +212,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
         const centerX = point.x + dz / length * offset;
         const centerZ = point.z - dx / length * offset;
         for (let group = 0; group < 4; group += 1) {
+          if (++attempts % 32 === 0) yield;
           const x = centerX + (patchRandom() - 0.5) * 1.83;
           const z = centerZ + (patchRandom() - 0.5) * 1.97;
           const width = 0.27 + patchRandom() * 0.56;
@@ -213,6 +227,7 @@ export function plantForest(trailDistance: PlantingDistance, streamDistance: Pla
   // Irregular patches of short reeds follow the wet edge through openings in the tree line.
   const reedRandom = coastRandom(386465);
   for (let index = 0; index < 410; index += 1) {
+    if (++attempts % 32 === 0) yield;
     const arc = reedRandom() * Math.PI * 2;
     const patch = 0.51 + 0.26 * Math.sin(arc * 8.0 + 0.6) + 0.19 * Math.cos(arc * 17.0);
     if (reedRandom() > patch) continue;

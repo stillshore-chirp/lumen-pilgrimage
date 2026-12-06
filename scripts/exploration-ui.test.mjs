@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Group, PerspectiveCamera, Scene } from 'three';
+import { DataTexture, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Texture } from 'three';
 import { collectRuntimeSnapshots, currentFeatureIds, mergeSnapshots, validateMigration } from './exploration-catalog.mjs';
+import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -34,6 +35,7 @@ const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { CoastControls } = await import('../src/coast/CoastControls.ts');
 const { CoastXR } = await import('../src/coast/CoastXR.ts');
 const { projectImmersiveView } = await import('../src/xr/ImmersiveProjection.ts');
+const { COAST_BOUNDS, coastWaterLevel, groundHeight } = await import('../src/coast/terrain.ts');
 const { ImmersivePreferences } = await import('../src/xr/ImmersivePreferences.ts');
 const { ImmersiveControls } = await import('../src/xr/ImmersiveControls.ts');
 const { ImmersiveMenuAnchor } = await import('../src/xr/ImmersiveMenuAnchor.ts');
@@ -501,6 +503,32 @@ test('actual startup consumer waits for XR presentation and does not prepare aud
   await f.xrFrame(); assert.equal(preparations, 1);
 });
 
+for (const immersive of [false, true]) test(`travel cancellation settles actual candidate preparation without another ${immersive ? 'XR' : 'Window'} frame`, async t => {
+  const f = qualityFixture(t, undefined, immersive), request = new AbortController();
+  let audioPreparations = 0;
+  f.app.audio = { prepare() { ++audioPreparations; return Promise.resolve(); } };
+  const pending = f.app.prepareStart(request.signal);
+  await (immersive ? f.xrFrame() : f.frame());
+  request.abort(); await pending;
+  assert.equal(f.app.events.signal.aborted, true);
+  assert.equal(audioPreparations, 0, 'The retired candidate never begins audio preparation');
+  // The fake Window queue retains cancelled handles; settlement above requires
+  // no new frame. A later queued callback must remain unable to start audio.
+  await (immersive ? f.xrFrame() : f.frame());
+  assert.equal(audioPreparations, 0);
+});
+
+test('request cancellation also settles an already pending candidate audio preparation', async t => {
+  const f = qualityFixture(t, undefined, true), request = new AbortController();
+  let audioPreparations = 0, finish;
+  f.app.audio = { prepare() { ++audioPreparations; return new Promise(resolve => { finish = resolve; }); } };
+  const pending = f.app.prepareStart(request.signal);
+  await f.xrFrame(); await f.xrFrame(); assert.equal(audioPreparations, 1);
+  request.abort(); await pending;
+  assert.equal(f.app.events.signal.aborted, true); assert.equal(f.frames.length, 0);
+  finish(); await Promise.resolve(); assert.equal(audioPreparations, 1);
+});
+
 function travelPresentationFixture(t, immersive) {
   const f = qualityFixture(t, undefined, immersive), status = [], operations = [];
   let allocations = 0, oldDisposals = 0;
@@ -547,6 +575,257 @@ test('actual travel begins the real scene loader only after its second presentat
   assert.equal(f.allocations, 1, 'The controlled texture request proves the real loader starts after presentation');
   assert.deepEqual(f.status, [true, false], 'The controlled allocation failure retains the existing rollback status');
   assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+});
+
+test('superseding actual travel aborts the pending cooperative world factory while keeping the old world', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  let signal, aborts = 0;
+  t.mock.method(CoastWorld, 'create', options => {
+    signal = options.signal;
+    return new Promise((_, reject) => signal.addEventListener('abort', () => {
+      ++aborts; reject(signal.reason);
+    }, { once: true }));
+  });
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); await f.frame();
+  assert.ok(signal); assert.equal(signal.aborted, false);
+  f.app.retireTravelRequest(); await pending;
+  assert.equal(signal.aborted, true); assert.equal(aborts, 1);
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld);
+  assert.equal(f.app.currentUrl, f.oldURL); assert.deepEqual(f.status, [true]);
+});
+
+test('a stale completed travel candidate releases its actual drawables as well as special resources', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const { Scene, Mesh, BoxGeometry, MeshBasicMaterial } = await import('three');
+  const scene = new Scene(), geometry = new BoxGeometry(), material = new MeshBasicMaterial();
+  scene.add(new Mesh(geometry, material));
+  let release, special = 0, geometries = 0, materials = 0;
+  geometry.addEventListener('dispose', () => ++geometries); material.addEventListener('dispose', () => ++materials);
+  t.mock.method(CoastWorld, 'create', () => new Promise(resolve => { release = resolve; }));
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); await f.frame();
+  assert.equal(typeof release, 'function'); f.app.retireTravelRequest();
+  release({ scene, dispose() { ++special; } }); await pending;
+  assert.deepEqual([special, geometries, materials, scene.children.length], [1, 1, 1, 0]);
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+  assert.deepEqual(f.status, [true]);
+});
+
+function travelShaderFixture(t, options = {}) {
+  const f = travelPresentationFixture(t, true), shader = shaderPreparationFixture(t, { xr: true, ...options });
+  const clock = f.app.renderer.xr;
+  shader.renderer.xr.getSession = clock.getSession;
+  Object.assign(f.app, { renderer: shader.renderer, camera: shader.camera, xrSupported: true });
+  const settings = [], destination = { scene: shader.scene, setQuality(value) { settings.push(['quality', value]); },
+    setTimeOfDay(value) { settings.push(['time', value]); }, whenSceneryReady() { return Promise.resolve(); },
+    texturePreparationCandidates() { return []; },
+    dispose() { destination.disposals++; }, disposals: 0 };
+  const uploads = [];
+  shader.renderer.initTexture = texture => { uploads.push(texture); };
+  // initTexture is an observation-only stub here. The texture helper's own
+  // fixtures independently exercise actual unpack/binding restoration.
+  Object.assign(shader.renderer.state, { activeTexture() {}, bindTexture() {}, unbindTexture() {}, pixelStorei() {} });
+  const scene = { id: 'coast', world: destination }, controller = new AbortController();
+  const url = new URL('https://fixture.invalid/?world=coast&place=inlet&time=night');
+  f.app.travelBuildAbort = controller;
+  const borrowedScene = new Scene(), rig = new Group(), monitorRoot = new Group(); borrowedScene.add(rig, monitorRoot);
+  f.app.xr = { rig };
+  let handoffs = 0;
+  f.app.monitor = { grabTarget: { object: monitorRoot }, prepareWorldChange() { handoffs++; return Promise.resolve(() => {}); } };
+  return { ...f, ...shader, settings, uploads, destination, controller, scene, url, borrowedScene, rig, monitorRoot, get handoffs() { return handoffs; } };
+}
+const settleTravel = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
+
+test('actual Coast travel preparation uses cloned layers and scene quality/time, advancing only after old main and mirror', async t => {
+  const f = travelShaderFixture(t), order = [], before = f.state();
+  f.camera.layers.mask = 5;
+  const record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); });
+  assert.deepEqual(f.settings, [['time', 'night'], ['quality', 'light']]);
+  assert.equal(record.camera.layers.mask, 5); assert.notEqual(record.camera, f.camera); assert.equal(f.app.quality, 'light');
+  assert.deepEqual(f.state(), before); assert.equal(f.probe.compiles, 0);
+  f.probe.compileHook = () => order.push('compile');
+  const oldCallback = () => { order.push('main', 'mirror'); f.app.advanceShaderPreparation(f.camera, true); };
+  const waiting = f.app.settleCoastTravelPreparation(record); await settleTravel();
+  assert.equal(record.preparation.timings.batchObjectLimit, 512, 'Only the Coast consumer opts into the measured larger batch');
+  oldCallback(); assert.deepEqual(order, ['main', 'mirror', 'compile']);
+  oldCallback(); f.probe.complete = true; oldCallback(); oldCallback();
+  await waiting; assert.equal(record.preparation.state, 'ready'); assert.equal(f.probe.compiles, 2); assert.deepEqual(f.state(), before);
+  assert.equal(f.frames.length, 0); assert.equal(f.xrFrames.length, 0); assert.equal(f.handoffs, 0);
+  const appSource = readFileSync(new URL('../src/coast/CoastApp.ts', import.meta.url), 'utf8');
+  const render = appSource.slice(appSource.indexOf('private readonly render ='));
+  assert.ok(render.indexOf('this.renderer.render(') < render.indexOf('this.immersiveMirror?.copy(frame)'));
+  assert.ok(render.indexOf('this.immersiveMirror?.copy(frame)') < render.indexOf('this.advanceShaderPreparation(viewer, immersive)'));
+});
+
+test('all authored Coast preparation poses match actual controls support and eye height without constructing controls', t => {
+  const f = travelShaderFixture(t);
+  for (const pose of EXPLORATION_WORLDS.find(world => world.id === 'coast').places) {
+    const url = new URL(`https://fixture.invalid/?world=coast&place=${pose.id}&time=day`);
+    const record = f.app.beginCoastTravelPreparation(f.scene, url, f.controller.signal);
+    const camera = new PerspectiveCamera(); camera.rotation.order = 'YXZ';
+    const controls = Object.assign(Object.create(CoastControls.prototype), { camera,
+      navigation: { bounds: COAST_BOUNDS, groundHeight, waterLevel: coastWaterLevel }, cancelPostureView() {} });
+    controls.placeCamera(pose);
+    assert.deepEqual(record.camera.position.toArray(), camera.position.toArray(), pose.id);
+    assert.deepEqual(record.camera.quaternion.toArray(), camera.quaternion.toArray(), pose.id);
+    record.textures.dispose();
+  }
+});
+
+for (const relation of ['nested', 'same-root']) test(`Coast preflight borrows ${relation} rig/monitor roots without duplicate objects or parent changes`, async t => {
+  const f = travelShaderFixture(t), material = new MeshStandardMaterial(), controllerMesh = new Mesh(undefined, material);
+  f.rig.add(controllerMesh);
+  if (relation === 'nested') { f.rig.add(f.monitorRoot); f.monitorRoot.add(new Mesh(controllerMesh.geometry, material)); }
+  else f.app.monitor.grabTarget.object = f.rig;
+  const rigParent = f.rig.parent, monitorParent = f.monitorRoot.parent;
+  let disposals = 0; material.addEventListener('dispose', () => { disposals++; });
+  const record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); controllerMesh.geometry.dispose(); material.dispose(); });
+  const rejected = assert.rejects(f.app.settleCoastTravelPreparation(record)); await settleTravel();
+  const expected = relation === 'nested' ? 3 : 2;
+  assert.equal(record.preparation.coverage.extraRootCount, relation === 'nested' ? 2 : 1);
+  assert.equal(record.preparation.timings.drawableCount, expected);
+  f.app.advanceShaderPreparation(f.camera, true);
+  // r184 compiles drawables via traverse; traverseVisible is reserved for light
+  // collection and deliberately empty on CompileBatch to avoid duplicate lights.
+  const seen = f.probe.submissions.at(-1).objects;
+  assert.equal(seen.length, expected); assert.equal(new Set(seen).size, expected);
+  assert.equal(f.rig.parent, rigParent); assert.equal(f.monitorRoot.parent, monitorParent);
+  f.controller.abort(); await rejected;
+  assert.equal(f.rig.parent, rigParent); assert.equal(f.monitorRoot.parent, monitorParent); assert.equal(disposals, 0);
+});
+
+test('actual travel uploads at most one selected texture per callback before shader submission, retaining partial coverage', async t => {
+  const f = travelShaderFixture(t), first = new DataTexture(new Uint8Array(4), 1, 1), second = new DataTexture(new Uint8Array(4), 1, 1), unready = new Texture();
+  first.needsUpdate = second.needsUpdate = true;
+  f.destination.texturePreparationCandidates = () => [first, second, unready];
+  const record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); first.dispose(); second.dispose(); unready.dispose(); });
+  const waiting = f.app.settleCoastTravelPreparation(record); await settleTravel();
+  assert.equal(record.preparation, undefined); assert.equal(f.probe.compiles, 0);
+  f.app.advanceShaderPreparation(f.camera, true); assert.deepEqual(f.uploads, [first]); assert.equal(f.probe.compiles, 0);
+  f.app.advanceShaderPreparation(f.camera, true); assert.deepEqual(f.uploads, [first, second]); assert.equal(f.probe.compiles, 0);
+  await settleTravel(); assert.equal(record.textures.state, 'partial'); assert.equal(record.textures.coverage.deferred, 1);
+  assert.equal(record.textures.coverage.actualVRAMMeasured, false);
+  f.probe.complete = true; for (let i = 0; i < 4; i++) f.app.advanceShaderPreparation(f.camera, true);
+  await waiting; assert.equal(f.probe.compiles, 2); assert.equal(f.frames.length, 0); assert.equal(f.xrFrames.length, 0);
+});
+
+for (const boundary of ['abort', 'sessionend', 'contextloss', 'quality']) test(`texture-stage ${boundary} settles without uploading or starting shader work`, async t => {
+  const f = travelShaderFixture(t), texture = new DataTexture(new Uint8Array(4), 1, 1); texture.needsUpdate = true;
+  let disposals = 0; texture.addEventListener('dispose', () => { disposals++; });
+  f.destination.texturePreparationCandidates = () => [texture];
+  const record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); texture.dispose(); });
+  const rejected = assert.rejects(f.app.settleCoastTravelPreparation(record));
+  let quality;
+  if (boundary === 'abort') f.controller.abort();
+  else if (boundary === 'sessionend') f.renderer.xr.dispatchEvent({ type: 'sessionend' });
+  else if (boundary === 'contextloss') { f.probe.lost = true; f.renderer.domElement.dispatchEvent(new Event('webglcontextlost')); }
+  else quality = f.app.requestQuality('high');
+  await rejected;
+  f.app.advanceShaderPreparation(f.camera, true);
+  assert.equal(record.preparation, undefined); assert.equal(f.uploads.length, 0); assert.equal(f.probe.compiles, 0);
+  assert.equal(disposals, 0, 'The preparation queue never owns/disposes the world texture'); assert.equal(f.oldDisposals, 0);
+  if (quality) { await f.frame(); await f.frame(); await quality; }
+  assert.equal(f.frames.length, 0);
+});
+
+test('actual Coast shader failure rolls back before audio handoff or candidate App construction', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); t.mock.method(CoastWorld, 'create', async () => f.destination);
+  f.probe.compileThrows = true;
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  assert.ok(f.app.travelShaders); assert.equal(f.handoffs, 0);
+  f.app.advanceShaderPreparation(f.camera, true); await pending;
+  assert.equal(f.app.travelShaders, undefined); assert.equal(f.destination.disposals, 1);
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+  assert.equal(f.handoffs, 0); assert.deepEqual(f.status, [true, false]);
+});
+
+test('actual Coast travel waits for late scenery before constructing the shader inventory', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); let ready;
+  f.destination.whenSceneryReady = () => new Promise(resolve => { ready = resolve; });
+  t.mock.method(CoastWorld, 'create', async () => f.destination);
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  assert.equal(typeof ready, 'function'); assert.equal(f.app.travelShaders, undefined); assert.equal(f.probe.compiles, 0);
+  const late = new Mesh(undefined, new MeshStandardMaterial()); f.destination.scene.add(late);
+  f.probe.compileHook = (_renderer, scene) => { assert.ok(scene.children.includes(late)); };
+  f.probe.compileThrows = true; ready(); await settleTravel();
+  assert.ok(f.app.travelShaders); f.app.advanceShaderPreparation(f.camera, true); await pending;
+  assert.equal(f.probe.compiles, 1); assert.equal(f.destination.disposals, 1); assert.equal(f.oldDisposals, 0);
+});
+
+test('actual scenery-ready wait aborts travel without a frame and later asset completion cannot begin preflight', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); let finishAssets;
+  f.destination.sceneryReady = new Promise(resolve => { finishAssets = resolve; });
+  f.destination.whenSceneryReady = function (signal) { return CoastWorld.prototype.whenSceneryReady.call(this, signal); };
+  t.mock.method(CoastWorld, 'create', async () => f.destination);
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  assert.equal(f.app.travelShaders, undefined); f.app.retireTravelRequest(); await pending;
+  finishAssets(); await settleTravel();
+  assert.equal(f.app.travelShaders, undefined); assert.equal(f.probe.compiles, 0); assert.equal(f.handoffs, 0);
+  assert.equal(f.destination.disposals, 1); assert.equal(f.oldDisposals, 0);
+  assert.equal(f.frames.length, 0); assert.equal(f.xrFrames.length, 0);
+});
+
+test('actual Coast shader wait cancels without another frame and late callbacks cannot compile', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); t.mock.method(CoastWorld, 'create', async () => f.destination);
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  const record = f.app.travelShaders; assert.ok(record);
+  f.app.retireTravelRequest(); await pending;
+  assert.equal(record.preparation.state, 'disposed'); assert.equal(f.app.travelShaders, undefined);
+  f.app.advanceShaderPreparation(f.camera, true); record.preparation.advance(record.camera);
+  assert.equal(f.probe.compiles, 0); assert.equal(f.handoffs, 0); assert.equal(f.oldDisposals, 0);
+  assert.equal(f.destination.disposals, 1); assert.equal(f.frames.length, 0); assert.equal(f.xrFrames.length, 0);
+});
+
+test('a new quality generation retires even a ready Coast preparation before world handoff', async t => {
+  const f = travelShaderFixture(t), record = f.app.beginCoastTravelPreparation(f.scene, f.url, f.controller.signal);
+  t.after(() => { record.preparation?.dispose(); record.textures.dispose(); });
+  const preparation = f.app.settleCoastTravelPreparation(record); await settleTravel();
+  f.probe.complete = true;
+  for (let i = 0; i < 4; i++) f.app.advanceShaderPreparation(f.camera, true);
+  await preparation;
+  assert.equal(record.preparation.state, 'ready');
+  const quality = f.app.requestQuality('high');
+  assert.equal(f.controller.signal.aborted, true); assert.equal(f.app.travelShaderGenerationCurrent(record), false);
+  assert.equal(record.preparation.state, 'cancelled'); assert.equal(f.app.quality, 'light');
+  await f.frame(); await f.frame(); await quality;
+  assert.equal(f.app.quality, 'high'); assert.equal(f.frames.length, 0);
+});
+
+test('a fresh output key while audio handoff waits reopens preparation and rolls back before candidate construction', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); let finishHandoff;
+  f.app.monitor.prepareWorldChange = () => new Promise(resolve => { finishHandoff = resolve; });
+  t.mock.method(CoastWorld, 'create', async () => f.destination);
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  f.probe.complete = true;
+  for (let i = 0; i < 4; i++) f.app.advanceShaderPreparation(f.camera, true);
+  await settleTravel(); assert.equal(typeof finishHandoff, 'function');
+  const record = f.app.travelShaders; assert.equal(record.preparation.state, 'ready');
+  f.renderer.outputColorSpace = 'srgb-linear'; f.app.advanceShaderPreparation(f.camera, true);
+  assert.equal(record.preparation.state, 'pending'); finishHandoff(() => {}); await pending;
+  assert.equal(f.destination.disposals, 1); assert.equal(f.oldDisposals, 0); assert.equal(f.app.travelShaders, undefined);
+  assert.deepEqual(f.status, [true, false]);
+});
+
+for (const boundary of ['sessionend', 'contextloss']) test(`actual Coast preparation ${boundary} settles without extra frames and keeps the old world`, async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const f = travelShaderFixture(t); t.mock.method(CoastWorld, 'create', async () => f.destination);
+  const pending = f.start(); await f.frame(); await f.frame(); await settleTravel();
+  assert.ok(f.app.travelShaders);
+  if (boundary === 'sessionend') f.renderer.xr.dispatchEvent({ type: 'sessionend' });
+  else { f.probe.lost = true; f.renderer.domElement.dispatchEvent(new Event('webglcontextlost')); }
+  await pending;
+  assert.equal(f.app.travelShaders, undefined); assert.equal(f.destination.disposals, 1); assert.equal(f.oldDisposals, 0);
+  assert.equal(f.handoffs, 0); assert.equal(f.frames.length, 0); assert.equal(f.xrFrames.length, 0);
 });
 
 function sceneFocusFixture(t) {

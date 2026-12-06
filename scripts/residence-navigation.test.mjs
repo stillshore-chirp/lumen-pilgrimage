@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { after, test } from 'node:test';
+import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
 import { ArrayCamera, BoxGeometry, DirectionalLight, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
   PerspectiveCamera, Raycaster, Scene, Vector3, Vector4 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
+const transformed = new Set([
+  new URL('../src/coast/world/residence/residenceShaderPreparation.ts', import.meta.url).href,
+  new URL('../src/coast/SceneShaderPreparation.ts', import.meta.url).href,
+]);
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
     return nextResolve(internal ? `${specifier}.ts` : specifier, context);
+  },
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    return transformed.has(url) ? { ...result, format: 'module',
+      source: stripTypeScriptTypes(String(result.source), { mode: 'transform' }) } : result;
   },
 });
 const { EXPLORATION_WORLDS, findDestination } = await import('../src/coast/coastDestinations.ts');
@@ -107,43 +117,26 @@ function residenceEye(x, z, yaw, pitch, lensShift = 0) {
 }
 
 function shaderPreparationProbe(t) {
-  const previousProgram = Object.getOwnPropertyDescriptor(globalThis, 'WebGLProgram');
-  const MockProgram = class {};
-  Object.defineProperty(globalThis, 'WebGLProgram', { value: MockProgram, configurable: true });
-  t.after(() => {
-    if (previousProgram) Object.defineProperty(globalThis, 'WebGLProgram', previousProgram);
-    else delete globalThis.WebGLProgram;
-  });
-  const probe = { now: 0, complete: false, uniformCalls: 0, compiles: 0, compileThrows: false, uniformsThrow: false };
-  t.mock.method(performance, 'now', () => probe.now);
-  const program = { program: new MockProgram(), getUniforms() {
-    if (probe.uniformsThrow) throw new Error('Synthetic first-use failure');
-    probe.uniformCalls++;
-  } };
-  const renderer = {
-    getContext: () => ({ isContextLost: () => false, getExtension: () => ({ COMPLETION_STATUS_KHR: 0x91b1 }),
-      getProgramParameter: () => probe.complete }),
-    getRenderTarget: () => null, outputColorSpace: 'srgb', toneMapping: 0,
-    shadowMap: { enabled: true, type: 1 }, xr: { isPresenting: false }, info: { programs: [] },
-    compile() {
-      probe.compiles++;
-      if (probe.compileThrows) throw new Error('Synthetic compile failure');
-      this.info.programs = [program];
-    },
-  };
-  return { probe, preparation: new ResidenceShaderPreparation(renderer, new Scene()), camera: new PerspectiveCamera() };
+  const fixture = shaderPreparationFixture(t);
+  fixture.programs.splice(1); // These legacy timeout/retry cases need one pending program.
+  const preparation = new ResidenceShaderPreparation(fixture.renderer, fixture.scene);
+  t.after(() => preparation.dispose());
+  return { probe: fixture.probe, preparation, camera: fixture.camera };
 }
 
 test('residence shader preparation keeps a five-second unfinished program failed until a successful retry', t => {
   const { probe, preparation, camera } = shaderPreparationProbe(t);
   preparation.advance(camera);
   assert.equal(preparation.state, 'pending');
+  preparation.advance(camera); // Submit the ordinary-target variant before polling.
+  preparation.advance(camera); // The first actual unfinished response starts the deadline.
+  assert.equal(preparation.state, 'pending');
   probe.now = 5_001;
   preparation.advance(camera);
   assert.equal(preparation.state, 'failed');
   assert.equal(probe.uniformCalls, 0);
   preparation.advance(camera);
-  assert.equal(probe.compiles, 1, 'Failure does not retry or unlock by itself');
+  assert.equal(probe.compiles, 2, 'Failure does not retry or unlock by itself');
 
   preparation.reset();
   assert.equal(preparation.state, 'pending');
@@ -151,6 +144,8 @@ test('residence shader preparation keeps a five-second unfinished program failed
   assert.equal(preparation.state, 'pending', 'A linked program still needs its completion and first-use work');
   assert.equal(probe.uniformCalls, 0);
   probe.complete = true;
+  preparation.advance(camera);
+  assert.equal(preparation.state, 'pending', 'The ordinary-target variant is a separate submission');
   preparation.advance(camera);
   assert.equal(preparation.state, 'ready');
   assert.equal(probe.uniformCalls, 1);
@@ -168,10 +163,14 @@ test('residence shader preparation exposes compile and first-use exceptions and 
   probe.uniformsThrow = true;
   preparation.reset();
   preparation.advance(camera);
+  preparation.advance(camera);
+  preparation.advance(camera);
   assert.equal(preparation.state, 'failed');
   assert.equal(probe.uniformCalls, 0);
   probe.uniformsThrow = false;
   preparation.reset();
+  preparation.advance(camera);
+  preparation.advance(camera);
   preparation.advance(camera);
   assert.equal(preparation.state, 'ready');
   assert.equal(probe.uniformCalls, 1, 'Retry reflects an existing linked program rather than treating it as ready');

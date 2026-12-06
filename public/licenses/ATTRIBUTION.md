@@ -1,4 +1,4 @@
-# Cinema geometry software notices
+# Geometry software notices
 
 The cinema speaker enclosures and mounts use `three@0.184.0`, including the
 `RoundedBoxGeometry` and `BufferGeometryUtils.mergeGeometries` addons and the
@@ -19,3 +19,8 @@ to `dist/licenses/`, so the full notice accompanies the compiled code at
 `/licenses/three-0.184.0-LICENSE.txt`. Compare its SHA-256 with the source record
 after building. This record covers the software adopted for the cinema geometry;
 the measured audio data has its own [source and terms](../cinema-audio/ATTRIBUTION.md).
+
+The cooperative coast normal generator adapts the r184 BufferGeometry normal
+accumulation and normalization order. The same distributed MIT notice covers
+that adapted source as well as the bundled Three.js runtime. Its tests compare
+every normal byte against the installed implementation.

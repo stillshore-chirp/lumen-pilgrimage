@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 const tau = 2 * Math.PI;
 const latitudeLimit = 0.39;
@@ -53,37 +54,63 @@ function galaxyDensity(u: number, latitude: number): { glow: number; warmth: num
 }
 
 export function createCoastMilkyWay() {
-  // Periodic longitude and a band that fades to zero outside its sampled latitudes.
-  // The small radiance map is generated locally so every view uses the same sky.
-  const width = 2048, height = 128;
-  const data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y += 1) {
-    const latitude = ((y + 0.5) / height * 2 - 1) * latitudeLimit;
-    for (let x = 0; x < width; x += 1) {
-      const { glow, warmth } = galaxyDensity((x + 0.5) / width, latitude);
-      const brightness = Math.min(1, glow) * 255;
-      const pixel = (y * width + x) * 4;
-      data[pixel] = brightness * (0.68 + warmth * 0.30);
-      data[pixel + 1] = brightness * (0.78 + warmth * 0.14);
-      data[pixel + 2] = brightness * (1 - warmth * 0.18);
-      data[pixel + 3] = 255;
+  return drainBuild(createCoastMilkyWaySteps());
+}
+
+export interface CoastMilkyWay {
+  radiance: THREE.DataTexture;
+  uniforms: { uGalaxyRadiance: THREE.IUniform<THREE.DataTexture>; uGalaxyFrame: THREE.IUniform<THREE.Matrix3> };
+}
+
+export function* createCoastMilkyWaySteps(): BuildSteps<CoastMilkyWay> {
+  let radiance: THREE.DataTexture | undefined;
+  let completed = false;
+  try {
+    // Periodic longitude and a band that fades to zero outside its sampled latitudes.
+    // The small radiance map is generated locally so every view uses the same sky.
+    const width = 2048, height = 128;
+    const data = new Uint8Array(width * height * 4);
+    yield;
+    for (let y = 0; y < height; y += 1) {
+      const latitude = ((y + 0.5) / height * 2 - 1) * latitudeLimit;
+      for (let x = 0; x < width; x += 1) {
+        const { glow, warmth } = galaxyDensity((x + 0.5) / width, latitude);
+        const brightness = Math.min(1, glow) * 255;
+        const pixel = (y * width + x) * 4;
+        data[pixel] = brightness * (0.68 + warmth * 0.30);
+        data[pixel + 1] = brightness * (0.78 + warmth * 0.14);
+        data[pixel + 2] = brightness * (1 - warmth * 0.18);
+        data[pixel + 3] = 255;
+        if ((x + 1) % 64 === 0) yield;
+      }
     }
+    radiance = new THREE.DataTexture(data, width, height);
+    yield;
+    radiance.name = 'Procedural galactic disk and dark dust';
+    radiance.wrapS = THREE.RepeatWrapping;
+    radiance.minFilter = radiance.magFilter = THREE.LinearFilter;
+    radiance.needsUpdate = true;
+    yield;
+    const frame = new THREE.Matrix3().set(
+      galacticCenter.x, galacticCenter.y, galacticCenter.z,
+      galacticEquator.x, galacticEquator.y, galacticEquator.z,
+      galacticPole.x, galacticPole.y, galacticPole.z);
+    completed = true;
+    return { radiance, uniforms: { uGalaxyRadiance: { value: radiance }, uGalaxyFrame: { value: frame } } };
+  } finally {
+    if (!completed) radiance?.dispose();
   }
-  const radiance = new THREE.DataTexture(data, width, height);
-  radiance.name = 'Procedural galactic disk and dark dust';
-  radiance.wrapS = THREE.RepeatWrapping;
-  radiance.minFilter = radiance.magFilter = THREE.LinearFilter;
-  radiance.needsUpdate = true;
-  const frame = new THREE.Matrix3().set(
-    galacticCenter.x, galacticCenter.y, galacticCenter.z,
-    galacticEquator.x, galacticEquator.y, galacticEquator.z,
-    galacticPole.x, galacticPole.y, galacticPole.z);
-  return { radiance, uniforms: { uGalaxyRadiance: { value: radiance }, uGalaxyFrame: { value: frame } } };
 }
 
 export function sampleGalacticStars(random: () => number, positions: number[], photometry: number[]): void {
+  drainBuild(sampleGalacticStarsSteps(random, positions, photometry));
+}
+
+/** Arrays and PRNG remain caller-owned; cancellation leaves their ordered prefix intact. */
+export function* sampleGalacticStarsSteps(random: () => number, positions: number[], photometry: number[]): BuildSteps<void> {
   const direction = new THREE.Vector3();
   for (let i = 0; i < 22500; i += 1) {
+    if (i % 128 === 0) yield;
     const u = random(), longitude = (u - 0.5) * tau;
     const latitude = ((random() + random() + random()) / 3 - 0.5) * 0.66;
     const { glow } = galaxyDensity(u, latitude);

@@ -1,4 +1,4 @@
-import { finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
+import { diagnoseCoastArrivalFailure, finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
@@ -394,17 +394,71 @@ async function pointStickAt(page, x, z) {
   // Feed the intended walking vector through the controller's axial deadzone.
   const stick = axis => Math.sign(axis) * (0.16 + Math.abs(axis) * 0.84);
   await page.evaluate(setPad, { axes: [stick(-fz * dx + fx * dz), stick(-(fx * dx + fz * dz)), 0, 0] });
+  return pose;
 }
 
-async function walkTo(page, x, z, tolerance = 0.27) {
-  await pointStickAt(page, x, z);
+async function walkTo(page, x, z, tolerance = 0.27, failureEvidence) {
+  const initial = await pointStickAt(page, x, z);
+  let failed = false;
   try {
-    await page.waitForFunction(([x, z, tolerance]) => {
+    await page.waitForFunction(([x, z, tolerance, initial, observe]) => {
       const listener = window.coastProbe.context.listener;
-      return Math.hypot(listener.positionX.value - x, listener.positionZ.value - z) < tolerance;
-    }, [x, z, tolerance]);
+      const distance = Math.hypot(listener.positionX.value - x, listener.positionZ.value - z);
+      if (observe) {
+        const now = performance.now();
+        const record = window.coastProbe.walkEvidence ??= {
+          initial, target: [x, z], tolerance, startedAt: now, polls: 0,
+          minDistance: Infinity, maxPollGapMs: 0, finite: Object.values(initial).every(Number.isFinite), samples: [],
+          inputAxes: window.coastProbe.pad?.axes?.slice(0, 4) ?? [],
+        };
+        const row = { elapsedMs: now - record.startedAt, x: listener.positionX.value,
+          y: listener.positionY.value, z: listener.positionZ.value, distance };
+        record.maxPollGapMs = Math.max(record.maxPollGapMs, record.last ? row.elapsedMs - record.last.elapsedMs : 0);
+        record.polls += 1;
+        record.finite &&= Object.values(row).every(Number.isFinite);
+        if (distance < record.minDistance) {
+          record.minDistance = distance;
+          record.closest = row;
+        }
+        record.last = row;
+        record.padConnectedAtLastPoll = Boolean(window.coastProbe.pad);
+        if (record.samples.length < 64 && (!record.samples.length
+          || row.elapsedMs - record.samples.at(-1).elapsedMs >= 250)) record.samples.push(row);
+      }
+      return distance < tolerance;
+    }, [x, z, tolerance, initial, Boolean(failureEvidence)]);
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     await page.evaluate(setPad, { connected: false });
+    if (failed && failureEvidence) {
+      // Observe the unchanged failed actuation; never steer again or change its deadline.
+      let evidenceTimer;
+      try {
+        const evidence = await Promise.race([page.evaluate(() => {
+          const probe = window.coastProbe, listener = probe.context.listener;
+          const record = probe.walkEvidence;
+          return { category: 'walk-wait-failed', ...record, startedAt: undefined,
+            afterDisconnect: { x: listener.positionX.value, y: listener.positionY.value, z: listener.positionZ.value },
+            padConnected: Boolean(probe.pad), axes: probe.pad?.axes?.slice(0, 4) ?? [],
+            focused: document.hasFocus(), visibility: document.visibilityState === 'visible' ? 'visible' : 'hidden',
+            contextState: ['running', 'suspended', 'closed', 'interrupted'].includes(probe.context.state)
+              ? probe.context.state : 'unknown' };
+        }), new Promise((_, reject) => {
+          evidenceTimer = setTimeout(() => reject(new Error('WALK_EVIDENCE_TIMEOUT')), 2000);
+        })]);
+        if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${failureEvidence.name}.json`),
+          JSON.stringify(evidence, null, 2) + '\n');
+        const { samples, ...summary } = evidence;
+        failureEvidence.report({ ...summary, sampleCount: samples?.length ?? 0,
+          artifactWritten: Boolean(screenshotDirectory) });
+      } catch {
+        failureEvidence.report({ category: 'walk-failure-evidence-unavailable' });
+      } finally {
+        clearTimeout(evidenceTimer);
+      }
+    }
   }
 }
 
@@ -1128,7 +1182,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
   }
 });
 
-test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async () => {
+test('sound settings align and follow fast travel without starting audio on a fresh visit', { timeout }, async t => {
   const page = await newPage();
   let documentHandle;
   const shell = workspace(page);
@@ -1149,7 +1203,9 @@ test('sound settings align and follow fast travel without starting audio on a fr
   }
   async function goTo(label, world) {
     const places = { overlook: 'main-deck', residence: 'living-window', cinema: 'center', coast: 'inlet' };
-    await travelTo(page, { world, place: places[world], destinationLabel: label });
+    const coastReturn = world === 'coast';
+    try { await travelTo(page, { world, place: places[world], destinationLabel: label, arrivalTimeout: coastReturn ? 25_000 : undefined }); }
+    catch (error) { if (coastReturn) await diagnoseCoastArrivalFailure(page, t); throw error; }
     assert.equal(await page.evaluate(previous => document === previous, documentHandle), true,
       'Public world travel keeps the same document and its native audio ledger');
   }
@@ -1617,7 +1673,9 @@ test('fast travel resets movement, connects the coast and overlook, and preserve
       'overlook.east-terrace': 'OVERLOOK_EAST', 'coast.inlet': 'COAST_INLET' };
     const stage = stages[`${world}.${place}`];
     if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVE_${stage}`);
-    await travelTo(page, { world, place, time, destinationLabel: label });
+    const coastReturn = world === 'coast' && place === 'inlet';
+    try { await travelTo(page, { world, place, time, destinationLabel: label, arrivalTimeout: coastReturn ? 25_000 : undefined }); }
+    catch (error) { if (coastReturn) await diagnoseCoastArrivalFailure(page, t); throw error; }
     await canvas.waitFor();
     if (stage) reportStage(`COAST_TRAVEL_STAGE=ARRIVED_${stage}`);
   }
@@ -1904,7 +1962,7 @@ test('first-person field of view changes the projection, persists across worlds,
     }
   });
 
-test('the overlook plays quiet spatial audio and its upper deck can be reached and left on foot', { timeout }, async () => {
+test('the overlook plays quiet spatial audio and its upper deck can be reached and left on foot', { timeout }, async t => {
   const page = await newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -1968,7 +2026,9 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
     assert.ok(rail.z > 12.30 && Math.abs(rail.y - upper.y) < 0.10);
     await walkTo(page, 21, 13.5);
     await walkTo(page, 25.85, 13.5);
-    await walkTo(page, 25.85, -4);
+    await walkTo(page, 25.85, -4, 0.27, {
+      name: 'overlook-upper-deck-descent', report: evidence => t.diagnostic(JSON.stringify(evidence)),
+    });
     assert.ok(Math.abs((await page.evaluate(audioPosition)).y - lower) < 0.12);
 
     await setTime(page, 'night');

@@ -9,7 +9,7 @@ import { preview } from 'vite';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import {
-  backWorkspace, closeWorkspace, currentView, exitXR, openHome, openPurpose, openView,
+  backWorkspace, closeWorkspace, currentView, diagnoseCoastArrivalFailure, exitXR, openHome, openPurpose, openView,
   prepareNativeSelectKey, requireView, setQuality, startXR, travelTo, uiControl, workspace,
 } from './exploration-ui-helpers.mjs';
 
@@ -1093,7 +1093,10 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
         } finally { await page.keyboard.up('w'); }
         await liveMedia();
         await sceneInputWorks();
-        if (exit === 'world') await travelTo(page, { world: 'coast', place: 'inlet' });
+        if (exit === 'world') {
+          try { await travelTo(page, { world: 'coast', place: 'inlet', arrivalTimeout: 25_000 }); }
+          catch (error) { await diagnoseCoastArrivalFailure(page, t); throw error; }
+        }
       }
       await openView(page, 'watch.display');
       assert.equal(await edit.getAttribute('aria-pressed'), 'false');

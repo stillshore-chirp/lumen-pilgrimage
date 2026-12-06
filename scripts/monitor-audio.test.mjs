@@ -1117,6 +1117,28 @@ function installSurroundWorklet(t, contextPrototype, load) {
 const flushModule = () => new Promise(resolve => setImmediate(resolve));
 const sixSpeakers = () => Array.from({ length: 6 }, () => new Group());
 
+function attachWakeups(t) {
+  const originalSet = globalThis.setTimeout, originalClear = globalThis.clearTimeout;
+  const clock = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  let now = 0;
+  const pending = new Map();
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
+  globalThis.setTimeout = (callback, ms, ...args) => {
+    if (ms !== 8) return originalSet(callback, ms, ...args);
+    const token = {}; pending.set(token, () => callback(...args)); return token;
+  };
+  globalThis.clearTimeout = token => { if (!pending.delete(token)) originalClear(token); };
+  t.after(() => {
+    globalThis.setTimeout = originalSet; globalThis.clearTimeout = originalClear;
+    if (clock) Object.defineProperty(globalThis, 'performance', clock); else delete globalThis.performance;
+  });
+  return { pending, async wake() {
+    assert.equal(pending.size, 1, 'one 8ms attach wakeup is owned at a time');
+    const [token, callback] = pending.entries().next().value;
+    pending.delete(token); now += 8; callback(); await flushModule();
+  } };
+}
+
 test('surround module cache, late-world replacement and actual-count state preserve the one media owner', async t => {
   const { audio, contexts } = setup(t);
   let release, loads = 0;
@@ -1298,48 +1320,108 @@ test('late audible module cancels on mode change without replacing the user mode
   await flushModule(); assert.equal(mode.gain.events.length, modeEvents, 'no automatic retry or fade rewriting');
 });
 
-test('running late attach requires elapsed audio time and explicit surround retry preserves one media owner', async t => {
+test('running attach waits across wall wakeups until audio silence without retrying or changing user fades', async t => {
   const { audio, contexts } = setup(t);
+  const wakes = attachWakeups(t);
   let release, loads = 0;
   const nodes = installSurroundWorklet(t, AudioContext.prototype, () => { ++loads; return new Promise(resolve => { release = resolve; }); });
   audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
   audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
   const context = contexts[0], source = context.sources[0]; context.currentTime = 10.2;
   const oldLayout = source.connections.find(node => node.channelCount === 6);
+  const listeners = getEventListeners(context, 'statechange').length;
+  const master = context.gains[0];
+  const mode = context.gains.find(node => node.gain.events.at(-1)?.[0] === 'ramp' && node.gain.events.at(-1)?.[1] === 1);
+  const modeEvents = [...mode.gain.events], masterEvents = [...master.gain.events];
   release(); await flushModule();
-  // A running state alone is insufficient if the audio clock has not progressed.
-  await new Promise(resolve => setTimeout(resolve, 15));
+  await wakes.wake(); // Wall time 8ms; audio time has not moved.
+  context.currentTime = 10.202;
+  await wakes.wake(); // Wall time 16ms; the 5ms audio fade is still incomplete.
   assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
-  assert.equal(audio.getSurroundProcessing().reason, 'transition');
-  context.currentTime = 10.22; audio.retrySurround(); await flushModule();
-  assert.equal(loads, 1, 'explicit retry reuses the loaded same-context module');
-  context.currentTime = 10.24;
-  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(audio.getSurroundProcessing().phase, 'pending');
+  context.currentTime = 10.206; await wakes.wake();
   assert.equal(nodes.length, 1); assert.equal(source.connections.includes(oldLayout), false);
   const gate = context.gains.find(node => node.gain.value === 1 && node.connections[0] === context.gains[0]);
-  assert.deepEqual(gate.gain.events.at(-1), ['ramp', 1, 10.245000000000001]);
+  assert.deepEqual(gate.gain.events.at(-1), ['ramp', 1, 10.206 + .005]);
+  assert.deepEqual(mode.gain.events, modeEvents); assert.deepEqual(master.gain.events, masterEvents);
+  assert.equal(loads, 1, 'the original attempt completes without another module load or retry');
+  assert.equal(wakes.pending.size, 0); assert.equal(getEventListeners(context, 'statechange').length, listeners);
   assert.equal(audio.getSurroundProcessing().phase, 'ready');
   assert.equal(audio.getMode(), 'surround'); assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+});
+
+test('a stalled attach expires after bounded wakeups and only an explicit retry may replace legacy', async t => {
+  const { audio, contexts } = setup(t), wakes = attachWakeups(t);
+  let release, loads = 0;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => { ++loads; return new Promise(resolve => { release = resolve; }); });
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  const stream = new MockStream([new MockTrack('audio')]);
+  audio.setStream(stream); await audio.start();
+  const context = contexts[0], source = context.sources[0]; context.currentTime = 10.2;
+  const sourceStream = source.stream;
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  const listeners = getEventListeners(context, 'statechange').length;
+  release(); await flushModule();
+  for (let wake = 0; wake < 16; wake++) await wakes.wake();
+  assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  assert.equal(wakes.pending.size, 0); assert.equal(getEventListeners(context, 'statechange').length, listeners);
+  context.currentTime = 10.4; await flushModule();
+  assert.equal(nodes.length, 0, 'clock recovery alone never restarts processing');
+  audio.retrySurround(); await flushModule(); context.currentTime = 10.406; await wakes.wake();
+  assert.equal(nodes.length, 1); assert.equal(loads, 1);
+  assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
+  assert.equal(context.sources[0], source); assert.equal(source.stream, sourceStream);
+  assert.equal(sourceStream.getAudioTracks().length, 1);
+  assert.equal(sourceStream.getAudioTracks()[0], stream.getAudioTracks()[0]);
+  assert.equal(wakes.pending.size, 0);
+});
+
+test('mute during an audio-clock wait cancels the splice without rewriting the master reservation', async t => {
+  const { audio, contexts } = setup(t), wakes = attachWakeups(t);
+  let release;
+  const nodes = installSurroundWorklet(t, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
+  audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
+  audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
+  const context = contexts[0], source = context.sources[0], master = context.gains[0];
+  context.currentTime = 10.2;
+  const oldLayout = source.connections.find(node => node.channelCount === 6);
+  const listeners = getEventListeners(context, 'statechange').length;
+  release(); await flushModule(); await wakes.wake();
+  context.currentTime = 10.202; audio.setEnabled(false);
+  const reservation = [...master.gain.events];
+  context.currentTime = 10.208; await wakes.wake();
+  assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
+  assert.equal(audio.getSurroundProcessing().reason, 'transition');
+  assert.deepEqual(master.gain.events, reservation);
+  assert.ok(automationAt(master.gain, context.currentTime) > 0, 'the original 80ms fade is still audible');
+  assert.equal(wakes.pending.size, 0); assert.equal(getEventListeners(context, 'statechange').length, listeners);
+  context.currentTime = 10.4; await flushModule();
+  assert.equal(nodes.length, 0, 'ending the user fade does not introduce an automatic retry');
 });
 
 test('suspended or interrupted audio during the attach wait retains legacy and does not wait indefinitely', async t => {
   for (const state of ['suspended', 'interrupted']) await t.test(state, async child => {
     const { audio, contexts } = setup(child);
+    const wakes = attachWakeups(child);
     let release;
     const nodes = installSurroundWorklet(child, AudioContext.prototype, () => new Promise(resolve => { release = resolve; }));
     audio.setTheaterSpeakers(sixSpeakers()); audio.setMode('surround');
     audio.setStream(new MockStream([new MockTrack('audio')])); await audio.start();
     const context = contexts[0], source = context.sources[0]; context.currentTime = 10.2;
     const oldLayout = source.connections.find(node => node.channelCount === 6);
+    const listeners = getEventListeners(context, 'statechange').length;
     release(); await flushModule(); context.currentTime = 10.202; context.state = state;
-    await new Promise(resolve => setTimeout(resolve, 15));
+    context.dispatchEvent(new Event('statechange')); await flushModule();
+    assert.equal(wakes.pending.size, 0, 'state interruption clears its wait without another wall wakeup');
+    assert.equal(getEventListeners(context, 'statechange').length, listeners);
     assert.equal(nodes.length, 0); assert.ok(source.connections.includes(oldLayout));
     assert.equal(audio.getSurroundProcessing().reason, 'transition');
     assert.equal(audio.getMode(), 'surround');
     context.state = 'running'; context.currentTime = 10.25;
     await flushModule(); assert.equal(nodes.length, 0, 'resuming the clock is not an automatic retry');
     await audio.start(); await flushModule(); context.currentTime = 10.27;
-    await new Promise(resolve => setTimeout(resolve, 15));
+    await wakes.wake();
     assert.equal(nodes.length, 1, 'a later explicit start may prepare safely');
     assert.equal(contexts.length, 1); assert.equal(context.sources.length, 1);
   });
@@ -1387,7 +1469,7 @@ test('a failed fallback rebuild releases partial nodes and restores headphone st
 });
 
 test('stopping a branch retires its pending attach timer immediately', async t => {
-  const { audio } = setup(t);
+  const { audio, contexts } = setup(t);
   const nodes = installSurroundWorklet(t, AudioContext.prototype, () => Promise.resolve());
   const originalSet = globalThis.setTimeout, originalClear = globalThis.clearTimeout;
   const waits = new Set(), cleared = new Set();
@@ -1403,6 +1485,7 @@ test('stopping a branch retires its pending attach timer immediately', async t =
   assert.equal(waits.size, 1);
   audio.stop();
   assert.equal(cleared.size, 1, 'dispose cancels the scheduled attach wait rather than waiting for wall time');
+  assert.equal(getEventListeners(contexts[0], 'statechange').length, 0, 'stop removes both owner and attach listeners');
   await flushModule(); assert.equal(nodes.length, 0);
 });
 

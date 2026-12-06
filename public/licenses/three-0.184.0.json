@@ -8,5 +8,5 @@
   "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
   "bytes": 1081,
   "generator": "scripts/prepare-cinema-code-licenses.mjs",
-  "adoptedBy": "Cinema speaker enclosure and mounting geometry"
+  "adoptedBy": "Cinema speaker geometry and cooperative coast normal generation"
 }

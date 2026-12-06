@@ -316,9 +316,13 @@ npx playwright install chromium --no-shell
 npm run test:coast:browser
 ```
 
+海岸の協調生成は、`scripts/cooperative-build.test.mjs`、`coast-surface-build.test.mjs`、`coast-vegetation-build.test.mjs`、`coast-world-build.test.mjs`、`coast-scenery-assets.test.mjs` を標準の海岸ゲートへ含めます。法線は独立したThree実装との全byte、生成順序・属性/index・材質・再入・取消・GLTFの遅延/失敗・親の古い候補の解放を確認します。同じgeneratorの同期/非同期一致だけでは変更前との同等性にならないため、採用時には旧版と候補の独立したgeometry/instance/材質/LOD比較も残します。browserでは構築中の実XR callback・動く頭部の両眼・同じRTC/PCMの継続と、完成後の最初のframeを分離して記録します。
+
 ブラウザテストは、海岸と丘陵展望台の描画・音響・移動と時間帯の引き継ぎを確認します。足音は住戸と映画館も含めた全4ワールドで、歩行時の Web Audio 出力、静止・飛行時の発音停止、環境音との独立したオン・オフ、0% での消音を確認します。展望台ではデッキ、外周の石畳、階段で使われる音も比較します。全体・種類別音量のワールド間の保持、コンテキスト中断からの再開、音量と視野角はそれぞれ目的別の画面で操作し、狭い画面での収まりも検証します。「音・環境」の音量画面を開いて375×740から667×375へ切り替え、本文をスクロールして種類別音量を操作でき、戻る・閉じるが画面内に残ることも確認します。音声の開始待ちにオフへ切り替える操作、模擬した自動再生制限下の再開、模擬したBFCache復帰通知による音量とオン・オフの再適用も確認します。
 
 直接起動時は、フォーカス通知とフォーカス状態の反映の順を変え、環境音をオンにする前に `W` `A` `S` `D` で視点が動くことを確認します。林の休憩所と展望台のベンチは歩いて通過し、展望台の階段と手すりも確認します。夜の展望台では前方の地上の虫の信号を計測し、昼に戻すと静まることを検証します。過去の直接起動 URL で開いた場合も自然景観探索が起動することを確認します。
+
+展望台の踊り場は実デッキの接触形状を使い、記録された同じ開始姿勢とgamepad入力で144Hz・60Hzの下降をCPU検証します。到着半径0.27m・15秒・下階の高さを維持し、18.5mmの目地下りを通過できることと欄干2箇所が身体を止めることを照合します。大きい移動刻みだけで目地の接触不良を見落とさず、ブラウザー側でも元の階段経路を確認します。
 
 `COAST_SCREENSHOTS` に画像の出力先を指定すると、潮だまり沿いの東散策路を歩いて、棚滝の同じ位置を昼夜で撮影できます。昼は飛沫と虹の位置、夜は色帯が消えることを見比べます。
 
@@ -375,6 +379,14 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 既存サーバーを比較に使うときはoriginと実際のbuild rootを対で指定し、別checkoutのソースを対象版の証拠へ混ぜません。自動検証の出力は既定でローカルの非公開cacheへ置き、個人の共有画面・OS音声を素材にしません。
 
 共有映像の光量比較では、同じgainの直近6行に通常更新とperiodic更新の両方がある時点で、draw総数と内訳を一つのbrowser turnで保存します。PNG取得後に変わる履歴を再切出しせず、保存したgain・時刻・draw serialと、取得後のallocation/readback counterを分けます。これは同条件の描画履歴であり、PNGと同一frameの計数という意味ではありません。lossy RTCの色鮮度は正規化chromaで調べ、実受信RGBと絶対色差は別に保持します。室内の色・光量・contrastの判定条件は維持します。
+
+### 海岸構築中のVR・共有メディア継続
+
+`monitor-browser.test.mjs` の `cooperative Coast construction` 条件は、住戸の実描画と合成WebRTCの再生から、実XRメニューで海岸へ移ります。Window RAFを保留した間も既存XR callbackで頭部姿勢と左右眼を更新し、同じsession・peer・stream・track・AudioContext/source、最終PCMと映像の進行を照合します。読取専用observerを入れた元/変更後bundleのhashを分け、factory内とfactory後の初回描画を別に測ります。250msは長い停止の回帰を検出する工学条件であり、XRの目標fpsや快適性の合格値ではありません。
+
+到着準備の所要時間と描画間隔は別に扱います。共通browser helperでは、別worldから海岸へ移る到着待ちだけを軽量25秒・高品質35秒とし、入力前の可用性・押下・同一world内の操作の期限は維持します。高品質ではcallbackごとに進めるprogram準備の総時間も含め、実際の段階進行・完了と描画継続を照合します。軽量の上記通し試験は独自の25秒期限と250ms条件を維持し、通常画面のクリックでは自動navigation barrierを到着確認と重複させません。XR終了後の再入場は通常画面1回の描画だけで完了とせず、期待world・終了数、公開entryの可視/有効・aria-busy=false・開始labelを確認します。再試行labelを準備成功とは扱いません。
+
+生成の一致は、同じgeneratorの同期/協調実行だけで判定しません。変更前sourceの独立閉包と、全attribute/index/instance・材/GLSL・texture byte・要求/child/乱数順を比較します。部分取消では借用textureを保ち、未接続root、専用map、GLTF decodeのImageBitmapも所有者の退役時に回収することを近傍CPU試験で確認します。program準備は現在target・通常RT・全program union、KHR完了後の診断、取消/終了/lossと旧world保持を個別に検査します。 [`scene-shader-preparation.browser.test.mjs`](../scripts/scene-shader-preparation.browser.test.mjs) は新しい実Three rendererをreference/batchごとに作り、defaultとXR相当の所有RTでprogram key集合と128×96の左右・通常RTのRGBAを厳密比較します。実drawableを再生する小batchと元Sceneを使い、reparent・独自のmaterial key省略は行いません。これはnative XRの試験ではありません。[`scene-texture-preparation.browser.test.mjs`](../scripts/scene-texture-preparation.browser.test.mjs) は48pxの制御した実Three出力で、事前転送の有無のRGBA、初回/再描画のupload回数、共有sourceのsampler差、非ゼロUNPACKを含むstate cache復元と旧sceneの再描画を比較します。Byte上限・deferred/partial・取消・LOD読取り・全5到着点と実Controlsの対応は近傍CPU試験へ分けます。VRAM実測や非対象textureの準備成功とは扱いません。`test:monitor:browser` は両fixture計4条件と本来の共有試験をファイル間でも直列に実行します。模擬XRからnative compositorの提示周期や実機の酔い改善を保証しません。
 
 ### XR出力境界の低輝度ステップ
 

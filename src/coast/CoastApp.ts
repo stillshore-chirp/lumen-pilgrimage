@@ -7,7 +7,7 @@ import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { yieldPresentationFrames } from '../xr/presentationYield';
-import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
+import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
 import type { MonitorTheater } from '../monitor/monitorObject';
@@ -27,6 +27,9 @@ import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
 import type { WorldLightingControl } from './WorldLightingControl';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
+import { SceneShaderPreparation } from './SceneShaderPreparation';
+import { SceneTexturePreparation } from './SceneTexturePreparation';
+import { groundHeight } from './terrain';
 import { ExplorationUIHost, handleSceneEditingEscape } from './ui/ExplorationUIHost';
 import { ExplorationViews } from './ui/ExplorationViews';
 import { createExplorationRuntimeBindings } from './ui/ExplorationRuntimeBindings';
@@ -83,14 +86,14 @@ export type ExplorationScene = {
   | { readonly id: Exclude<ExplorationWorldId, 'coast'>; readonly navigation: CoastNavigation }
 );
 
-export async function loadExplorationScene(worldId: ExplorationWorldId): Promise<ExplorationScene> {
+export async function loadExplorationScene(worldId: ExplorationWorldId, signal?: AbortSignal): Promise<ExplorationScene> {
   switch (worldId) {
     case 'residence': return (await import('./world/residence/ResidenceWorld')).loadResidenceScene();
     case 'cinema': return (await import('./world/cinema/CinemaWorld')).loadCinemaScene();
     case 'atrium': return (await import('./world/atrium/AtriumWorld')).loadAtriumScene();
     case 'lake': return (await import('./world/lake/LakeWorld')).loadLakeScene();
     case 'overlook': return (await import('./world/overlook/OverlookWorld')).loadOverlookScene();
-    case 'coast': return { id: 'coast', world: new CoastWorld(), audio: new CoastAudio() };
+    case 'coast': return { id: 'coast', world: await CoastWorld.create({ signal }), audio: new CoastAudio() };
   }
 }
 
@@ -99,6 +102,16 @@ function readHistoryIndex(state: unknown): number {
     && typeof state.coastWorldIndex === 'number') return state.coastWorldIndex;
   return 0;
 }
+
+type TravelShaderPreparation = {
+  preparation?: SceneShaderPreparation;
+  readonly textures: SceneTexturePreparation;
+  readonly scene: Scene;
+  readonly signal: AbortSignal;
+  readonly camera: PerspectiveCamera;
+  readonly quality: CoastQuality;
+  readonly qualityGeneration: number;
+};
 
 export class CoastApp {
   private readonly world: ExplorationWorld;
@@ -153,6 +166,8 @@ export class CoastApp {
   private elapsed = 0;
   private disposed = false;
   private travelRequest = 0;
+  private travelBuildAbort: AbortController | undefined;
+  private travelShaders: TravelShaderPreparation | undefined;
   private restoringHistory = false;
   private refreshGrabHintAt = 0;
 
@@ -292,15 +307,33 @@ export class CoastApp {
 
   private async startRuntime(previous?: CoastApp): Promise<void> {
     await this.prepareStart();
-    if (!this.disposed) this.commitStart(previous);
+    if (!this.disposed && !this.events.signal.aborted) this.commitStart(previous);
   }
 
-  private async prepareStart(): Promise<void> {
-    if (!this.audio.prepare) return;
-    // Give the existing startup/loading status a paint before synchronous context construction.
-    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
-    if (this.disposed) return;
-    await this.audio.prepare().catch(() => undefined);
+  private async prepareStart(requestSignal?: AbortSignal): Promise<void> {
+    // A cancelled travel retires its unpublished candidate, including waits when
+    // neither the Window nor XR clock will produce another callback.
+    const abort = () => this.events.abort(null);
+    requestSignal?.addEventListener('abort', abort, { once: true });
+    if (requestSignal?.aborted) abort();
+    try {
+      if (!this.audio.prepare || this.disposed || this.events.signal.aborted) return;
+      // Give the existing loading status a paint before context construction.
+      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
+      if (this.disposed || this.events.signal.aborted) return;
+      const preparation = this.audio.prepare().catch(() => undefined);
+      await new Promise<void>(resolve => {
+        const signal = this.events.signal;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true; signal.removeEventListener('abort', finish); resolve();
+        };
+        signal.addEventListener('abort', finish, { once: true });
+        void preparation.then(finish);
+        if (signal.aborted) finish();
+      });
+    } finally { requestSignal?.removeEventListener('abort', abort); }
   }
 
   private commitStart(previous?: CoastApp): void {
@@ -507,6 +540,8 @@ export class CoastApp {
   private async requestQuality(quality: CoastQuality): Promise<void> {
     if (this.disposed || quality === (this.qualityTarget ?? this.quality)) return;
     const request = ++this.qualityRequest;
+    // A new quality generation supersedes any destination built for the old one.
+    if (this.travelShaders) { this.retireTravelRequest(); this.showTravelStatus(''); }
     // Returning to the applied quality cancels an older preparation as well.
     this.qualityTarget = quality === this.quality ? undefined : quality;
     this.uiHost.refresh();
@@ -531,7 +566,7 @@ export class CoastApp {
       void this.changeWorld(decision.url);
       return;
     }
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.showTravelStatus('');
     const relocate = () => {
       this.controls.relocate(decision.destination);
@@ -559,7 +594,7 @@ export class CoastApp {
       void this.changeWorld(url, index);
       return;
     }
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.seatTransition?.cancel();
     this.showTravelStatus('');
     this.currentHistoryIndex = index;
@@ -581,8 +616,90 @@ export class CoastApp {
     return this.cinemaControls?.localScreening.available ?? this.hasRetainedCinemaScreening;
   }
 
+  /** Retire pending CPU work as soon as another route/state owns travel. */
+  private retireTravelRequest(): number {
+    this.travelBuildAbort?.abort();
+    this.travelBuildAbort = undefined;
+    return ++this.travelRequest;
+  }
+
+  private disposeUnstartedScene(scene: ExplorationScene): void {
+    scene.audio.dispose(); scene.world.dispose();
+    disposeSceneDrawables(scene.world.scene);
+  }
+
+  private beginCoastTravelPreparation(scene: ExplorationScene, url: URL, signal: AbortSignal): TravelShaderPreparation {
+    // Resolve only destination scene state. No candidate App/input listeners or
+    // renderer/XR size and quality settings are published during this wait.
+    if (this.qualityTarget !== undefined) {
+      this.retireTravelRequest(); this.showTravelStatus('');
+      throw new Error('Travel superseded by pending quality preparation');
+    }
+    const initial = readInitialExplorationState(scene.id, url.search);
+    scene.world.setTimeOfDay(initial.time);
+    scene.world.setQuality(this.quality);
+    const camera = this.camera.clone();
+    camera.layers.mask = this.camera.layers.mask;
+    // Authored coast arrivals are supported standing poses. Reuse their public
+    // destination/terrain/eye-height data without constructing input controls.
+    const destination = findDestination('coast', initial.placeId)
+      ?? EXPLORATION_WORLDS.find(world => world.id === 'coast')!.places[0];
+    camera.position.set(destination.x, groundHeight(destination.x, destination.z) + EYE_HEIGHT, destination.z);
+    camera.rotation.set(destination.pitch, destination.yaw, 0, 'YXZ'); camera.updateMatrixWorld();
+    const record: TravelShaderPreparation = { camera, scene: scene.world.scene, signal,
+      quality: this.quality, qualityGeneration: this.qualityRequest,
+      textures: new SceneTexturePreparation(this.renderer, (scene.world as CoastWorld).texturePreparationCandidates(camera),
+        { signal, byteBudget: 256 * 1024 * 1024 }) };
+    this.travelShaders = record;
+    return record;
+  }
+
+  private async settleCoastTravelPreparation(record: TravelShaderPreparation): Promise<void> {
+    const textures = await record.textures.whenSettled();
+    record.signal.throwIfAborted();
+    // Partial is explicit bounded coverage: deferred/dynamic inputs retain their
+    // normal first-render path. It is never reported as a complete VRAM upload.
+    if (!['ready', 'partial'].includes(textures) || !this.travelShaderGenerationCurrent(record))
+      throw new Error('Destination texture preparation failed');
+    record.preparation = new SceneShaderPreparation(this.renderer, record.scene,
+      { signal: record.signal, includeOrdinaryReflection: true, budgetMs: 2, maxBatchObjects: 512,
+        extraRoots: [this.xr.rig, ...(this.monitor ? [this.monitor.grabTarget.object] : [])] });
+    const state = await record.preparation.whenSettled();
+    record.signal.throwIfAborted();
+    if (state !== 'ready' || !this.travelShaderReady(record)) throw new Error('Destination shader preparation failed');
+  }
+
+  private travelShaderGenerationCurrent(record: TravelShaderPreparation | undefined): boolean {
+    return !record || record.quality === this.quality && record.qualityGeneration === this.qualityRequest
+      && this.qualityTarget === undefined;
+  }
+
+  private travelShaderReady(record: TravelShaderPreparation | undefined): boolean {
+    return this.travelShaderGenerationCurrent(record) && (!record || ['ready', 'partial'].includes(record.textures.state)
+      && record.preparation?.state === 'ready');
+  }
+
+  private advanceShaderPreparation(viewer: PerspectiveCamera, immersive: boolean): void {
+    const travel = this.travelShaders;
+    if (travel) {
+      if (this.disposed || !this.travelShaderGenerationCurrent(travel)) this.retireTravelRequest();
+      else if (travel.textures.pending) travel.textures.advance();
+      else if (travel.preparation && ['pending', 'ready'].includes(travel.preparation.state)) travel.preparation.advance(travel.camera);
+    }
+    if (this.residenceShaders && this.xrSupported) {
+      const state = this.residenceShaders.state;
+      this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : viewer);
+      if (state !== this.residenceShaders.state) this.uiHost.refresh();
+    }
+  }
+
   private async changeWorld(url: URL, historyIndex?: number): Promise<void> {
-    const request = ++this.travelRequest;
+    const request = this.retireTravelRequest();
+    const build = new AbortController();
+    this.travelBuildAbort = build;
+    const abortBuild = () => build.abort();
+    this.events.signal.addEventListener('abort', abortBuild, { once: true });
+    if (this.events.signal.aborted) abortBuild();
     const { worldId } = parseStartupRoute(url.search);
     const label = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!.label;
     this.uiHost.close();
@@ -592,38 +709,55 @@ export class CoastApp {
     this.uiHost.close();
     this.showTravelStatus(`${label}を読み込んでいます。`, true);
     let loaded: ExplorationScene | undefined;
-    let next: CoastApp;
+    let next: CoastApp | undefined;
     let targetHistoryIndex: number;
     let finishAudioTransition: (() => void) | undefined;
+    let shaders: TravelShaderPreparation | undefined;
     try {
-      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
-      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted) return;
-      loaded = await loadExplorationScene(worldId);
-      if (request !== this.travelRequest || this.disposed) {
-        loaded.audio.dispose();
-        loaded.world.dispose();
+      await yieldPresentationFrames(this.renderer.xr, build.signal);
+      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted || build.signal.aborted) return;
+      loaded = await loadExplorationScene(worldId, build.signal);
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
+        this.disposeUnstartedScene(loaded);
         return;
       }
-      finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(this.events.signal,
+      if (worldId === 'coast') {
+        // The coast switch above loads this concrete world. Its CPU factory does
+        // not await optional GLTF packs; inventory only after their final bind.
+        await (loaded.world as CoastWorld).whenSceneryReady(build.signal);
+        if (build.signal.aborted || request !== this.travelRequest || this.disposed) {
+          this.disposeUnstartedScene(loaded); return;
+        }
+        shaders = this.beginCoastTravelPreparation(loaded, url, build.signal);
+        await this.settleCoastTravelPreparation(shaders);
+        if (build.signal.aborted || request !== this.travelRequest || this.disposed) {
+          this.disposeUnstartedScene(loaded); return;
+        }
+        if (!this.travelShaderReady(shaders)) throw new Error('Destination shader preparation failed');
+      }
+      finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(build.signal,
         loaded.world.monitorAudio ?? null, loaded.world.theater ?? null) : undefined;
-      if (request !== this.travelRequest || this.disposed) {
+      if (request === this.travelRequest && !this.disposed && !build.signal.aborted && !this.travelShaderReady(shaders))
+        throw new Error('Destination shader generation changed during handoff');
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
         finishAudioTransition?.();
-        loaded.audio.dispose();
-        loaded.world.dispose();
+        this.disposeUnstartedScene(loaded);
         return;
       }
       targetHistoryIndex = historyIndex ?? readHistoryIndex(history.state) + 1;
       next = new CoastApp(this.mount, loaded, url, this.renderer, targetHistoryIndex, this.xr);
       // Keep the document and its local File handles alive on both legs of the trip.
       next.hasRetainedCinemaScreening = this.shouldKeepCinemaFiles;
-      await next.prepareStart();
-      if (request !== this.travelRequest || this.disposed) {
+      await next.prepareStart(build.signal);
+      if (request === this.travelRequest && !this.disposed && !build.signal.aborted && !this.travelShaderReady(shaders))
+        throw new Error('Destination shader generation changed during startup');
+      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
         finishAudioTransition?.(); next.disposeWorld(); return;
       }
     } catch {
       finishAudioTransition?.();
-      loaded?.audio.dispose();
-      loaded?.world.dispose();
+      if (next) next.disposeWorld();
+      else if (loaded) this.disposeUnstartedScene(loaded);
       if (request === this.travelRequest && !this.disposed) {
         if (historyIndex !== undefined && historyIndex !== this.currentHistoryIndex) {
           // Return to the displayed world's entry and leave the failed entry available to retry.
@@ -633,6 +767,13 @@ export class CoastApp {
         this.showTravelStatus(`${label}を読み込めませんでした。もう一度移動を試してください。`);
       }
       return;
+    } finally {
+      if (shaders) {
+        if (this.travelShaders === shaders) this.travelShaders = undefined;
+        shaders.preparation?.dispose(); shaders.textures.dispose();
+      }
+      this.events.signal.removeEventListener('abort', abortBuild);
+      if (this.travelBuildAbort === build) this.travelBuildAbort = undefined;
     }
     try {
       if (historyIndex === undefined) history.pushState({ coastWorldIndex: targetHistoryIndex }, '', url);
@@ -668,7 +809,7 @@ export class CoastApp {
   }
 
   private setTimeOfDay(time: CoastTimeOfDay): void {
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.showTravelStatus('');
     this.applyTimeOfDay(time);
     this.replaceUrl(urlForTime(this.currentUrl.href, time));
@@ -725,11 +866,7 @@ export class CoastApp {
     this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
     this.xr.observeMainRender(this.renderer, 'after');
     if (immersive && frame) this.immersiveMirror?.copy(frame);
-    if (this.residenceShaders && this.xrSupported) {
-      const state = this.residenceShaders.state;
-      this.residenceShaders.advance(immersive ? this.renderer.xr.getCamera() : viewer);
-      if (state !== this.residenceShaders.state) this.uiHost.refresh();
-    }
+    this.advanceShaderPreparation(viewer, immersive);
   };
 
   private readonly onPageShow = (event: PageTransitionEvent): void => {
@@ -741,7 +878,7 @@ export class CoastApp {
   };
 
   private readonly onPageHide = (event: PageTransitionEvent): void => {
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.desktopGrab.release();
     if (event.persisted) {
       this.showTravelStatus('');
@@ -759,6 +896,7 @@ export class CoastApp {
 
   private disposeWorld(): void {
     this.disposed = true;
+    this.retireTravelRequest();
     ++this.qualityRequest;
     // UI teardown needs no exception stack that could retain the replacement App.
     this.events.abort(null);
@@ -770,6 +908,7 @@ export class CoastApp {
     this.audioControls.dispose();
     this.seatTransition?.dispose();
     this.immersiveMirror?.dispose();
+    this.residenceShaders?.dispose();
     this.resize.disconnect();
     this.controls.dispose();
     this.audio.dispose();

@@ -47,6 +47,22 @@ flowchart LR
 - VRの操作設定は [ImmersivePreferences](../src/xr/ImmersivePreferences.ts) の一つの状態から通常画面・XRへ投影します。`CoastXR` は設定と現在の追跡・入力源から実行時の役割と可用性を解決します。モデルのgrip座標、照準のtarget-ray座標、メニューの安定化座標は用途を分け、同じrigとreference spaceへ結び付けます。メニューの入力占有は表示の有無と別に管理し、近接安全のため一時的に隠れたときもシーン操作へ入力を漏らしません。[操作設計](interaction-design.md#vrへの投影)
 - [ExplorationSoundController](../src/coast/ExplorationSoundController.ts) が環境音、歩行音、全体・種類別の音量と保存・再開を所有します。希望するオン設定、準備中、実際の再生状態を分け、同じ状態からUIを描きます。全体音量は [MonitorView](../src/monitor/monitorView.ts) にも渡します。BFCache復帰時は保存値を読み直し、既存の音響資源を使って再開を試みます。[保存形式](worlds.md#設定の保存)
 
+## 海岸生成の継続と取消
+
+`CoastWorld.create({ signal })` は、通常の `new CoastWorld()` と同じ順序のgeneratorを協調実行します。地形の頂点/index、Three r184と同じFloat32演算順の法線、植生試行・root・instanceに加え、海面depth/detail、大気・星空のtexture行/画素、Inariの仕上げmap・石段・建築instanceと各滝の完成境界で制御を返します。[構築driver](../src/coast/cooperativeBuild.ts)は既定2msのsoft予算で `scheduler.yield()`、利用不能なら `setTimeout(0)` を使い、別の描画loopやWindow RAFを構築の時計にしません。これは各部品の最大時間やXR frameの保証ではありません。
+
+`CoastApp` は移動ごとのAbortControllerを所有し、別の移動、同一worldへの移動、履歴、時刻変更、退役で古い構築を取り消します。完成前のsceneは公開せず、旧worldの提示と共有接続を保ちます。factoryが返る前の取消・例外は生成側が未接続root・専用mapを含め解放し、返った後の古い候補はAppがspecial資源とscene drawablesを解放します。GLTFの部分失敗・取消後に届くpackも生成側の一つのownerが回収します。
+
+[SceneShaderPreparation](../src/coast/SceneShaderPreparation.ts) は、移動元の主描画とPCミラーを終えた既存callbackから、移動先のprogram準備を進めます。移動先の時間帯・品質と遅延modelを確定し、候補AppのDOMや入力listenerを接続する前に待ちます。mainとowned 1px通常RTのcompileを実drawableの小batchへ分け、既定64件・大量の海岸では512件を上限として既存callbackで進め、`KHR_parallel_shader_compile` の完了後に診断とuniform取得をprogramごとに行います。DoubleSideの両programを含むunionを対象にし、診断は無効化しません。GPU待機のidle時計は最初の実KHR未完了応答から開始し、CPU側のbatch投入や、その前後の通常描画の経過を待機へ含めません。期限経過時もreadyのprogramを先に処理し、soft予算内のqueue確認で進捗がないことを確かめてから失敗させます。reflection進行とfresh resetで待機時計を更新します。現在の描画先とrenderer状態を毎回取得し、同じ同期呼出し内で復元します。取消・終了・context lossで待機と一時RTを退役し、共有programは破棄しません。品質世代の変更は旧要求を取り消します。
+
+静的textureの転送は [SceneTexturePreparation](../src/coast/SceneTexturePreparation.ts) が別段階で進めます。Worldは到着地点・品質に対応する既存LODの候補だけを読取り、地形・樹皮のshader閉包にある参照も明示します。可視性・LOD履歴は変更しません。旧main/mirror後に実textureを最大1件ずつ `initTexture()` へ渡し、共有sampler/sourceとThreeのstate cacheを保持してactive unit/binding/UNPACKを復元します。動画・RT・Canvas等の非対象、未ロード、世代変更、上限超過はpartialとして通常描画へ残します。256MiBは型・mipmap込みの推定上限で、実VRAMの計測値ではありません。queueは参照を借用し、textureの解放は元Worldが所有します。準備のready/partial後にprogram段階へ移り、取消・終了・loss・品質変更は両方を退役します。
+
+VR rigと保持中の浮遊モニターはhandoffで新Sceneへ移るため、Worldだけのinventoryでは初回programを取り逃します。これらの既存rootを `extraRoots` で借用し、元の親を保ったまま移動先Sceneのlight/fog条件で準備します。重複objectを一度だけ扱い、借用材・programを解放しません。foreign rootのLightは対象外として明示的に拒否し、遅延child/material変更時はresetが必要です。到着時の実移設は従来のbind/rebindが所有します。
+
+この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。
+
+生成順序と出力の一致、取消、実XR callback・頭部姿勢・共有PCMの継続を別々に確認します。配列確保、分割外の部品生成、初回shader/driver/uploadは残り得るため、実際の最大停止と初回描画を測り、構築のsoft予算だけで快適性を保証しません。[検証](verification.md#ブラウザでの回帰テスト)
+
 ## 共通UIと入力の所有
 
 ホームは「VR」「画面共有」を先頭に置き、「移動先」「音・環境」「設備」「表示・操作」を続けます。映画館の「上映・場内設定」は別の直接入口です。[RouteStack](../src/coast/ui/ExplorationRouteStack.ts) が経路、操作IDによるフォーカス、スクロール位置を保持し、Hostが単一のdialogを開閉します。「戻る」は前のframe、「閉じる」は起点の操作または探索画面へ戻します。全体入口はホーム、視聴中の明示入口は現在の視聴操作、設備の入口は同じ住戸で保持している部屋・種類を開きます。UIを閉じても接続、音、設備の運転は終了しません。

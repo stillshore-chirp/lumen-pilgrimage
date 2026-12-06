@@ -277,9 +277,9 @@ AudioContextの生成・resumeは音声を開始する利用者操作から先�
 
 即時に交換できる静音状態は、mode音量またはmasterの予約targetが0で、audio currentTimeがそのfade終端へ到達した場合に限り、交換直前のticketでも再確認します。mode非選択・音声オフというフラグだけでは、まだ進行中の音量遷移の静音を証明しません。静音を確認できず、専用fadeを準備できる再生状態でもなければ交換を保留し、旧枝と利用者の予約を維持します。
 
-準備が遅れて音の出ているsurround枝をWorkletへ切り替える場合は、音場出力→mode音量→切替専用Gain（通常1）→masterの順にし、専用Gainだけを5msで下げます。利用者のmode切替の音量遷移とは独立に所有します。8ms指定のwall timerは再確認を起こすためだけに使い、交換直前に同じ生存中の枝・surround選択・contextのrunning状態、予約した専用automationのversion、audio currentTimeがfade終端へ達したことをticketで確認します。成立したときだけ枝を交換し、専用Gainを5msで戻します。位相の異なる旧配線とLR4経路を並列にcrossfadeしません。
+準備が遅れて音の出ているsurround枝をWorkletへ切り替える場合は、音場出力→mode音量→切替専用Gain（通常1）→masterの順にし、専用Gainだけを5msで下げます。利用者のmode切替の音量遷移とは独立に所有します。8ms指定のwall timerは再確認を起こすためだけに使い、音声時刻が進まない間も同じ試行を最大16回、または起床時に単調時計128msへ達するまで継続します。交換直前に同じ生存中の枝・surround選択・音声オン・有効な音量・contextのrunning状態、予約した専用automationのversion、audio currentTimeがfade終端へ達したことをticketで確認します。成立したときだけ枝を交換し、専用Gainを5msで戻します。位相の異なる旧配線とLR4経路を並列にcrossfadeしません。
 
-待機中のmode変更、時計未進行、suspended/interruptedなどで確認が成立しなければ、旧枝を保持して所有する専用Gainだけを復帰させます。利用者のmode音量を上書きせず、無期限には待ちません。状態は `fallback`・`reason='transition'`・入力数nullとして切替保留と再試行方法を表示します。停止・source/ワールド交換時はAbortSignalで待機timerとticketを退役します。8msは実際のwall時間や無音区間の上限保証ではなく、[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
+待機中のmode変更・消音・出力遷移、suspended/interrupted、または待機上限までの時計未進行で確認が成立しなければ、旧枝を保持して所有する専用Gainだけを復帰させます。contextの中断とAbortSignalはtimerおよびstatechange listenerを直ちに解除します。利用者のmode音量を上書きせず、無期限には待ちません。状態は `fallback`・`reason='transition'`・入力数nullとして切替保留と再試行方法を表示します。停止・source/ワールド交換時はAbortSignalで待機timerとticketを退役します。8msは実際のwall時間や無音区間の上限保証ではなく、[制御した実出力での確認](verification.md#住戸の6スピーカー音声処理)と分けます。
 
 rendererへ実6chが届いたときの保持と、共有元OSからの5.1伝送は別の契約です。[単一Opus stream](https://www.rfc-editor.org/rfc/rfc6716.html#section-2.1.2)はmono/stereoで、標準の[Opus RTP payload](https://www.rfc-editor.org/rfc/rfc7587.html#section-7)の `opus/48000/2` は独立6chを表しません。送信前・codec・受信PCMを確認せず、元OSの5.1が全行程で保存されたとは案内しません。上流で失われた独立チャンネルをupmixで復元するものではありません。直接出力、性能、聴感と伝送の確認は[検証手順](verification.md#住戸の6スピーカー音声処理)へ分けます。
 
