@@ -762,10 +762,16 @@ WindowsのChromeが両眼の映像を描画し、Meta Horizon LinkがQuest 3へ�
 
 1. WindowsにMeta Horizon LinkのPCアプリを入れ、アプリの「設定」→「一般」→「OpenXRランタイム」で「Meta Horizon Linkをアクティブに設定」を選びます。 [MetaのOpenXR設定と接続テスト](https://developers.meta.com/vr/documentation/unreal/unreal-link/?locale=ja_JP)
 2. 初回は5 Gbps対応のUSB 3.2ケーブルで接続します。Quest 3のクイック設定で「Link」を選び、接続したPCを選んで起動します。無線の場合は同じ「Link」で「Air Linkを使用」を有効にし、PCとペアリングして起動します。 [MetaのLinkとAir Linkの設定](https://www.meta.com/help/quest/509273027107091/)
-3. Windowsでリポジトリを開き、初回は `npm ci` を実行します。`npm run pcvr` は毎回ビルドし、同じPCから接続できる `127.0.0.1:4173` で起動して、既定のブラウザーへPCVR用URLを開きます。既定のブラウザーが別の場合は、WindowsのChromeで [http://127.0.0.1:4173/?vr=pc](http://127.0.0.1:4173/?vr=pc) を開きます。ループバックのHTTPはChromeで安全なコンテキストとして扱われます。ChromiumのWindows OpenXR VRは既定で有効ですが、ランタイムが `XR_EXT_win32_appcontainer_compatible` に対応する必要があります。この手順にADBやChromeの試験用フラグは不要です。 [Secure Contextsのループバック規定](https://www.w3.org/TR/secure-contexts/#is-origin-trustworthy) · [ChromiumのOpenXR対応](https://chromium.googlesource.com/chromium/src/+/HEAD/device/vr/README.md)
+3. Windowsでリポジトリを開き、初回は `npm ci` を実行します。通常の `npm run pcvr` は毎回ビルドし、`127.0.0.1:4173` のプレビューと、インストール済みChromeの専用一時profileで互換設定のPCVR用URLを開きます。`npm run pcvr:compat` も同じ互換起動の入口です。既存のプレビューを使う場合は `npm run pcvr:browser` を実行します。ループバックのHTTPはChromeで安全なコンテキストとして扱われます。ChromiumのWindows OpenXR VRは既定で有効ですが、ランタイムが `XR_EXT_win32_appcontainer_compatible` に対応する必要があります。ADBやOSのruntime設定変更はランチャーに含みません。 [Secure Contextsのループバック規定](https://www.w3.org/TR/secure-contexts/#is-origin-trustworthy) · [ChromiumのOpenXR対応](https://chromium.googlesource.com/chromium/src/+/HEAD/device/vr/README.md)
 4. ページの描画品質は「高品質」から始まります。住戸で「VRの描画を準備しています。」が表示されている間は完了を待ち、準備に失敗した場合は「描画準備をやり直す」を押します。準備後に「VRを開始」を押し、Quest 3で左右眼の表示、頭を横に動かしたときの視差、Touch Plusの移動・旋回・メニューを確認します。VRを終了し、PCの通常画面とマウス操作に戻ることも確認します。
 
-起動時に4173番ポートが使用中なら、別のポートへ自動変更せずエラーで終了します。既存の配信を停止してから再実行します。配信を止めるときは起動したターミナルで `Ctrl+C` を押します。
+互換起動は `WebXRLayers`、`WebXRLayersCommon`、`WebXRGPUBinding` を専用Chrome内だけで無効にし、Three r184のbase layer経路を選ぶための入口です。一部のWindows/OpenXR環境でprojection layerの描画callbackが届かない場合に使います。Threeやブラウザーprototypeの書換えは行わず、sandbox・GPU・通常のVR許可操作を維持します。Blink featureのswitchは開発用機能で、Chrome更新に伴い変更され得るため、ゲームUIを開く前に `createProjectionLayer` が非公開になったことを確認します。設定が効かなければ固定のエラーで終了します。 [Chromiumのfeature定義](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/platform/runtime_enabled_features.json5) · [Blink switchの仕様](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/RuntimeEnabledFeatures.md#command_line-switches)
+
+専用Chromeを閉じるか、起動したターミナルで `Ctrl+C` を押すと、その起動が所有するChromeとプレビューだけを終了します。`pcvr:browser` は接続先サーバーを停止しません。4173番ポートが使用中なら `pcvr`・`pcvr:compat` は別ポートへ移らず終了するため、既存配信には `pcvr:browser` を使います。毎回新しい一時profileを使うので、初回許可は起動ごとに必要になる場合があります。
+
+Windowsで元のlayer公開状態と比較するときは `npm run pcvr -- --native-layers`、既存配信を使う場合は `npm run pcvr:browser -- --native-layers` を使います。接続先を変える場合は `--url=http://127.0.0.1:4173/?vr=pc` の形式で、ループバックHTTP・port・pathだけを指定できます。認証情報や外部URLは受け付けません。Windows以外の `npm run pcvr` は従来のビルド・strict portのプレビュー・既定browserでの起動を維持し、終了はターミナルの `Ctrl+C` で行います。比較用のlayerオプションはWindowsの専用起動向けです。
+
+CPU回帰 `npm run test:pcvr` はURL、引数、専用起動、事前確認と所有資源の終了を検査します。API事前確認は `isSessionSupported()`、XRセッション、WebGL contextを作りません。feature設定によるnative layer選択・継続フレーム・表示・ミラー・再入場の確認は、対象Chrome／runtime版を記録した所有者の運用確認として実施してください。ランチャーの成功を材質・色出力の問題解消と扱いません。
 
 HTTPSで配布したPCVR対応ビルドを使う場合は、WindowsのChromeで信頼済みのURLに `?vr=pc` を付けて開きます。すでにクエリがあるURLには `&vr=pc` を追加します。Quest 3では同じ手順でLinkを起動します。
 
