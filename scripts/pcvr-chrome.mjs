@@ -61,6 +61,7 @@ export async function launchPCVR(options, io) {
   // Assign the shared promise before close() can synchronously emit disconnected/close events.
   const close = () => closing ??= Promise.resolve().then(async () => {
     io.events.removeListener('SIGINT', interrupt); io.events.removeListener('SIGTERM', interrupt);
+    browser?.off('disconnected', interrupt); page?.off('close', interrupt);
     try { await browser?.close(); }
     catch { io.notify('専用Chromeの終了を確認できませんでした。'); }
     finally {
@@ -70,7 +71,9 @@ export async function launchPCVR(options, io) {
     }
   });
   const interrupt = () => { cancelled = true; if (ready) void close(); };
-  const checkCancelled = () => { if (cancelled) throw new PCVRLaunchError('STARTUP_CANCELLED'); };
+  const checkCancelled = () => {
+    if (cancelled || browser && !browser.isConnected() || page?.isClosed()) throw new PCVRLaunchError('STARTUP_CANCELLED');
+  };
   io.events.once('SIGINT', interrupt); io.events.once('SIGTERM', interrupt);
   try {
     if (options.serve) {
@@ -85,14 +88,20 @@ export async function launchPCVR(options, io) {
     checkCancelled();
     try { browser = await io.launch(pcvrChromeOptions(options.nativeLayers)); }
     catch { throw new PCVRLaunchError('CHROME_START_FAILED'); }
+    // A terminal event during startup marks cancellation; cleanup waits until all pending acquisitions settle.
+    browser.on('disconnected', interrupt);
     checkCancelled();
     const context = await browser.newContext({ viewport: null });
+    checkCancelled();
     page = await context.newPage();
+    page.on('close', interrupt);
+    checkCancelled();
     // Check API exposure before loading any game UI. No XR session/support request or WebGL context is created.
     const preflight = new URL('/__lumen_pcvr_launcher_check__', options.url).href;
     await page.route(preflight, route => route.fulfill({ contentType: 'text/html',
       body: '<!doctype html><meta charset="utf-8"><title>PCVRの起動確認</title><link rel="icon" href="data:,">' }));
     await page.goto(preflight, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    checkCancelled();
     const api = await page.evaluate(() => ({ secure: isSecureContext, xr: Boolean(navigator.xr),
       baseLayer: typeof XRWebGLLayer !== 'undefined',
       projection: typeof XRWebGLBinding !== 'undefined' && 'createProjectionLayer' in XRWebGLBinding.prototype }));
@@ -103,14 +112,13 @@ export async function launchPCVR(options, io) {
     await page.goto(options.url, { waitUntil: 'domcontentloaded', timeout: 20000 });
     checkCancelled();
     ready = true;
-    browser.on('disconnected', () => { void close(); });
-    page.on('close', () => { void close(); });
-    if (!browser.isConnected()) await close();
     io.notify(options.nativeLayers ? '専用ChromeでPCVRを開きました（通常のlayer設定）。' : '専用ChromeでPCVRを開きました（互換設定）。');
     return { close, closed };
   } catch (error) {
+    const failure = cancelled ? new PCVRLaunchError('STARTUP_CANCELLED')
+      : error instanceof PCVRLaunchError ? error : new PCVRLaunchError('PAGE_LOAD_FAILED');
     await close();
-    throw error instanceof PCVRLaunchError ? error : new PCVRLaunchError('PAGE_LOAD_FAILED');
+    throw failure;
   }
 }
 

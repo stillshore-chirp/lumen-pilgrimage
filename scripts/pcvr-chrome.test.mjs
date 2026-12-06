@@ -7,7 +7,10 @@ const options = args => parsePCVROptions(args, 'win32');
 function fixture({ projection = false, fail = '', interruptDuringLaunch = false } = {}) {
   const events = new EventEmitter(), browser = new EventEmitter(), page = new EventEmitter();
   const calls = [], notices = [];
-  let connected = true, serverCloses = 0, browserCloses = 0;
+  let connected = true, pageClosed = false, serverCloses = 0, browserCloses = 0;
+  browser.on('disconnected', () => { connected = false; });
+  page.on('close', () => { pageClosed = true; });
+  page.isClosed = () => pageClosed;
   browser.close = async () => { browserCloses++; connected = false; browser.emit('disconnected'); };
   browser.isConnected = () => connected;
   browser.newContext = async settings => {
@@ -113,4 +116,30 @@ test('interrupt during asynchronous startup prevents game navigation and release
   await assert.rejects(launchPCVR(options(['--serve']), f.io), error => error.code === 'STARTUP_CANCELLED');
   assert.ok(!f.calls.some(([name]) => name === 'goto'));
   assert.deepEqual(f.counts(), { serverCloses: 1, browserCloses: 1 });
+});
+
+test('startup page close or browser disconnect cannot return success or retain owned preview', async t => {
+  for (const terminal of ['page-close-on-game-load', 'browser-disconnect-on-game-load', 'already-closed-page', 'disconnect-during-page-acquisition']) {
+    await t.test(terminal, async () => {
+      const f = fixture();
+      if (terminal === 'already-closed-page') f.page.emit('close');
+      if (terminal === 'disconnect-during-page-acquisition') {
+        f.browser.newContext = async () => ({ newPage: async () => {
+          f.browser.emit('disconnected'); return f.page;
+        } });
+      } else {
+        const goto = f.page.goto;
+        f.page.goto = async url => {
+          await goto(url);
+          if (url.includes('__lumen_pcvr_launcher_check__')) return;
+          if (terminal === 'page-close-on-game-load') f.page.emit('close');
+          if (terminal === 'browser-disconnect-on-game-load') f.browser.emit('disconnected');
+        };
+      }
+      await assert.rejects(launchPCVR(options(['--serve']), f.io), error => error.code === 'STARTUP_CANCELLED');
+      assert.deepEqual(f.counts(), { serverCloses: 1, browserCloses: 1 });
+      assert.equal(f.events.listenerCount('SIGINT'), 0);
+      assert.ok(!f.notices.some(message => message.includes('開きました')), 'closed startup must not report readiness');
+    });
+  }
 });
