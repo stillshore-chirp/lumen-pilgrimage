@@ -264,6 +264,12 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [回廊と建築](../src/coast/world/atrium/atriumShell.ts)、[天窓の立ち上がりと昇降塔](../src/coast/world/atrium/atriumRoof.ts)、[階段](../src/coast/world/atrium/atriumStair.ts)、[店先](../src/coast/world/atrium/atriumRetail.ts)、[家具](../src/coast/world/atrium/atriumFurnishings.ts)を個別に編集できます。天窓には青い縦窓と上面の桟を置き、手前に昇降塔の上端を重ねます。回廊の庇と階段の側板は、光が器具から離れるにつれて弱くなる勾配を持ちます。店舗の照明は正面のケース、側面の木壁、奥の棚で光る位置を変えます。 [壁や天井を使う間接照明](https://www.erco.com/en/knowledge/fundamentals/indirect-lighting/)
 
+不透明な静的meshは、[描画の統合処理](../src/coast/world/atrium/atriumBatches.ts)で材質・頂点属性・indexの有無・layer・影の授受・renderOrderが一致するものをまとめます。旧来の8×4.55×12 m区画で3個以上だった統合対象だけを区画越しにまとめ、旧区画の1〜2個のmeshは元のgeometryとモデル変換を保ちます。これにより、その面だけ新たにCPUで頂点変換してFloat32へ書き戻す変更を避けます。
+
+透過・transmission、instance、skinning、morph、アニメーション更新、独自の描画・影callbackや影材質を持つ物は独立した所有を保ちます。取り外したgeometryは、同じ描画rootに使用中のmeshが残らない場合だけ破棄し、材質は共有します。
+
+起動時のinventoryは論理頂点・index・InstancedMesh・材質数と共有bufferの配列bytesを数えます。配列bytesはプロセス全体のメモリやGPUのVRAM使用量ではなく、mesh数の削減だけでも画素の一致や一定fpsは保証しません。[属性と画素精度の違い](learning/modeling-materials.md#頂点の同値と画素の同値を分ける)
+
 新設施設の寸法は [`atriumFrontPlan.ts`](../src/coast/world/atrium/atriumFrontPlan.ts)に集約しています。[閉じた建築とガラス](../src/coast/world/atrium/atriumFrontShell.ts)、[店内・上階の内装と照明](../src/coast/world/atrium/atriumFrontInteriors.ts)、[植床・樹木・低植栽](../src/coast/world/atrium/atriumFrontGarden.ts)、[素材](../src/coast/world/atrium/atriumFrontMaterials.ts)を編集し、[`atriumFrontCommons.ts`](../src/coast/world/atrium/atriumFrontCommons.ts)で統合します。光は4点の実光と局所の拡散受光近似を組み合わせ、一括点消灯へ接続します。庭の鑑賞光G2だけが静的な影を持ち、品質切替や点灯に伴う必要な更新後は同じmapを使います。棚や脚などの接点は、新設受光面の形状に対応する[間接光の遮蔽近似](../src/coast/world/atrium/atriumFrontOcclusion.ts)を適用します。育成用の設備は造形上の予約にとどまり、昼夜とも消灯します。画面輝度から実植物の育成性能や照度を保証する設計ではありません。
 
 床は石板の中央から色・法線・粗さを取り、1.35 m角の板と通路沿いの淡い帯を割り付けます。通常画面とXRの高品質ではカメラを床に鏡映し、粗さに応じて反射の輪郭を広げます。XRは各眼の反射画像を使い、軽量とcaptureのcoverage外では各眼の反射方向から庇、店先、天窓の光を近似します。両方の反射に一括点消灯が反映されます。 [床の実装](../src/coast/world/atrium/atriumFloor.ts) · [素材の出典](../public/atrium-materials/ATTRIBUTION.md) · [WebXRのビュー](https://www.w3.org/TR/webxr/#xrview)

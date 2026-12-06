@@ -134,6 +134,14 @@ glTF の標準属性は `POSITION`、`NORMAL`、`TANGENT`、`TEXCOORD_n` など�
 
 UV シームは、形状のシームとは違う。石板の四隅でUVを切っても石の物理的な割れ目にはならないが、ミップの色が境界からにじむ。シームの外側へ十分な余白を焼き、繰返し境界を実寸で合わせる。敷居、タイル目地、板材の端は、UV の線だけで済ませるか、実形状の溝を必要とするかを別に判定する。
 
+### 頂点の同値と画素の同値を分ける
+
+描画をまとめるとき、同じ三角形を残していても、頂点変換を行う場所と丸めの順序が変わり得る。Three.jsの`BufferGeometry.applyMatrix4`は位置と法線などを変換し、`BufferAttribute`へ書き戻す。位置の格納先がFloat32配列なら、この書込みでその精度へ丸める。一方、モデル変換を描画時まで残す経路は、頂点shader内でmodel-view行列、続いて投影行列を掛ける。数学的に同じ変換でも、両経路の画素単位の結果が等しいとは限らない。[Three.js r184のgeometry変換](https://github.com/mrdoob/three.js/blob/r184/src/core/BufferGeometry.js) · [属性の変換と書込み](https://github.com/mrdoob/three.js/blob/r184/src/core/BufferAttribute.js) · [頂点の投影処理](https://github.com/mrdoob/three.js/blob/r184/src/renderers/shaders/ShaderChunk/project_vertex.glsl.js)
+
+描画の統合は、深度で並べる単位や同順位のobject順も変える。不透明物のsortにもgroupOrder、renderOrder、材質、深度、object IDが関わるため、近接・同一平面の面や細い縁では、残るfragmentやサンプルのcoverageに差が出る可能性がある。世界座標の誤差が許容値内という試験は形状の保存を示すが、色・深度・輪郭の画素一致を代行しない。[Three.js r184の描画順](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLRenderLists.js)
+
+統合の評価では、頂点・index・属性・材質・instanceの保存を調べたうえで、同じ実眼行列、時刻、光、実用解像度の出力を比較する。差が出たら位置と連結範囲を求め、広い材質面の変化、境界の少数画素、基準版にもある時間変動を分ける。元からCPU変換していた部分だけをまとめ、従来のモデル変換を持つ小集団を残す方法もある。採用判断には実際の見え方と計測した負荷を使い、画素差を見つけた後で比較の許容値を広げて一致と呼ばない。
+
 ## メートルで決めるテクセル密度
 
 テクセル密度は「4Kなら高精細」という言い方で終わらせない。物理寸法に対して何テクセルを割り当てるかで定義する。

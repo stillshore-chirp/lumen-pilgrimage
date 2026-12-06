@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { after, before, test } from 'node:test';
-import { Box3, Group, Raycaster, Vector3 } from 'three';
+import { Box3, BoxGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix3, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Raycaster, SkinnedMesh, Vector3 } from 'three';
 
 const source = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({
@@ -11,9 +11,10 @@ const hooks = registerHooks({
     return nextResolve(internal ? `${specifier}.ts` : specifier, context);
   },
 });
-const [{ buildAtriumFrontShell }, { buildAtriumFrontCommons }] = await Promise.all([
+const [{ buildAtriumFrontShell }, { buildAtriumFrontCommons }, { batchAtriumOpaqueMeshes }] = await Promise.all([
   import('../src/coast/world/atrium/atriumFrontShell.ts'),
   import('../src/coast/world/atrium/atriumFrontCommons.ts'),
+  import('../src/coast/world/atrium/atriumBatches.ts'),
 ]);
 hooks.deregister();
 
@@ -66,6 +67,104 @@ before(async () => {
   opaqueFacility = meshes(facility);
 });
 after(() => { if (shell) dispose(shell); if (facility) dispose(facility); });
+
+test('finish-only opaque pooling retains every ordered world triangle, normal, UV, color and draw contract', () => {
+  const root = new Group(); root.position.set(100, 2, 48);
+  const material = new MeshStandardMaterial({ vertexColors: true }), geometry = new BoxGeometry(1, 2, 3);
+  geometry.setAttribute('color', new Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count * 3 }, (_, i) => (i % 11) / 10), 3));
+  for (const [group, x] of [1, 40, 80].entries()) for (let item = 0; item < 3; item++) {
+    const index = group * 3 + item, mesh = new Mesh(geometry, material);
+    mesh.position.set(x + item * .2, .5 + item * .15, 1 + item * .2); mesh.rotation.y = index * .2; mesh.scale.set(1 + index * .1, 1, 1);
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.renderOrder = 3; mesh.layers.set(2); root.add(mesh);
+  }
+  const triangles = () => {
+    root.updateMatrixWorld(true); const result = [], point = new Vector3(), normal = new Vector3(), matrix = new Matrix3();
+    root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      matrix.getNormalMatrix(mesh.matrixWorld);
+      const { position, normal: normals, uv, color } = mesh.geometry.attributes;
+      for (const index of mesh.geometry.index.array) {
+        point.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld);
+        normal.fromBufferAttribute(normals, index).applyMatrix3(matrix).normalize();
+        result.push(...point.toArray(), ...normal.toArray(), uv.getX(index), uv.getY(index), color.getX(index), color.getY(index), color.getZ(index));
+      }
+    });
+    return result;
+  };
+  const expected = triangles();
+  try {
+    batchAtriumOpaqueMeshes(root);
+    // Preserve builder traversal order, including index winding. This does not
+    // prove old renderer depth/coplanar sorting: actual-eye pixels gate adoption.
+    const actual = triangles(); assert.equal(actual.length, expected.length);
+    assert.ok(Math.max(...actual.map((value, index) => Math.abs(value - expected[index]))) < 1e-5);
+    assert.equal(root.children.length, 1);
+    const batch = root.children[0]; assert.equal(batch.material, material);
+    assert.equal(batch.castShadow, true); assert.equal(batch.receiveShadow, false); assert.equal(batch.renderOrder, 3); assert.equal(batch.layers.mask, 4);
+    const counts = root.userData.atriumBatchInventory;
+    assert.deepEqual(counts.originalSector, [8, 4.55, 12]); assert.equal(counts.sector, null);
+    assert.equal(counts.originalGrouping.drawReduction, 6); assert.equal(counts.grouping.drawReduction, 8);
+    assert.equal(counts.before.meshes, 9); assert.equal(counts.after.meshes, 1);
+    assert.equal(counts.before.logicalVertices, counts.after.logicalVertices); assert.equal(counts.before.logicalIndices, counts.after.logicalIndices);
+    assert.equal(counts.after.materials, 1); assert.ok(counts.after.geometryBufferBytes > 0);
+  } finally { dispose(root); }
+});
+
+test('opaque consolidation keeps material/layer boundaries and excludes instance, transmission and callback owners', () => {
+  const root = new Group(), geometry = new BoxGeometry(), a = new MeshStandardMaterial(), b = new MeshStandardMaterial();
+  const glass = new MeshPhysicalMaterial({ transmission: .12 }), depth = new MeshStandardMaterial();
+  const excluded = [];
+  const add = (material, configure = () => {}) => {
+    for (const x of [1, 2, 3]) { const mesh = new Mesh(geometry, material); mesh.position.x = x; configure(mesh); root.add(mesh); }
+  };
+  add(a); add(a, mesh => mesh.layers.set(2)); add(b);
+  add(a, mesh => { mesh.castShadow = true; }); add(a, mesh => { mesh.renderOrder = 7; });
+  for (const configure of [mesh => { mesh.onBeforeRender = () => {}; }, mesh => { mesh.onAfterShadow = () => {}; },
+    mesh => { mesh.userData.atriumAnimated = true; }, mesh => { mesh.customDepthMaterial = depth; }]) {
+    add(a, mesh => { configure(mesh); excluded.push(mesh); });
+  }
+  add(glass, mesh => excluded.push(mesh));
+  const instances = new InstancedMesh(geometry, a, 1); root.add(instances); excluded.push(instances);
+  const skinned = new SkinnedMesh(geometry, a); root.add(skinned); excluded.push(skinned);
+  try {
+    batchAtriumOpaqueMeshes(root);
+    assert.ok(excluded.every(mesh => mesh.parent === root), 'owned paths are retained as the same live objects');
+    const batches = root.children.filter(mesh => !excluded.includes(mesh));
+    assert.equal(batches.length, 5);
+    assert.deepEqual(batches.filter(mesh => mesh.material === a).map(mesh => mesh.layers.mask).sort(), [1, 1, 1, 4]);
+    assert.equal(batches.filter(mesh => mesh.material === b).length, 1);
+    assert.equal(batches.filter(mesh => mesh.castShadow).length, 1); assert.equal(batches.filter(mesh => mesh.renderOrder === 7).length, 1);
+    assert.equal(glass.transmission, .12);
+    const counts = root.userData.atriumBatchInventory;
+    assert.equal(counts.before.logicalVertices, counts.after.logicalVertices); assert.equal(counts.before.logicalIndices, counts.after.logicalIndices);
+    assert.equal(counts.after.instancedMeshes, 1);
+  } finally { instances.dispose(); depth.dispose(); dispose(root); }
+});
+
+test('old singleton and pair sectors retain live geometry/model transforms while old baked sectors pool', () => {
+  const root = new Group(), material = new MeshStandardMaterial(), geometry = new BoxGeometry();
+  let geometryDisposals = 0; geometry.addEventListener('dispose', () => { geometryDisposals++; });
+  const live = [];
+  for (const x of [1, 2, 3, 33, 34, 35, 17, 49, 50]) {
+    const mesh = new Mesh(geometry, material); mesh.position.set(x, .4, 1); mesh.rotation.y = .2; mesh.scale.set(1.3, .9, .8); root.add(mesh);
+    if ([17, 49, 50].includes(x)) live.push(mesh);
+  }
+  root.updateMatrixWorld(true);
+  const expected = live.map(mesh => ({ mesh, geometry: mesh.geometry, local: mesh.matrix.toArray(), world: mesh.matrixWorld.toArray() }));
+  try {
+    batchAtriumOpaqueMeshes(root);
+    assert.equal(root.children.length, 4, 'two old baked sectors become one batch alongside the three untouched live meshes');
+    for (const before of expected) {
+      assert.equal(before.mesh.parent, root); assert.equal(before.mesh.geometry, before.geometry); assert.equal(before.mesh.material, material);
+      assert.deepEqual(before.mesh.matrix.toArray(), before.local); assert.deepEqual(before.mesh.matrixWorld.toArray(), before.world);
+    }
+    assert.equal(geometryDisposals, 0, 'a shared geometry still owned by live draws is not disposed');
+    const counts = root.userData.atriumBatchInventory;
+    assert.equal(counts.originalGrouping.meshes, 9); assert.equal(counts.grouping.meshes, 6);
+    assert.equal(counts.originalGrouping.drawReduction, 4); assert.equal(counts.grouping.drawReduction, 5);
+    assert.equal(counts.before.logicalVertices, counts.after.logicalVertices); assert.equal(counts.before.logicalIndices, counts.after.logicalIndices);
+  } finally { dispose(root); }
+});
 
 test('fixed glass closes the visible boundary at its real front and rear faces with recessed opaque backs', () => {
   const glass = meshes(shell, true);
