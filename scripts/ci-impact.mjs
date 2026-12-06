@@ -32,7 +32,7 @@ const testPaths = names => names.map(name => `scripts/${name}.test.mjs`);
 const gate = (id, script, roots = []) => ({ id, command: 'npm', args: ['run', script], roots });
 const gates = [
   // The PCVR launcher serves the production build rather than a development scene.
-  gate('build', 'build', ['scripts/pcvr-chrome.mjs']),
+  gate('build', 'build', ['scripts/pcvr-chrome.mjs', 'scripts/pcvr-start.mjs']),
   gate('harness', 'validate:harness', ['scripts/validate-harness.test.mjs', 'scripts/validate-harness.mjs']),
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),

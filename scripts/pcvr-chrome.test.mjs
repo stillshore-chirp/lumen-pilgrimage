@@ -2,8 +2,57 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { launchPCVR, parsePCVROptions, pcvrChromeOptions } from './pcvr-chrome.mjs';
+import { startPCVR } from './pcvr-start.mjs';
 
 const options = args => parsePCVROptions(args, 'win32');
+
+test('usual Windows entry reuses dedicated compatibility ownership and forwards the native-layer comparison', async () => {
+  const calls = [], handle = { close() {}, closed: Promise.resolve() };
+  const io = { platform: 'win32', launchWindows: async value => { calls.push(value); return handle; },
+    preview: () => { throw new Error('Windows must not open the default browser'); } };
+  assert.equal(await startPCVR([], io), handle);
+  assert.deepEqual(calls[0], { serve: true, nativeLayers: false, url: 'http://127.0.0.1:4173/?vr=pc' });
+  assert.equal(await startPCVR(['--native-layers'], io), handle);
+  assert.equal(calls[1].nativeLayers, true);
+  await assert.rejects(startPCVR(['--url=http://outside.example/'], io), error => error.code === 'INVALID_URL');
+  assert.equal(calls.length, 2, 'invalid arguments never acquire Windows resources');
+});
+
+test('non-Windows usual entry retains strict loopback/default-browser behavior and waits for its own server close', async () => {
+  const events = new EventEmitter(), calls = [];
+  let releaseClose, ended = false;
+  const handle = await startPCVR([], { platform: 'darwin', events, notify() {},
+    launchWindows: () => { throw new Error('No Windows launcher on this platform'); },
+    preview: async settings => {
+      calls.push(settings);
+      if (settings.preview.open) calls.push('auto-open');
+      return { close: () => new Promise(resolve => { releaseClose = resolve; }) };
+    } });
+  assert.deepEqual(calls[0].preview, { host: '127.0.0.1', port: 4173, strictPort: true, open: '/?vr=pc' });
+  assert.deepEqual(calls.slice(1), ['auto-open'], 'Vite alone opens the configured URL once');
+  handle.closed.then(() => { ended = true; }); events.emit('SIGINT');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ended, false); releaseClose(); await handle.closed;
+  assert.equal(ended, true); assert.equal(events.listenerCount('SIGTERM'), 0);
+});
+
+test('non-Windows preview conflict does not open a browser or stop an existing server', async () => {
+  const events = new EventEmitter(); let opened = false;
+  await assert.rejects(startPCVR([], { platform: 'linux', events, notify() {},
+    preview: async () => { throw new Error('PRIVATE_FAILURE'); },
+    launchWindows: () => { opened = true; } }), error => error.code === 'PREVIEW_START_FAILED' && !error.message.includes('PRIVATE_FAILURE'));
+  assert.equal(opened, false); assert.equal(events.listenerCount('SIGINT'), 0);
+});
+
+test('non-Windows startup interruption closes the late preview even if Vite already auto-opened its URL', async () => {
+  const events = new EventEmitter(); let opens = 0, closes = 0;
+  await assert.rejects(startPCVR([], { platform: 'linux', events, notify() {}, preview: async settings => {
+    events.emit('SIGINT');
+    if (settings.preview.open) opens++;
+    return { close: async () => { closes++; } };
+  } }), error => error.code === 'STARTUP_CANCELLED');
+  assert.equal(opens, 1); assert.equal(closes, 1); assert.equal(events.listenerCount('SIGTERM'), 0);
+});
 function fixture({ projection = false, fail = '', interruptDuringLaunch = false } = {}) {
   const events = new EventEmitter(), browser = new EventEmitter(), page = new EventEmitter();
   const calls = [], notices = [];

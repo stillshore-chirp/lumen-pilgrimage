@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "pcvr": "npm run build && vite preview --host 127.0.0.1 --port 4173 --strictPort --open \"/?vr=pc\"",
+    "pcvr": "npm run build && node scripts/pcvr-start.mjs",
     "pcvr:compat": "npm run build && node scripts/pcvr-chrome.mjs --serve",
     "pcvr:browser": "node scripts/pcvr-chrome.mjs",
     "test:pcvr": "node --test scripts/pcvr-chrome.test.mjs",

@@ -41,26 +41,31 @@ test('PCVR launcher source selects build and its focused gate without unrelated 
   const launcher = 'scripts/pcvr-chrome.mjs', cases = 'scripts/pcvr-chrome.test.mjs';
   const root = await fixture(t, {
     [launcher]: 'export const launch = () => {};',
-    [cases]: "import { launch } from './pcvr-chrome.mjs'; launch();",
+    'scripts/pcvr-start.mjs': "export { launch } from './pcvr-chrome.mjs';",
+    [cases]: "import { launch } from './pcvr-chrome.mjs'; import './pcvr-start.mjs'; launch();",
     'scripts/coast-controls.test.mjs': "import '../src/coast/CoastControls.ts';",
     'src/coast/CoastControls.ts': 'export const controls = 1;',
   });
-  const plan = await planAffected({ root, changedPaths: [launcher] });
-  assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(plan.blockingReasons, []);
-  assert.deepEqual(selected(plan), ['build', 'pcvr']);
-  assert.deepEqual(browser(plan), []);
+  for (const path of [launcher, 'scripts/pcvr-start.mjs']) {
+    const plan = await planAffected({ root, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, []);
+    assert.deepEqual(plan.blockingReasons, []);
+    assert.deepEqual(selected(plan), ['build', 'pcvr']);
+    assert.deepEqual(browser(plan), []);
+  }
   const testOnly = await planAffected({ root, changedPaths: [cases] });
   assert.deepEqual(testOnly.fallbackReasons, []);
   assert.deepEqual(selected(testOnly), ['pcvr']);
 });
 
 test('production PCVR launcher import graph retains only its focused CPU gate', async () => {
-  const plan = await planAffected({ root: repository, changedPaths: ['scripts/pcvr-chrome.mjs'] });
-  assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(plan.blockingReasons, []);
-  assert.deepEqual(selected(plan), ['build', 'pcvr']);
-  assert.deepEqual(browser(plan), []);
+  for (const path of ['scripts/pcvr-chrome.mjs', 'scripts/pcvr-start.mjs']) {
+    const plan = await planAffected({ root: repository, changedPaths: [path] });
+    assert.deepEqual(plan.fallbackReasons, []);
+    assert.deepEqual(plan.blockingReasons, []);
+    assert.deepEqual(selected(plan), ['build', 'pcvr']);
+    assert.deepEqual(browser(plan), []);
+  }
 });
 
 // These repository cases exercise the actual production import/readFile graph, including
