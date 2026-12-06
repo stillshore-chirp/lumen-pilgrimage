@@ -56,7 +56,7 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
         solid.customProgramCacheKey = () => 'fixture-tint-v1';
         const parent = new T.Mesh(geometry, solid); parent.position.set(-2, 0, 0); parent.castShadow = parent.receiveShadow = true;
         const child = new T.Mesh(flat, double); child.position.set(0, .55, .2); parent.add(child); scene.add(parent);
-        for (let i = 0; i < 71; i++) {
+        for (let i = 0; i < (targetKind === 'xr-like' ? 521 : 71); i++) {
           const mesh = new T.Mesh(i % 3 === 0 ? flat : geometry, i % 3 === 0 ? double : solid);
           mesh.position.set((i % 12) * .47 - 2.6, Math.floor(i / 12) * .47 - 1.3, -.4 - (i % 2) * .3);
           mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
@@ -96,7 +96,7 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
         let preparation, restored = true, callbacks = 0, timings;
         try {
           if (batched) {
-            preparation = new T.SceneShaderPreparation(renderer, scene, { maxBatchObjects: 7 });
+            preparation = new T.SceneShaderPreparation(renderer, scene, targetKind === 'xr-like' ? { maxBatchObjects: 512 } : {});
             for (; callbacks < 180 && preparation.pending; callbacks++) {
               const before = state(); preparation.advance(camera); restored &&= before === state(); await tick();
             }
@@ -160,6 +160,9 @@ for (const targetKind of ['default', 'xr-like']) test(`real Three whole-scene ve
     await writeFile(join(evidence, `${targetKind}.json`), JSON.stringify({ ...result, comparisons, sources, errors }, null, 2));
     assert.deepEqual(errors, []); assert.equal(result.reference.ready, true); assert.equal(result.batched.ready, true);
     assert.equal(result.programSetsEqual, true); assert.equal(result.afterDrawProgramSetsEqual, true);
+    assert.equal(result.batched.timings.batchObjectLimit, targetKind === 'xr-like' ? 512 : 64);
+    assert.equal(result.batched.timings.maxBatchObjectCount, targetKind === 'xr-like' ? 512 : 64);
+    assert.ok(result.batched.timings.drawableCount > result.batched.timings.batchObjectLimit, 'Each configuration crosses a real batch boundary');
     for (const row of [result.reference, result.batched]) { assert.equal(row.restored, true); assert.equal(row.diagnosticsRunnable, true); assert.equal(row.glError, 0); assert.equal(row.contextLost, false); }
     assert.equal(comparisons.length, 3);
     for (const row of comparisons) { assert.equal(row.different, 0); assert.equal(row.alpha255, true); }

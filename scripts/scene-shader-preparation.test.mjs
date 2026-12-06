@@ -179,3 +179,38 @@ test('a drawable removed after inventory is never submitted as an original Scene
   assert.deepEqual(f.probe.submissions.flatMap(row => row.objects), [f.mesh, f.mesh]);
   assert.equal(f.preparation.coverage.ordinaryReflection, true);
 });
+
+for (const [label, option, limit, count] of [
+  ['default remains 64', undefined, 64, 70],
+  ['Coast can request 512', 512, 512, 515],
+  ['upper cap remains bounded', 2048, 1024, 1025],
+  ['lower cap retains forward progress', 0, 1, 3],
+]) test(`configured batch size: ${label}`, t => {
+  const f = fixture(t, option === undefined ? {} : { maxBatchObjects: option });
+  for (let i = 1; i < count; i++) f.scene.add(new Mesh(f.mesh.geometry, f.mesh.material));
+  f.preparation.reset(); f.preparation.advance(f.camera);
+  assert.equal(f.probe.submissions[0].objects.length, limit);
+  assert.equal(f.preparation.timings.batchObjectLimit, limit);
+  assert.equal(f.preparation.coverage.main, false);
+  f.probe.complete = true;
+  for (let i = 0; i < 2 * Math.ceil(count / limit) + 2 && f.preparation.pending; i++) f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'ready');
+  assert.equal(f.preparation.timings.submissionCount, 2 * Math.ceil(count / limit));
+  assert.equal(f.preparation.timings.maxBatchObjectCount, limit);
+  assert.ok(f.probe.submissions.every(row => row.objects.length <= limit && row.targetScene === f.scene));
+});
+
+test('Coast 512 cancellation between ordinary batches releases its owned target without disposing shared resources', t => {
+  const controller = new AbortController(), f = fixture(t, { maxBatchObjects: 512, signal: controller.signal });
+  for (let i = 1; i < 513; i++) f.scene.add(new Mesh(f.mesh.geometry, f.mesh.material));
+  f.preparation.reset();
+  for (let i = 0; i < 3; i++) f.preparation.advance(f.camera);
+  let targetDisposals = 0, materialDisposals = 0, geometryDisposals = 0;
+  f.probe.snapshots.at(-1).target.addEventListener('dispose', () => targetDisposals++);
+  f.mesh.material.addEventListener('dispose', () => materialDisposals++);
+  f.mesh.geometry.addEventListener('dispose', () => geometryDisposals++);
+  controller.abort(); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'cancelled'); assert.equal(f.preparation.pendingCount, 0);
+  assert.equal(targetDisposals, 1); assert.equal(materialDisposals, 0); assert.equal(geometryDisposals, 0);
+  assert.equal(f.probe.compiles, 3); assert.equal(f.renderer.info.programs.length, 2);
+});

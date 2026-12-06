@@ -11,6 +11,7 @@ export interface SceneShaderPreparationOptions {
   readonly budgetMs?: number;
   readonly idleTimeoutMs?: number;
   readonly includeOrdinaryReflection?: boolean;
+  /** Default 64; finite inputs are floored and clamped to 1..1024. */
   readonly maxBatchObjects?: number;
 }
 
@@ -64,8 +65,8 @@ export class SceneShaderPreparation {
     this.gl = renderer.getContext();
     this.budget = Math.max(.1, Math.min(8, options.budgetMs ?? 2));
     this.timeout = Math.max(1, options.idleTimeoutMs ?? 5_000);
-    this.batchSize = Number.isSafeInteger(options.maxBatchObjects) && options.maxBatchObjects! > 0
-      ? Math.min(64, options.maxBatchObjects!) : 64;
+    this.batchSize = Number.isFinite(options.maxBatchObjects)
+      ? Math.max(1, Math.min(1024, Math.floor(options.maxBatchObjects!))) : 64;
     options.signal?.addEventListener('abort', this.abort, { once: true });
     renderer.xr.addEventListener('sessionend', this.abort);
     renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
@@ -93,7 +94,8 @@ export class SceneShaderPreparation {
       shadowDepth: false, privatePasses: false, renderCallbacks: false, background: false, textureUpload: false } as const;
   }
   get timings() { return { submissionMaxMs: this.submissionMaxMs, reflectionMaxMs: this.reflectionMaxMs,
-    submissionCount: this.submissionCount, maxBatchObjectCount: this.maxBatchObjectCount, drawableCount: this.drawables.length }; }
+    submissionCount: this.submissionCount, maxBatchObjectCount: this.maxBatchObjectCount,
+    batchObjectLimit: this.batchSize, drawableCount: this.drawables.length }; }
 
   reset(): void {
     if (this.state === 'disposed') return;
