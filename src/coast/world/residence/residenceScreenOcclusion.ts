@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { restoreRendererCaptureState, saveRendererCaptureState } from '../PlanarReflectionPass';
+import { restoreRendererCaptureState, saveRendererCaptureState, type RendererCaptureState } from '../PlanarReflectionPass';
 
 const depthHelpers = `
   uniform highp sampler2D sampledDepth;
@@ -125,7 +125,11 @@ const blurFragmentShader = `
 `;
 
 // Near AO corrects only the existing room irradiance. Direct lighting and reflections keep their own paths.
-interface OcclusionCaptureOptions { readonly xr?: boolean; readonly eyeSize?: THREE.Vector2; }
+interface OcclusionCaptureOptions {
+  readonly xr?: boolean;
+  readonly eyeSize?: THREE.Vector2;
+  readonly restorationState?: RendererCaptureState;
+}
 interface OcclusionImage {
   readonly valid: boolean; readonly image: THREE.Texture; readonly depth: THREE.DepthTexture;
   readonly view: THREE.Matrix4; readonly projection: THREE.Matrix4; readonly inverseProjection: THREE.Matrix4;
@@ -134,7 +138,7 @@ interface ResidenceScreenOcclusion {
   capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     width: number, height: number, options?: OcclusionCaptureOptions): void;
   captureXR(renderer: THREE.WebGLRenderer, scene: THREE.Scene, source: THREE.PerspectiveCamera,
-    width: number, height: number, eyeSize: THREE.Vector2): void;
+    width: number, height: number, eyeSize: THREE.Vector2, restorationState?: RendererCaptureState): void;
   snapshot(): OcclusionImage;
   bindRenderer(renderer: THREE.WebGLRenderer): void;
   needsCapture(renderer: THREE.WebGLRenderer, eligible: boolean): boolean;
@@ -301,7 +305,7 @@ function createScreenOcclusion(bindMaterials: boolean, interior: readonly THREE.
     if (disposed || (renderer.xr.isPresenting && !options.xr) || renderer.getContext().isContextLost()) { invalidate(); return; }
     invalidate(); selectedXR = false;
     sampledDepth.value = depth; capturedNormal.value = target.texture;
-    const eyeState = options.xr ? saveRendererCaptureState(renderer) : undefined;
+    const eyeState = options.xr ? options.restorationState ?? saveRendererCaptureState(renderer) : undefined;
     const sceneMatrixAutoUpdate = scene.matrixWorldAutoUpdate;
     const previousTarget = renderer.getRenderTarget();
     const previousFace = renderer.getActiveCubeFace();
@@ -319,7 +323,7 @@ function createScreenOcclusion(bindMaterials: boolean, interior: readonly THREE.
     const states = new Map<THREE.Object3D, boolean>();
     let captured = false;
     const context = renderer.getContext();
-    const depthMask = context.getParameter(context.DEPTH_WRITEMASK) as boolean;
+    const depthMask = eyeState?.depthMask ?? context.getParameter(context.DEPTH_WRITEMASK) as boolean;
     const depthClear = context.getParameter(context.DEPTH_CLEAR_VALUE) as number;
     const colorMask = context.getParameter(context.COLOR_WRITEMASK) as boolean[];
     try {
@@ -404,7 +408,7 @@ function createScreenOcclusion(bindMaterials: boolean, interior: readonly THREE.
     capture,
     snapshot: () => ({ valid, image: nearImage.value, depth: sampledDepth.value, view: depthView.value,
       projection: depthProjection.value, inverseProjection: depthInverseProjection.value }),
-    captureXR(renderer, scene, source, width, height, eyeSize) {
+    captureXR(renderer, scene, source, width, height, eyeSize, restorationState) {
       bindRenderer(renderer);
       if (disposed || renderer.getContext().isContextLost()) { invalidate(); return; }
       let eye = eyes.get(source);
@@ -421,7 +425,7 @@ function createScreenOcclusion(bindMaterials: boolean, interior: readonly THREE.
       // The actual XR eye has a manually composed world matrix. Never let a nested render update the source eye.
       eye.camera.copy(source); eye.camera.matrixAutoUpdate = false; eye.camera.matrixWorldAutoUpdate = true;
       eye.camera.matrix.copy(source.matrixWorld); eye.camera.updateMatrixWorld(true);
-      eye.pass.capture(renderer, scene, eye.camera, width, height, { xr: true, eyeSize });
+      eye.pass.capture(renderer, scene, eye.camera, width, height, { xr: true, eyeSize, restorationState });
       const image = eye.pass.snapshot();
       valid = image.valid; selectedXR = true;
       nearImage.value = image.image; sampledDepth.value = image.depth;

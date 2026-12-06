@@ -7,6 +7,14 @@ import { connectExplorationOutput } from '../coast/explorationOutput.ts';
 export type MonitorAudioMode = 'stereo' | 'spatial' | 'television' | 'surround' | 'cinema' | 'atrium' | 'cafe';
 export type MonitorAudioStatus = 'idle' | 'ready' | 'gesture-required' | 'unavailable' | 'stream-unavailable';
 
+export interface MonitorAudioReadiness {
+  readonly context: 'idle' | AudioContextState;
+  readonly track: 'missing' | 'live' | 'muted' | 'disabled';
+  readonly graph: boolean;
+  readonly volume: number;
+  readonly masterVolume: number;
+}
+
 export interface CinemaMonitorPlayback {
   setQuality(quality: 'light' | 'high'): void;
   update(camera: Camera): void;
@@ -166,6 +174,7 @@ export class MonitorAudio {
   private readonly position = new Vector3();
   private readonly forward = new Vector3();
   private readonly up = new Vector3();
+  private readonly listeners = new Set<() => void>();
 
   constructor() {
     this.listenerPose.matrixAutoUpdate = this.spatialPose.matrixAutoUpdate = false;
@@ -174,6 +183,23 @@ export class MonitorAudio {
   getMode(): MonitorAudioMode { return this.mode; }
 
   getVolume(): number { return this.volume; }
+
+  readReadiness(): MonitorAudioReadiness {
+    const track = this.track;
+    return { context: this.context?.state ?? 'idle',
+      track: !track || track.readyState !== 'live' ? 'missing'
+        : track.muted ? 'muted' : track.enabled === false ? 'disabled' : 'live',
+      graph: this.graph !== null, volume: this.volume, masterVolume: this.masterVolume };
+  }
+
+  subscribe(changed: () => void): () => void {
+    this.listeners.add(changed);
+    return () => this.listeners.delete(changed);
+  }
+
+  private readonly notify = (): void => {
+    if (!this.disposed) for (const listener of this.listeners) listener();
+  };
 
   getSurroundProcessing(): MonitorSurroundState | null { return this.graph?.surround?.routing.read() ?? null; }
 
@@ -341,7 +367,11 @@ export class MonitorAudio {
     if (this.disposed || typeof AudioContext !== 'function') return Promise.resolve(false);
     let context: AudioContext;
     try {
-      context = this.context ??= new AudioContext({ latencyHint: 'interactive' });
+      if (!this.context) {
+        this.context = new AudioContext({ latencyHint: 'interactive' });
+        this.context.addEventListener('statechange', this.notify);
+      }
+      context = this.context;
       this.syncTrack();
       this.graph?.surround?.routing.retry();
       if (context.state === 'running') return Promise.resolve(true);
@@ -379,12 +409,14 @@ export class MonitorAudio {
     if (!Number.isFinite(volume)) return;
     this.volume = MathUtils.clamp(volume, 0, 1);
     this.updateLevel();
+    this.notify();
   }
 
   setMasterVolume(multiplier: number): void {
     if (!Number.isFinite(multiplier)) return;
     this.masterVolume = MathUtils.clamp(multiplier, 0, 3);
     this.updateLevel();
+    this.notify();
   }
 
   setEnabled(enabled: boolean): void {
@@ -497,12 +529,15 @@ export class MonitorAudio {
     const context = this.context;
     this.context = null;
     this.starting = null;
+    context?.removeEventListener('statechange', this.notify);
     if (context && context.state !== 'closed') void context.close().catch(() => {});
+    this.notify();
   }
 
   dispose(): void {
     this.stop();
     this.disposed = true;
+    this.listeners.clear();
   }
 
   private createWorldPlayback(context: AudioContext, destination: AudioNode,
@@ -748,13 +783,17 @@ export class MonitorAudio {
     const track = this.stream?.getAudioTracks().find(candidate => candidate.readyState === 'live') ?? null;
     if (track !== this.track) {
       this.track?.removeEventListener('ended', this.syncTrack);
+      this.track?.removeEventListener('mute', this.notify);
+      this.track?.removeEventListener('unmute', this.notify);
       this.disconnectGraph();
       this.streamUnavailable = false;
       this.track = track;
       track?.addEventListener('ended', this.syncTrack);
+      track?.addEventListener('mute', this.notify);
+      track?.addEventListener('unmute', this.notify);
     }
     const context = this.context;
-    if (!context || !track || this.graph) return;
+    if (!context || !track || this.graph) { this.notify(); return; }
     try {
       const source = context.createMediaStreamSource(new MediaStream([track]));
       const master = new FadedGain(context.createGain(), 0);
@@ -781,6 +820,7 @@ export class MonitorAudio {
     } catch {
       this.streamUnavailable = true;
     }
+    this.notify();
   };
 
   private updateLevel(transitionSeconds = LEVEL_FADE_SECONDS): void {

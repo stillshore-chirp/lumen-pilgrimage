@@ -59,7 +59,7 @@ export function mountMonitorSender(mount: HTMLElement): () => void {
           <h2>音声の出力先</h2>
           <label for="monitor-sender-output">共有する音声</label>
           <select id="monitor-sender-output" data-command="sender.audio.output" aria-describedby="monitor-sender-audio-help monitor-sender-audio-detail"></select>
-          <p id="monitor-sender-audio-help">「視聴先のみ」は対応ブラウザーの音声付きタブに適用されます。配信元のスピーカーやヘッドホンはOSの設定にも従います。</p>
+          <p id="monitor-sender-audio-help">共有する音は、ブラウザーの画面選択で音声共有をオンにして取得します。「共有先のみ」は対応する音声付きタブの元の再生を抑えます。共有先では「共有映像の音を再生」を押してください。ヘッドセットなどの出力機器は各端末のOS設定に従います。</p>
           <p data-monitor-capture-audio id="monitor-sender-audio-detail" aria-live="polite" hidden></p>
           <p data-monitor-effective-output hidden></p>
         </section>

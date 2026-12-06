@@ -9,6 +9,8 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
+import { installProbe } from './xr-visual-frame-probe.mjs';
+import { enterVisualSyntheticXR } from './xr-visual-session-entry.mjs';
 import { cinemaGroundHeight } from '../src/coast/world/cinema/cinemaLayout.ts';
 
 const output = process.env.CINEMA_SCREENSHOTS;
@@ -319,9 +321,11 @@ test('world lighting changes house lights while projection and safety lighting r
   await page.waitForFunction(() => window.cinemaProbe.live === 1);
   await closeWorkspace(page);
   await setWorldLighting(page, 'on');
-  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.live === 1);
+  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] > .8 && window.cinemaProbe.lamps?.[1] > 1
+    && window.cinemaProbe.live === 1);
   await setWorldLighting(page, 'off');
-  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.live === 1);
+  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.lamps?.[1] === 0
+    && window.cinemaProbe.live === 1);
   await openView(page, 'watch.screening');
   await uiControl(dialog, 'cinema.mode').selectOption('emergency');
   await page.waitForFunction(() => window.cinemaProbe.live === 0 && window.cinemaProbe.lamps?.[2] > .8);
@@ -342,7 +346,7 @@ test('world lighting changes house lights while projection and safety lighting r
   await button(dialog, '閉じる').click();
   await openView(page, 'environment.lighting');
   await status.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.lamps?.[1] > 1
+  await page.waitForFunction(() => window.cinemaProbe.lamps?.[0] === 0 && window.cinemaProbe.lamps?.[1] === 0
     && window.cinemaProbe.live === 0);
   assert.equal(await lighting.locator('[data-ui-command-status="settings.lighting.off"]').textContent(), '選択中');
   await setWorldLighting(page, 'on');
@@ -350,6 +354,72 @@ test('world lighting changes house lights while projection and safety lighting r
   assert.deepEqual(errors, []);
 });
 
+
+test('house ON preserves legible carpet output in both actual synthetic XR eyes', { timeout }, async t => {
+  const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
+  t.after(() => page.context().close());
+  const errors = [], evidence = { conditions: { source: 'none', quality: 'light', layer: 'base',
+    place: 'center', pitch: -.9, headHeight: 1.15, eyeSize: 320, samples: 4 }, frames: {} };
+  page.on('pageerror', () => errors.push('PAGE_ERROR'));
+  await page.addInitScript(installSimulatedXR, { layerType: 'base', eyeWidth: 320, eyeHeight: 320,
+    reuseAnimationFrame: true, sources: [], observeUI: false });
+  await page.addInitScript(installProbe, { frames: 4 });
+  await page.route('**/assets/CoastApp-*.js', async route => {
+    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
+    assert.equal(source.split(marker).length, 2);
+    await route.fulfill({ response, body: source.replace(marker, 'window.xrVisualHook?.(this),' + marker) });
+  });
+  try {
+    await page.goto(`${origin}/?vr=pc&world=cinema&place=center&time=day`);
+    await page.waitForFunction(() => window.xrVisual?.ready);
+    await page.evaluate(async () => { const app = window.xrVisual.app; await app.requestQuality('light'); app.uiHost.close(); });
+    evidence.entry = await enterVisualSyntheticXR(page, 'xrVisual');
+    await page.evaluate(async () => {
+      const p = window.xrVisual; p.app.xr.closeMenu();
+      await window.xrFixture.mutate({ head: { pitch: -.9, y: 1.15 }, frames: 12 });
+    });
+    for (const lighting of ['off', 'on']) {
+      await page.evaluate(async lighting => {
+        const p = window.xrVisual; p.active = false; p.app.world.setArtificialLightingMode(lighting);
+        await window.xrFixture.mutate({ frames: 4 }); p.resetCapture();
+      }, lighting);
+      await page.waitForFunction(() => window.xrVisual.failure || window.xrVisual.rows.length === 4, null, { timeout: 10_000 });
+      const result = await page.evaluate(() => ({ failure: window.xrVisual.failure, rows: window.xrVisual.rows }));
+      evidence.frames[lighting] = result;
+      assert.equal(result.failure, null); assert.equal(result.rows.length, 4);
+      for (const row of result.rows) {
+        assert.equal(row.quality, 'light'); assert.equal(row.lighting, lighting); assert.equal(row.eyes.length, 2);
+        assert.equal(row.glError, 0); assert.equal(row.darkness, false);
+        assert.equal(row.mirrorCopied && row.mirrorStatePreserved, true); assert.equal(row.mirrorDifference.maximumRGB, 0);
+        const carpetDraws = row.actualDraws.filter(draw => draw.object === 'Carpeted seating decks');
+        assert.deepEqual(carpetDraws.map(draw => draw.eye).sort(), [0, 1]);
+        for (const draw of carpetDraws) {
+          assert.equal(draw.values.cinemaLive, 0, 'no movie or shared picture contributes to this house-light test');
+          assert.equal(draw.values.cinemaLamps[0] > .8, lighting === 'on');
+          assert.equal(draw.values.cinemaLamps[1] > 1, lighting === 'on');
+        }
+        for (const eye of row.eyes) {
+          assert.equal(eye.statePreserved, true); assert.equal(eye.footRectangle.alphaMin, 255);
+          assert.ok(eye.matrixDelta <= 1e-10 && eye.frameDelta.maxRGB <= 1);
+          if (lighting === 'on') {
+            // Authored fixed-output regression bound, not a human/HMD visibility threshold.
+            // The measured candidate is .02214; the incomplete ON circuit produced .00565.
+            assert.ok(eye.footRectangle.meanRelativeLuminance >= .015, 'both normal circuits illuminate the actual carpet');
+          }
+        }
+      }
+      for (const eye of result.rows[0].eyes) {
+        assert.ok(eye.surfaceSamples.walkingSurfaceSamples >= 12);
+        assert.ok(eye.surfaceSamples.samples.filter(sample => sample.object === 'Carpeted seating decks'
+          && sample.worldGeometricNormal[1] > .95).length >= 12, 'the foot region samples actual upward-facing carpet');
+      }
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    if (output) await writeFile(join(output, 'cinema-house-on-stereo-carpet.json'), JSON.stringify(evidence, null, 2));
+    await page.evaluate(() => window.xrFixture?.session?.end()).catch(() => undefined);
+  }
+});
 
 for (const simulatedXR of [false, true]) {
   test(`cinema furniture admits seated departure across a back and retains its wall (${simulatedXR ? 'XR' : 'desktop'})`,

@@ -34,7 +34,7 @@ for (const menuHand of ['left', 'right']) test(`${menuHand} menu role preserves 
   menu.gamepad.axes[3] = 0; point.gamepad.axes[2] = 0; f.step(); point.gamepad.axes[2] = 1;
   assert.equal(f.step().snap, -Math.PI / 6); assert.equal(f.step().snap, 0);
   point.gamepad.axes[2] = 0; f.step(true); point.gamepad.axes[3] = 1;
-  assert.equal(f.step(true).menuStep, 1); assert.equal(f.step(true).snap, 0);
+  assert.equal(f.step(true).menuScroll, 1); assert.equal(f.step(true).menuScroll, 1); assert.equal(f.step(true).snap, 0);
   button(menu, 5, true); button(point, 4, true); const masked = f.step(true);
   assert.equal(masked.flight, false); assert.equal(masked.jump, false); assert.equal(masked.vertical, 0);
 });
@@ -96,6 +96,9 @@ test('the guide has thirteen source-derived meanings in both roles without unkno
       pointSource: source(hand === 'left' ? 'right' : 'left', known ? 'meta-quest-touch-plus' : 'unverified-profile'),
       effectivePointHand: hand === 'left' ? 'right' : 'left', temporaryPointer: false, inputMode: 'configured-controller' });
     assert.deepEqual(Object.keys(meanings), [...IMMERSIVE_GUIDE_MEANINGS]);
+    assert.match(meanings['snap-turn'], /本文をスクロール.*中央へ戻すと止まります/);
+    assert.match(meanings['snap-turn'], /ポインターと決定操作/);
+    assert.doesNotMatch(meanings['snap-turn'], /上下で項目を選び/);
     if (!known) assert.equal(/\b[ABXY]\b/.test(Object.values(meanings).join(' ')), false);
     assert.ok(meanings['saved-role-unchanged'].includes(hand === 'left' ? '移動が左手' : '移動が右手'));
   }

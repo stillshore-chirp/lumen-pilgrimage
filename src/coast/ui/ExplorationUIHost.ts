@@ -420,6 +420,7 @@ export class ExplorationUIHost implements UIHostPort {
     const wrapper = document.createElement('div');
     wrapper.className = 'exploration-control';
     wrapper.dataset.uiKind = initial.semantics.kind;
+    if (initial.id === 'nav.preferences.xr' || initial.id === 'nav.watch') wrapper.dataset.uiPrimary = '';
     if (initial.id.startsWith('nav.')) wrapper.dataset.uiNavigation = '';
     const copy = document.createElement('div');
     copy.className = 'exploration-control-copy';
@@ -558,7 +559,9 @@ export class ExplorationUIHost implements UIHostPort {
       const kind = command.semantics.kind;
       if (caption.textContent !== state.label) caption.textContent = state.label;
       if (native instanceof HTMLButtonElement) {
-        if (native.textContent !== state.label) native.textContent = state.label;
+        const label = command.semantics.kind === 'toggle' && command.semantics.stateText !== 'none'
+          ? `${state.label}　${state.value === true ? 'オン' : 'オフ'}` : state.label;
+        if (native.textContent !== label) native.textContent = label;
         if (kind === 'toggle') native.setAttribute('aria-pressed', String(state.value === true));
       } else if (native instanceof HTMLSelectElement) {
         if (typeof state.value === 'string' && native.value !== state.value) native.value = state.value;

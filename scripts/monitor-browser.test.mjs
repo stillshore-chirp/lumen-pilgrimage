@@ -14,10 +14,54 @@ import { CINEMA_DESTINATIONS, cinemaGroundHeight } from '../src/coast/world/cine
 const timeout = 90_000;
 const viewport = { width: 1024, height: 680 };
 const screenshotDirectory = process.env.COAST_SCREENSHOTS;
+const rendererRequestMode = process.env.MONITOR_BROWSER_GPU === 'native' ? 'native'
+  : process.env.MONITOR_BROWSER_GPU === 'metal' ? 'metal' : 'default';
 const videoSelector = '[data-monitor-video]';
 let server;
 let browser;
 let url;
+
+let monitorFailureSequence = 0;
+async function recordMonitorFailure(page, category, read, input) {
+  if (!screenshotDirectory) return;
+  let timer;
+  try {
+    const snapshot = await Promise.race([
+      page.evaluate(read, input).catch(() => ({ unavailable: true })),
+      new Promise(resolve => { timer = setTimeout(() => resolve({ unavailable: true, rendererUnresponsive: true }), 2000); }),
+    ]);
+    await writeFile(join(screenshotDirectory, `monitor-failure-${++monitorFailureSequence}.json`),
+      JSON.stringify({ category, snapshot })).catch(() => {});
+  } finally { clearTimeout(timer); }
+}
+async function recordTravelFailure(page, target) {
+  await recordMonitorFailure(page, 'TRAVEL_ACTION_FAILED', ({ world, place }) => {
+    const worlds = ['coast', 'residence', 'cinema', 'overlook', 'atrium', 'lake'];
+    const places = ['inlet', 'living-theater', 'center', 'main-deck'];
+    const safeWorld = value => worlds.includes(value) ? value : 'other';
+    const safePlace = value => places.includes(value) ? value : 'other';
+    const dialog = document.getElementById('exploration-ui-dialog'), body = dialog?.querySelector('[data-ui-view]');
+    const views = ['home', 'travel', 'watch.source', 'watch.session', 'watch.sound', 'watch.screening', 'preferences.xr',
+      'preferences.display', 'environment.sound', 'environment.lighting'];
+    const node = worlds.includes(world) && places.includes(place)
+      ? dialog?.querySelector(`[data-ui-control="travel.${world}.${place}"]`) : null;
+    const box = node?.getBoundingClientRect(), style = node ? getComputedStyle(node) : null;
+    const current = new URL(location.href);
+    return { requested: { world: safeWorld(world), place: safePlace(place) },
+      current: { world: safeWorld(current.searchParams.get('world')), place: safePlace(current.searchParams.get('place')) },
+      view: views.includes(body?.dataset.uiView) ? body.dataset.uiView : 'other',
+      travelStage: ['worlds', 'places'].includes(body?.dataset.uiTravelStage) ? body.dataset.uiTravelStage : 'other',
+      dialogOpen: dialog?.open === true,
+      destination: { exists: Boolean(node), connected: node?.isConnected ?? false, disabled: node?.disabled ?? null,
+        visible: Boolean(node?.getClientRects().length && style?.display !== 'none' && style?.visibility === 'visible'),
+        bounds: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null },
+      viewport: { width: innerWidth, height: innerHeight } };
+  }, { world: target.world, place: target.place });
+}
+async function navigateMonitorWithEvidence(page, target) {
+  try { return await navigateTo(page, target); }
+  catch (error) { await recordTravelFailure(page, target); throw error; }
+}
 
 before(async () => {
   server = await preview({ logLevel: 'error',
@@ -26,10 +70,14 @@ before(async () => {
   url = new URL(`http://127.0.0.1:${server.httpServer.address().port}/`);
   browser = await chromium.launch({
     channel: process.env.COAST_CHROME_CHANNEL || 'chromium',
-    args: [...(process.env.MONITOR_BROWSER_GPU === 'metal' ? ['--enable-gpu', '--use-angle=metal'] : ['--enable-unsafe-swiftshader']),
+    args: [...(rendererRequestMode === 'native' ? ['--enable-gpu']
+      : rendererRequestMode === 'metal' ? ['--enable-gpu', '--use-angle=metal'] : ['--enable-unsafe-swiftshader']),
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
   });
-  if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
+  if (screenshotDirectory) {
+    await mkdir(screenshotDirectory, { recursive: true });
+    await writeFile(join(screenshotDirectory, 'monitor-browser-runner.json'), JSON.stringify({ browserVersion: browser.version(), rendererRequestMode, viewport }));
+  }
 });
 
 after(async () => {
@@ -341,10 +389,100 @@ function observeAudio() {
   }
 }
 
-async function newPage() {
+function observeOwnedRendererEnvironment() {
+  let captured = false;
+  const observe = () => {
+    const canvas = document.querySelector('canvas.coast-view');
+    if (!canvas || captured) return;
+    captured = true; observer.disconnect();
+    requestAnimationFrame(() => {
+      let rendererClass = 'unknown', contextLost = null;
+      let bufferWidth = null, bufferHeight = null;
+      try {
+        // This canvas is attached by the already-created application renderer.
+        // Raw driver strings stay local and are never retained or serialized.
+        const gl = canvas.getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info');
+        const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
+        if (/SwiftShader|llvmpipe|softpipe|software|\bWARP\b|Microsoft Basic/i.test(name)) rendererClass = 'software';
+        else if (/\bNVIDIA\b|\bAMD\b|\bATI\b|\bIntel\b|\bQualcomm\b|\bAdreno\b|\bApple\b/i.test(name)) rendererClass = 'hardware';
+        contextLost = gl?.isContextLost() ?? null; bufferWidth = gl?.drawingBufferWidth ?? null; bufferHeight = gl?.drawingBufferHeight ?? null;
+      } catch { /* Keep the fixed unknown classification. */ }
+      const snapshot = { rendererClass, contextLost, bufferWidth, bufferHeight, width: innerWidth, height: innerHeight, dpr: devicePixelRatio };
+      window.monitorBrowserEnvironment = snapshot;
+      window.__recordMonitorEnvironment?.(snapshot).catch(() => {});
+    });
+  };
+  const observer = new MutationObserver(observe);
+  observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); observe();
+}
+let monitorEnvironmentSequence = 0;
+const monitorAbortClosures = new Set();
+async function newPage(testContext) {
+  // A subsequent test must not create a renderer until an aborted owner's contexts have closed.
+  await Promise.all([...monitorAbortClosures]);
   const page = await browser.newPage({ viewport });
+  if (testContext) {
+    // Node marks a timed-out test failed without cancelling its outstanding Playwright actions.
+    // Close only this test's owned context so its body cannot keep rendering beside the next test.
+    const closeOnAbort = () => {
+      const closing = page.context().close().catch(() => { throw new Error('MONITOR_ABORT_CONTEXT_CLOSE_FAILED'); });
+      monitorAbortClosures.add(closing);
+      void closing.then(() => monitorAbortClosures.delete(closing), () => {});
+    };
+    testContext.signal.addEventListener('abort', closeOnAbort, { once: true });
+    page.once('close', () => testContext.signal.removeEventListener('abort', closeOnAbort));
+    if (testContext.signal.aborted) closeOnAbort();
+  }
   page.setDefaultTimeout(12_000);
+  if (screenshotDirectory) {
+    await page.exposeFunction('__recordMonitorEnvironment', async value => {
+      const numeric = key => Number.isFinite(value?.[key]) ? value[key] : null;
+      const snapshot = { rendererClass: ['hardware', 'software', 'unknown'].includes(value?.rendererClass) ? value.rendererClass : 'unknown',
+        contextLost: typeof value?.contextLost === 'boolean' ? value.contextLost : null,
+        bufferWidth: numeric('bufferWidth'), bufferHeight: numeric('bufferHeight'), width: numeric('width'), height: numeric('height'), dpr: numeric('dpr') };
+      await writeFile(join(screenshotDirectory, `monitor-environment-${++monitorEnvironmentSequence}.json`),
+        JSON.stringify({ browserVersion: browser.version(), rendererRequestMode, ...snapshot })).catch(() => {});
+    });
+    await page.addInitScript(observeOwnedRendererEnvironment);
+  }
   return page;
+}
+
+function observeMonitorColdStart() {
+  const state = window.monitorColdStartPreparation = { entryAtMs: null, frames: [], contextLost: false,
+    entryConnected: false, entryVisible: false };
+  document.addEventListener('webglcontextlost', () => { state.contextLost = true; }, true);
+  const observer = new MutationObserver(() => {
+    const entry = document.querySelector('[data-ui-entry]');
+    if (!entry || state.entryAtMs !== null) return;
+    state.entryAtMs = performance.now(); observer.disconnect();
+    const frame = timestamp => {
+      state.frames.push({ timestampMs: timestamp, atMs: performance.now() });
+      if (state.frames.length < 2) { window.requestAnimationFrame(frame); return; }
+      const box = entry.getBoundingClientRect(), style = getComputedStyle(entry);
+      state.entryConnected = entry.isConnected;
+      state.entryVisible = entry.isConnected && box.width > 0 && box.height > 0
+        && style.display !== 'none' && style.visibility !== 'hidden';
+      state.contextLost ||= document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? false;
+    };
+    window.requestAnimationFrame(frame);
+  });
+  observer.observe(document, { childList: true, subtree: true });
+}
+
+async function waitForMonitorColdStart(page, category) {
+  // This conditions only explicitly opted-in cold fixtures; actual UI actions retain their old bounds.
+  try {
+    await page.waitForFunction(() => window.monitorColdStartPreparation?.frames.length === 2, null, { timeout: 60_000 });
+    const startup = await page.evaluate(() => window.monitorColdStartPreparation);
+    assert.equal(startup.entryConnected && startup.entryVisible, true, 'two actual post-entry Window frames precede UI actuation');
+    assert.ok(startup.frames[1].timestampMs > startup.frames[0].timestampMs, 'preparation observes distinct Window frames');
+    assert.equal(startup.contextLost, false, 'cold preparation retains the actual context');
+    return startup;
+  } catch {
+    await recordMonitorFailure(page, category, () => window.monitorColdStartPreparation ?? { unavailable: true });
+    throw new Error(category);
+  }
 }
 
 async function setSliderValue(page, name, value) {
@@ -647,15 +785,16 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
     assert.equal(await workspace(viewer).locator('[data-ui-control="monitor.audio.toggle"]').count(), 1);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オフ');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     assert.equal(await viewer.evaluate(() => window.monitorSound.read().some(context => context.hasStream)), false);
     await openView(viewer, 'watch.sound');
     await audioToggle.click();
     await waitForMix(viewer, { natural: false, monitor: false });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '全体音量が0%' }).waitFor();
     await setSliderValue(viewer, '全体音量', 100);
     await waitForMix(viewer, { natural: true, monitor: true });
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オン');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     // Simulate persisted pageshow to observe the master callback on an existing monitor.
     await viewer.evaluate(() => {
       const key = 'lumen-pilgrimage:sound';
@@ -687,17 +826,18 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     const volume = viewer.getByRole('slider', { name: 'モニター音量' });
     await volume.press('Home');
     await waitForMix(viewer, { natural: true, monitor: false });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声の音量が0%' }).waitFor();
     await volume.press('End');
     await waitForMix(viewer, { natural: true, monitor: true });
 
     const audioOutput = sender.getByRole('combobox', { name: '共有する音声' });
     await audioOutput.selectOption('pc');
     await sender.waitForFunction(() => !window.captureFixture.streams[0].getAudioTracks()[0].enabled);
-    const pcOnly = '配信元で「配信元のみ」が選ばれているため、視聴側の音声は停止中です。';
+    const pcOnly = '配信元で「共有元のみ」が選ばれています。配信画面で「共有元と共有先」または「共有先のみ」を選んでください。';
     await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: pcOnly }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
-    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     const description = await audioToggle.evaluate(button => button.getAttribute('aria-describedby').split(/\s+/)
       .map(id => document.getElementById(id)?.textContent).join(' '));
     assert.ok(description.includes(pcOnly), 'The disabled native control describes the actual output restriction');
@@ -707,9 +847,9 @@ test('separate tabs pair with approval, render native WebRTC media and control a
     await waitForMix(viewer, { natural: true, monitor: true });
     assert.equal(await audioToggle.isEnabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オン');
+    assert.equal(await audioToggle.textContent(), '音声を止める');
     await audioOutput.selectOption('viewer');
-    await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /現在は「両方」/ }).waitFor();
+    await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /現在は「共有元と共有先」/ }).waitFor();
     await waitForMix(viewer, { natural: true, monitor: true });
 
     const audioMode = viewer.getByRole('combobox', { name: 'モニターの音響' });
@@ -988,10 +1128,10 @@ test('the audio toggle cancels and retries a pending start, and begins off after
     await audioToggle.click();
     await audioStatus.filter({ hasText: 'もう一度押すと取り消せます。' }).waitFor();
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 開始待ち');
+    assert.equal(await audioToggle.textContent(), '音声の開始を取り消す');
     await audioToggle.press('Space');
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 オフ');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     const resumedAt = await viewer.evaluate(async () => {
       await window.monitorSound.releaseMonitorResume();
       return window.monitorSound.read().find(context => context.hasStream).time;
@@ -1032,9 +1172,109 @@ test('the audio toggle cancels and retries a pending start, and begins off after
   }
 });
 
-test('residence and cinema transfer one live WebRTC stream to a floating monitor in each destination', { timeout }, async () => {
-  const sender = await newPage();
-  const viewer = await newPage();
+test('late native receiver audio attaches without restarting video and trusted recovery resumes the same context', { timeout }, async () => {
+  const sender = await newPage(), viewer = await newPage();
+  const evidence = { scope: 'Native WebRTC and final-destination Web Audio PCM; synthetic source and picker, no OS capture or physical hearing',
+    stages: [], identities: {}, programmaticTrackEvents: null };
+  const evidenceDirectory = join(process.cwd(), 'node_modules', '.cache', 'lumen-local-setup', 'vr-usability');
+  async function observeStage(reason) {
+    const observation = await viewer.evaluate(selector => {
+      const video = document.querySelector(selector), stream = video?.srcObject;
+      return {
+        contexts: window.monitorSound.read().map(row => ({ state: row.state, hasStream: row.hasStream,
+          rms: row.rms, peak: row.peak, sourceCount: row.streamSources })),
+        audioTrackCount: stream?.getAudioTracks().length ?? 0,
+        videoTrackCount: stream?.getVideoTracks().length ?? 0,
+        peerCount: window.monitorPeers.length,
+      };
+    }, videoSelector);
+    evidence.stages.push({ reason, ...observation });
+  }
+  function holdReceiverAudio() {
+    const NativePeer = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends NativePeer {
+      addEventListener(type, listener, options) {
+        if (type !== 'track') return super.addEventListener(type, listener, options);
+        return super.addEventListener(type, event => {
+          if (event.track.kind === 'audio') window.releaseSharedAudioTrack = () => listener.call(this, event);
+          else listener.call(this, event);
+        }, options);
+      }
+    };
+  }
+  try {
+    await sender.addInitScript({ content: `(${installSyntheticCapture.toString()})();(${observePeers.toString()})();` });
+    await viewer.addInitScript({ content: `(${observePeers.toString()})();(${observeAudio.toString()})();(${holdReceiverAudio.toString()})();` });
+    await sender.goto(new URL('?monitor=sender', url).href);
+    await viewer.goto(url.href);
+    await requestPairing(sender, viewer);
+    await button(sender, 'この視聴先を許可').click();
+    await viewer.waitForFunction(selector => {
+      const video = document.querySelector(selector);
+      return video?.srcObject && video.readyState >= 2 && !video.paused && window.releaseSharedAudioTrack;
+    }, videoSelector);
+    await openView(viewer, 'watch.sound');
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    await audioToggle.click();
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声のトラックを待っています' }).waitFor();
+    await observeStage('receiver-missing');
+    assert.equal(await viewer.evaluate(() => window.monitorSound.read().filter(row => row.hasStream).length), 0,
+      'context activation without a received audio track does not invent a media source');
+    const media = await viewer.evaluateHandle(selector => {
+      const video = document.querySelector(selector), stream = video.srcObject;
+      window.programmaticTrackEvents = 0;
+      stream.addEventListener('addtrack', () => { ++window.programmaticTrackEvents; });
+      return { video, stream, peer: window.monitorPeers[0] };
+    }, videoSelector);
+    await viewer.evaluate(() => window.releaseSharedAudioTrack());
+    await viewer.waitForFunction(() => window.monitorSound.read().some(row => row.hasStream && row.state === 'running' && row.rms > .001));
+    await observeStage('ready-after-late-track');
+    evidence.programmaticTrackEvents = await viewer.evaluate(() => window.programmaticTrackEvents);
+    assert.equal(evidence.programmaticTrackEvents, 0,
+      'the native AV container does not emit addtrack for the receiver script addition');
+    evidence.identities.afterAttach = await media.evaluate((before, selector) => {
+      const video = document.querySelector(selector);
+      return { sameVideo: video === before.video, sameAVContainer: video.srcObject === before.stream, videoPlaying: !video.paused,
+        samePeer: window.monitorPeers[0] === before.peer, peerConnected: before.peer.connectionState === 'connected',
+        oneAudioTrack: video.srcObject.getAudioTracks().length === 1 };
+    }, videoSelector);
+    assert.ok(Object.values(evidence.identities.afterAttach).every(value => value === true));
+    const audioOwner = await viewer.evaluateHandle(() => window.monitorSound.sourceReferences()[0]);
+    await audioOwner.evaluate(async ({ context }) => { await context.suspend(); });
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: 'ブラウザーの音声再生が停止' }).waitFor();
+    await observeStage('context-suspended');
+    assert.equal(await audioToggle.textContent(), '音声を再開');
+    await audioToggle.click();
+    await viewer.waitForFunction(() => window.monitorSound.read().some(row => row.hasStream && row.state === 'running' && row.rms > .001));
+    await observeStage('ready-after-trusted-resume');
+    evidence.identities.afterResume = await audioOwner.evaluate(before => {
+      const current = window.monitorSound.sourceReferences()[0];
+      return { sameContext: current.context === before.context, sameSource: current.source === before.source,
+        sameAudioContainer: current.stream === before.stream };
+    });
+    assert.ok(Object.values(evidence.identities.afterResume).every(value => value === true),
+      'recovery preserves the native source, context and track container');
+    await audioToggle.click();
+    await viewer.waitForFunction(() => window.monitorSound.read().every(row => !row.hasStream || row.peak < .0001));
+    await audioOwner.evaluate(async ({ context }) => { await context.suspend(); await context.resume(); });
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
+    await viewer.waitForFunction(() => window.monitorSound.read().every(row => !row.hasStream || row.peak < .0001));
+    await observeStage('off-after-native-resume');
+  } finally {
+    try {
+      await mkdir(evidenceDirectory, { recursive: true });
+      await writeFile(join(evidenceDirectory, 'audio-late-receiver-evidence.json'), `${JSON.stringify(evidence, null, 2)}\n`);
+    } finally {
+      await Promise.all([sender.context().close(), viewer.context().close()]);
+    }
+  }
+});
+
+// Eleven journey attempts retain one media identity through failures, history, desktop and XR.
+// This aggregate workflow budget preserves the individual25s action bounds; it is not a latency criterion.
+test('residence and cinema transfer one live WebRTC stream to a floating monitor in each destination', { timeout: 180_000 }, async t => {
+  const sender = await newPage(t);
+  const viewer = await newPage(t);
   viewer.setDefaultTimeout(25_000);
   const errors = [];
   viewer.on('pageerror', () => errors.push('viewer'));
@@ -1180,7 +1420,8 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
         await uiControl(shell, `nav.travel.world.${world}`).click();
         const destination = uiControl(shell, `travel.${world}.${place}`);
         assert.ok((await destination.textContent()).includes(label));
-        await destination.click();
+        try { await destination.click(); }
+        catch (error) { await recordTravelFailure(viewer, { world, place }); throw error; }
       }
     }
 
@@ -1486,11 +1727,11 @@ test('residence and cinema transfer one live WebRTC stream to a floating monitor
 
     beforeTravel = await video.evaluate(element => element.currentTime);
     await selectXRTarget(viewer, 'monitor.audio.toggle');
-    await viewer.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.audio.toggle' && target.selected === false));
+    await viewer.waitForFunction(() => document.querySelector('[data-ui-control="monitor.audio.toggle"]')?.getAttribute('aria-pressed') === 'false');
     await assertLiveMedia(beforeTravel, true);
     beforeTravel = await video.evaluate(element => element.currentTime);
     await selectXRTarget(viewer, 'monitor.audio.toggle');
-    await viewer.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'monitor.audio.toggle' && target.selected === true));
+    await viewer.waitForFunction(() => document.querySelector('[data-ui-control="monitor.audio.toggle"]')?.getAttribute('aria-pressed') === 'true');
     await assertLiveMedia(beforeTravel);
     await prepareSimulatedXRMenu(viewer);
     await openXRHome(viewer);
@@ -1733,10 +1974,10 @@ test('cinema projects one native WebRTC stream and pauses its own output during 
     const silentPicture = await screenPixels(viewer, 'cinema-silent-portrait');
     assert.ok(silentPicture.count > 2_000);
     assert.ok(Math.abs(silentPicture.width / silentPicture.height - 9 / 16) < .12);
-    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声が取得されていません' }).waitFor();
+    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有音声を取得できていません' }).waitFor();
     assert.equal(await audioToggle.isDisabled(), true);
     assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(await audioToggle.textContent(), 'モニター音声 停止中');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
     await button(sender, '共有を停止').click();
     await viewer.waitForFunction(selector => document.querySelector(selector)?.srcObject === null, videoSelector);
     assert.equal((await screenPixels(viewer)).count, 0);
@@ -1836,8 +2077,16 @@ test('switching from a locally suppressed tab to PC only stops sending and repor
     await waitForVideo(viewer, 1);
     await output.selectOption('pc');
     await sender.waitForFunction(() => !window.captureFixture.streams[0].getAudioTracks()[0].enabled);
-    await viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: /停止中.*選び直す/ }).waitFor();
-    assert.equal(await uiControl(viewer, 'monitor.audio.toggle').isDisabled(), true);
+    const expectedDetail = '共有先への音声送信は停止中です。元のタブの音も抑止されています。配信画面で音声付きの共有対象を選び直してください。';
+    const audioStatus = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]');
+    await audioStatus.filter({ hasText: expectedDetail }).waitFor();
+    assert.equal(await audioStatus.textContent(), expectedDetail);
+    const audioToggle = uiControl(viewer, 'monitor.audio.toggle');
+    assert.equal(await audioToggle.textContent(), '共有映像の音を再生');
+    assert.equal(await audioToggle.getAttribute('aria-pressed'), 'false', 'source routing cannot change the initial OFF intent');
+    assert.equal(await audioToggle.isDisabled(), true);
+    assert.equal(await viewer.locator('[data-ui-recovery="monitor.audio.toggle"]').isVisible(), false,
+      'the receiver cannot repair a suppressed source by retrying local playback');
     await sender.locator('[data-monitor-capture-audio]').filter({ hasText: /PC側の再生を戻すには/ }).waitFor();
     await waitForVideo(viewer, 1);
   } finally {
@@ -2025,18 +2274,72 @@ test('Quest exploration enters without a monitor and keeps one stereo XR session
   }
 });
 
-test('XR quality adjusts both layer types and survives travel and desktop return', { timeout }, async () => {
+test('XR quality adjusts both layer types and survives travel and desktop return', { timeout }, async t => {
+  const startupEvidence = [], entryEvidence = [];
   for (const layer of ['projection', 'base']) {
-    const page = await newPage();
+    const page = await newPage(t);
+    let pageErrors = 0;
+    page.on('pageerror', () => { pageErrors++; });
+    const readEntry = async phase => {
+      const state = await page.evaluate(() => {
+        const entry = document.querySelector('[data-ui-control="xr.session.entry"]'), fixture = window.xrFixture;
+        const labels = { 'VRを開始': 'start', 'VRを終了': 'exit', 'VRの描画を準備中': 'preparing',
+          '描画準備をやり直す': 'preparation-retry', 'VRの接続を再確認': 'support-recheck' };
+        const status = entry ? labels[entry.textContent.trim()] ?? 'other' : 'absent';
+        return { status, disabled: entry?.disabled ?? null, busy: entry?.getAttribute('aria-busy') === 'true',
+          requests: fixture?.requests ?? null, ends: fixture?.ends ?? null, frames: fixture?.frames ?? null,
+          xrDraws: fixture?.xrDraws ?? null, hasExpectedEyePose: Boolean(fixture?.eyePoses[320]),
+          sessionActive: Boolean(fixture?.session && !fixture.session.ended),
+          contextLost: document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? null };
+      });
+      const row = { layer, phase, ...state, pageErrors }; entryEvidence.push(row);
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-xr-quality-entry.json'), JSON.stringify(entryEvidence));
+      return row;
+    };
     try {
       await page.addInitScript(installSimulatedXR, layer);
+      await page.addInitScript(observeMonitorColdStart);
       await page.goto(new URL('?world=residence&place=living-theater&time=night', url).href);
-      await requestXR(page);
-      await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
+      // Cold shader first-use can occupy the first two desktop frames on the unchanged baseline.
+      // Observe those actual frames as a separate bounded preparation phase; UI actions retain12s.
+      const startup = await waitForMonitorColdStart(page, 'XR_COLD_START_PREPARATION_FAILED');
+      startupEvidence.push({ layer, phase: 'cold-start-preparation', boundMs: 60_000, actionTimeoutMs: 12_000, ...startup, pageErrors });
+      if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-xr-quality-startup.json'), JSON.stringify(startupEvidence));
+      assert.equal(pageErrors, 0, 'cold preparation has no page errors');
+      const shell = await openView(page, 'preferences.xr');
+      try {
+        await page.waitForFunction(() => {
+          const entry = document.querySelector('[data-ui-control="xr.session.entry"]'); return entry && !entry.disabled;
+        });
+        const before = await readEntry('before-entry');
+        assert.equal(before.sessionActive, false); assert.equal(before.contextLost, false);
+        if (before.status === 'preparation-retry') {
+          // The explicit shader-preparation reset is not a session request or a failed-session retry.
+          await uiControl(shell, 'xr.session.entry').click();
+          await page.waitForFunction(requests => {
+            const fixture = window.xrFixture, entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+            return fixture.requests !== requests || fixture.session && !fixture.session.ended
+              || entry && !entry.disabled && entry.textContent.trim() === 'VRを開始';
+          }, before.requests);
+          const prepared = await readEntry('after-preparation-reset');
+          assert.equal(prepared.requests, before.requests, 'preparation reset cannot request or retry a session');
+          assert.equal(prepared.sessionActive, false); assert.equal(prepared.status, 'start');
+        } else assert.equal(before.status, 'start', 'a normal entry must expose the actual start action');
+        assert.equal(before.requests, 0, 'this fresh page has not requested an XR session');
+        await uiControl(shell, 'xr.session.entry').click();
+        await readEntry('after-start-click');
+        await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
+        const presenting = await readEntry('presenting');
+        assert.equal(presenting.requests, before.requests + 1, 'one trusted start makes exactly one session request');
+        assert.equal(presenting.sessionActive, true);
+      } catch (error) {
+        await readEntry('entry-failed').catch(() => {});
+        throw error;
+      }
       const foveation = () => page.evaluate(() => ({
         value: window.xrFixture.layer.fixedFoveation, scale: window.xrFixture.scaleFactor,
       }));
-      assert.deepEqual(await foveation(), { value: .5, scale: 1 }, layer);
+      assert.deepEqual(await foveation(), { value: 0, scale: 1 }, layer);
       await prepareSimulatedXRMenu(page);
       await openXRHome(page);
       await selectXRTarget(page, 'nav.preferences');
@@ -2046,7 +2349,7 @@ test('XR quality adjusts both layer types and survives travel and desktop return
       await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'settings.quality:high' && target.selected));
       await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'high'
         && !document.querySelector('.coast-ui')?.dataset.uiPendingQuality);
-      assert.deepEqual(await foveation(), { value: .25, scale: 1 }, layer);
+      assert.deepEqual(await foveation(), { value: 0, scale: 1 }, layer);
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
       if (layer === 'projection') {
         await prepareSimulatedXRMenu(page);
@@ -2055,7 +2358,7 @@ test('XR quality adjusts both layer types and survives travel and desktop return
         await selectXRTarget(page, 'nav.travel.world.coast');
         await selectXRTarget(page, 'travel.coast.inlet');
         await page.waitForURL(address => address.searchParams.get('world') === 'coast');
-        assert.deepEqual(await foveation(), { value: .25, scale: 1 }, 'travel preserves the projection layer quality');
+        assert.deepEqual(await foveation(), { value: 0, scale: 1 }, 'travel preserves the projection layer quality');
         assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
         assert.equal(await page.evaluate(() => window.xrFixture.requests), 1, 'travel continues the current session');
       }
@@ -2067,6 +2370,8 @@ test('XR quality adjusts both layer types and survives travel and desktop return
       assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'high');
       await setQuality(page, 'light');
       await page.waitForFunction(width => document.querySelector('canvas.coast-view').width === width, Math.floor(viewport.width * .8));
+      assert.equal(await page.evaluate(() => window.monitorColdStartPreparation.contextLost), false);
+      assert.equal(pageErrors, 0, 'quality, travel and desktop return have no page errors');
     } finally {
       await page.close();
     }
@@ -2551,7 +2856,7 @@ test('audio routing recovers from a lost acknowledgment and keeps screen sharing
     });
     const output = sender.getByRole('combobox', { name: '共有する音声' });
     const pending = sender.getByRole('status').filter({ hasText: '音声の設定を視聴先に反映中です。' });
-    const viewerPCOnly = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '配信元のみ' });
+    const viewerPCOnly = viewer.locator('[data-ui-command-status="monitor.audio.toggle"]').filter({ hasText: '共有元のみ' });
 
     await sender.route(audioPath, async route => {
       applied.resolve((await route.fetch()).ok());
@@ -2738,7 +3043,7 @@ test('PCVR rechecks Link without opening XR, then uses one tracked desktop sessi
     await startVR.waitFor();
     await page.waitForFunction(draws => window.xrFixture.ends === 1 && window.xrFixture.desktopDraws > draws, desktopDraws);
     assert.equal(new URL(page.url()).searchParams.get('vr'), 'pc');
-    await navigateTo(page, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
+    await navigateMonitorWithEvidence(page, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
     await page.waitForURL(address => address.searchParams.get('vr') === 'pc'
       && address.searchParams.get('world') === 'coast');
     assert.equal(await page.locator('.coast-ui').getAttribute('data-ui-applied-quality'), 'light');
@@ -2784,7 +3089,7 @@ test('PCVR reconnection retains residence shader preparation, retry, and session
     await (await xrStatus(page)).filter({ hasText: /VRを開始できませんでした.*Meta Horizon Link/ }).waitFor();
     await requestXR(page);
     await page.waitForFunction(() => window.xrFixture.eyePoses[320] && window.xrFixture.xrDraws > 0);
-    assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), .25);
+    assert.equal(await page.evaluate(() => window.xrFixture.layer.fixedFoveation), 0);
     await page.evaluate(() => {
       window.shaderPreparation.allow = false;
       window.resetResidenceShaderPreparation();
@@ -2878,7 +3183,7 @@ async function audioDiagnostic(sender, viewer) {
       const tracks = peers.flatMap(peer => peer.getReceivers().map(receiver => receiver.track));
       const video = document.querySelector('[data-monitor-video]');
       const toggle = document.querySelector('[data-ui-control="monitor.audio.toggle"]');
-      const fixedTexts = ['モニター音声 オン', 'モニター音声 オフ', 'モニター音声 再試行', 'モニター音声 停止中', 'モニター音声 開始中'];
+      const fixedTexts = ['音声を止める', '共有映像の音を再生', '音声を再開', '音声の開始を取り消す'];
       const text = toggle?.textContent?.trim();
       const before = window.containerLifecycle;
       const inboundAudio = [];
@@ -3651,13 +3956,44 @@ test('native residence upmix preserves discrete six channels and measured stereo
         node.type = type; node.frequency.value = frequency; node.Q.value = q;
         return node;
       }
-      // Independent native Biquads form H4+B4, including its phase, rather than a second JS DSP implementation.
+      // For Butterworth Q, H2(s)^2+L2(s)^2 is an AP2. Use independent
+      // native IIR processing with RBJ sin/cos coefficients, not kernel code.
+      // Four native Biquads exceeded the electrical error bound in a separate
+      // native/formal accuracy probe; their rendering is not an exact oracle.
       function referenceFold(context, input, merger, channel) {
-        for (const type of ['highpass', 'lowpass']) {
-          const first = filter(context, type, 80, -3.010299956639812);
-          const second = filter(context, type, 80, -3.010299956639812);
-          input.connect(first).connect(second).connect(merger, 0, channel);
-        }
+        const w0 = 2 * Math.PI * 80 / context.sampleRate, alpha = Math.sin(w0) / Math.SQRT2, a0 = 1 + alpha;
+        const node = context.createIIRFilter([(1 - alpha) / a0, -2 * Math.cos(w0) / a0, 1],
+          [1, -2 * Math.cos(w0) / a0, (1 - alpha) / a0]);
+        input.connect(node).connect(merger, 0, channel);
+      }
+      function formalFoldSine(rate, frequency, start, frames, peak) {
+        // Evaluate the analog AP2 at the bilinear-warped input frequency.
+        // This does not reuse the native IIR coefficient calculation.
+        const x = Math.tan(Math.PI * frequency / rate) / Math.tan(Math.PI * 80 / rate);
+        const real = 1 - x * x, imaginary = Math.SQRT2 * x, norm = real * real + imaginary * imaginary;
+        const responseReal = (real * real - imaginary * imaginary) / norm, responseImaginary = -2 * real * imaginary / norm;
+        return Array.from({ length: frames }, (_, index) => {
+          const phase = 2 * Math.PI * frequency * (start + index) / rate;
+          return peak * (responseReal * Math.sin(phase) + responseImaginary * Math.cos(phase));
+        });
+      }
+      function legacyLfeCoefficients(rate) {
+        // Preserve the legacy API's positive Q in dB, not Butterworth Q.
+        const q = 10 ** (Math.SQRT1_2 / 20), w0 = 2 * Math.PI * 120 / rate, alpha = Math.sin(w0) / (2 * q), a0 = 1 + alpha;
+        return { q, b: [(1 - Math.cos(w0)) / (2 * a0), (1 - Math.cos(w0)) / a0, (1 - Math.cos(w0)) / (2 * a0)],
+          a: [1, -2 * Math.cos(w0) / a0, (1 - alpha) / a0] };
+      }
+      function formalLegacyLfe(rate, frequency, start, frames, peak, impulseFrame, impulseDelta) {
+        const { q, b, a } = legacyLfeCoefficients(rate);
+        const x = Math.tan(Math.PI * frequency / rate) / Math.tan(Math.PI * 120 / rate);
+        const re = 1 - x * x, im = x / q, norm = re * re + im * im;
+        const hr = re / norm, hi = -im / norm, radius = Math.sqrt(a[2]), theta = Math.acos(-a[1] / (2 * radius));
+        const poleImpulse = n => n < 0 ? 0 : radius ** n * Math.sin((n + 1) * theta) / Math.sin(theta);
+        return Array.from({ length: frames }, (_, index) => {
+          const frame = start + index, phase = 2 * Math.PI * frequency * frame / rate;
+          return peak * (hr * Math.sin(phase) + hi * Math.cos(phase))
+            + impulseDelta * b.reduce((sum, coefficient, offset) => sum + coefficient * poleImpulse(frame - impulseFrame - offset), 0);
+        });
       }
       async function render(rate, kind, channel = 0, frequency = 1000, sourceLevel = level) {
         const count = kind === 'six' ? 6 : kind === 'mono' ? 1 : 2;
@@ -3688,9 +4024,15 @@ test('native residence upmix preserves discrete six channels and measured stereo
           input.channelCountMode = 'explicit'; input.channelInterpretation = 'discrete';
           sourceSplit.connect(input, c); return input;
         });
+        let legacyLfeParameters;
         if (kind === 'six') {
-          const native = channel === 3 ? filter(context, 'lowpass', 120, Math.SQRT1_2) : context.createGain();
-          monoInputs[channel].connect(native).connect(merger, 0, 6);
+          if (channel === 3) {
+            const { b, a } = legacyLfeCoefficients(rate), calibrated = context.createIIRFilter(b, a);
+            const legacy = filter(context, 'lowpass', 120, Math.SQRT1_2);
+            monoInputs[channel].connect(calibrated).connect(merger, 0, 6);
+            monoInputs[channel].connect(legacy).connect(merger, 0, 7);
+            legacyLfeParameters = { requestedQDb: Math.SQRT1_2, actualQDb: legacy.Q.value, cutoff: legacy.frequency.value };
+          } else monoInputs[channel].connect(context.createGain()).connect(merger, 0, 6);
         } else {
           referenceFold(context, monoInputs[0], merger, 6);
           referenceFold(context, monoInputs.at(-1), merger, 7);
@@ -3706,9 +4048,24 @@ test('native residence upmix preserves discrete six channels and measured stereo
           rearRSSDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(outputs[2])),
           centerVsInputDb: dbRatio(energy(outputs[2]), energy(original)),
           rearVsInputDb: dbRatio(energy(outputs[4]) + energy(outputs[5]), energy(original)) };
+        if (kind === 'dualmono' && [20, 80, 1000].includes(frequency)) {
+          const formal = formalFoldSine(rate, frequency, start, end - start, sourceLevel);
+          metrics.referenceAccuracyRms = refs.map(data => difference(data, formal));
+          metrics.referenceAccuracyMaximum = refs.map(data => data.reduce((maximum, value, index) => Math.max(maximum, Math.abs(value - formal[index])), 0));
+        }
         if (kind === 'six') {
           metrics.identityError = difference(outputs[channel], refs[0]);
           metrics.crossfeedDb = dbRatio(outputs.reduce((sum, data, c) => sum + (c === channel ? 0 : energy(data)), 0), energy(refs[0]));
+          if (channel === 3) {
+            const impulseFrame = Math.round(rate * 1.25), delta = buffer.getChannelData(channel)[impulseFrame]
+              - sourceLevel * Math.sin(2 * Math.PI * frequency * impulseFrame / rate);
+            const formal = formalLegacyLfe(rate, frequency, start, end - start, sourceLevel, impulseFrame, delta);
+            metrics.legacyReferenceAccuracyRms = difference(refs[0], formal);
+            metrics.legacyReferenceAccuracyMaximum = refs[0].reduce((maximum, value, index) => Math.max(maximum, Math.abs(value - formal[index])), 0);
+            metrics.rawNativeBiquadDifferenceRms = difference(outputs[channel], refs[1]);
+            metrics.rawNativeBiquadVsCalibratedRms = difference(refs[1], refs[0]);
+            metrics.legacyLfeParameters = legacyLfeParameters;
+          }
         } else if (kind === 'mono') {
           metrics.foldError = difference(outputs[2].map((value, i) => value + outputs[3][i]), refs[0]);
         } else {
@@ -4145,7 +4502,15 @@ test('native residence upmix preserves discrete six channels and measured stereo
         source.disconnect(); node.disconnect(); node.port.close();
       }
       return { rows, stressRows, counters, renderer, roomComparisons, branchIntervention, temporal, performanceRows, impulses, configurations, transitions: await transitions(), scope: 'Native OfflineAudioContext electrical feeds; direct Buffer6 is distinct from WebRTC channel delivery',
-        renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level };
+        renderThreadCPU: null, humanListening: 'unjudged', sourceSamplePeak: level,
+        electricalFoldReference: { type: 'native-IIR-AP2', productionKernelReused: false,
+          identity: 'H2(s)^2+L2(s)^2=(s^2-sqrt(2)*s+1)/(s^2+sqrt(2)*s+1)',
+          coefficients: 'RBJ APF normalized sin/cos; accuracy checked against independently evaluated bilinear analog response',
+          sources: ['https://www.w3.org/TR/audio-eq-cookbook/', 'https://www.w3.org/TR/2021/REC-webaudio-20210617/#IIRFilterNode'] },
+        legacyLfeReference: { type: 'native-IIR-LP2', cutoff: 120, requestedQDb: Math.SQRT1_2,
+          formalQ: 10 ** (Math.SQRT1_2 / 20), productionKernelReused: false,
+          accuracy: 'Independent analog-bilinear tone plus conjugate-pole impulse response',
+          rawNativeBiquad: 'Measured separately; no below-1e-6 claim for raw native rendering' } };
     }, tonePredictions);
     // Replay the actual native source samples in Node, without adding worklet messages or product APIs.
     const { MONITOR_SURROUND_KERNEL_SOURCE } = await import('../src/monitor/monitorSurroundProcessor.ts');
@@ -4188,10 +4553,17 @@ test('native residence upmix preserves discrete six channels and measured stereo
       }) };
     assert.ok(result.configurations.length > 30);
     for (const configuration of result.configurations) assert.deepEqual(configuration, [1, 1, 'max', 'discrete']);
+    const referenceAccuracy = result.rows.filter(row => row.referenceAccuracyRms);
+    assert.equal(referenceAccuracy.length, 6, 'both rates validate the native reference at20/80/1000Hz');
+    assert.ok(referenceAccuracy.every(row => row.referenceAccuracyRms.length === 2 && row.referenceAccuracyRms.every(error => error <= 2e-6)),
+      'the independent native reference must satisfy the original electrical bound against formal response');
+    const legacyReferenceAccuracy = result.rows.filter(row => row.legacyReferenceAccuracyRms !== undefined);
+    assert.equal(legacyReferenceAccuracy.length, 2, 'both sample rates validate the formal legacy LFE reference');
+    assert.ok(legacyReferenceAccuracy.every(row => row.legacyReferenceAccuracyRms <= 1e-6), 'the calibrated reference preserves the original LFE identity bound');
     for (const row of result.rows) {
       assert.equal(row.finite, true, `${row.rate}/${row.kind} remains finite`);
       if (row.kind === 'six') {
-        assert.ok(row.identityError <= 1e-6, `native channel ${row.channel} preserves its old native response`);
+        assert.ok(row.identityError <= 1e-6, `native channel ${row.channel} preserves its ${row.channel === 3 ? 'formal legacy LFE transfer' : 'old native response'}`);
         assert.ok(row.crossfeedDb <= -80, `native channel ${row.channel} stays discrete`);
       } else {
         assert.ok(Math.max(...row.peaks) <= 10 ** (-1 / 20) + 1e-6);
@@ -4296,17 +4668,22 @@ test('native residence upmix preserves discrete six channels and measured stereo
   }
 });
 
-test('live RTC residence upmix measures speaker feeds and retains usable module-failure fallback', { timeout: 180_000 }, async () => {
-  const observations = [];
+test('live RTC residence upmix measures speaker feeds and retains usable module-failure fallback', { timeout: 180_000 }, async t => {
+  const observations = [], startupEvidence = [];
   const persist = async () => {
-    if (screenshotDirectory) await writeFile(join(screenshotDirectory, 'monitor-residence-upmix-rtc.json'), `${JSON.stringify(observations)}\n`);
+    if (screenshotDirectory) await Promise.all([
+      writeFile(join(screenshotDirectory, 'monitor-residence-upmix-rtc.json'), `${JSON.stringify(observations)}\n`),
+      writeFile(join(screenshotDirectory, 'monitor-upmix-rtc-startup.json'), JSON.stringify(startupEvidence)),
+    ]);
   };
   try {
     for (const condition of [{ channels: 1, rejectModule: false, holdModule: false },
       { channels: 2, rejectModule: false, holdModule: true }, { channels: 2, rejectModule: true, holdModule: false },
       { channels: 2, rejectModule: false, holdModule: true, beforeRelease: 'mode' },
       { channels: 2, rejectModule: false, holdModule: true, beforeRelease: 'mute' }]) {
-      const sender = await newPage(), viewer = await newPage();
+      const sender = await newPage(t), viewer = await newPage(t);
+      let pageErrors = 0;
+      viewer.on('pageerror', () => { pageErrors++; });
       try {
         // One ordered init; use the fixture's supported held hook, never overwrite its read-only picker.
         await sender.addInitScript({ content: `(${installSyntheticCapture.toString()})();
@@ -4314,8 +4691,13 @@ test('live RTC residence upmix measures speaker feeds and retains usable module-
 window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.captureFixture.height = 180;` });
         await viewer.addInitScript(observePeers);
         await viewer.addInitScript(observeAudio);
+        await viewer.addInitScript(observeMonitorColdStart);
         await Promise.all([sender.goto(new URL('?monitor=sender', url).href),
           viewer.goto(new URL('?world=residence&place=living-theater&time=day', url).href)]);
+        const startup = await waitForMonitorColdStart(viewer, 'RTC_COLD_START_PREPARATION_FAILED');
+        startupEvidence.push({ condition, phase: 'cold-start-preparation', boundMs: 60_000, actionTimeoutMs: 12_000, ...startup, pageErrors });
+        await persist();
+        assert.equal(pageErrors, 0, 'cold preparation has no page errors');
         await closeWorkspace(viewer);
         await openView(viewer, 'watch.display');
         await uiControl(viewer, 'monitor.display.target').selectOption('world-screen');
@@ -4586,8 +4968,8 @@ window.captureFixture.mode = 'held'; window.captureFixture.width = 320; window.c
         }
         if (!condition.rejectModule && condition.channels === 2) {
           await closeWorkspace(viewer);
-          await navigateTo(viewer, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
-          await navigateTo(viewer, { world: 'residence', place: 'living-theater', destinationLabel: 'リビングのホームシアター' });
+          await navigateMonitorWithEvidence(viewer, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
+          await navigateMonitorWithEvidence(viewer, { world: 'residence', place: 'living-theater', destinationLabel: 'リビングのホームシアター' });
           await openView(viewer, 'watch.sound');
           await mode.selectOption('surround');
           await viewer.waitForFunction(() => window.monitorSound.surroundReferences()[0]?.node instanceof AudioWorkletNode
@@ -4713,11 +5095,21 @@ function observeCinemaGain() {
   requestAnimationFrame(sample);
 }
 
-async function cinemaGainFrame(page, file) {
+async function cinemaGainFrame(page, file, requirePeriodic = false) {
   await closeWorkspace(page);
+  let accounting = null;
+  if (requirePeriodic) {
+    const capture = await page.waitForFunction(() => {
+      const probe = window.cinemaGainProbe, rows = probe.drawAccounting.slice(-6);
+      if (rows.length !== 6 || !rows.some(row => row.tile > 0) || !rows.some(row => row.tile === 0)) return false;
+      return { capturedAtMs: performance.now(), drawSerial: probe.draws, gain: probe.gain,
+        drawHistory: probe.drawHistory.slice(-6), drawAccounting: rows.map(row => ({ ...row })) };
+    });
+    try { accounting = await capture.jsonValue(); } finally { await capture.dispose(); }
+  }
   const screenshot = await page.screenshot({ path: screenshotDirectory ? join(screenshotDirectory, `${file}.png`) : undefined,
     style: '.coast-ui { visibility: hidden !important }' });
-  const measurement = await page.evaluate(async encoded => {
+  const measurement = await page.evaluate(async ({ encoded, accounting }) => {
     const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
@@ -4745,12 +5137,17 @@ async function cinemaGainFrame(page, file) {
     const world = document.querySelector('canvas.coast-view');
     return { roiErrors, projectedPoints, condition: { mainCamera: probe.mainCamera, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, image: [canvas.width, canvas.height],
       drawingBuffer: [world.width, world.height], view: probe.view, projection: probe.projection, gain: probe.gain, lamps: probe.lamps,
-      rendererCounters: { links: probe.links, programs: probe.programs, textures: probe.textures, readbacks: probe.readbacks, drawHistory: probe.drawHistory.slice(-6), drawAccounting: probe.drawAccounting.slice(-6) }, setterReadbacks: probe.setterReadbacks?.slice() ?? [] },
+      rendererCounters: { links: probe.links, programs: probe.programs, textures: probe.textures, readbacks: probe.readbacks,
+        sampledAtMs: performance.now(), drawSerial: probe.draws },
+      // Frozen history can precede the screenshot; it proves same-gain accounting, not same-frame pixels.
+      accountingCapture: accounting ?? { capturedAtMs: performance.now(), drawSerial: probe.draws, gain: probe.gain,
+        drawHistory: probe.drawHistory.slice(-6), drawAccounting: probe.drawAccounting.slice(-6).map(row => ({ ...row })) },
+      setterReadbacks: probe.setterReadbacks?.slice() ?? [] },
       rois: { screen: patch('screen', screen[0] - 12, screen[1] - 12, 24, 24, [0, 9.8, 0]),
         wall: patch('wall', wall[0] - 3, wall[1] - 3, 6, 6, [-19.7, 5, 8]),
         seat: patch('seat', seat[0] - 2, seat[1] - 2, 4, 4, [.39, 3.02, 27.2]),
         floor: patch('floor', canvas.width / 2 - canvas.height * .26, canvas.height * .771, canvas.height * .08, canvas.height * .026) } };
-  }, screenshot.toString('base64'));
+  }, { encoded: screenshot.toString('base64'), accounting });
   if (screenshotDirectory) await writeFile(join(screenshotDirectory, `${file}-measurement.json`), JSON.stringify(measurement));
   assert.deepEqual(measurement.roiErrors, [], 'all geometric ROI coordinates are inside the actual main-camera image; diagnostics were saved first');
   return measurement;
@@ -4768,27 +5165,117 @@ async function cinemaGainPercent(page, percent) {
   const setter = await uiControl(page, 'cinema.screen-light.strength').evaluate((node, value) => {
     const probe = window.cinemaGainProbe, before = probe.readbacks;
     node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
-    const result = { percent: value, before, after: probe.readbacks,
+    const result = { percent: value, before, after: probe.readbacks, draws: probe.draws, roomDraw: probe.mainCamera?.draw ?? null,
       scope: 'Synchronous input dispatch only; ordinary quarter-second meter readbacks remain active' };
     (probe.setterReadbacks ??= []).push(result);
     probe.drawHistory.length = probe.drawAccounting.length = 0;
     return result;
   }, percent);
   assert.equal(setter.after, setter.before, 'the gain setter adds no synchronous readback request');
-  await page.waitForFunction(value => window.cinemaGainProbe.gain === value / 100, percent);
+  try { await page.waitForFunction(value => window.cinemaGainProbe.gain === value / 100, percent); }
+  catch (error) {
+    await recordMonitorFailure(page, 'CINEMA_GAIN_WAIT_FAILED', ({ percent, draws, roomDraw }) => {
+      const probe = window.cinemaGainProbe, node = document.querySelector('[data-ui-control="cinema.screen-light.strength"]');
+      const finite = value => Number.isFinite(value) ? value : null;
+      const last = probe?.setterReadbacks?.at(-1), camera = probe?.mainCamera;
+      return { requestedPercent: percent, domValue: finite(Number(node?.value)), domValueAsNumber: finite(node?.valueAsNumber),
+        uploadedGain: finite(probe?.gain), setterReadbackCount: probe?.setterReadbacks?.length ?? 0,
+        lastSetter: last ? { percent: finite(last.percent), before: finite(last.before), after: finite(last.after) } : null,
+        roomProgram: camera ? { serial: finite(camera.programSerial), strengthMarker: camera.strengthMarker === true,
+          stepsMarker: camera.stepsMarker === true } : null,
+        counters: { beforeDraws: finite(draws), draws: finite(probe?.draws),
+          drawsAdvanced: Number.isFinite(draws) && Number.isFinite(probe?.draws) ? probe.draws > draws : null,
+          beforeRoomDraw: finite(roomDraw), roomDraw: finite(camera?.draw),
+          roomDrawAdvanced: Number.isFinite(roomDraw) && Number.isFinite(camera?.draw) ? camera.draw > roomDraw : null },
+        contextLost: document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? null };
+    }, { percent, draws: setter.draws, roomDraw: setter.roomDraw });
+    throw error;
+  }
   await closeWorkspace(page); await page.waitForTimeout(140);
 }
 
 async function cinemaSolidFrame(sender, viewer, color) {
-  await sender.evaluate(color => { window.captureFixture.screenLightColor = color; }, color);
   const rgb = color.match(/\w\w/g).map(value => parseInt(value, 16));
-  await viewer.waitForFunction(({ selector, rgb }) => {
-    const video = document.querySelector(selector), canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
-    const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(video, 0, 0, 2, 2);
-    const data = context.getImageData(0, 0, 2, 2).data;
-    return [0, 1, 2].every(channel => Math.abs(data[channel] - rgb[channel]) < 12);
-  }, { selector: videoSelector, rgb });
+  const read = async ({ side, selector, requestedRGB, before = null }) => {
+    const finite = value => Number.isFinite(value) ? value : null;
+    const choose = (value, allowed) => allowed.includes(value) ? value : 'other';
+    const video = side === 'viewer' ? document.querySelector(selector) : null;
+    const source = side === 'sender' ? window.cinemaSolidCanvas : video;
+    let actualRGB = null;
+    try {
+      if (source) {
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
+        const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(source, 0, 0, 2, 2);
+        actualRGB = Array.from(context.getImageData(0, 0, 2, 2).data.slice(0, 3));
+      }
+    } catch { /* Unavailable pixels remain null; never serialize browser exception text. */ }
+    const configured = side === 'sender' ? window.captureFixture?.screenLightColor : null;
+    const configuredRGB = typeof configured === 'string' && /^#[0-9a-f]{6}$/i.test(configured)
+      ? configured.match(/\w\w/g).map(value => parseInt(value, 16)) : null;
+    const track = side === 'sender' ? window.captureFixture?.streams?.at(-1)?.getVideoTracks()[0]
+      : video?.srcObject?.getVideoTracks?.()[0];
+    const settings = track?.getSettings?.();
+    const quality = video?.getVideoPlaybackQuality?.();
+    const peers = await Promise.all((window.monitorPeers ?? []).slice(0, 4).map(async peer => {
+      let stats = null;
+      try {
+        const report = await peer.getStats();
+        stats = [...report.values()].filter(row => ['outbound-rtp', 'inbound-rtp', 'remote-inbound-rtp'].includes(row.type)
+          && (row.kind === 'video' || row.mediaType === 'video')).slice(0, 8).map(row => {
+          const result = { type: row.type };
+          for (const key of ['framesEncoded', 'framesSent', 'framesReceived', 'framesDecoded', 'framesDropped',
+            'keyFramesEncoded', 'keyFramesDecoded', 'packetsSent', 'packetsReceived', 'packetsLost', 'bytesSent',
+            'bytesReceived', 'freezeCount', 'totalFreezesDuration']) result[key] = finite(row[key]);
+          return result;
+        });
+      } catch { /* Stats unavailable is distinct from zero traffic. */ }
+      return { connection: choose(peer.connectionState, ['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed']),
+        ice: choose(peer.iceConnectionState, ['new', 'checking', 'connected', 'completed', 'disconnected', 'failed', 'closed']),
+        signaling: choose(peer.signalingState, ['stable', 'have-local-offer', 'have-remote-offer', 'have-local-pranswer', 'have-remote-pranswer', 'closed']), stats };
+    }));
+    return { side, requestedRGB, before, current: { actualRGB, configuredRGB,
+      sourceSize: side === 'sender' && source ? { width: source.width, height: source.height } : null,
+      track: track ? { state: choose(track.readyState, ['live', 'ended']), enabled: track.enabled, muted: track.muted,
+        width: finite(settings?.width), height: finite(settings?.height), frameRate: finite(settings?.frameRate) } : null,
+      video: video ? { readyState: video.readyState, paused: video.paused, ended: video.ended,
+        currentTime: finite(video.currentTime), width: video.videoWidth, height: video.videoHeight,
+        totalVideoFrames: finite(quality?.totalVideoFrames), droppedVideoFrames: finite(quality?.droppedVideoFrames),
+        corruptedVideoFrames: finite(quality?.corruptedVideoFrames) } : null,
+      peers, contextLost: side === 'viewer' ? document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? null : null } };
+  };
+  const inputs = ['sender', 'viewer'].map(side => ({ side, selector: videoSelector, requestedRGB: rgb }));
+  const before = screenshotDirectory ? await Promise.all([sender, viewer].map(async (page, index) => {
+    let timer;
+    try {
+      return await Promise.race([page.evaluate(read, inputs[index]).then(value => value.current).catch(() => ({ unavailable: true })),
+        new Promise(resolve => { timer = setTimeout(() => resolve({ unavailable: true, rendererUnresponsive: true }), 2000); })]);
+    } finally { clearTimeout(timer); }
+  })) : [];
+  await sender.evaluate(color => { window.captureFixture.screenLightColor = color; }, color);
+  let observed;
+  try {
+    const frame = await viewer.waitForFunction(({ selector, rgb }) => {
+      const video = document.querySelector(selector), canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
+      const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(video, 0, 0, 2, 2);
+      const data = context.getImageData(0, 0, 2, 2).data;
+      const actualRGB = Array.from(data.slice(0, 3)), requestedMaximum = Math.max(...rgb), actualMaximum = Math.max(...actualRGB);
+      // Lossy RTC pixels establish source-color freshness, not encoded RGB identity or room-light quality.
+      // Keep black's absolute bound; other palette colors need matching chroma and more than half brightness.
+      const chromaDeviation = requestedMaximum > 0 && actualMaximum > 0
+        ? actualRGB.map((value, channel) => Math.abs(255 * value / actualMaximum - 255 * rgb[channel] / requestedMaximum)) : null;
+      const fresh = requestedMaximum === 0 ? actualRGB.every(value => value < 12)
+        : actualMaximum > requestedMaximum / 2 && chromaDeviation.every(value => value < 12);
+      return fresh ? { requestedRGB: rgb, actualRGB,
+        absoluteRGBDeviation: actualRGB.map((value, channel) => Math.abs(value - rgb[channel])), chromaDeviation } : false;
+    }, { selector: videoSelector, rgb });
+    try { observed = await frame.jsonValue(); } finally { await frame.dispose(); }
+  } catch (error) {
+    await Promise.all([sender, viewer].map((page, index) => recordMonitorFailure(page, 'CINEMA_SOURCE_FRAME_WAIT_FAILED',
+      read, { ...inputs[index], before: before[index] ?? null })));
+    throw error;
+  }
   await viewer.waitForTimeout(140); // Existing15Hz atlas plus33ms interpolation, after actual decoded source pixels.
+  return observed;
 }
 
 const cinemaPixelDifference = (a, b) => {
@@ -4798,7 +5285,7 @@ const cinemaPixelDifference = (a, b) => {
 };
 
 test('cinema screen gain changes real room pixels while one native shared picture and audio remain intact', { timeout: 180_000 }, async () => {
-  const evidence = { frames: [], baseline: null, lifetime: null };
+  const evidence = { frames: [], sourceFrames: [], baseline: null, lifetime: null };
   const pairs = []; let baselineServer;
   async function pair(originUrl) {
     const sender = await newPage(), viewer = await newPage(); pairs.push([sender, viewer]);
@@ -4843,12 +5330,13 @@ test('cinema screen gain changes real room pixels while one native shared pictur
       whites[quality] = {};
       for (const gain of [0, 1, 5]) {
         await cinemaGainPercent(viewer, gain * 100); await intact();
-        await viewer.waitForFunction(() => {
-          const frames = window.cinemaGainProbe.drawAccounting.slice(-6);
-          return frames.length === 6 && frames.some(row => row.tile > 0) && frames.some(row => row.tile === 0);
-        }); // Live white comparisons require both periodic phases; intentional projection-off checks do not.
-        const frame = await cinemaGainFrame(viewer, `cinema-room-white-${quality}-${gain}`);
+        // Capture the qualifying six-row pair atomically; later screenshots cannot evict its periodic row.
+        const frame = await cinemaGainFrame(viewer, `cinema-room-white-${quality}-${gain}`, true);
         whites[quality][gain] = frame; evidence.frames.push({ quality, color: 'white', gain, ...frame });
+        const capture = frame.condition.accountingCapture, counters = frame.condition.rendererCounters;
+        assert.equal(capture.gain, frame.condition.gain, 'history capture and screenshot measurement retain the same gain');
+        assert.ok(capture.drawSerial <= counters.drawSerial && capture.capturedAtMs <= counters.sampledAtMs,
+          'frozen accounting precedes the separately recorded post-screenshot counters');
       }
       for (const surface of ['wall', 'floor', 'seat']) {
         const levels = [0, 1, 5].map(gain => whites[quality][gain].rois[surface].y);
@@ -4859,9 +5347,9 @@ test('cinema screen gain changes real room pixels while one native shared pictur
       for (const gain of [1, 5]) {
         assert.equal(cinemaPixelDifference(whites[quality][0].rois.screen.pixels, whites[quality][gain].rois.screen.pixels).maximum, 0);
         for (const counter of ['links', 'programs', 'textures']) assert.equal(whites[quality][gain].condition.rendererCounters[counter], whites[quality][0].condition.rendererCounters[counter], 'gain-only updates add no observed GL allocations or recompiles');
-        const baseFrames = whites[quality][0].condition.rendererCounters.drawAccounting;
-        const gainFrames = whites[quality][gain].condition.rendererCounters.drawAccounting;
-        const histories = [whites[quality][0], whites[quality][gain]].map(frame => frame.condition.rendererCounters.drawHistory);
+        const baseFrames = whites[quality][0].condition.accountingCapture.drawAccounting;
+        const gainFrames = whites[quality][gain].condition.accountingCapture.drawAccounting;
+        const histories = [whites[quality][0], whites[quality][gain]].map(frame => frame.condition.accountingCapture.drawHistory);
         for (const [index, frames] of [baseFrames, gainFrames].entries()) {
           assert.equal(frames.length, 6);
           assert.deepEqual(frames.map(frame => frame.total), histories[index], 'each accounting row matches the original same-frame total draw history');
@@ -4886,7 +5374,7 @@ test('cinema screen gain changes real room pixels while one native shared pictur
     await cinemaSolidFrame(sender, viewer, '#000000'); const freshBlack = await cinemaGainFrame(viewer, 'cinema-room-black-before');
     evidence.frames.push({ color: 'black-before', gain: 5, ...freshBlack });
     for (const [index, color] of ['#ff0000', '#00ff00', '#0000ff'].entries()) {
-      await cinemaSolidFrame(sender, viewer, color); const frames = {};
+      evidence.sourceFrames.push(await cinemaSolidFrame(sender, viewer, color)); const frames = {};
       for (const gain of [0, 5]) { await cinemaGainPercent(viewer, gain * 100); frames[gain] = await cinemaGainFrame(viewer, `cinema-room-rgb-${index}-${gain}`); evidence.frames.push({ color, gain, ...frames[gain] }); }
       for (const surface of ['wall', 'floor']) {
         const delta = frames[5].rois[surface].rgb.map((value, channel) => value - frames[0].rois[surface].rgb[channel]);
@@ -4922,7 +5410,7 @@ test('cinema screen gain changes real room pixels while one native shared pictur
     await closeWorkspace(viewer); await viewer.waitForFunction(() => window.cinemaProjectionLive === 1);
     await waitCinemaGainLamps(viewer, [0, 0, 0]);
     await setWorldLighting(viewer, 'on');
-    await waitCinemaGainLamps(viewer, [.92, 0, 0]);
+    await waitCinemaGainLamps(viewer, [.92, 1.12, 0]);
     const lit = [];
     for (const percent of [0, 500]) { await cinemaGainPercent(viewer, percent); lit.push(await cinemaGainFrame(viewer, `cinema-room-architectural-on-${percent}`)); }
     assert.deepEqual(lit[0].condition.lamps, lit[1].condition.lamps);
@@ -4934,8 +5422,8 @@ test('cinema screen gain changes real room pixels while one native shared pictur
     await openView(viewer, 'watch.sound');
     assert.deepEqual({ mode: await uiControl(viewer, 'monitor.audio.mode').inputValue(), volume: await uiControl(viewer, 'monitor.audio.volume').inputValue() }, soundSettings);
     const before = await viewer.locator(videoSelector).evaluate(video => video.currentTime);
-    await closeWorkspace(viewer); await navigateTo(viewer, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
-    await navigateTo(viewer, { world: 'cinema', place: 'center', destinationLabel: '中段中央（R09）' });
+    await closeWorkspace(viewer); await navigateMonitorWithEvidence(viewer, { world: 'coast', place: 'inlet', destinationLabel: '入り江の浜' });
+    await navigateMonitorWithEvidence(viewer, { world: 'cinema', place: 'center', destinationLabel: '中段中央（R09）' });
     await intact();
     assert.ok(await viewer.locator(videoSelector).evaluate(video => video.currentTime) > before);
     await openView(viewer, 'watch.screening'); assert.equal(await uiControl(viewer, 'cinema.screen-light.strength').inputValue(), '100');

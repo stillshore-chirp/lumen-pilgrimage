@@ -8,6 +8,7 @@ export const IMMERSIVE_MENU_GEOMETRY = {
   followSeconds: .060, hoverFreezeMs: 80, hoverMaxMetersPerSecond: .15,
   leaveMs: 120, frozenHandLimitMeters: .08, frozenHeadLimitMeters: .10,
   minClearanceMeters: .45, safeDwellMs: 100, appearanceMs: 120,
+  behindViewerDwellMs: 600,
 } as const;
 const UP = new Vector3(0, 1, 0), ONE = new Vector3(1, 1, 1);
 export interface PanelClearance { valid: boolean; signedPlaneMeters: number; nearestMeters: number }
@@ -81,6 +82,10 @@ export class ImmersiveMenuAnchor {
   private readonly previousDesired = new Vector3();
   private readonly frozenDesired = new Vector3();
   private readonly frozenHead = new Vector3();
+  private readonly lookDirection = new Vector3();
+  private readonly toPanel = new Vector3();
+  private worldStable = true;
+  private behindViewerSince?: number;
   private previousTime?: number;
   private appearanceAt = 0;
   private safeSince?: number;
@@ -98,11 +103,15 @@ export class ImmersiveMenuAnchor {
   get anchor(): 'hand' | 'viewer-fallback' | 'hidden' { return this.visible ? this.mode ?? 'hidden' : 'hidden'; }
   get activeMode(): 'hand' | 'viewer-fallback' | undefined { return this.mode; }
   get height(): number { return this.width * IMMERSIVE_MENU_GEOMETRY.aspect; }
-  begin(viewer: PerspectiveCamera, now: number): void {
+  /** Reading/scrolling uses a world-fixed surface. Hand following is explicit for
+   * genuinely handheld content; neither mode filters the tracked head or input ray. */
+  begin(viewer: PerspectiveCamera, now: number, placement: 'world' | 'hand' = 'world'): void {
     this.logicalOpen = true; this.mode = undefined; this.visible = false; this.opacity = 0;
     this.firstPlacement = this.needsPlacement = true; this.previousTime = undefined;
     this.gripMissingAt = this.gripStableAt = undefined; this.gripIdentity = undefined;
-    this.previousGripValid = this.positionFallback = false; this.safeSince = undefined; this.hoverSince = this.leftSince = undefined;
+    this.worldStable = placement === 'world'; this.behindViewerSince = undefined;
+    this.previousGripValid = false; this.positionFallback = this.worldStable;
+    this.safeSince = undefined; this.hoverSince = this.leftSince = undefined;
     this.frozen = false; this.reason = this.reasonCode = ''; this.appearanceAt = now;
     this.openingView(viewer); this.epoch++;
   }
@@ -110,6 +119,7 @@ export class ImmersiveMenuAnchor {
     this.logicalOpen = this.visible = this.frozen = false; this.opacity = 0;
     this.mode = undefined; this.previousTime = undefined; this.reason = this.reasonCode = '';
     this.hoverSince = this.leftSince = undefined; this.epoch++;
+    this.behindViewerSince = undefined;
   }
   consumeCancellation(): boolean { const value = this.cancelled; this.cancelled = false; return value; }
   private openingView(viewer: PerspectiveCamera): void {
@@ -147,6 +157,7 @@ export class ImmersiveMenuAnchor {
     this.previousDesired.copy(this.desired); this.previousTime = now;
     this.needsPlacement = this.firstPlacement = false; this.appearanceAt = appearanceAt;
     this.reason = this.reasonCode = ''; this.targetOrientation(viewer, true);
+    this.behindViewerSince = undefined;
   }
 
   update(input: ImmersiveAnchorInput): void {
@@ -160,7 +171,7 @@ export class ImmersiveMenuAnchor {
       if (!this.previousGripValid || this.gripIdentity !== gripSource) this.gripStableAt = now;
       this.gripIdentity = gripSource;
     } else { this.gripMissingAt ??= now; this.gripStableAt = undefined; }
-    if (this.mode === undefined) this.changeMode(gripValid && !input.forceViewer ? 'hand' : 'viewer-fallback', viewer, now);
+    if (this.mode === undefined) this.changeMode(!this.worldStable && gripValid && !input.forceViewer ? 'hand' : 'viewer-fallback', viewer, now);
     else if (this.mode === 'hand' && (input.forceViewer || (!gripValid && now - (this.gripMissingAt ?? now) >= IMMERSIVE_INPUT.fallbackDelayMs))) this.changeMode('viewer-fallback', viewer, now);
     else if (this.mode === 'viewer-fallback' && !this.positionFallback && gripValid && this.handSafe(viewer.position, true)
       && !input.forceViewer && input.neutral && !input.hasCapture
@@ -176,6 +187,16 @@ export class ImmersiveMenuAnchor {
         this.placeAhead(viewer, now);
       }
     } else this.desired.copy(this.viewerPosition);
+    // A fixed reading surface does not chase normal head turns. Recover only
+    // after it stays behind horizontal gaze, and never move it during a drag.
+    if (this.worldStable && !input.hasCapture && !this.frozen) {
+      this.lookDirection.set(0, 0, -1).applyQuaternion(viewer.quaternion); this.lookDirection.y = 0;
+      this.toPanel.subVectors(this.viewerPosition, viewer.position); this.toPanel.y = 0;
+      if (this.lookDirection.lengthSq() > .01 && this.lookDirection.dot(this.toPanel) < 0) {
+        this.behindViewerSince ??= now;
+        if (now - this.behindViewerSince >= IMMERSIVE_MENU_GEOMETRY.behindViewerDwellMs) this.placeAhead(viewer, now);
+      } else this.behindViewerSince = undefined;
+    } else this.behindViewerSince = undefined;
     const elapsedSeconds = this.previousTime === undefined ? 0 : Math.max(0, (now - this.previousTime) / 1000);
     this.speedMetersPerSecond = this.mode === 'viewer-fallback' ? 0 : elapsedSeconds > 0
       ? this.desired.distanceTo(this.previousDesired) / elapsedSeconds : Infinity;

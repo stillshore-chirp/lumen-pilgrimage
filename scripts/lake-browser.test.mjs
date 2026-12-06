@@ -1042,6 +1042,39 @@ test('lake environment settings update the scene, persist, and fit a short lands
 
 test('the twelve ceiling speakers play and stop koto from desktop and simulated XR controls', { timeout }, async t => {
   const { page, errors } = await newPage(t);
+  const xrBoundaries = [];
+  async function recordXRBoundary(phase) {
+    const snapshot = await page.evaluate(({ phase, pageErrors }) => {
+      const fixture = window.xrFixture, ui = fixture?.ui, held = window.lakeKotoBoundaryInputs?.held;
+      const ids = ['nav.environment', 'nav.environment.objects', 'lake.koto', 'lake.setting.futon', 'lake.setting.lanterns',
+        'settings.sound.environment', 'settings.sound.master', 'settings.time', 'ui.back', 'ui.close', 'ui.exit', 'ui.scroll-thumb', 'ui.scroll-track'];
+      const finite = value => Number.isFinite(value) ? value : null;
+      const views = ['home', 'environment.overview', 'environment.objects', 'environment.sound', 'environment.lighting', 'environment.sky', 'preferences.xr'];
+      let audioState = 'unavailable';
+      try { const state = window.lakeAudioProbe?.context?.state;
+        if (['running', 'suspended', 'closed', 'interrupted'].includes(state)) audioState = state;
+      } catch { /* Diagnostic classifications never serialize an exception. */ }
+      return { phase, pageErrors, view: views.includes(ui?.viewId) ? ui.viewId : 'other-or-none',
+        frames: finite(fixture?.frames), offset: finite(ui?.scrollOffset), maxScroll: finite(ui?.maxScroll),
+        focus: ids.includes(ui?.focusId) ? ui.focusId : 'other-or-none',
+        hitReady: ui?.hitReady === true, rearming: ui?.handheld?.rearming === true,
+        presentationEpoch: finite(ui?.presentationEpoch ?? ui?.handheld?.presentationEpoch),
+        inputEpoch: finite(ui?.inputEpoch ?? ui?.handheld?.inputEpoch), audioState,
+        targets: (ui?.targets ?? []).filter(target => ids.includes(target.id)).slice(0, ids.length).map(target => ({
+          id: target.id, layer: target.id.startsWith('ui.scroll-') ? 'scrollbar' : target.id.startsWith('ui.') ? 'footer' : 'body',
+          bounds: ['x', 'y', 'width', 'height'].map(key => finite(target.rect?.[key])),
+          visible: target.rect?.width > 0 && target.rect?.height > 0, enabled: target.enabled === true })),
+        controllers: Array.from(fixture?.session?.inputSources ?? []).slice(0, 3).map(source => ({
+          side: ['left', 'right', 'none'].includes(source.handedness) ? source.handedness : 'other',
+          selectNeutral: held ? held[source.handedness] !== true : null,
+          triggerNeutral: source.gamepad ? source.gamepad.buttons[0]?.pressed !== true : null,
+          squeezeNeutral: source.gamepad ? source.gamepad.buttons[1]?.pressed !== true : null,
+          stickNeutral: source.gamepad ? source.gamepad.axes.slice(2, 4).every(value => Math.abs(value) <= .18) : null })) };
+    }, { phase, pageErrors: Math.min(99, errors.length) }).catch(() => ({ phase, category: 'XR_BOUNDARY_UNAVAILABLE' }));
+    if (xrBoundaries.length < 3) xrBoundaries.push(snapshot);
+    if (screenshots) await writeFile(join(screenshots, 'lake-koto-xr-navigation.json'),
+      JSON.stringify({ schema: 'lake-koto-xr-navigation/1', observations: xrBoundaries }, null, 2)).catch(() => {});
+  }
   await page.addInitScript(installSimulatedXR);
   await page.addInitScript(observeOutput);
   await page.addInitScript(() => {
@@ -1085,8 +1118,30 @@ test('the twelve ceiling speakers play and stop koto from desktop and simulated 
   await prepareSimulatedXRMenu(page);
   await openXRHome(page);
   await selectXRTarget(page, 'nav.environment');
-  await selectXRTarget(page, 'nav.environment.objects');
-  await selectXRTarget(page, 'lake.koto');
+  await page.evaluate(() => {
+    const held = { left: false, right: false, none: false };
+    const stop = window.xrFixture.observeInput(input => {
+      if (!Object.hasOwn(held, input.side)) return;
+      if (input.kind === 'selectstart') held[input.side] = true;
+      else if (input.kind === 'selectend') held[input.side] = false;
+    });
+    window.lakeKotoBoundaryInputs = { held, stop };
+  });
+  let boundaryPhase = 'objects-navigation';
+  try {
+    await recordXRBoundary('before-objects-navigation');
+    await selectXRTarget(page, 'nav.environment.objects');
+    await recordXRBoundary('after-objects-navigation');
+    assert.equal(await page.evaluate(() => window.xrFixture.ui.viewId), 'environment.objects',
+      'One actual XR navigation selection reaches the objects task before its koto control');
+    boundaryPhase = 'koto-target';
+    await selectXRTarget(page, 'lake.koto');
+  } catch (error) {
+    await recordXRBoundary(boundaryPhase === 'koto-target' ? 'koto-target-failed' : 'objects-navigation-failed');
+    throw error;
+  } finally {
+    await page.evaluate(() => { window.lakeKotoBoundaryInputs?.stop(); delete window.lakeKotoBoundaryInputs; }).catch(() => {});
+  }
   await page.waitForFunction(() => window.xrFixture.ui.targets.some(target => target.id === 'lake.koto' && target.selected === true)
     && window.lakeAudioProbe.peak() > 0.001);
   await selectXRTarget(page, 'lake.koto');

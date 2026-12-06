@@ -520,17 +520,17 @@ export function installSimulatedXR(options = 'base') {
     }
   };
 
-  fixture.aimAtTarget = ({ id, side = 'right', fraction = .5 }) => {
+  fixture.aimAtTarget = ({ id, side = 'right', fraction = .5, fractionY = .5 }) => {
     const ui = fixture.ui;
     const source = fixture.session?.inputSources.find(input => input.handedness === side);
     if (!ui || !source) throw new Error('XR UI is not ready');
     const target = id === 'ui.open' ? null : ui.targets.find(item => item.id === id);
-    if (id !== 'ui.open' && !target) throw new Error('XR target is not on the current page');
+    if (id !== 'ui.open' && !target) throw new Error('XR target is not in the current viewport');
     const matrix = id === 'ui.open' ? ui.launcher.matrix : ui.panel.matrix;
     const width = id === 'ui.open' ? ui.launcher.width : ui.panel.width;
     const height = id === 'ui.open' ? ui.launcher.height : ui.panel.height;
     const local = target ? [(target.rect.x + target.rect.width * fraction) / 1280 * width - width / 2,
-      height / 2 - (target.rect.y + target.rect.height / 2) / 960 * height, 0] : [0, 0, 0];
+      height / 2 - (target.rect.y + target.rect.height * fractionY) / 960 * height, 0] : [0, 0, 0];
     const world = [0, 1, 2].map(row => matrix[row] * local[0] + matrix[row + 4] * local[1] + matrix[row + 8] * local[2] + matrix[row + 12]);
     const eyes = Object.values(fixture.eyePoses);
     if (eyes.length < 2) throw new Error('Stereo pose is not ready');

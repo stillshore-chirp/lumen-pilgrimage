@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "e8513ce1078d0f42003bcf8f9dfebd9952c293e514f011646378ba3c6c4d08d3"
+      "sha256": "a8544107654a014488a01bcd2de418f5502a4075de0ba3e4bbdd42ef1c890e8c"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9b84e2363088c05d86dc73a97efb84197483d539b875a3f124e41078eb681601"
+      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -116,11 +116,11 @@
     },
     {
       "path": "src/coast/terrain.ts",
-      "sha256": "4502f6aec853b5add7a8d19e43135c11c4fdcae3d9a6af8535f907233028f531"
+      "sha256": "2e6261af391dfe7a23d3fa6a72794c06dc90b53356db34495943dd8af9d70cf5"
     },
     {
       "path": "src/coast/ui/ExplorationCommands.ts",
-      "sha256": "d416ca10160d71ee781a586a9068bd63f25465d464fd5adf508d3791fc020139"
+      "sha256": "19f4d8c513176ce6459080f1d75b47dd168614a2eacf9dfb3135b34d545a7387"
     },
     {
       "path": "src/coast/ui/ExplorationRegistry.ts",
@@ -132,11 +132,11 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
+      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
-      "sha256": "60ebfc591ab16981bfd9086a6b4755a8cc747292c1c36fad8af2dc5b21d14f08"
+      "sha256": "8a52d730bdbcd184eee4b86d9459aa424feef604409750244b65c0b1f67f3e01"
     },
     {
       "path": "src/coast/world/atrium/atriumLayout.ts",
@@ -384,11 +384,11 @@
     },
     {
       "path": "src/coast/world/residence/residenceReflections.ts",
-      "sha256": "198c3dc38df16d709700cb6f2c7b3a8eda6563fad873737fdd9cb2c54b47031a"
+      "sha256": "969b789a9a04135ff3bf8caab349c12d31859fb78c9d182bd123cbccaff24f8e"
     },
     {
       "path": "src/coast/world/residence/residenceScreenOcclusion.ts",
-      "sha256": "47421a83b55e036b174f95209c6f1a28664ff9ebc7a623905b3e63dd3bd521bc"
+      "sha256": "d370648c2d0697a72f09e8843deef1c93c2db1f1895bf29865c334d63330b3dd"
     },
     {
       "path": "src/coast/world/residence/residenceShell.ts",
@@ -428,15 +428,15 @@
     },
     {
       "path": "src/monitor/monitorCapture.ts",
-      "sha256": "a5424797b4b38e7ef45040fe4aa0b37ad1d73cf70d9d2d07781caca6e55b2bf8"
+      "sha256": "2304a92d2809211d7d23186c2567be3826ff6d5cca0e1da214616e1c0d68c6b0"
     },
     {
       "path": "src/monitor/monitorCommands.ts",
-      "sha256": "5548d51cfbf41b6b81911b1f6fb8d06f3b9d8fc8b0e5e25676bf259de38f79b2"
+      "sha256": "36b0a72916d6d176a73380d84be2114327f67a404a732cd8cdbf8c61e02f66d3"
     },
     {
       "path": "src/monitor/monitorControllerTypes.ts",
-      "sha256": "a5abe64f3e8a9d8661fbd32c268fe4dc5c547967b5f299a1e47a5a9f580ff930"
+      "sha256": "1552ae8c536722a13abd83408e35bede130a4d4de0f7fdf1e55210f072d82778"
     },
     {
       "path": "src/monitor/monitorPairing.ts",
@@ -444,15 +444,15 @@
     },
     {
       "path": "src/monitor/monitorSender.ts",
-      "sha256": "28929e8f4ddca59dddb92e8567fa88091b1035c6840963fa630760924e3be32f"
+      "sha256": "277923acf0b7b682c0abbeac7472921b58b17593eb2795353a564936631e0d5a"
     },
     {
       "path": "src/monitor/monitorSenderController.ts",
-      "sha256": "ec90ae1650e3f9492e340eb928a61884c3f8184bfa9d8af97bfde2c0c0fa75da"
+      "sha256": "811f193c9cf113ba91d15a8904191b94900ae2a43b3feb2569c9ab088a4f8d29"
     },
     {
       "path": "src/monitor/monitorSession.ts",
-      "sha256": "4e48368fa40ae16a315469edd37012626fb1b580ea03bc25019c6e36cbd329ef"
+      "sha256": "fb36b5366f1c1945fd72a5ec31ae99cbee1c8c37ad29e29bf4c24fd4d8bf970d"
     },
     {
       "path": "src/monitor/monitorVideoMetrics.ts",
@@ -460,13 +460,13 @@
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
+      "sha256": "5a55a62e7bb2e77e6cf7d09269b143f5ff43f207f86327cf47aaa7c48fa16f85"
     }
   ],
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9b84e2363088c05d86dc73a97efb84197483d539b875a3f124e41078eb681601"
+      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "eb9ec155be30636a3ee2b19b7958b36f6b8cfa781e62a89b5eda3d1e9184156d"
+      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -518,15 +518,15 @@
     },
     {
       "path": "src/monitor/monitorCommands.ts",
-      "sha256": "5548d51cfbf41b6b81911b1f6fb8d06f3b9d8fc8b0e5e25676bf259de38f79b2"
+      "sha256": "36b0a72916d6d176a73380d84be2114327f67a404a732cd8cdbf8c61e02f66d3"
     },
     {
       "path": "src/monitor/monitorSender.ts",
-      "sha256": "28929e8f4ddca59dddb92e8567fa88091b1035c6840963fa630760924e3be32f"
+      "sha256": "277923acf0b7b682c0abbeac7472921b58b17593eb2795353a564936631e0d5a"
     },
     {
       "path": "src/monitor/monitorView.ts",
-      "sha256": "d2bae11aa0470a9aaa452844b034ceb0af16e1e20e66aeb954fdd1f13658ec17"
+      "sha256": "5a55a62e7bb2e77e6cf7d09269b143f5ff43f207f86327cf47aaa7c48fa16f85"
     }
   ],
   "operations": [
@@ -7352,6 +7352,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7370,6 +7373,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -7390,6 +7396,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7408,6 +7417,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -7428,6 +7440,9 @@
           "commandRegistered": true,
           "routes": [
             {
+              "kind": "home"
+            },
+            {
               "kind": "preferences",
               "page": "controls"
             },
@@ -7446,6 +7461,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "preferences",
               "page": "controls"
@@ -8215,6 +8233,9 @@
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
+            {
+              "kind": "home"
+            },
             {
               "kind": "watch",
               "page": "display"
@@ -15830,15 +15851,15 @@
       "options": [
         {
           "value": "pc",
-          "label": "配信元のみ"
+          "label": "共有元のみ"
         },
         {
           "value": "viewer",
-          "label": "視聴先のみ"
+          "label": "共有先のみ"
         },
         {
           "value": "both",
-          "label": "両方"
+          "label": "共有元と共有先"
         }
       ],
       "classification": "baseline-binding",

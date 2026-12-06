@@ -12,7 +12,7 @@ import { installXRHandheldMeasurement, summarizeXRHandheldTrials } from './xr-ha
 import { runXRPreferencesDOMMeasurement } from './xr-preferences-dom-measurement.mjs';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { closeWorkspace, openRemoteDevice, openView, selectXRTarget as selectSharedXRTarget, startXR as startSharedXR,
-  uiControl, workspace } from './exploration-ui-helpers.mjs';
+  scrollXRTo, setQuality, uiControl, workspace } from './exploration-ui-helpers.mjs';
 
 const timeout = 150_000;
 let activeMenuHand = 'left';
@@ -45,8 +45,9 @@ function observeMainFrames() {
   }
 }
 function observePublicCanvas() {
-  const labels = { '操作': 'home', '操作メニュー': 'home', '移動する': 'travel', '映像を見る': 'watch',
-    '音・環境を整える': 'environment', '設備を使う': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit' };
+  const labels = { 'メニュー': 'home', '操作': 'home', '操作メニュー': 'home', '移動先': 'travel', '画面共有': 'watch',
+    '音・環境': 'environment', '設備': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit',
+    '移動時の視野制限（ビネット）': 'vignette' };
   const output = { headings: {}, buttons: {}, paints: 0 }; window.xrPublicCanvas = output;
   const rectangles = new WeakMap(), context = CanvasRenderingContext2D.prototype;
   const rounded = context.roundRect, fillText = context.fillText;
@@ -143,11 +144,60 @@ async function openXRHome(page) {
   }
   assert.fail('The XR route stack did not reach Home');
 }
+let xrEntryEvidenceSequence = 0;
+async function readEntryPhase(page, phase) {
+  return page.evaluate(phase => {
+    const fixture = window.xrFixture, entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+    const labels = { 'VRを開始': 'start', 'VRを終了': 'exit', 'VRの描画を準備中': 'preparing',
+      '描画準備をやり直す': 'preparation-retry', 'VRの接続を再確認': 'support-recheck' };
+    const statusLabel = entry ? labels[entry.textContent.trim()] ?? 'other' : 'absent';
+    let contextLost = null;
+    try { contextLost = document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? null; }
+    catch { /* Keep only the fixed unavailable tag, never an exception or driver string. */ }
+    return { phase, statusLabel, preparationTag: statusLabel === 'preparation-retry' ? 'failed-action'
+      : statusLabel === 'preparing' ? 'pending-action' : statusLabel === 'start' ? 'start-action' : 'not-classified',
+      disabled: entry?.disabled ?? null, busy: entry?.getAttribute('aria-busy') === 'true',
+      requests: fixture?.requests ?? null, ends: fixture?.ends ?? null, frames: fixture?.frames ?? null,
+      sessionActive: Boolean(fixture?.session && !fixture.session.ended),
+      workspaceOpen: document.getElementById('exploration-ui-dialog')?.open ?? null, contextLost };
+  }, phase).catch(() => ({ phase, unavailable: true }));
+}
 async function startXR(page) {
-  await startSharedXR(page);
-  await setSyntheticHands(page);
-  const actual = await handState(page); assert.equal(actual.menuHand, menuHand(page));
-  pagePointers.set(page, actual.pointHand);
+  const sequence = ++xrEntryEvidenceSequence, phases = []; let phase = 'controls', reset = false;
+  try {
+    const shell = await openView(page, 'preferences.xr');
+    await page.waitForFunction(() => {
+      const entry = document.querySelector('[data-ui-control="xr.session.entry"]'); return entry && !entry.disabled;
+    });
+    const before = await readEntryPhase(page, 'before-entry'); phases.push(before);
+    if (before.statusLabel === 'preparation-retry') {
+      // This is the product's explicit reset action, not a failed-session retry.
+      // The following normal entry remains a separate trusted browser click.
+      phase = 'preparation-reset'; reset = true;
+      assert.equal(before.sessionActive, false);
+      await uiControl(shell, 'xr.session.entry').click();
+      await page.waitForFunction(requests => {
+        const fixture = window.xrFixture, entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+        return fixture.requests !== requests || fixture.session && !fixture.session.ended
+          || entry && !entry.disabled && entry.textContent.trim() === 'VRを開始';
+      }, before.requests);
+      const prepared = await readEntryPhase(page, 'after-preparation-reset'); phases.push(prepared);
+      assert.equal(prepared.requests, before.requests, 'Preparation reset cannot issue or retry an XR session');
+      assert.equal(prepared.sessionActive, false); assert.equal(prepared.statusLabel, 'start');
+    }
+    phase = 'trusted-entry'; await startSharedXR(page);
+    phase = 'tracked-input'; await setSyntheticHands(page);
+    const actual = await handState(page); assert.equal(actual.menuHand, menuHand(page));
+    pagePointers.set(page, actual.pointHand);
+    if (reset) {
+      phases.push(await readEntryPhase(page, 'presenting'));
+      await saveEvidence(`entry-preparation-reset-${menuHand(page)}-${sequence}`, { phases });
+    }
+  } catch (error) {
+    phases.push(await readEntryPhase(page, phase));
+    await saveEvidence(`entry-failure-${menuHand(page)}-${sequence}`, { category: 'XR_ENTRY_FIXTURE_FAILED', phase, phases });
+    throw error;
+  }
 }
 async function setSyntheticHands(page) {
   const sources = await page.evaluate(() => window.xrFixture.session.inputSources.map(source => ({ side: source.handedness, grip: Boolean(source.gripSpace) })));
@@ -217,13 +267,14 @@ async function target(page, id) {
   return page.evaluate(id => window.xrFixture.ui.targets.find(target => target.id === id), id);
 }
 async function showTarget(page, id) {
-  for (let step = 0; step < 24 && (await state(page)).page > 0; ++step) await selectXRTarget(page, 'ui.previous');
-  for (let step = 0; step < 24; ++step) {
+  await scrollXRTo(page, 0, { side: pointHand(page) });
+  for (let step = 0; step < 64; ++step) {
     if (await target(page, id)) return;
-    assert.equal((await target(page, 'ui.next'))?.enabled, true, 'The target is reachable through bounded pages');
-    await selectXRTarget(page, 'ui.next');
+    const ui = await state(page);
+    assert.ok(ui.scrollOffset < ui.maxScroll, 'The target is reachable through continuous content');
+    await scrollXRTo(page, Math.min(ui.maxScroll, ui.scrollOffset + ui.viewport.height / 2), { side: pointHand(page) });
   }
-  assert.fail('The target was not found in bounded pages');
+  assert.fail('The target was not found in bounded continuous content');
 }
 
 const saveEvidence = (name, value) => writeFile(join(evidence, `${name}.json`), JSON.stringify(value, null, 2) + '\n');
@@ -266,6 +317,142 @@ async function verifyGripOracle(page, label) {
   }
   await saveEvidence(label, { observed, errors }); return observed;
 }
+
+test('XR-PRESENTATION-CLOCK-01 quality and travel complete on XR frames while Window RAF is withheld', { timeout }, async t => {
+  activeMenuHand = 'left';
+  const page = await newPage(t, { world: 'overlook', place: 'main-deck', layerType: 'base' });
+  await setQuality(page, 'light'); await startXR(page); await waitStereo(page); await openXRHome(page);
+  const side = pointHand(page), observations = [];
+  await page.evaluate(() => {
+    const f = window.xrFixture;
+    window.xrPresentationClockRegression = { session: f.session, sources: [...f.session.inputSources],
+      gamepads: f.session.inputSources.map(source => source.gamepad), ui: document.querySelector('.coast-ui') };
+  });
+  const restore = () => page.evaluate(() => window.xrPresentationClockRegression?.restore?.()).catch(() => {});
+  async function completeWhileWindowIsWithheld(id, expected) {
+    await readyForSelection(page);
+    await page.evaluate(async ({ id, side }) => {
+      const f = window.xrFixture; f.aimAtTarget({ id, side });
+      await f.mutate({ side, axes: [0, 0], frames: 3 });
+    }, { id, side });
+    await readyForSelection(page);
+    const before = await page.evaluate(({ id, side }) => {
+      const f = window.xrFixture, p = window.xrPresentationClockRegression, ui = f.ui;
+      if (!ui.hitReady || ui.handheld.rearming || !ui.targets.some(target => target.id === id && target.enabled)) throw Error('XR_TARGET_NOT_READY');
+      const pointer = f.session.inputSources.find(source => source.handedness === side);
+      if (!pointer || pointer.gamepad.axes.some(value => Math.abs(value) > .18)
+        || pointer.gamepad.buttons.some(button => button.pressed)) throw Error('XR_POINTER_NOT_NEUTRAL');
+      const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+      const queue = new Map(), restored = new Map(); let next = -1;
+      p.withheld = true; p.queued = p.executed = p.cancelled = 0; p.sentinelRan = false;
+      window.requestAnimationFrame = callback => { const handle = next--; queue.set(handle, callback); ++p.queued; return handle; };
+      window.cancelAnimationFrame = handle => {
+        if (queue.delete(handle)) { ++p.cancelled; return; }
+        if (restored.has(handle)) { const native = restored.get(handle); restored.delete(handle); ++p.cancelled; return cancel.call(window, native); }
+        return cancel.call(window, handle);
+      };
+      p.restore = () => {
+        if (!p.withheld) return;
+        p.withheld = false; window.requestAnimationFrame = request;
+        for (const [handle, callback] of queue) restored.set(handle, request.call(window, time => {
+          restored.delete(handle); ++p.executed; callback(time);
+          if (!restored.size) window.cancelAnimationFrame = cancel;
+        }));
+        queue.clear(); if (!restored.size) window.cancelAnimationFrame = cancel;
+      };
+      // Verify that the withheld Window clock is effective even when the fixed consumer never uses it.
+      window.requestAnimationFrame(() => { p.sentinelRan = true; });
+      return { frames: f.frames, requests: f.requests, ends: f.ends };
+    }, { id, side });
+    try {
+      await page.evaluate(({ id, side }) => {
+        const f = window.xrFixture; f.aimAtTarget({ id, side });
+        return f.mutate({ side, select: true });
+      }, { id, side });
+      // Explicit timer polling: default RAF polling would itself depend on the clock under test.
+      // Keep the page's existing timeout; this is a completion regression, not a response-time proxy.
+      await page.waitForFunction(({ before, expected }) => {
+        const f = window.xrFixture, ui = document.querySelector('.coast-ui');
+        if (f.frames < before.frames + 8) return false;
+        if (expected === 'quality') return ui?.dataset.uiAppliedQuality === 'high' && !ui.dataset.uiPendingQuality;
+        const url = new URL(location.href);
+        return url.searchParams.get('world') === 'coast' && url.searchParams.get('place') === 'inlet'
+          && ui !== window.xrPresentationClockRegression.ui;
+      }, { before, expected }, { polling: 25 });
+      const actual = await page.evaluate(() => {
+        const f = window.xrFixture, p = window.xrPresentationClockRegression, ui = document.querySelector('.coast-ui');
+        return { frames: f.frames, requests: f.requests, ends: f.ends, sameSession: f.session === p.session,
+          sessionEnded: f.session.ended, sameSources: p.sources.length === f.session.inputSources.length
+            && p.sources.every((source, index) => source === f.session.inputSources[index] && source.gamepad === p.gamepads[index]),
+          applied: ui.dataset.uiAppliedQuality, pending: ui.dataset.uiPendingQuality ?? null,
+          rootChanged: ui !== p.ui, withheld: p.withheld, queued: p.queued, executed: p.executed, sentinelRan: p.sentinelRan };
+      });
+      observations.push({ action: expected, before, actual });
+      assert.ok(actual.frames >= before.frames + 8); assert.equal(actual.sameSession, true); assert.equal(actual.sameSources, true);
+      assert.equal(actual.sessionEnded, false); assert.equal(actual.requests, before.requests); assert.equal(actual.ends, before.ends);
+      assert.equal(actual.withheld, true); assert.ok(actual.queued >= 1); assert.equal(actual.executed, 0); assert.equal(actual.sentinelRan, false);
+      assert.equal(actual.pending, null);
+      if (expected === 'quality') { assert.equal(actual.applied, 'high'); assert.equal(actual.rootChanged, false); }
+      else assert.equal(actual.rootChanged, true);
+    } finally { await restore(); }
+  }
+  try {
+    await selectXRTarget(page, 'nav.preferences'); await selectXRTarget(page, 'settings.quality');
+    await completeWhileWindowIsWithheld('settings.quality:high', 'quality');
+    // Choice editors remain open after applying a value.
+    await selectXRTarget(page, 'settings.quality:light');
+    await page.waitForFunction(() => document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'light'
+      && !document.querySelector('.coast-ui')?.dataset.uiPendingQuality);
+    await openXRHome(page); await selectXRTarget(page, 'nav.travel'); await selectXRTarget(page, 'nav.travel.world.coast');
+    await completeWhileWindowIsWithheld('travel.coast.inlet', 'travel');
+    await saveEvidence('presentation-clock-quality-travel', observations);
+  } finally { await restore(); }
+});
+
+test('XR-MENU-SCROLL-01 direct entries, held scrolling, clipped targets and Back use the actual stereo menu', { timeout }, async t => {
+  const page = await newPage(t, { highResolution: true }); await startXR(page); await waitStereo(page); await openXRHome(page);
+  const home = await state(page);
+  assert.deepEqual(home.targets.filter(target => !target.id.startsWith('ui.')).slice(0, 2).map(target => target.id), ['nav.preferences.xr', 'nav.watch']);
+  assert.equal(home.targets.some(target => ['ui.next', 'ui.previous'].includes(target.id)), false);
+  await capture(page, 'menu-scroll-home', [2048, 1539]);
+  await selectXRTarget(page, 'nav.preferences.xr');
+  assert.equal((await state(page)).viewId, 'preferences.xr');
+  const initialVR = await state(page);
+  assert.equal(initialVR.scrollOffset, 0);
+  assert.deepEqual(initialVR.targets.filter(target => !target.id.startsWith('ui.')).slice(0, 2).map(target => target.id), ['xr.session.entry', 'xr.comfort.vignette']);
+  assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
+  assert.match(await uiControl(page, 'xr.comfort.vignette').textContent(), /移動時の視野制限（ビネット）.*オフ/);
+  assert.match(await page.locator('[data-ui-command-status="xr.comfort.vignette"]').textContent(), /移動中だけ視野の周辺を暗くします.*初期設定はオフ/);
+  assert.equal(await page.evaluate(() => Boolean(window.xrPublicCanvas.buttons.vignette)), true, 'The authored vignette label reached the actual Canvas sink');
+  await capture(page, 'menu-vr-preferences-initial', [2048, 1539]);
+  await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, true);
+  await selectXRTarget(page, 'xr.comfort.vignette'); assert.equal((await target(page, 'xr.comfort.vignette')).selected, false);
+  const side = pointHand(page);
+  await mutate(page, { side, axes: [0, 0], frames: 3 });
+  await mutate(page, { side, axes: [0, 1], frames: 4 }); const first = await state(page);
+  await mutate(page, { side, axes: [0, 1], frames: 4 }); const held = await state(page);
+  assert.ok(first.scrollOffset > 0 && held.scrollOffset > first.scrollOffset, 'The same held stick keeps moving the content');
+  assert.ok(held.scrollOffset - first.scrollOffset <= 144 + 1e-6, 'Bounded frame delta prevents a page-sized jump');
+  assert.equal(held.hitReady, false, 'New row selection remains closed during held scrolling');
+  await mutate(page, { side, axes: [0, 0], frames: 3 }); await readyForSelection(page);
+  const clipped = await state(page), viewport = clipped.viewport;
+  assert.ok(clipped.targets.filter(target => !target.id.startsWith('ui.')).every(target => target.rect.y >= viewport.y
+    && target.rect.y + target.rect.height <= viewport.y + viewport.height), 'Hit rectangles remain inside the painted content clip');
+  assert.ok(clipped.scrollbar.thumb.height < clipped.scrollbar.track.height);
+  await capture(page, 'menu-scroll-partial-content', [2048, 1539]);
+  await showTarget(page, 'xr.input.guide'); const restoreOffset = (await state(page)).scrollOffset;
+  await selectXRTarget(page, 'xr.input.guide'); assert.equal((await state(page)).scrollOffset, 0);
+  await scrollXRTo(page, (await state(page)).maxScroll, { side }); const end = await state(page);
+  assert.equal(end.scrollOffset, end.maxScroll);
+  for (const id of ['ui.back', 'ui.close', 'ui.exit']) assert.ok(end.targets.some(target => target.id === id));
+  await capture(page, 'menu-scroll-detail-end', [2048, 1539]);
+  await selectXRTarget(page, 'ui.back'); assert.ok(Math.abs((await state(page)).scrollOffset - restoreOffset) < 1);
+  await openXRHome(page); await selectXRTarget(page, 'nav.watch');
+  assert.match((await state(page)).viewId, /^watch\.(source|session)$/);
+  await saveEvidence('menu-scroll-direct-input', { home, initialVR, first, held, clipped, end, restoredOffset: restoreOffset,
+    scope: 'Actual synthetic input and stereo output; physical HMD operation remains separate' });
+  await exitXR(page);
+});
 
 roleTest('XR-QUALITY-22 actual quality commands retain XR layer dimensions and apply supported foveation', { timeout }, async t => {
   for (const layerType of ['base', 'projection']) await t.test(layerType, async t => {
@@ -431,12 +618,17 @@ roleTest('XR-HANDS-07 configured roles preserve every mapped action and reject h
   const up = (await eyePose(page)).centre[1]; assert.ok(up > beforeUp + .03, 'Pointer primary ascends in flight');
   await buttonEdge(page, pointer, 5, 10); assert.ok((await eyePose(page)).centre[1] < up - .03, 'Pointer secondary descends');
   await buttonEdge(page, role, 5);
-  await openXRHome(page); const stationary = await eyePose(page), focus = (await state(page)).focusId;
+  await openXRHome(page); const stationary = await eyePose(page), offset = (await state(page)).scrollOffset;
   await mutate(page, { side: role, axes: [0, -1], frames: 8 }); await mutate(page, { side: role, axes: [0, 0] });
   const masked = await eyePose(page); assert.ok(Math.hypot(...masked.centre.map((v, i) => v - stationary.centre[i])) < .02);
+  assert.equal((await state(page)).scrollOffset, offset, 'The movement/menu stick cannot scroll the open menu');
   assert.equal((await mainFrame(page)).sceneInputReady, false);
-  await mutate(page, { side: pointer, axes: [0, 1], frames: 2 }); await mutate(page, { side: pointer, axes: [0, 0] });
-  assert.notEqual((await state(page)).focusId, focus, 'Only the point stick navigates menu focus');
+  await mutate(page, { side: pointer, axes: [0, 1], frames: 2 });
+  const scrolling = await state(page);
+  assert.ok(scrolling.scrollOffset > offset, 'Only the point stick scrolls the menu content');
+  assert.equal(scrolling.scrolling, true); assert.equal(scrolling.hitReady, false, 'Held scrolling rejects new row selection');
+  await mutate(page, { side: pointer, axes: [0, 0] }); await readyForSelection(page);
+  assert.equal((await state(page)).scrolling, false, 'Neutral ends continuous scrolling before a fresh selection');
   await view(page, 'preferences', 'xr'); await selectXRTarget(page, 'xr.menu.hand');
   const next = role === 'left' ? 'right' : 'left';
   await page.evaluate(async ({ oldPoint, option }) => {
@@ -461,7 +653,7 @@ roleTest('XR-HANDS-07 configured roles preserve every mapped action and reject h
   await exitXR(page);
 });
 
-roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the same rendered transform', { timeout }, async t => {
+roleTest('XR-HANDS-08 world-fixed anchor, captured hit plane and safety retain the same rendered transform', { timeout }, async t => {
   const page = await newPage(t, { measure: true }); await startXR(page); await openXRHome(page);
   await view(page, 'environment', 'sound');
   await mutate(page, { side: pointHand(page), targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } } });
@@ -469,20 +661,26 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   const jitter = await page.evaluate(async side => {
     const f = window.xrFixture, source = f.session.inputSources.find(value => value.handedness === side);
     const base = structuredClone(source.gripSpace.transform.position), q = structuredClone(source.gripSpace.transform.orientation);
-    const initial = f.ui.panel.matrix.slice(), start = performance.now(), rows = [];
+    const initial = f.ui.panel.matrix.slice(), presentationEpoch = f.ui.handheld.presentationEpoch, start = performance.now(), rows = [];
     for (let i = 0; i < 120; i++) {
       const elapsed = performance.now() - start, wave = Math.sin(elapsed / 1000 * Math.PI * 20), half = .5 * Math.PI / 180 * wave / 2;
       const s = Math.sin(half), c = Math.cos(half);
       await f.mutate({ side, gripSpace: { position: { ...base, x: base.x + .002 * wave },
         orientation: { x: c * q.x + s * q.z, y: c * q.y + s * q.w, z: c * q.z - s * q.x, w: c * q.w - s * q.y } }, frames: 1 });
-      rows.push({ elapsed, fixtureFrame: f.frames, panel: f.ui.panel.matrix.slice(), frozen: f.ui.handheld.frozen });
+      rows.push({ elapsed, fixtureFrame: f.frames, panel: f.ui.panel.matrix.slice(), handheld: structuredClone(f.ui.handheld) });
     }
     await f.mutate({ side, gripSpace: { position: base, orientation: q }, frames: 1 });
-    return { initial, base, q, rows };
+    return { initial, presentationEpoch, base, q, rows };
   }, menuHand(page));
   await saveEvidence(`anchor-jitter-${menuHand(page)}`, jitter);
   assert.equal(jitter.rows.length, 120);
-  assert.ok(jitter.rows.every(row => poseDifference(matrix(row.panel), matrix(jitter.initial)).meters <= .002));
+  for (const row of jitter.rows) {
+    const drift = poseDifference(matrix(row.panel), matrix(jitter.initial));
+    assert.ok(drift.meters <= 1e-6 && drift.degrees <= .001, 'Grip jitter cannot move the world-fixed reading surface');
+    assert.equal(row.handheld.presentationEpoch, jitter.presentationEpoch);
+    assert.equal(row.handheld.anchorMode, 'viewer-fallback'); assert.equal(row.handheld.opacity, 1);
+    assert.equal(row.handheld.panelVisible && row.handheld.hitReady, true);
+  }
   await elapsedFrames(page, 250);
   const step = await page.evaluate(async ({ side, sign }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(value => value.handedness === side);
@@ -491,22 +689,35 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
     await f.mutate({ side, gripSpace: { position: { ...base, x: base.x + dx } }, frames: 1 });
     while (true) {
       const elapsed = performance.now() - start;
-      rows.push({ elapsed, panel: f.ui.panel.matrix.slice(), visible: f.ui.handheld.panelVisible });
+      rows.push({ elapsed, panel: f.ui.panel.matrix.slice(), handheld: structuredClone(f.ui.handheld) });
       if (elapsed >= 200) break;
       await f.mutate({ frames: 1 });
     }
     return { before, dx, base, rows };
   }, { side: menuHand(page), sign: menuHand(page) === 'left' ? 1 : -1 });
   await saveEvidence(`anchor-step-${menuHand(page)}`, step);
-  const last = step.rows.find(row => row.elapsed >= 200); assert.ok(last && last.visible && last.elapsed <= 250);
-  const expected = matrix(step.before.panel.matrix), delta = new Vector3(step.dx, 0, 0).transformDirection(matrix(step.before.handheld.rigMatrix)).multiplyScalar(Math.abs(step.dx));
-  const centre = new Vector3().setFromMatrixPosition(expected).add(delta); expected.setPosition(centre);
-  // The pre-step displayed centre may differ from the grip candidate by its 3mm deadband.
-  for (const row of step.rows.filter(row => row.elapsed < 200)) {
-    assert.ok(poseDifference(matrix(row.panel), expected).meters <= .1 * Math.exp(-row.elapsed / 60) + .003,
-      'Earlier rendered frames follow the elapsed-time convergence envelope');
+  assert.ok(step.rows.some(row => row.elapsed >= 200));
+  for (const row of step.rows) {
+    assert.deepEqual(row.panel, step.before.panel.matrix, 'A100mm grip step leaves every displayed panel sample fixed');
+    assert.equal(row.handheld.presentationEpoch, step.before.handheld.presentationEpoch);
+    assert.equal(row.handheld.opacity, 1); assert.equal(row.handheld.panelVisible && row.handheld.hitReady, true);
   }
-  assert.ok(poseDifference(matrix(last.panel), expected).meters <= .005, 'The first rendered sample after200ms is within5mm; exact200ms is checked with controlled unit timestamps');
+  const gaps = [];
+  for (const duration of [160, 700]) {
+    const initial = await state(page);
+    await mutate(page, { side: menuHand(page), gripSpace: { tracked: false }, frames: 1 });
+    const early = await state(page); await elapsedFrames(page, duration); const lost = await state(page);
+    await mutate(page, { side: menuHand(page), gripSpace: { tracked: true }, frames: 1 });
+    await elapsedFrames(page, 700); const recovered = await state(page);
+    for (const observed of [early, lost, recovered]) {
+      assert.deepEqual(observed.panel.matrix, initial.panel.matrix);
+      assert.equal(observed.handheld.presentationEpoch, initial.handheld.presentationEpoch);
+      assert.equal(observed.handheld.panelVisible && observed.handheld.hitReady, true);
+      assert.equal(observed.handheld.opacity, 1); assert.equal(observed.handheld.anchorMode, 'viewer-fallback');
+    }
+    gaps.push({ duration, initial, early, lost, recovered });
+  }
+  await saveEvidence(`anchor-grip-gaps-${menuHand(page)}`, gaps);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
   const before = (await target(page, 'settings.sound.footsteps')).selected;
@@ -522,16 +733,18 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   assert.ok(reticle.distanceTo(hit) <= .002, 'The visible reticle is on the same actual hit plane');
   await capture(page, `anchor-pressed-${menuHand(page)}`);
   await mutate(page, { side: menuHand(page), gripSpace: { position: { ...step.base, x: step.base.x + step.dx + .13 } } });
-  assert.notEqual((await handState(page)).feedback, 'pressed');
+  assert.equal((await handState(page)).feedback, 'pressed', 'Grip movement does not retire a world-fixed captured hit');
   await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
-  assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'A retired frozen press cannot invoke');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
+  await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before, 'One captured press invokes only once');
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
   await readyForSelection(page);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await mutate(page, { frames: 2 }); await readyForSelection(page);
   await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
-  assert.equal((await handState(page)).feedback, 'pressed', 'Relocation starts from an actual captured press');
-  const bounds = [];
+  assert.equal((await handState(page)).feedback, 'pressed', 'Grip bounds are exercised during an actual captured press');
+  const bounds = [], captured = await state(page), selectedBeforeBounds = (await target(page, 'settings.sound.footsteps')).selected;
   for (const [name, position] of [['near', { x: 0, y: 1.55, z: -.1 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
     ['side', { x: 1, y: 1.35, z: -.4 }], ['behind', { x: 0, y: 1.35, z: .4 }], ['far', { x: 0, y: 1.35, z: -1.5 }]]) {
     await mutate(page, { side: menuHand(page), gripSpace: { position }, frames: 1 });
@@ -541,10 +754,13 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
     assert.equal(observed.viewId, 'environment.sound', 'Automatic placement retains the current shared task');
     assert.ok(observed.handheld.clearance.signedPlaneDistanceMeters >= .45);
     assert.ok(observed.handheld.clearance.nearestDistanceMeters >= .45);
-    assert.notEqual(observed.handheld.feedback, 'pressed');
+    assert.deepEqual(observed.panel.matrix, captured.panel.matrix);
+    assert.equal(observed.handheld.presentationEpoch, captured.handheld.presentationEpoch);
+    assert.equal(observed.handheld.feedback, 'pressed');
   }
   await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
-  assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'Relocation cancels the held press without hiding the panel');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, selectedBeforeBounds,
+    'Extreme grip positions retain the same captured hit and complete it once');
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
   await readyForSelection(page); await tap(page, 'settings.sound.footsteps');
   assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
@@ -614,7 +830,7 @@ roleTest('XR-HANDS-09 appearance, reduced motion and feedback are visible in bot
       const f = window.xrFixture, inputAt = performance.now();
       await f.mutate({ side: menu, button: 4, pressed: true, frames: 1 });
       const state = structuredClone(f.ui); const image = f.requestStereoCapture();
-      f.aimAtTarget({ id: 'nav.environment', side: point }); await f.mutate({ select: { side: point, phase: 'start' } });
+      f.aimAtTarget({ id: 'nav.preferences.xr', side: point }); await f.mutate({ select: { side: point, phase: 'start' } });
       await f.mutate({ side: menu, button: 4, pressed: false, frames: 1 });
       return { inputAt, state, capture: await image };
     }, { menu: menuHand(page), point: pointHand(page) });
@@ -635,7 +851,7 @@ roleTest('XR-HANDS-09 appearance, reduced motion and feedback are visible in bot
     const full = await state(page); assert.equal(full.handheld.opacity, 1);
     assert.ok(full.handheld.fullOpacityEyeEpochs.every(epoch => epoch === full.handheld.fullOpacityEpoch));
     const drift = poseDifference(matrix(image.eyes[0].presentation.panelMatrix), matrix(full.panel.matrix));
-    assert.ok(drift.meters <= .001 && drift.degrees <= .1, 'Appearance changes opacity without moving or bouncing the settled hand panel');
+    assert.ok(drift.meters <= .001 && drift.degrees <= .1, 'Appearance changes opacity without moving or bouncing the settled reading panel');
     await capture(page, `appearance-${condition.id}-full`, [2048, 1539]);
     await view(page, 'environment', 'sound');
     await page.evaluate(({ id, side }) => { window.xrFixture.aimAtTarget({ id, side });
@@ -678,7 +894,7 @@ roleTest('XR-SHARED-01 shared semantics and utilities reach both actual eyes', {
   await view(page, 'preferences');
   for (const id of ['settings.fov', 'settings.fov.reset', 'settings.uiScale']) {
     // Disabled controls remain discoverable and expose their reason through a real ray.
-    if (!(await target(page, id))) await selectXRTarget(page, 'ui.next');
+    if (!(await target(page, id))) await showTarget(page, id);
     const entry = await target(page, id); assert.equal(entry.enabled, false);
     assert.equal(entry.reasonCode, id === 'settings.uiScale' ? 'display.desktop-ui-scale' : 'display.headset-fov');
     await tap(page, id, { side: pointHand(page) }); await selectXRTarget(page, 'ui.back');
@@ -954,7 +1170,7 @@ function observeGuideCanvas() {
     return clear.apply(this, arguments);
   };
   prototype.fillText = function (value, x, y) {
-    if (output.enabled && panel(this) && y >= 176 && y < 736 && /\b48px\b/.test(this.font))
+    if (output.enabled && panel(this) && y >= 190 && y <= 722 && /\b44px\b/.test(this.font))
       output.glyphs.push({ value: String(value), x, y, font: this.font, width: this.measureText(value).width });
     return text.apply(this, arguments);
   };
@@ -966,7 +1182,7 @@ function guideSource(side, { profile = 'meta-quest-touch-plus', buttons = 7, kin
   return { handedness: side, profiles: [profile], targetRayMode: kind === 'gaze' ? 'gaze' : 'tracked-pointer',
     ...(kind === 'controller' ? { gamepad: { mapping: 'xr-standard', buttons: Array.from({ length: buttons }, () => ({ pressed: false, value: 0 })) } } : {}) };
 }
-test('XR-HANDS-11 complete live guide is painted across every page for six capability states', { timeout: timeout * 4 }, async t => {
+test('XR-HANDS-11 complete live guide is painted through continuous scroll for six capability states', { timeout: timeout * 4 }, async t => {
   const { describeImmersiveGuide } = await import('../src/xr/ImmersiveRoles.ts');
   const conditions = [
     { id: 'touch-left', role: 'left', pointer: 'right', mode: 'configured-controller' },
@@ -985,14 +1201,25 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
     await view(page, 'preferences', 'xr'); await showTarget(page, 'xr.input.guide');
     await page.evaluate(() => { window.xrGuidePaint.enabled = true; });
     await selectXRTarget(page, 'xr.input.guide');
+    if (condition.mode === 'hand' || condition.mode === 'gaze') {
+      await readyForSelection(page);
+      await page.evaluate(async side => {
+        const fixture = window.xrFixture;
+        fixture.aimAtTarget({ id: 'ui.scroll-track', side, fractionY: .99 });
+        await fixture.mutate({ select: true, side });
+      }, pointHand(page));
+      await page.waitForFunction(() => Math.abs(window.xrFixture.ui.scrollOffset - window.xrFixture.ui.maxScroll) < 1);
+      await scrollXRTo(page, 0, { side: pointHand(page) });
+    }
     const pages = [], seen = new Set();
     for (let index = 0; index < 24; ++index) {
       await readyForSelection(page);
       const actual = await page.evaluate(() => ({ paint: structuredClone(window.xrGuidePaint), ui: structuredClone(window.xrFixture.ui) }));
-      assert.equal(actual.ui.viewId, 'preferences.xr'); assert.equal(actual.ui.guide.page, index);
+      assert.equal(actual.ui.viewId, 'preferences.xr');
+      assert.ok(index === 0 || actual.ui.guide.scrollOffset > pages.at(-1).ui.guide.scrollOffset);
       assert.ok(actual.paint.enabled && actual.paint.generation > 0 && actual.paint.glyphs.length > 0);
-      assert.ok(actual.paint.glyphs.every(glyph => glyph.x >= 0 && glyph.y >= 176 && glyph.y < 736 && glyph.width <= 1168 + 1e-6
-        && glyph.x + glyph.width <= 1280 && /48px/.test(glyph.font)), 'Actual guide glyphs fit their measured row');
+      assert.ok(actual.paint.glyphs.every(glyph => glyph.x >= 0 && glyph.y >= 168 && glyph.y < 744 && glyph.width <= 1088 + 1e-6
+        && glyph.x + glyph.width <= 1168 && /44px/.test(glyph.font)), 'Actual guide glyphs fit their measured row');
       for (const id of actual.ui.guide.meaningIds) { assert.ok(guideMeanings.includes(id)); seen.add(id); }
       pages.push(actual);
       const aimedGeometry = await aimViewAtPanel(page);
@@ -1003,10 +1230,10 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
       await capture(page, `guide-${condition.id}-page-${index}-aimed`, [2048, 1539]);
       assert.ok(corners.every(eye => eye.every(point => point.every(Number.isFinite) && Math.abs(point[0]) <= 1 && Math.abs(point[1]) <= 1 && Math.abs(point[2]) <= 1)),
         'Looking at the actual panel includes every guide/footer corner in both actual eye viewports');
-      if (index + 1 === actual.ui.guide.pages) break;
-      assert.equal((await target(page, 'ui.next')).enabled, true); await selectXRTarget(page, 'ui.next');
+      if (actual.ui.guide.scrollOffset === actual.ui.guide.maxScroll) break;
+      await scrollXRTo(page, Math.min(actual.ui.guide.maxScroll, actual.ui.guide.scrollOffset + actual.ui.viewport.height), { side: pointHand(page) });
     }
-    assert.equal(pages.length, pages[0].ui.guide.pages);
+    assert.equal(pages.at(-1).ui.guide.scrollOffset, pages.at(-1).ui.guide.maxScroll);
     assert.deepEqual([...seen].sort(), guideMeanings.slice().sort());
     const controllerSources = (condition.sources ?? [{ side: 'left' }, { side: 'right' }]).filter(source => (source.kind ?? 'controller') === 'controller');
     const makeSource = side => { const source = controllerSources.find(value => value.side === side); return source && guideSource(side,
@@ -1014,10 +1241,13 @@ test('XR-HANDS-11 complete live guide is painted across every page for six capab
     const expected = describeImmersiveGuide({ menuHand: condition.role, menuSource: makeSource(condition.role),
       pointSource: makeSource(condition.role === 'left' ? 'right' : 'left'), effectivePointHand: condition.pointer === 'none' ? undefined : condition.pointer,
       temporaryPointer: condition.mode === 'single-controller-fallback', inputMode: condition.mode });
-    const painted = normalizeGlyphs(pages.map(page => page.paint.glyphs.map(glyph => glyph.value).join('')).join(''));
+    const contentLines = new Map();
+    for (const sample of pages) for (const glyph of sample.paint.glyphs)
+      contentLines.set(Math.round((glyph.y + sample.ui.guide.scrollOffset) * 1000), glyph.value);
+    const painted = normalizeGlyphs([...contentLines.entries()].sort((a, b) => a[0] - b[0]).map(([, line]) => line).join(''));
     for (const id of guideMeanings) assert.equal(painted.includes(normalizeGlyphs(expected[id])), true, `The actual painted pages preserve ${id} completely`);
-    await saveEvidence(`guide-${condition.id}`, { condition, meanings: [...seen], pages: pages.map(actual => ({ page: actual.ui.guide.page,
-      pages: actual.ui.guide.pages, meaningIds: actual.ui.guide.meaningIds, generation: actual.paint.generation, aimed: actual.aimed,
+    await saveEvidence(`guide-${condition.id}`, { condition, meanings: [...seen], viewports: pages.map(actual => ({ scrollOffset: actual.ui.guide.scrollOffset,
+      maxScroll: actual.ui.guide.maxScroll, meaningIds: actual.ui.guide.meaningIds, generation: actual.paint.generation, aimed: actual.aimed,
       glyphHash: createHash('sha256').update(actual.paint.glyphs.map(glyph => glyph.value).join('')).digest('hex'),
       glyphs: actual.paint.glyphs.map(({ value, ...geometry }) => ({ ...geometry, codepoints: [...value].length })) })),
       completeParagraphs: guideMeanings.length, scope: 'Authored guide output and synthetic actual stereo frames; no physical HMD readability claim' });
@@ -1231,10 +1461,12 @@ roleTest('XR-HANDS-NOOPTIN-16 normal rendering selects a public canvas control w
     await uiControl(page, 'xr.menu.hand').selectOption(role); await closeWorkspace(page); await startSharedXR(page); await setSyntheticHands(page);
     await elapsedFrames(page, 250); await buttonEdge(page, role, 4);
     await page.waitForFunction(() => Boolean(window.xrPublicCanvas.buttons.travel)); await elapsedFrames(page, 250);
-    const rect = await page.evaluate(() => window.xrPublicCanvas.buttons.travel), x = role === 'left' ? -.25 : .25;
-    const head = new Vector3(0, 1.65, 0), centre = new Vector3(x, 1.65, -.73);
-    const panel = new Matrix4().lookAt(head, centre, new Vector3(0, 1, 0)).setPosition(centre);
-    const target = new Vector3(((rect.x + rect.width / 2) / 1280 - .5) * .6, (.5 - (rect.y + rect.height / 2) / 960) * .45, 0).applyMatrix4(panel);
+    const rect = await page.evaluate(() => window.xrPublicCanvas.buttons.travel);
+    // Public default geometry in reference-space coordinates: horizontal panel,
+    // 1.5m forward and120mm below the opening head, independent of either grip.
+    const panel = new Matrix4().makeTranslation(0, 1.65 - .12, -1.5);
+    const target = new Vector3(((rect.x + rect.width / 2) / 1280 - .5) * 1.5,
+      (.5 - (rect.y + rect.height / 2) / 960) * 1.125, 0).applyMatrix4(panel);
     const position = { x: point === 'left' ? -.19 : .19, y: 1.38, z: -.12 }, direction = target.sub(new Vector3(position.x, position.y, position.z)).normalize();
     const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), direction);
     await mutate(page, { side: point, targetRaySpace: { position, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } } });
@@ -1258,6 +1490,7 @@ roleTest('XR-HANDS-10 tracked-source recovery and global lifetime boundaries ret
   const page = await newPage(t, { probe: observeModelProbe }); await startXR(page); await waitStereo(page); await view(page, 'environment', 'sound');
   await assertActualModels(page, 'meta-quest-touch-plus');
   const role = menuHand(page), pointer = pointHand(page), id = 'settings.sound.footsteps', records = [];
+  const fixed = await state(page);
   const before = (await target(page, id)).selected;
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id, side: pointer });
   await mutate(page, { select: { side: pointer, phase: 'start' } });
@@ -1267,30 +1500,37 @@ roleTest('XR-HANDS-10 tracked-source recovery and global lifetime boundaries ret
       gripSpace: { tracked: false }, targetRaySpace: { tracked: false }, frames: 1 });
     return { at, sampledAt: performance.now(), ui: structuredClone(f.ui) };
   }, role);
-  assert.equal(lost.ui.handheld.panelVisible, false); assert.equal(lost.ui.handheld.hitReady, false);
+  assert.equal(lost.ui.handheld.panelVisible, true); assert.equal(lost.ui.handheld.opacity, 1);
+  assert.deepEqual(lost.ui.panel.matrix, fixed.panel.matrix);
+  assert.equal(lost.ui.handheld.presentationEpoch, fixed.handheld.presentationEpoch);
+  assert.equal(lost.ui.handheld.hitReady, false);
   assert.equal(lost.ui.handheld.models.find(model => model.side === role).visible, false);
   await elapsedFrames(page, 180);
   const suppression = await page.evaluate(() => ({ sampledAt: performance.now(), ui: structuredClone(window.xrFixture.ui.handheld) }));
-  const suppressed = suppression.ui; assert.ok(suppression.sampledAt - lost.at < 300, 'Suppression is sampled before the300ms fallback boundary');
-  assert.equal(suppressed.panelVisible, false); assert.equal(suppressed.hitReady, false);
-  await saveEvidence(`lifetime-${role}-fallback-suppression`, { lost, suppression });
-  await page.waitForFunction(() => { const h = window.xrFixture.ui.handheld;
-    return h.anchorMode === 'viewer-fallback' && h.panelVisible && h.opacity === 1
-      && h.fullOpacityEyeEpochs.length === 2 && h.fullOpacityEyeEpochs.every(epoch => epoch === h.fullOpacityEpoch); });
+  const suppressed = suppression.ui;
+  assert.equal(suppressed.panelVisible, true); assert.equal(suppressed.opacity, 1); assert.equal(suppressed.hitReady, false);
+  assert.equal(suppressed.presentationEpoch, fixed.handheld.presentationEpoch);
+  await saveEvidence(`lifetime-${role}-world-fixed-input-suppression`, { lost, suppression });
   const fallback = await handState(page); assert.equal(fallback.anchorMode, 'viewer-fallback'); assert.equal(fallback.inputMode, 'configured-controller');
   assert.equal(fallback.menuHand, role); assert.equal(fallback.pointHand, pointer);
   assert.equal(fallback.hitReady, false); assert.equal(fallback.rearming, true);
-  await capture(page, `lifetime-${role}-viewer-fallback-held`);
+  assert.deepEqual((await state(page)).panel.matrix, fixed.panel.matrix);
+  await capture(page, `lifetime-${role}-world-fixed-held`);
   assert.equal((await state(page)).viewId, 'environment.sound');
   await mutate(page, { select: { side: pointer, phase: 'commit' } }); await mutate(page, { select: { side: pointer, phase: 'end' } });
   await readyForSelection(page);
   assert.equal((await target(page, id)).selected, before, 'Source loss retired the pre-loss captured press');
   await mutate(page, { side: role, gripSpace: { tracked: true }, targetRaySpace: { tracked: true }, frames: 1 });
-  await elapsedFrames(page, 250); assert.equal((await handState(page)).anchorMode, 'viewer-fallback', 'Preferred grip is not readmitted before600ms');
-  await elapsedFrames(page, 420); assert.equal((await handState(page)).anchorMode, 'viewer-fallback', 'Held recovered controls prevent preferred re-entry');
+  await elapsedFrames(page, 250); assert.equal((await handState(page)).anchorMode, 'viewer-fallback');
+  await elapsedFrames(page, 420);
+  const recoveredHeld = await state(page);
+  assert.equal(recoveredHeld.handheld.anchorMode, 'viewer-fallback');
+  assert.equal(recoveredHeld.handheld.rearming, true, 'Restored held inputs remain quarantined until neutral');
+  assert.equal(recoveredHeld.handheld.opacity, 1); assert.deepEqual(recoveredHeld.panel.matrix, fixed.panel.matrix);
   await mutate(page, { side: role, button: 0, pressed: false, axes: [0, 0], squeeze: false, frames: 3 });
-  await readyForSelection(page); assert.equal((await handState(page)).anchorMode, 'hand');
-  records.push({ kind: 'held-anchor-loss', lost, fallback, recovered: await handState(page) });
+  await readyForSelection(page); assert.equal((await handState(page)).anchorMode, 'viewer-fallback');
+  assert.deepEqual((await state(page)).panel.matrix, fixed.panel.matrix);
+  records.push({ kind: 'held-input-loss-with-fixed-panel', lost, fallback, recoveredHeld, recovered: await handState(page) });
   for (const transition of ['head-loss', 'visible-blurred', 'hidden', 'reference-reset']) {
     await view(page, 'environment', 'sound'); const stable = (await target(page, id)).selected;
     await page.evaluate(({ id, side }) => { const f = window.xrFixture; f.aimAtTarget({ id, side }); window.xrOldSyntheticSource = f.session.inputSources.find(source => source.handedness === side); }, { id, side: pointer });
@@ -1531,7 +1771,8 @@ async function verifyFinalAnchorGuards(page) {
   const role = menuHand(page), point = pointHand(page), sign = role === 'left' ? 1 : -1;
   await mutate(page, { side: point, targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 2 }); await elapsedFrames(page, 150);
   const motion = await page.evaluate(async ({ role, point, sign }) => {
-    const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), base = { ...source.gripSpace.transform.position }, rows = [];
+    const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role),
+      base = { ...source.gripSpace.transform.position }, initial = f.ui.panel.matrix.slice(), rows = [];
     let previous = performance.now(), distance = 0;
     for (let index = 1; index <= 12; ++index) {
       const now = performance.now(); distance += .25 * (now - previous) / 1000; previous = now;
@@ -1539,23 +1780,71 @@ async function verifyFinalAnchorGuards(page) {
       await f.mutate({ side: role, gripSpace: { position: { ...base, x: base.x + sign * distance } }, frames: 1 });
       rows.push({ at: performance.now(), ui: structuredClone(f.ui) });
     }
-    return { base, rows };
+    return { base, initial, rows };
   }, { role, point, sign });
-  const moving = motion.rows.filter(row => Number.isFinite(row.ui.handheld.anchorSpeedMetersPerSecond) && row.ui.handheld.anchorSpeedMetersPerSecond > .15);
-  assert.ok(moving.length >= 8); assert.ok(moving.every(row => !row.ui.handheld.frozen), 'Hover cannot freeze an anchor above0.15m/s');
+  assert.equal(motion.rows.length, 12);
+  assert.ok(motion.rows.every(row => row.ui.handheld.anchorSpeedMetersPerSecond === 0));
+  assert.ok(motion.rows.every(row => row.ui.panel.matrix.every((value, index) => value === motion.initial[index])),
+    'Controller motion cannot impart speed or motion to the world-fixed reading surface');
   await elapsedFrames(page, 150); await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
-  const simultaneous = await page.evaluate(async role => {
+  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  const selected = (await target(page, 'settings.sound.footsteps')).selected;
+  const simultaneous = await page.evaluate(async ({ role, point }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), before = structuredClone(f.ui),
       grip = { ...source.gripSpace.transform.position }, head = { ...f.head };
-    await f.mutate({ side: role, head: { x: head.x + .1 }, gripSpace: { position: { ...grip, x: grip.x + .1 } }, frames: 1 });
-    return { before, after: structuredClone(f.ui), headDelta: .1, gripDelta: .1 };
-  }, role);
-  assert.equal(simultaneous.after.handheld.frozen, false, 'A100mm grip step retires the old freeze even with simultaneous head movement');
+    await f.mutate({ side: role, head: { x: head.x + .11 }, gripSpace: { position: { ...grip, x: grip.x + .1 } }, frames: 0 });
+    await f.mutate({ side: point, targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 1 });
+    return { before, after: structuredClone(f.ui), headDelta: .11, gripDelta: .1 };
+  }, { role, point });
+  assert.equal(simultaneous.after.handheld.frozen, false, 'Head displacement beyond100mm retires the freeze while grip movement alone does not');
+  assert.ok(simultaneous.after.handheld.presentationEpoch > simultaneous.before.handheld.presentationEpoch);
+  assert.notEqual(simultaneous.after.handheld.feedback, 'pressed');
   const c = simultaneous.after.handheld.clearance;
   assert.ok(!simultaneous.after.handheld.panelVisible || c.valid && c.signedPlaneDistanceMeters >= .45 && c.nearestDistanceMeters >= .45,
     'The displayed final filtered/rotated quad respects signed plane and nearest-edge clearance');
   await saveEvidence(`anchor-speed-simultaneous-${role}`, { motion, simultaneous });
-  await mutate(page, { head: { x: 0 } }); await setSyntheticHands(page); await readyForSelection(page);
+  await mutate(page, { select: { side: point, phase: 'commit' } });
+  assert.equal((await target(page, 'settings.sound.footsteps')).selected, selected, 'Head displacement cannot complete the retired captured press');
+  await mutate(page, { side: point, button: 0, pressed: false, select: { side: point, phase: 'end' }, head: { x: 0 }, frames: 3 });
+  await readyForSelection(page);
+  await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: point });
+  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  const captured = await state(page); assert.equal(captured.handheld.feedback, 'pressed');
+  await mutate(page, { head: { yaw: Math.PI }, frames: 1 }); await elapsedFrames(page, 700);
+  const heldBehind = await state(page);
+  assert.deepEqual(heldBehind.panel.matrix, captured.panel.matrix);
+  assert.equal(heldBehind.handheld.presentationEpoch, captured.handheld.presentationEpoch);
+  assert.equal(heldBehind.handheld.feedback, 'pressed', 'A captured press prevents behind-gaze reposition even beyond600ms');
+  await mutate(page, { side: point, button: 0, pressed: false, select: { side: point, phase: 'end' }, head: { yaw: 0 },
+    targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 3 });
+  await elapsedFrames(page, 150); await readyForSelection(page);
+  const behind = await page.evaluate(async () => {
+    const f = window.xrFixture, initial = structuredClone(f.ui), interrupted = [], rows = [];
+    const firstAt = performance.now(); await f.mutate({ head: { yaw: Math.PI }, frames: 1 });
+    while (performance.now() - firstAt < 300) {
+      interrupted.push({ elapsed: performance.now() - firstAt, ui: structuredClone(f.ui) }); await f.mutate({ frames: 1 });
+    }
+    await f.mutate({ head: { yaw: 0 }, frames: 1 }); const reset = structuredClone(f.ui);
+    const start = performance.now(); await f.mutate({ head: { yaw: Math.PI }, frames: 1 });
+    for (let index = 0; index < 180 && performance.now() - start < 2_000; index++) {
+      rows.push({ elapsed: performance.now() - start, ui: structuredClone(f.ui) });
+      if (f.ui.handheld.presentationEpoch !== initial.handheld.presentationEpoch) break;
+      await f.mutate({ frames: 1 });
+    }
+    return { initial, interrupted, reset, rows };
+  });
+  assert.ok(behind.interrupted.length > 0);
+  assert.equal(behind.reset.handheld.presentationEpoch, behind.initial.handheld.presentationEpoch, 'Returning gaze resets the incomplete dwell');
+  for (const row of [...behind.interrupted, ...behind.rows.filter(row => row.elapsed < 600)]) {
+    assert.deepEqual(row.ui.panel.matrix, behind.initial.panel.matrix);
+    assert.equal(row.ui.handheld.opacity, 1);
+  }
+  const relocated = behind.rows.find(row => row.ui.handheld.presentationEpoch !== behind.initial.handheld.presentationEpoch);
+  assert.ok(relocated && relocated.elapsed >= 600, 'Only a fresh continuous600ms behind-gaze dwell repositions the uncaptured panel');
+  assert.notDeepEqual(relocated.ui.panel.matrix, behind.initial.panel.matrix);
+  assert.equal(relocated.ui.handheld.opacity, 1); assert.equal(relocated.ui.viewId, 'environment.sound');
+  await saveEvidence(`anchor-behind-gaze-${role}`, { captured, heldBehind, behind });
+  await readyForSelection(page); await setSyntheticHands(page); await readyForSelection(page);
 }
 
 

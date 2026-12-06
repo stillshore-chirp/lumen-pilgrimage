@@ -61,7 +61,7 @@ export function describeImmersiveGuide(capabilities: ImmersiveGuideCapabilities)
   return {
     'menu-toggle': menuDescription + (capabilities.modelNotice ? `\n${capabilities.modelNotice}` : ''),
     'planar-move': `${menuName}スティックがある場合は移動に使います。操作メニューを開いている間は移動を止めます。`,
-    'snap-turn': `${pointName}スティックがある場合、左右で30度ずつ旋回します。メニュー中は上下で項目を選び、決定操作で実行します。`,
+    'snap-turn': `${pointName}スティックがある場合、左右で30度ずつ旋回します。メニュー中は上下に倒すと本文をスクロールし、中央へ戻すと止まります。項目はポインターと決定操作で選びます。`,
     'jump': primary ? `${primary}でジャンプします。` : 'ジャンプの物理ボタンは、対応するコントローラーで使えます。現在の入力源にないボタンは割り当てません。',
     'swim-ascent': primary ? `水中では${primary}を押して上昇します。` : '水中の上昇には、選択側の対応ボタンを使います。手・視線の決定操作を上昇ボタンへ置き換えません。',
     'swim-descent': secondary ? `水中では${secondary}で潜り、押し続けると下降します。` : '水中の下降には、選択側の対応ボタンを使います。現在の入力源にないボタンは割り当てません。',

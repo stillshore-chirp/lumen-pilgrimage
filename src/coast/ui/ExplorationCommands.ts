@@ -24,7 +24,7 @@ export type UIRoute =
   | { readonly kind: 'browser-preparation'; readonly task: 'capture' | 'screening-files' | 'connection-code'; readonly resume: 'watch' };
 export type UIControlSemantics =
   | { readonly kind: 'action' }
-  | { readonly kind: 'toggle' }
+  | { readonly kind: 'toggle'; readonly stateText?: 'on-off' | 'none' }
   | { readonly kind: 'choice'; readonly options: readonly { readonly value: string; readonly label: string; readonly availability?: UIAvailability }[] }
   | { readonly kind: 'range'; readonly min: number; readonly max: number; readonly step: number; readonly unit: string }
   | { readonly kind: 'color' }

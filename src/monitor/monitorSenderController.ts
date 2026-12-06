@@ -64,7 +64,7 @@ export class MonitorSenderController {
     if (active) {
       audioDetail = hasAudio ? this.audioExplanation : this.capture.selectAudio(this.preferredOutput).explanation;
       if (hasAudio && this.capture.sharesFullDisplay && this.state?.audio.output !== 'pc') {
-        const feedback = '同じ端末で視聴する場合は、音の回り込みを防ぐため、視聴先のモニター音声をオフにしてください。';
+        const feedback = '同じ端末で視聴する場合は、音の回り込みを防ぐため、共有先で「音声を止める」を押してください。';
         audioDetail = audioDetail ? `${audioDetail} ${feedback}` : feedback;
       }
     }

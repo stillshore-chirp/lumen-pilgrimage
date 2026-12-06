@@ -233,7 +233,11 @@ export function createCinemaLighting(scene: Scene, auditorium: Group) {
   function applyLamps(): void {
     const levels = atlas.cinemaLamps.value.copy(modeLamps);
     if (lightingMode !== 'auto' && mode !== 'emergency') {
+      // The room switch controls both normal circuits. Ceiling downlights are
+      // also used for cleaning, but enabling them here does not change the
+      // cinema operation mode or interrupt the projector. Safety stays separate.
       levels.x = lightingMode === 'on' ? lampLevels.arrival[0] : 0;
+      levels.y = lightingMode === 'on' ? lampLevels.service[1] : 0;
     }
     for (const [material, { scale, color }] of fixtures) {
       material.color.copy(color).multiplyScalar(levels.getComponent(scale));

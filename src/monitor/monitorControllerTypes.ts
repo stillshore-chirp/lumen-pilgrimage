@@ -5,6 +5,9 @@ import type { MonitorConnectionState, MonitorOutput } from './monitorSession';
 import type { MonitorVideoMeasurement } from './monitorVideoMetrics';
 
 export type MonitorDisplayTarget = 'floating' | 'world-screen';
+export type MonitorAudioReason = 'not-connected' | 'source-missing' | 'sender-muted' | 'unavailable'
+  | 'starting' | 'off' | 'context-suspended' | 'receiver-missing' | 'track-muted' | 'track-disabled'
+  | 'graph-unavailable' | 'volume-zero' | 'master-zero' | 'cinema-paused' | 'cinema-hidden' | 'video-blocked' | 'ready';
 export type MonitorPlacementAdjustment =
   | { readonly kind: 'translate'; readonly axis: 'right' | 'up' | 'forward'; readonly meters: number }
   | { readonly kind: 'rotate'; readonly axis: 'yaw' | 'pitch' | 'roll'; readonly radians: number }
@@ -54,6 +57,9 @@ export interface MonitorSnapshot {
     readonly senderOutput: MonitorOutput;
     readonly requestedOn: boolean;
     readonly playback: 'off' | 'starting' | 'on' | 'retry' | 'unavailable';
+    readonly reason: MonitorAudioReason;
+    readonly statusLabel: string;
+    readonly recoveryCommandId?: string;
     readonly detail: string;
     readonly toggleAvailability: UIAvailability;
     readonly volume: number;

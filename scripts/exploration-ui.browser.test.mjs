@@ -14,6 +14,7 @@ import {
 } from './exploration-ui-helpers.mjs';
 
 const timeout = 90_000;
+const residenceHomeCommandIds = ['nav.preferences.xr', 'nav.watch', 'nav.travel', 'nav.environment', 'nav.equipment', 'nav.preferences'];
 const evidenceDirectory = process.env.EXPLORATION_UI_SCREENSHOTS;
 let context;
 let server;
@@ -83,14 +84,22 @@ function installInputProbe() {
   }] });
 }
 
+function closeOwnedPageOnTestEnd(t, page, ownedContext) {
+  let closing;
+  const close = () => closing ??= (async () => {
+    try { await page.close(); } finally { await ownedContext?.close(); }
+  })();
+  const abort = () => { void close().catch(() => {}); };
+  t.signal.addEventListener('abort', abort, { once: true });
+  t.after(async () => { t.signal.removeEventListener('abort', abort); await close(); });
+  if (t.signal.aborted) abort();
+}
+
 async function newPage(t, { world = 'coast', viewport = { width: 1280, height: 800 }, deviceScaleFactor } = {}) {
   const ownedContext = deviceScaleFactor === undefined ? undefined
     : await context.browser().newContext({ viewport, deviceScaleFactor });
   const page = await (ownedContext ?? context).newPage();
-  t.after(async () => {
-    await page.close();
-    await ownedContext?.close();
-  });
+  closeOwnedPageOnTestEnd(t, page, ownedContext);
   page.setDefaultTimeout(15_000);
   if (viewport) await page.setViewportSize(viewport);
   const errors = [];
@@ -459,7 +468,8 @@ test('purpose views reflow at 4K CSS size and narrow low-height layouts without 
       await openHome(page);
       const typography = await menuTypography(page);
       await capture(page, 'ui-menu-4k-css-home', { metrics: await metrics(page), typography });
-      assert.ok(typography.length === 5 && typography.every(row => row.fontSizeCSS >= 40 && row.width >= 48 && row.height >= 48),
+      assert.deepEqual(typography.map(row => row.id), residenceHomeCommandIds, 'Home includes both direct entries and every noun category');
+      assert.ok(typography.every(row => row.fontSizeCSS >= 40 && row.width >= 48 && row.height >= 48),
         'CSS4K Home uses measured 40px primary text and full-size purpose targets');
       assert.ok(typography.every(row => row.canvasInkHeightCSS >= 36), 'Computed-font ink metrics retain the predeclared 4K body-height target');
       await closeWorkspace(page);
@@ -533,7 +543,8 @@ test('DPR emulation preserves controls in a 4K-equivalent rendering surface', { 
   await openHome(page);
   const typography = await menuTypography(page);
   await capture(page, 'ui-menu-dpr2-home', { metrics: await metrics(page), typography });
-  assert.ok(typography.length === 5 && typography.every(row => row.fontSizeCSS >= 20 && row.width >= 48 && row.height >= 48));
+  assert.deepEqual(typography.map(row => row.id), residenceHomeCommandIds, 'Home includes both direct entries and every noun category');
+  assert.ok(typography.every(row => row.fontSizeCSS >= 20 && row.width >= 48 && row.height >= 48));
   assert.ok(typography.every(row => row.canvasInkHeightCSS * row.dpr >= 36),
     'DPR2 computed-font device ink metrics are distinct from CSS4K text size and direct screenshots');
   for (const purpose of ['travel', 'watch', 'environment', 'preferences']) {
@@ -726,7 +737,7 @@ test('automatic tab zoom changes the browser layout and returns to the same task
     // This is CSS viewport reflow after resetting actual tab zoom, a separate condition.
     await page.setViewportSize({ width: 320, height: 300 });
     await requireView(page, 'environment.overview');
-    await workspace(page).getByRole('heading', { name: '音・環境を整える', exact: true }).focus();
+    await workspace(page).getByRole('heading', { name: '音・環境', exact: true }).focus();
     const firstBodyControl = uiControl(workspace(page), 'settings.sound.environment');
     for (let step = 0; step < 20 && !(await firstBodyControl.evaluate(node => node === document.activeElement)); step += 1) {
       await page.keyboard.press('Tab');
@@ -765,8 +776,11 @@ test('automatic tab zoom changes the browser layout and returns to the same task
   assert.deepEqual(errors, []);
 });
 
+// Nine viewport/scale scenarios and seven exits retain their individual 15s deadlines.
+// The aggregate budget includes shared-media setup and cold world changes.
 test('connected placement keeps the scene entry reachable through scaling, keyboard scrolling and every exit',
-  { timeout: 180_000 }, async t => {
+  { timeout: 360_000 }, async t => {
+    t.diagnostic('UI_PLACEMENT_STAGE=STARTUP');
     const { page, errors } = await newPage(t);
     await page.addInitScript(observePeers);
     await page.addInitScript(installSimulatedXR);
@@ -774,14 +788,16 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
     await page.locator('[data-ui-entry]').waitFor();
     await page.waitForFunction(() => Boolean(window.explorationUIProbe.camera));
     const sender = await context.newPage();
-    t.after(() => sender.close());
+    closeOwnedPageOnTestEnd(t, sender);
     sender.on('pageerror', () => errors.push('sender page error'));
     await sender.addInitScript(installSyntheticCapture);
     await sender.addInitScript(observePeers);
     await sender.goto(`${origin}/?monitor=sender`, { waitUntil: 'commit' });
+    t.diagnostic('UI_PLACEMENT_STAGE=PAIRING');
     await requestPairing(sender, page);
     await sender.getByRole('button', { name: 'この視聴先を許可', exact: true }).click();
     await waitForVideo(page, 1);
+    t.diagnostic('UI_PLACEMENT_STAGE=CONNECTED');
     await page.bringToFront();
     assert.equal(await sender.evaluate(() => window.captureFixture.activeGesture), true);
     const media = await page.evaluateHandle(() => {
@@ -921,6 +937,8 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
         await page.setViewportSize(viewport);
         let baseFont;
         for (const percent of ['100', '150', '200']) {
+          // Finite source-defined matrix; no runtime content enters stage names.
+          t.diagnostic(`UI_PLACEMENT_STAGE=MATRIX_${viewport.width}x${viewport.height}_SCALE_${percent}`);
           await setProductScale(percent);
           const measured = await metrics(page);
           assert.deepEqual(measured.inner, [viewport.width, viewport.height]);
@@ -987,6 +1005,7 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       await page.setViewportSize({ width: 320, height: 300 });
       await setProductScale('200');
       for (const mode of ['rotate', 'scale']) {
+        t.diagnostic(mode === 'rotate' ? 'UI_PLACEMENT_STAGE=MODE_ROTATE' : 'UI_PLACEMENT_STAGE=MODE_SCALE');
         await beginPlacement();
         const select = uiControl(bar, 'monitor.placement.mode');
         const action = await prepareNativeSelectKey(page, select, mode);
@@ -1022,6 +1041,9 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       await page.setViewportSize({ width: 1280, height: 720 });
       await setProductScale('100');
       for (const exit of ['done', 'escape-canvas', 'escape-select', 'home', 'close', 'world', 'xr']) {
+        const stage = { done: 'DONE', 'escape-canvas': 'ESCAPE_CANVAS', 'escape-select': 'ESCAPE_SELECT',
+          home: 'HOME', close: 'CLOSE', world: 'WORLD', xr: 'XR' }[exit];
+        t.diagnostic(`UI_PLACEMENT_STAGE=EXIT_${stage}`);
         await canvas.focus();
         const moving = await point();
         await page.keyboard.down('w');
@@ -1078,6 +1100,7 @@ test('connected placement keeps the scene entry reachable through scaling, keybo
       await liveMedia();
       await closeWorkspace(page);
       assert.deepEqual(errors, []);
+      t.diagnostic('UI_PLACEMENT_STAGE=COMPLETE');
     } finally {
       await page.keyboard.up('w');
       await page.evaluate(() => { window.explorationUIProbe.pad.axes = [0, 0, 0, 0]; });

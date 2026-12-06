@@ -274,6 +274,29 @@ test('receiver publishes and releases one stream when track and connection arriv
   }
 });
 
+test('audio arriving after connected video republishes the same AV container without native addtrack events', async t => {
+  const peers = installTransport(t);
+  installSignaling(t, { phase: 'approved', audio: { available: true, output: 'both' }, offer: { type: 'offer', sdp: 'v=0' } });
+  const streams = [];
+  const receiver = new MonitorReceiver({ onState() {}, onStream: stream => streams.push(stream) });
+  t.after(() => receiver.disconnect());
+  await receiver.connect('AAAA-BBBB-CCCC');
+  await until(() => peers[0]?.iceGatheringState === 'gathering', 'receiver did not create an answer');
+  const peer = peers[0], video = new Track('video'), audio = new Track('audio');
+  peer.finishIce(); peer.receive(video); peer.setConnectionState('connected');
+  assert.equal(streams.length, 1);
+  const stream = streams[0];
+  assert.deepEqual(stream.getAudioTracks(), []);
+  peer.receive(audio);
+  assert.equal(streams.length, 2, 'the owner must be notified because script addTrack emits no stream event');
+  assert.equal(streams[1], stream);
+  assert.deepEqual(stream.getTracks(), [video, audio]);
+  peer.setConnectionState('connected');
+  assert.equal(streams.length, 2, 'an unchanged connected notification does not republish media');
+  assert.equal(video.readyState, 'live');
+  assert.equal(audio.readyState, 'live');
+});
+
 test('late pairing responses are closed without publishing stale state', async (t) => {
   const peers = installTransport(t);
   const { calls, overrides } = installSignaling(t, { phase: 'pending', verification: '123456' });

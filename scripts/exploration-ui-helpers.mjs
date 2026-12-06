@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { menuButton } from '../src/xr/ImmersiveRoles.ts';
 
 const purposes = {
-  travel: { label: '移動する', views: ['travel'] },
-  watch: { label: '映像を見る', views: ['watch.source', 'watch.session'] },
-  environment: { label: '音・環境を整える', views: ['environment.overview'] },
-  equipment: { label: '設備を使う', views: ['equipment.rooms', 'equipment.devices'] },
+  travel: { label: '移動先', views: ['travel'] },
+  watch: { label: '画面共有', views: ['watch.source', 'watch.session'] },
+  environment: { label: '音・環境', views: ['environment.overview'] },
+  equipment: { label: '設備', views: ['equipment.rooms', 'equipment.devices'] },
   preferences: { label: '表示・操作', views: ['preferences.display'] },
 };
 
@@ -260,7 +260,40 @@ export async function openRemoteDevice(page, { room, category, section }) {
   return requireView(page, `device:${section}:remote`);
 }
 
+/** Move the actual scrollbar using a ray and native XR events, including small offsets inside its thumb. */
+export async function scrollXRTo(page, offset, { side = 'right' } = {}) {
+  await page.waitForFunction(() => window.xrFixture?.ui?.hitReady && !window.xrFixture.ui.handheld.rearming);
+  await page.evaluate(async ({ offset, side }) => {
+    const fixture = window.xrFixture, ui = fixture.ui, bar = ui.scrollbar;
+    const next = Math.max(0, Math.min(ui.maxScroll, offset));
+    if (!bar || Math.abs(next - ui.scrollOffset) < .01) return;
+    const fractionY = (bar.thumb.height / 2 + next / ui.maxScroll * (bar.track.height - bar.thumb.height)) / bar.track.height;
+    fixture.aimAtTarget({ id: 'ui.scroll-thumb', side });
+    await fixture.mutate({ select: { side, phase: 'start' } });
+    const startY = bar.thumb.y + bar.thumb.height / 2;
+    const endY = bar.track.y + fractionY * bar.track.height;
+    if (Math.abs(endY - startY) < 7) {
+      const excursion = startY + (endY >= startY ? 8 : -8);
+      fixture.aimAtTarget({ id: 'ui.scroll-track', side, fractionY: (excursion - bar.track.y) / bar.track.height });
+      await fixture.mutate({ side, frames: 2 });
+    }
+    fixture.aimAtTarget({ id: 'ui.scroll-track', side, fractionY });
+    await fixture.mutate({ side, frames: 2 });
+    await fixture.mutate({ select: { side, phase: 'commit' } });
+    await fixture.mutate({ select: { side, phase: 'end' } });
+  }, { offset, side });
+  await page.waitForFunction(offset => Math.abs(window.xrFixture.ui.scrollOffset - Math.max(0, Math.min(window.xrFixture.ui.maxScroll, offset))) < 1, offset);
+  await page.waitForFunction(() => window.xrFixture.ui.hitReady);
+}
+
 export async function selectXRTarget(page, id, { side = 'right' } = {}) {
+  const readTarget = id => {
+    const target = window.xrFixture.ui.targets.find(target => target.id === id), rect = target?.rect;
+    // Aim with at least one Canvas pixel of interior on either side. A floating
+    // clip sliver is not a reliable fixture target even though its extent is >0.
+    return target && { enabled: target.enabled, usable: [rect?.x, rect?.y, rect?.width, rect?.height].every(Number.isFinite)
+      && rect.width >= 2 && rect.height >= 2 };
+  };
   const readyForSelection = () => {
     const ui = window.xrFixture?.ui;
     return ui && !ui.handheld.rearming && (!ui.open || ui.handheld.hitReady);
@@ -289,15 +322,12 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
       return;
     }
   }
-  if (!id.startsWith('ui.') && !(await page.evaluate(id => window.xrFixture.ui.targets.some(target => target.id === id), id))) {
-    for (let previous = 0; previous < 24 && await page.evaluate(() => window.xrFixture.ui.page > 0); previous += 1) {
-      await selectXRTarget(page, 'ui.previous', { side });
-    }
+  if (!id.startsWith('ui.') && !(await page.evaluate(readTarget, id))?.usable) {
+    await scrollXRTo(page, 0, { side });
   }
-  for (let pageIndex = 0; pageIndex < 24; pageIndex += 1) {
-    const target = await page.evaluate(id => window.xrFixture.ui.targets.find(target => target.id === id)
-      && { enabled: window.xrFixture.ui.targets.find(target => target.id === id).enabled }, id);
-    if (id === 'ui.open' || target) {
+  for (let viewportIndex = 0; viewportIndex < 64; viewportIndex += 1) {
+    const target = await page.evaluate(readTarget, id);
+    if (id === 'ui.open' || target?.usable) {
       assert.ok(id === 'ui.open' || target.enabled, 'The selected XR action is available');
       await page.waitForFunction(readyForSelection);
       const beforeEyes = await page.evaluate(async ({ id, side }) => {
@@ -306,8 +336,11 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
         if (!ui || ui.handheld.rearming || (ui.open && !ui.handheld.hitReady)) {
           throw new Error('XR selection readiness changed before the input');
         }
-        if (id !== 'ui.open' && !ui.targets.some(target => target.id === id && target.enabled)) {
-          throw new Error('XR selection target changed before the input');
+        if (id !== 'ui.open') {
+          const target = ui.targets.find(target => target.id === id && target.enabled), rect = target?.rect;
+          if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 2 || rect.height < 2) {
+            throw new Error('XR selection target changed or has no paintable interior before the input');
+          }
         }
         const before = fixture.uiMainDraw?.mainEyeDraws?.slice() ?? [0, 0];
         fixture.aimAtTarget({ id, side });
@@ -324,11 +357,11 @@ export async function selectXRTarget(page, id, { side = 'right' } = {}) {
       }, beforeEyes);
       return;
     }
-    const next = await page.evaluate(() => window.xrFixture.ui.targets.some(target => target.id === 'ui.next' && target.enabled));
-    assert.ok(next, 'The requested XR action belongs to a reachable page of this view');
-    await selectXRTarget(page, 'ui.next', { side });
+    const ui = await page.evaluate(() => ({ offset: window.xrFixture.ui.scrollOffset, max: window.xrFixture.ui.maxScroll, height: window.xrFixture.ui.viewport.height }));
+    assert.ok(ui.offset < ui.max, 'The requested XR action belongs to reachable continuous content');
+    await scrollXRTo(page, Math.min(ui.max, ui.offset + ui.height / 2), { side });
   }
-  assert.fail('The requested XR target was not found in the bounded view pages');
+  assert.fail('The requested XR target was not found in the bounded content scan');
 }
 
 export async function openXRHome(page) {

@@ -24,7 +24,8 @@ const { ImmersivePointers } = await import('../src/xr/ImmersivePointers.ts');
 class FakeCanvas extends EventTarget {
   attributes = new Map(); width = 0; height = 0;
   context = { font: '40px sans-serif', fillText() {}, clearRect() {}, beginPath() {}, roundRect() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
-    measureText(value) { return { width: Array.from(value).length * Number(this.font.match(/\d+/)?.[0] ?? 40) }; } };
+    save() {}, restore() {}, rect() {}, clip() {},
+    measureText(value) { return { width: Array.from(value).length * Number(this.font.match(/(\d+)px/)?.[1] ?? 40) }; } };
   constructor() { super(); this.context.canvas = this; }
   getContext() { return this.context; }
   hasAttribute(name) { return this.attributes.has(name); }
@@ -59,11 +60,11 @@ function fixture(t, options = {}) {
   const viewer = new PerspectiveCamera(); viewer.position.set(0, 1.65, 0);
   menu.bindHost(host, options.session, () => calls.push({ id: 'exit' })); menu.showView(viewer);
   t.after(() => menu.dispose());
-  const ray = (id, fraction = .5) => {
+  const ray = (id, fraction = .5, vertical = .5) => {
     const diagnostic = menu.diagnostics(); const target = diagnostic.targets.find(target => target.id === id);
     assert.ok(target, 'requested target is on this page');
     const point = new Vector3((target.rect.x + target.rect.width * fraction) / 1280 * 1.5 - .75,
-      .5625 - (target.rect.y + target.rect.height / 2) / 960 * 1.125, 0).applyMatrix4(menu.elements[0].matrixWorld);
+      .5625 - (target.rect.y + target.rect.height * vertical) / 960 * 1.125, 0).applyMatrix4(menu.elements[0].matrixWorld);
     return new Ray(viewer.position.clone(), point.sub(viewer.position).normalize());
   };
   const click = (id, side = 'right', fraction = .5) => {
@@ -74,17 +75,20 @@ function fixture(t, options = {}) {
     setRevision: next => { revision = next; }, setWorldRevision: next => { worldRevision = next; } };
 }
 
-test('the shared projection bounds reads, never reads sensitive data, and retains utility targets on every page', () => {
+test('the shared projection bounds reads, clips targets and never reads sensitive data while scrolling', () => {
   let reads = 0, sensitiveReads = 0;
   const commands = Array.from({ length: 13 }, (_, index) => ({ id: `control.${index}`, semantics: { kind: 'text', sensitive: true }, activation: 'none',
     read() { ++reads; return { label: '接続コード', availability: { enabled: true } }; }, readSensitiveForUI() { ++sensitiveReads; return 'SYNTHETIC-CODE'; } }));
   const view = { id: 'view', revision: 3, worldRevision: 2, title: '準備', breadcrumb: [], controls: commands, status: [], close() {} };
-  const page = projectImmersiveView(view, 2);
-  assert.equal(reads, 4); assert.equal(sensitiveReads, 0); assert.equal(page.pages, 4);
+  const page = projectImmersiveView(view, 300.5);
+  assert.equal(reads, 5); assert.equal(sensitiveReads, 0); assert.equal(page.scrollOffset, 300.5);
   assert.ok(page.targets.some(target => target.id === 'ui.close'));
   assert.ok(page.targets.some(target => target.id === 'ui.exit'));
   assert.equal(JSON.stringify(page).includes('SYNTHETIC-CODE'), false);
-  for (const target of page.targets) assert.ok(target.rect.height >= 92 && target.rect.x + target.rect.width <= 1280);
+  for (const target of page.targets) {
+    assert.ok(target.rect.height > 0 && target.rect.x + target.rect.width <= 1280);
+    if (!target.id.startsWith('ui.')) assert.ok(target.rect.y >= page.viewport.y && target.rect.y + target.rect.height <= page.viewport.y + page.viewport.height);
+  }
 });
 
 test('either hand confirms exactly once; missing start, cancelled press, changed view and world all reject', t => {
@@ -130,6 +134,64 @@ test('source removal and tracking/visibility cancellation clear a captured press
   f.menu.start(source, ray); f.menu.removeSource(source); f.menu.select(source, ray);
   f.menu.start(source, ray); f.menu.cancelPresses(); f.menu.select(source, ray);
   assert.equal(f.calls.length, 0);
+});
+
+test('a stationary ray cannot overwrite stick focus or steal its trigger activation', t => {
+  const f = fixture(t);
+  f.setControls([f.command, { ...f.command, id: 'second.control' }]); f.menu.refresh();
+  const ray = f.ray('test.control'), source = { handedness: 'right' };
+  f.menu.point(ray); f.menu.handle(1, false); f.menu.point(ray);
+  assert.equal(f.menu.diagnostics().focusId, 'second.control');
+  f.menu.start(source, ray); f.menu.select(source, ray); f.menu.end(source);
+  assert.equal(f.calls.at(-1).id, 'second.control');
+  f.menu.point(f.ray('ui.close'));
+  assert.equal(f.menu.diagnostics().focusId, 'ui.close', 'Deliberate ray movement takes ownership');
+});
+
+test('continuous fractional scrolling clips hits, cancels row capture and reaches the last item', t => {
+  const f = fixture(t); f.setControls(Array.from({ length: 15 }, (_, index) => ({ ...f.command, id: `control.${index}` }))); f.menu.refresh();
+  const source = { handedness: 'right' }, oldRay = f.ray('control.0');
+  f.menu.start(source, oldRay); f.menu.scroll(17.25); f.menu.select(source, oldRay); f.menu.scroll(0);
+  assert.equal(f.calls.length, 0); assert.equal(f.menu.diagnostics().scrollOffset, 17.25);
+  const first = f.menu.diagnostics().targets.find(target => target.id === 'control.0');
+  assert.equal(first.rect.y, 168); assert.equal(first.rect.height, 118.75);
+  f.menu.scroll(1e6); const end = f.menu.diagnostics();
+  assert.equal(end.scrollOffset, end.maxScroll); assert.ok(end.targets.some(target => target.id === 'control.14'));
+  f.menu.scroll(1e6); assert.equal(f.menu.diagnostics().scrollOffset, end.maxScroll);
+  f.menu.scroll(-1e6); assert.equal(f.menu.diagnostics().scrollOffset, 0);
+});
+
+test('after analog scrolling a fresh trigger selects the visible row under the stationary ray', t => {
+  const f = fixture(t); f.setControls(Array.from({ length: 12 }, (_, index) => ({ ...f.command, id: `control.${index}` }))); f.menu.refresh();
+  const source = { handedness: 'right' }, ray = f.ray('control.1'); f.menu.point(ray);
+  f.menu.scroll(144); assert.equal(f.menu.hitReady, false, 'A held scroll admits no new row presses');
+  f.menu.start(source, ray); f.menu.select(source, ray); assert.equal(f.calls.length, 0);
+  f.menu.scroll(0); f.menu.point(ray); f.menu.start(source, ray); f.menu.select(source, ray); f.menu.end(source);
+  assert.equal(f.calls.at(-1).id, 'control.2', 'Scrolling must not switch trigger ownership to a stale focus row');
+});
+
+test('hand and gaze can select a scroll position without dragging, and thumb dragging cannot invoke a row', t => {
+  for (const source of [{ handedness: 'right', hand: {}, targetRayMode: 'tracked-pointer' }, { handedness: 'none', targetRayMode: 'gaze' }]) {
+    const f = fixture(t); f.setControls(Array.from({ length: 15 }, (_, index) => ({ ...f.command, id: `control.${index}` }))); f.menu.refresh();
+    const bottom = f.ray('ui.scroll-track', .5, .99);
+    f.menu.start(source, bottom); f.menu.select(source, bottom); f.menu.end(source);
+    assert.equal(f.menu.diagnostics().scrollOffset, f.menu.diagnostics().maxScroll); assert.equal(f.calls.length, 0);
+    f.menu.scroll(-1e6); f.menu.scroll(0);
+    const thumb = f.ray('ui.scroll-thumb'); f.menu.start(source, thumb);
+    f.menu.drag(source, f.ray('ui.scroll-track', .5, 1));
+    assert.equal(f.menu.diagnostics().scrollOffset, f.menu.diagnostics().maxScroll);
+    f.menu.select(source, bottom); f.menu.end(source); assert.equal(f.calls.length, 0);
+  }
+});
+
+test('Back restores the exact content offset and focused setting after a long editor', t => {
+  const f = fixture(t);
+  const choice = { ...f.command, id: 'choice', semantics: { kind: 'choice', options: Array.from({ length: 18 }, (_, i) => ({ value: String(i), label: `Option ${i}` })) } };
+  f.setControls([...Array.from({ length: 5 }, (_, i) => ({ ...f.command, id: `control.${i}` })), choice,
+    ...Array.from({ length: 2 }, (_, i) => ({ ...f.command, id: `tail.${i}` }))]); f.menu.refresh();
+  f.menu.scroll(333.25); f.menu.scroll(0); f.click('choice'); assert.equal(f.menu.diagnostics().scrollOffset, 0);
+  f.menu.scroll(1e6); f.menu.scroll(0); assert.ok(f.menu.diagnostics().targets.some(target => target.id === 'choice:17'));
+  f.click('ui.back'); assert.equal(f.menu.diagnostics().scrollOffset, 333.25);
 });
 
 test('actual pointer tracking loss cancels that hand before its pose recovers and preserves the other hand', t => {
@@ -222,8 +284,8 @@ test('left-only controllers can step menu focus after neutral; movement stays bl
   // admitted after the missing preferred hand delay and neutral barrier.
   for (const now of [0, 16, 300, 316, 332]) controls.sample(frame, {}, true, now);
   source.gamepad.axes[3] = 1;
-  assert.equal(controls.sample(frame, {}, true).menuStep, 1);
-  assert.equal(controls.sample(frame, {}, true).menuStep, 0);
+  assert.ok(controls.sample(frame, {}, true).menuScroll > 0);
+  assert.ok(controls.sample(frame, {}, true).menuScroll > 0, 'Held input continues scrolling');
   assert.ok(controls.sample(frame, {}, false).forward === 0);
   source.gamepad.axes[3] = 0; controls.sample(frame, {}, false); source.gamepad.axes[3] = -1;
   assert.equal(controls.sample(frame, {}, false).forward, 1);
@@ -259,7 +321,7 @@ test('managed hit admission waits for the fully opaque uploaded generation in bo
   assert.equal(f.menu.open, true, 'safety suspension retains logical UI ownership'); assert.equal(f.menu.visible, false); assert.equal(f.menu.hitReady, false);
 });
 
-test('the guide alone measures every glyph, paginates all thirteen meanings and keeps Back/Close/exit on every page', async t => {
+test('the guide measures every glyph and continuously scrolls all thirteen meanings with fixed exit controls', async t => {
   const { immersiveGuide, IMMERSIVE_GUIDE_MEANINGS } = await import('../src/xr/ImmersiveRoles.ts');
   const guide = immersiveGuide({ menuHand: 'right', inputMode: 'single-controller-fallback', effectivePointHand: 'right', temporaryPointer: true });
   const f = fixture(t, { semantics: { kind: 'output' }, command: { id: 'xr.input.guide',
@@ -267,17 +329,53 @@ test('the guide alone measures every glyph, paginates all thirteen meanings and 
   const context = f.menu.elements[0].material.map.image.getContext('2d'), lines = [];
   context.fillText = value => lines.push(value);
   f.click('xr.input.guide'); const meanings = new Set();
-  for (let page = 0; page < f.menu.diagnostics().pages; page++) {
+  for (let step = 0; step < 100; step++) {
     const diagnostic = f.menu.diagnostics();
     for (const id of diagnostic.guide.meaningIds) meanings.add(id);
     for (const id of ['ui.back', 'ui.close', 'ui.exit']) assert.ok(diagnostic.targets.some(target => target.id === id));
-    if (page + 1 < diagnostic.pages) f.click('ui.next');
+    if (diagnostic.scrollOffset === diagnostic.maxScroll) break;
+    f.menu.scroll(288);
   }
   assert.deepEqual([...meanings].sort(), [...IMMERSIVE_GUIDE_MEANINGS].sort());
-  context.font = '600 48px sans-serif';
-  for (const paragraph of guide.split('\n\n')) for (const line of wrapImmersiveText(context, paragraph, 1168))
+  context.font = '600 44px sans-serif';
+  for (const paragraph of guide.split('\n\n')) for (const line of wrapImmersiveText(context, paragraph, 1088))
     assert.ok(lines.includes(line), 'each measured guide line reached the actual canvas sink');
-  f.click('ui.back'); assert.equal(f.menu.diagnostics().guide, undefined);
+  f.menu.scroll(0); f.click('ui.back'); assert.equal(f.menu.diagnostics().guide, undefined);
+});
+
+test('held scrolling is frame-rate independent and new geometry waits for both uploaded eyes without blocking motion', t => {
+  const offsets = [];
+  for (const rate of [72, 90, 120]) {
+    const f = fixture(t); f.setControls(Array.from({ length: 30 }, (_, i) => ({ ...f.command, id: `row.${i}` }))); f.menu.refresh();
+    for (let frame = 0; frame < rate; frame++) f.menu.scroll(720 / rate);
+    offsets.push(f.menu.diagnostics().scrollOffset); f.menu.scroll(0);
+  }
+  assert.ok(offsets.every(offset => Math.abs(offset - 720) < 1e-8));
+  const f = fixture(t); f.setControls(Array.from({ length: 30 }, (_, i) => ({ ...f.command, id: `row.${i}` }))); f.menu.refresh();
+  const mesh = f.menu.elements[0], eyes = [{}, {}]; f.menu.managePresentation();
+  const presentation = { matrix: mesh.matrixWorld.clone(), width: 1.5, visible: true, opacity: 1, epoch: 1, inputEpoch: 1, inputReady: true };
+  const renderer = { xr: { isPresenting: true, getCamera: () => ({ cameras: eyes }) }, getRenderTarget: () => ({ isXRRenderTarget: true }) };
+  const upload = () => mesh.material.map.onUpdate(mesh.material.map);
+  f.menu.applyPresentation(presentation); upload(); for (const eye of eyes) mesh.onAfterRender(renderer, {}, eye);
+  assert.equal(f.menu.hitReady, true);
+  f.menu.scroll(20); assert.equal(f.menu.hitReady, false);
+  f.menu.scroll(20); assert.equal(f.menu.diagnostics().scrollOffset, 40, 'An admitted hold never waits on its own content upload');
+  f.menu.scroll(0); assert.equal(f.menu.hitReady, false);
+  f.menu.applyPresentation(presentation); upload(); mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false);
+  mesh.onAfterRender(renderer, {}, eyes[1]); assert.equal(f.menu.hitReady, true);
+});
+
+test('long ordinary output details use measured glyph widths and retain every line through scrolling', t => {
+  const value = '説明を確認して設定と現在の状態を読み取れます。'.repeat(14);
+  const f = fixture(t, { semantics: { kind: 'output' }, command: { read: () => ({ label: '詳しい説明', value, availability: { enabled: true } }) } });
+  const context = f.menu.elements[0].material.map.image.getContext('2d'), painted = [];
+  context.fillText = text => painted.push(text); f.click('test.control');
+  for (let i = 0; i < 100; i++) {
+    const ui = f.menu.diagnostics(); if (ui.scrollOffset === ui.maxScroll) break;
+    f.menu.scroll(288);
+  }
+  context.font = '600 44px sans-serif';
+  for (const line of wrapImmersiveText(context, value, 1088)) assert.ok(painted.includes(line), 'Every measured line reaches the Canvas sink');
 });
 
 test('physical menu access hides the launcher and its hit while retaining contextual notices', t => {
@@ -349,7 +447,7 @@ test('visible fallback panels keep method text above the footer, wait for both r
   assert.ok(lines.some(line => line.value.includes('最初の画面です。')), 'retained disabled feedback returns after the method was really drawn');
   assert.equal(f.menu.hitReady, true, 'feedback repaint does not deadlock the completed method gate');
   const source = {}, ray = f.ray('test.control'); f.menu.start(source, ray); assert.equal(f.menu.feedbackKind, 'pressed');
-  f.menu.end(source); assert.equal(f.calls.length, 0); assert.equal(f.menu.feedbackKind, 'idle');
+  f.menu.end(source); assert.equal(f.calls.length, 0); assert.equal(f.menu.feedbackKind, 'hover', 'Releasing the press retains the current pointer hover');
   const nextReason = '新しい入力方法を確認してください。'; f.menu.setMethodStatus(nextReason, true); f.menu.refresh();
   assert.equal(f.menu.hitReady, false); mesh.material.map.onUpdate(mesh.material.map);
   mesh.onAfterRender(renderer, {}, eyes[0]); assert.equal(f.menu.hitReady, false); mesh.onAfterRender(renderer, {}, eyes[1]);
@@ -566,8 +664,8 @@ test('real display commands mark desktop FOV and UI scale unavailable in XR and 
   }
   assert.equal(fovWrites, writesBeforeXR); assert.equal(fieldOfView, 71); assert.equal(styles.get('--ui-scale'), '1.25');
   assert.equal(views.registry.get('settings.quality').read().availability.enabled, true, 'Real XR quality remains available');
-  const projected = projectImmersiveView(view, 1);
   for (const id of ids) {
+    const projected = projectImmersiveView(view, view.controls.findIndex(command => command.id === id) * 144);
     const target = projected.targets.find(target => target.id === id);
     assert.ok(target); assert.equal(target.availability.enabled, false); assert.equal(target.action.kind, 'detail');
   }

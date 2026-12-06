@@ -6,6 +6,7 @@ import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransp
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
+import { yieldPresentationFrames } from '../xr/presentationYield';
 import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
@@ -264,7 +265,7 @@ export class CoastApp {
         const state = this.monitor?.read();
         if (!state || (!state.connection.active && !state.connection.localPairingPending)) return '';
         const target = state.display.targets.find(item => item.id === state.display.target)?.label ?? '浮遊モニター';
-        return state.connection.phase === 'connected' ? `${target} · 共有音声 ${state.audio.requestedOn ? 'オン' : 'オフ'}` : '画面共有の接続を準備中';
+        return state.connection.phase === 'connected' ? `${target} · ${state.audio.statusLabel}` : '画面共有の接続を準備中';
       },
       appliedQuality: () => this.quality, pendingQuality: () => this.qualityTarget,
       lockView: this.lockView, prepareBrowser: task => this.prepareBrowser(task),
@@ -297,7 +298,7 @@ export class CoastApp {
   private async prepareStart(): Promise<void> {
     if (!this.audio.prepare) return;
     // Give the existing startup/loading status a paint before synchronous context construction.
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
     if (this.disposed) return;
     await this.audio.prepare().catch(() => undefined);
   }
@@ -510,7 +511,7 @@ export class CoastApp {
     this.qualityTarget = quality === this.quality ? undefined : quality;
     this.uiHost.refresh();
     if (!this.qualityTarget) return;
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await yieldPresentationFrames(this.renderer.xr, this.events.signal);
     if (this.disposed || request !== this.qualityRequest) return;
     try { this.applyQuality(quality); }
     finally { if (request === this.qualityRequest) { this.qualityTarget = undefined; this.uiHost.refresh(); } }
@@ -595,6 +596,8 @@ export class CoastApp {
     let targetHistoryIndex: number;
     let finishAudioTransition: (() => void) | undefined;
     try {
+      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
+      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted) return;
       loaded = await loadExplorationScene(worldId);
       if (request !== this.travelRequest || this.disposed) {
         loaded.audio.dispose();

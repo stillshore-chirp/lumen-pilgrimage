@@ -30,7 +30,8 @@ const {
   bakeCinemaLightTransport, cinemaLightQuality, cinemaPictureOpening, cinemaProjectionFalloff, cinemaScreenLevels,
   CINEMA_LIGHT_BOUNCE, CINEMA_LIGHT_CROWN, CINEMA_ROOM_RETURN,
 } = await import('../src/coast/world/cinema/cinemaLightTransport.ts');
-const { CINEMA_SCREEN } = await import('../src/coast/world/cinema/cinemaLayout.ts');
+const { CINEMA_SCREEN, cinemaGroundHeight } = await import('../src/coast/world/cinema/cinemaLayout.ts');
+const { cinemaRoomPars } = await import('../src/coast/world/cinema/cinemaLightShaders.ts');
 const { CINEMA_SCREEN_SUBSTRATE, cinemaScreenSubstrateBox } = await import('../src/coast/world/cinema/cinemaScreenSurface.ts');
 hooks.deregister();
 
@@ -39,6 +40,101 @@ function probe(transport, quality, page, column, row) {
   const index = (row * transport.width + page * probeColumns + column) * transport.count;
   return transport.weights.subarray(index, index + transport.count);
 }
+
+test('actual atlas shader decodes each spatial tap before bilinear and temporal interpolation', () => {
+  const blend = cinemaRoomPars.match(/vec3 cinemaAtlasLinearBlend\(vec3 a, vec3 b, vec3 c, vec3 d, vec2 fraction\) \{([\s\S]*?)\n  \}/);
+  assert.ok(blend);
+  // vec3 multiplication/mix acts independently on each RGB component. Execute
+  // that actual trusted GLSL expression for one channel, not a parallel model.
+  const evaluate = new Function('a', 'b', 'c', 'd', 'fraction', 'mix', blend[1]);
+  const actual = (values, x, y) => evaluate(...values, { x, y }, (a, b, t) => a + (b - a) * t);
+  const expected = (values, x, y) => {
+    const weights = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y];
+    return values.reduce((sum, value, i) => sum + weights[i] * value ** 2, 0);
+  };
+  const fixtures = [
+    [0, 1, .5, .25],
+    [50, 43, 21, 20].map(value => value / 255), // saved center-floor neighbors
+    [21, 20, 21, 20].map(value => value / 255), // saved clamped rear-floor row
+    [.012, .012, .012, .012],
+  ];
+  for (const values of fixtures) for (const x of [0, .1777, .5, 1]) for (const y of [0, .507, .75, 1]) {
+    const value = actual(values, x, y), linear = expected(values, x, y);
+    assert.ok(Math.abs(value - linear) < 1e-15);
+    const weights = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y];
+    const encodedMean = values.reduce((sum, value, i) => sum + weights[i] * value, 0);
+    const variance = values.reduce((sum, item, i) => sum + weights[i] * (item - encodedMean) ** 2, 0);
+    assert.ok(value >= encodedMean ** 2 - 1e-15, 'decoding first removes the weighted-variance loss');
+    assert.ok(Math.abs(value - encodedMean ** 2 - variance) < 1e-15);
+    assert.ok(value >= Math.min(...values) ** 2 - 1e-15 && value <= Math.max(...values) ** 2 + 1e-15);
+  }
+  const center = fixtures[1], x = .1777, y = .507;
+  const encodedMean = center[0] * (1 - x) * (1 - y) + center[1] * x * (1 - y)
+    + center[2] * (1 - x) * y + center[3] * x * y;
+  assert.ok(actual(center, x, y) > encodedMean ** 2 * 1.15, 'known center fixture retains a material lost-energy signal');
+  const spatial = cinemaRoomPars.match(/vec3 cinemaAtlasSpatial\([\s\S]*?\n  \}/)?.[0];
+  assert.ok(spatial);
+  assert.equal((spatial.match(/texelFetch\(/g) ?? []).length, 4);
+  for (const tap of ['texelFetch(image, first, 0)', 'texelFetch(image, ivec2(last.x, first.y), 0)',
+    'texelFetch(image, ivec2(first.x, last.y), 0)', 'texelFetch(image, last, 0)']) assert.ok(spatial.includes(tap));
+  assert.ok(spatial.includes('first = min(first, edge)') && spatial.includes('last = min(last, edge)'));
+  assert.ok(spatial.includes('textureSize(image, 0) - ivec2(1)'), '1x1 black fallback clamps all four taps');
+  assert.ok(spatial.includes('return cinemaAtlasLinearBlend(a, b, c, d, fraction)'));
+  assert.ok(cinemaRoomPars.includes('clamp(coord * cinemaProbes - 0.5, vec2(0.0), cinemaProbes - 1.0)'));
+  assert.ok(cinemaRoomPars.includes('min(first + ivec2(1), ivec2(cinemaProbes) - ivec2(1))'));
+  assert.ok(cinemaRoomPars.includes('ivec2 origin = ivec2(int(page * cinemaProbes.x), 0)'));
+  assert.ok(cinemaRoomPars.includes('cinemaAtlasSpatial(cinemaLightPrev, first + origin, last + origin, fraction)'));
+  assert.ok(cinemaRoomPars.includes('cinemaAtlasSpatial(cinemaLightNext, first + origin, last + origin, fraction)'));
+  assert.ok(cinemaRoomPars.includes('return mix(previous, latest, cinemaLightBlend)'), 'temporal blend remains in decoded light');
+  const positionExpression = cinemaRoomPars.match(/vec2 local = ([^;]+);/);
+  assert.ok(positionExpression);
+  // The actual vec2 expression is componentwise; evaluate one axis with scalar
+  // clamp/constructor equivalents and independently require exact texel centers.
+  const position = new Function('coord', 'cinemaProbes', 'vec2', 'clamp', `return ${positionExpression[1]};`);
+  const axis = (coord, count) => position(coord, count, value => value, (value, low, high) => Math.max(low, Math.min(high, value)));
+  for (const quality of Object.values(cinemaLightQuality)) {
+    for (const count of [quality.probeColumns, quality.probeRows]) {
+      assert.equal(axis(-1, count), 0); assert.equal(axis(2, count), count - 1);
+      for (let index = 0; index < count; index++) assert.ok(Math.abs(axis((index + .5) / count, count) - index) < 1e-14);
+    }
+    for (const page of [0, 1, 7, 8]) for (const coord of [-1, 0, .5, 1, 2]) {
+      const local = axis(coord, quality.probeColumns), first = Math.floor(local);
+      const last = Math.min(first + 1, quality.probeColumns - 1), origin = page * quality.probeColumns;
+      assert.ok(first + origin >= origin && last + origin < origin + quality.probeColumns, 'outer taps never cross atlas pages');
+      assert.equal(Math.min(first + origin, 0), 0); assert.equal(Math.min(last + origin, 0), 0, 'black 1x1 fallback maps every tap to its only texel');
+    }
+  }
+});
+
+test('actual incidence shader preserves baked reference-plane energy at grazing rear floors', () => {
+  // Evaluate the scalar GLSL body itself, rather than a duplicate CPU model.
+  // Only trusted repository shader algebra is translated; expected values below
+  // come from the identity-normal and finite/back-facing physical invariants.
+  const scalar = cinemaRoomPars.match(/float cinemaReferenceIncidence\(float actualCosine, float referenceCosine\) \{([\s\S]*?)\n  \}/);
+  assert.ok(scalar);
+  const evaluate = new Function('actualCosine', 'referenceCosine', 'isnan', 'isinf',
+    scalar[1].replace(/\bmin\(/g, 'Math.min('));
+  const correction = (actual, reference) => evaluate(actual, reference, Number.isNaN, value => !Number.isFinite(value));
+  for (const cosine of [.00001, .004, .04, .159, .16, .4, 1]) assert.equal(correction(cosine, cosine), 1);
+  for (const [actual, reference] of [[0, .04], [-.5, .04], [.4, 0], [.4, -.4], [1, .0000001],
+    [NaN, .1], [.1, NaN], [Infinity, .1], [.1, Infinity], [-Infinity, .1]]) {
+    assert.equal(correction(actual, reference), 0);
+  }
+  assert.equal(correction(.5, .1), 2.2, 'large normal changes retain the existing bounded correction');
+  assert.equal(correction(.02, .04), .5);
+  const quality = 'light', transport = bakeCinemaLightTransport(quality);
+  const { probeColumns, probeRows } = cinemaLightQuality[quality];
+  const column = probeColumns >> 1, row = probeRows - 1;
+  const z = .35 + (53.9 - .35) * ((row + .5) / probeRows) ** 2;
+  const x = ((column + .5) / probeColumns - .5) * 39.6;
+  const deltaY = CINEMA_SCREEN.center - cinemaGroundHeight(x, z);
+  const cosine = deltaY / Math.hypot(x * .52, deltaY, z);
+  const reference = sum(probe(transport, quality, 0, column, row));
+  assert.ok(reference > 0 && cosine > 0 && cosine < .16);
+  assert.equal(reference * correction(cosine, cosine), reference, 'the form factor already includes its reference receiving cosine');
+  assert.ok(reference * cosine / .16 < reference, 'the previous denominator floor incorrectly darkened this valid reference plane');
+  assert.match(cinemaRoomPars, /cinemaReferenceIncidence\(dot\(n, towardScreen\), dot\(receiver, towardScreen\)\)/);
+});
 
 function sum(values, intensity = () => 1) {
   return values.reduce((total, value, index) => total + value * intensity(index), 0);
@@ -321,6 +417,56 @@ test('lamp ramps, display resumption and emergency keep the picture state consis
     permanent.dispose();
     cove.dispose();
     frame.dispose();
+  }
+});
+
+test('room ON/OFF controls both normal circuits while auto, safety and source state remain independent', () => {
+  const room = new Group(), scene = new Scene(), geometry = new PlaneGeometry();
+  const materials = Object.fromEntries(['cove', 'service', 'emergency'].map(kind => {
+    const material = new MeshBasicMaterial({ color: 0xffffff }), mesh = new Mesh(geometry, material);
+    mesh.userData.cinemaLightFixture = kind; room.add(mesh); return [kind, material];
+  }));
+  const safety = new MeshBasicMaterial({ color: 0xe4ad63 }); room.add(new Mesh(geometry, safety));
+  const safetyColor = safety.color.clone(), source = new Texture(), camera = new Camera();
+  const lights = createCinemaLighting(scene, room), shader = { uniforms: {}, fragmentShader: '', vertexShader: '' };
+  lights.screen.material.onBeforeCompile(shader);
+  const { cinemaLamps, cinemaSource, cinemaProjectorWhite, cinemaLive, cinemaSpill } = shader.uniforms;
+  lights.setFrame(source, 16 / 9);
+  const white = cinemaProjectorWhite.value, version = source.version;
+  let time = 0;
+  lights.update(time, camera);
+  try {
+    for (const [mode, expected] of [['arrival', [.92, 0, 0]], ['screening', [0, 0, 0]], ['service', [.12, 1.12, 0]]]) {
+      lights.setArtificialLightingMode('auto'); lights.setMode(mode); time += 20; lights.update(time, camera);
+      const automatic = cinemaLamps.value.toArray();
+      expected.forEach((value, index) => assert.ok(Math.abs(automatic[index] - value) < 1e-10));
+      const live = cinemaLive.value;
+      lights.setArtificialLightingMode('on');
+      assert.deepEqual(cinemaLamps.value.toArray(), [.92, 1.12, 0], `${mode} enables cove and normal ceiling lights`);
+      assert.ok(materials.cove.color.r > .9 && materials.service.color.r > 1);
+      const litSpill = cinemaSpill.value;
+      lights.setArtificialLightingMode('off');
+      assert.deepEqual(cinemaLamps.value.toArray(), [0, 0, 0], `${mode} disables both normal circuits`);
+      assert.equal(materials.cove.color.r, 0); assert.equal(materials.service.color.r, 0);
+      assert.ok(cinemaSpill.value < litSpill, 'physical screen wash follows the actual room illumination');
+      lights.setArtificialLightingMode('auto');
+      assert.deepEqual(cinemaLamps.value.toArray(), automatic, 'auto restores the selected operation mode');
+      assert.equal(cinemaSource.value, source); assert.equal(source.version, version);
+      assert.equal(cinemaProjectorWhite.value, white); assert.equal(cinemaLive.value, live);
+      assert.ok(safety.color.equals(safetyColor), 'permanent step/exit guidance is not a normal circuit');
+    }
+    lights.setMode('emergency');
+    const emergency = cinemaLamps.value.toArray();
+    for (const mode of ['on', 'off', 'auto']) {
+      lights.setArtificialLightingMode(mode);
+      assert.deepEqual(cinemaLamps.value.toArray(), emergency);
+      assert.equal(lights.artificialLightingMode, 'auto');
+      assert.ok(materials.emergency.color.r > .9);
+      assert.ok(safety.color.equals(safetyColor));
+    }
+  } finally {
+    lights.dispose(); geometry.dispose(); safety.dispose(); source.dispose();
+    Object.values(materials).forEach(material => material.dispose());
   }
 });
 

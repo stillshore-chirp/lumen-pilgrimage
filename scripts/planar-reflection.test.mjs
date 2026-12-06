@@ -2,7 +2,7 @@ import './immersive-test-loader.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, Object3D, PerspectiveCamera, Scene, Vector3, Vector4, WebGLRenderTarget } from 'three';
-const { beginRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState, updatePlanarReflectionCamera } = await import('../src/coast/world/PlanarReflectionPass.ts');
+const { beginRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState, saveRendererCaptureState, updatePlanarReflectionCamera } = await import('../src/coast/world/PlanarReflectionPass.ts');
 
 function eye(x = -.032) {
   const camera = new PerspectiveCamera(72, 1, .1, 1000); camera.position.set(x, 1.65, 0);
@@ -16,9 +16,10 @@ function renderer() {
   let actualViewport = new Vector4(320, 0, 320, 480), actualScissor = new Vector4(320, 5, 310, 470), test = true, depth = false;
   let currentViewport = actualViewport.clone(), actualTest = test;
   const initialTarget = target;
+  const queryKeys = [];
   const gl = { VIEWPORT: 1, SCISSOR_BOX: 2, DEPTH_WRITEMASK: 3, SCISSOR_TEST: 4, lost: false,
     isContextLost() { return this.lost; },
-    getParameter(key) { return key === 1 ? actualViewport.toArray() : key === 2 ? actualScissor.toArray() : key === 4 ? actualTest : depth; } };
+    getParameter(key) { queryKeys.push(key); return key === 1 ? actualViewport.toArray() : key === 2 ? actualScissor.toArray() : key === 4 ? actualTest : depth; } };
   const r = { domElement: new EventTarget(), extensions: { has: () => true }, xr: { enabled: true, isPresenting: true, session: {}, getSession() { return this.session; }, frame: {}, getFrame() { return this.frame; } },
     shadowMap: { autoUpdate: true }, autoClear: false, clears: 0, calls: [],
     getContext: () => gl, getRenderTarget: () => target, getActiveCubeFace: () => cube, getActiveMipmapLevel: () => mip,
@@ -39,7 +40,8 @@ function renderer() {
     currentViewport: currentViewport.toArray(),targetViewport:target?.viewport.toArray(),targetScissor:target?.scissor.toArray(),targetTest:target?.scissorTest,actualTest, actualViewport: actualViewport.toArray(), actualScissor: actualScissor.toArray(), test, depth,
     xr: r.xr.enabled, shadow: r.shadowMap.autoUpdate });
   beginRendererCaptureFrame(r);
-  return { r, snapshot, gl, initialTarget };
+  return { r, snapshot, gl, initialTarget, queryKeys,
+    setEye(viewport, scissor = viewport) { currentViewport.copy(viewport); actualViewport.copy(viewport); actualScissor.copy(scissor); } };
 }
 test('mirror pose and oblique clipping retain each eye asymmetric projection without mutating inputs', () => {
   const plane = surface().matrixWorld, outputs = [];
@@ -87,6 +89,29 @@ test('renderer-wide recursion guard blocks a second reflection pass and does not
   const camera = eye(); f.r.during = () => assert.equal(b.capture(f.r, scene, camera, water, 1), undefined);
   a.capture(f.r, scene, camera, water, 1); assert.equal(f.r.calls.length, 1);
   f.r.during = undefined; assert.ok(b.capture(f.r, scene, camera, water, 1)); a.dispose(); b.dispose();
+});
+
+test('opt-in entry-state reuse avoids repeated queries while retaining every pass restore and exception cleanup', () => {
+  for (const fail of [false, true]) {
+    const f = renderer(), a = new PlanarReflectionPass(16, 16), b = new PlanarReflectionPass(16, 16), normal = new PlanarReflectionPass(16, 16);
+    const scene = new Scene(), plane = surface(), source = eye(); scene.add(plane);
+    const before = f.snapshot(), restorationState = saveRendererCaptureState(f.r);
+    const entryQueries = f.queryKeys.length;
+    assert.equal(entryQueries, 4);
+    a.capture(f.r, scene, source, plane, 1, { restorationState });
+    assert.deepEqual(f.snapshot(), before);
+    f.r.fail = fail;
+    const run = () => b.capture(f.r, scene, source, plane, 1, { restorationState });
+    if (fail) assert.throws(run, /synthetic capture failure/); else assert.ok(run());
+    assert.equal(f.queryKeys.length, entryQueries, 'both captures use the one actual entry snapshot');
+    assert.deepEqual(f.snapshot(), before, 'each capture restores actual eye viewport/scissor and the public state separately');
+    assert.equal(PlanarReflectionPass.active(f.r), false);
+    f.r.fail = false;
+    normal.capture(f.r, scene, source, plane, 1);
+    assert.equal(f.queryKeys.length, entryQueries + 4, 'consumers without the opt-in retain their own actual-state capture');
+    assert.deepEqual(f.snapshot(), before);
+    a.dispose(); b.dispose(); normal.dispose();
+  }
 });
 test('lost/restored context invalidates cached images, bounds cameras, and disposes each target once', () => {
   const f = renderer(), pass = new PlanarReflectionPass(16, 16), scene = new Scene(), water = surface(), camera = eye();
@@ -289,12 +314,43 @@ test('residence Light mirror refreshes both eyes after content and next-main-sha
       assert.equal(mirrorShader.uniforms.residenceNearAO.value, 0); } };
   frame(); assert.equal(f.r.calls.length, 2);
   frame(); assert.equal(f.r.calls.length, 4, 'The follow-up shadow generation refreshes both eyes on the next main callback');
+  const stationaryQueries = f.queryKeys.length;
   frame(); assert.equal(f.r.calls.length, 4, 'Stationary Light eyes reuse their own mirror image');
+  assert.equal(f.queryKeys.length, stationaryQueries, 'Light cache hits do not acquire a new state snapshot');
   reflections.invalidate(); frame(); assert.equal(f.r.calls.length, 6);
   frame(); assert.equal(f.r.calls.length, 8); frame(); assert.equal(f.r.calls.length, 8);
   reflections.setTimeOfDay('night'); frame(); assert.equal(f.r.calls.length, 10);
   assert.ok(f.r.calls.every(call => call.target.width === 640 && call.target.height === 640));
   reflections.dispose(); for (const material of Object.values(materials)) material.dispose(); mirror.geometry.dispose();
+});
+
+test('residence High captures a fresh actual restoration state for each eye and callback', async () => {
+  const { createResidenceReflections } = await import('../src/coast/world/residence/residenceReflections.ts');
+  const f = renderer(), scene = new Scene(), exterior = new Group(), shell = new Group(), furniture = new Group();
+  const materials = Object.fromEntries(['oak', 'stone', 'tile', 'glass', 'clearMirror'].map(name => [name, new MeshPhysicalMaterial()]));
+  materials.glass.transparent = true;
+  const mirror = new Mesh(new BoxGeometry(1.4, .9, .025), materials.clearMirror); mirror.position.set(0, 1.5, -2);
+  furniture.add(mirror); scene.add(exterior, shell, furniture); scene.updateMatrixWorld(true);
+  const left = eye(), right = eye(.032);
+  for (const camera of [left, right]) { camera.position.y = 4; camera.lookAt(0, 1.5, -2); camera.updateMatrixWorld(true); }
+  f.r.xr.getCamera = () => ({ cameras: [left, right] }); f.r.shadowMap.enabled = true;
+  f.r.getClearColor = output => output.copy(new Color(0x123456)); f.r.getClearAlpha = () => 1; f.r.setClearColor = () => {};
+  const reflections = createResidenceReflections(scene, exterior, shell, furniture, materials); reflections.setQuality('high');
+  try {
+    for (let frame = 0; frame < 2; frame++) {
+      beginRendererCaptureFrame(f.r); reflections.prepareRender(f.r, left);
+      for (const [index, camera] of [left, right].entries()) {
+        f.setEye(new Vector4(index * 320, frame, 320, 480), new Vector4(index * 320 + 2, frame + 3, 310, 470));
+        const before = f.snapshot(), queries = f.queryKeys.length;
+        mirror.onBeforeRender(f.r, scene, camera, mirror.geometry, mirror.material, null);
+        assert.equal(f.queryKeys.length, queries + 4, 'each eye/callback reads its current actual state rather than a previous snapshot');
+        assert.deepEqual(f.snapshot(), before);
+      }
+    }
+    assert.equal(f.r.calls.length, 4, 'High retains a mirror draw for both eyes in every callback');
+  } finally {
+    reflections.dispose(); for (const material of Object.values(materials)) material.dispose(); mirror.geometry.dispose();
+  }
 });
 
 
@@ -316,7 +372,41 @@ test('reused XR eye cameras refresh both Light images on a new actual session be
 });
 
 
-test('residence Light smooth-motion cadence shares one frame clock across eyes and bypasses abrupt/content/optics/reentry changes', async t => {
+test('residence Light desktop and XR consumers share small-motion eligibility and static reuse', async t => {
+  const { createResidenceReflections } = await import('../src/coast/world/residence/residenceReflections.ts');
+  let milliseconds = 0; t.mock.method(performance, 'now', () => milliseconds);
+  for (const xr of [false, true]) {
+    const f = renderer(), scene = new Scene(), exterior = new Group(), shell = new Group(), furniture = new Group();
+    const materials = Object.fromEntries(['oak', 'stone', 'tile', 'glass', 'clearMirror'].map(name => [name, new MeshPhysicalMaterial()]));
+    const mirror = new Mesh(new BoxGeometry(1.4, .9, .025), materials.clearMirror); mirror.position.set(0, 1.5, -2);
+    furniture.add(mirror); scene.add(exterior, shell, furniture); scene.updateMatrixWorld(true);
+    const cameras = xr ? [eye(), eye(.032)] : [eye()];
+    for (const [index, camera] of cameras.entries()) camera.viewport = new Vector4(index * 480, 0, 480, 480);
+    f.r.xr.isPresenting = xr; f.r.xr.enabled = xr; f.r.xr.getCamera = () => ({ cameras });
+    f.r.getDrawingBufferSize = output => output.set(480, 480);
+    f.r.getClearColor = output => output.copy(new Color()); f.r.getClearAlpha = () => 1; f.r.setClearColor = () => {};
+    f.r.during = () => { milliseconds += 40; };
+    const reflections = createResidenceReflections(scene, exterior, shell, furniture, materials); reflections.setQuality('light');
+    const frame = time => {
+      milliseconds = time; beginRendererCaptureFrame(f.r); reflections.prepareRender(f.r, cameras[0]);
+      if (xr) for (const camera of cameras) mirror.onBeforeRender(f.r, scene, camera, mirror.geometry, mirror.material, null);
+    };
+    const move = distance => { for (const camera of cameras) { camera.position.x += distance; camera.updateMatrixWorld(true); } };
+    const rotate = angle => { for (const camera of cameras) { camera.rotation.y += angle; camera.updateMatrixWorld(true); } };
+    try {
+      frame(0); frame(1); const baseline = f.r.calls.length, draws = cameras.length;
+      frame(1000); assert.equal(f.r.calls.length, baseline, 'elapsed time alone retains static captures');
+      move(.001); frame(1001); assert.equal(f.r.calls.length, baseline, 'subthreshold translation reuses the image');
+      move(.0031); frame(1002); assert.equal(f.r.calls.length, baseline + draws, 'accumulated eligible translation refreshes immediately in both consumers');
+      rotate(.002); frame(1003); assert.equal(f.r.calls.length, baseline + draws, 'subthreshold rotation reuses the image');
+      rotate(.005); frame(1004); assert.equal(f.r.calls.length, baseline + 2 * draws, 'accumulated eligible rotation has no elapsed-time cap');
+    } finally {
+      reflections.dispose(); for (const material of Object.values(materials)) material.dispose(); mirror.geometry.dispose();
+    }
+  }
+});
+
+test('residence Light eligible motion refreshes both eyes without elapsed-time delay and retains content/optics/reentry invalidation', async t => {
   const { createResidenceReflections } = await import('../src/coast/world/residence/residenceReflections.ts');
   const f = renderer(), scene = new Scene(), exterior = new Group(), shell = new Group(), furniture = new Group();
   const materials = Object.fromEntries(['oak', 'stone', 'tile', 'glass', 'clearMirror'].map(name => [name, new MeshPhysicalMaterial()]));
@@ -334,9 +424,9 @@ test('residence Light smooth-motion cadence shares one frame clock across eyes a
   const move = distance => { for (const camera of [left, right]) { camera.position.x += distance; camera.updateMatrixWorld(true); } };
   frame(0); assert.equal(f.r.calls.length, 2);
   frame(10); assert.equal(f.r.calls.length, 4, 'Next-main-shadow generation bypasses the cadence for both eyes');
-  move(.01); frame(20); assert.equal(f.r.calls.length, 4, 'A 40ms left capture must not shift the right-eye cadence clock');
-  frame(45); assert.equal(f.r.calls.length, 4, '35ms of smooth movement retains the original eye images');
-  frame(46.001); assert.equal(f.r.calls.length, 6, 'Both eyes refresh after 36ms from their actual previous captures');
+  move(.01); frame(20); assert.equal(f.r.calls.length, 6, 'Both eyes refresh immediately even when the left capture advances the CPU clock by 40ms');
+  frame(45); assert.equal(f.r.calls.length, 6, 'Stationary eyes retain the captured images');
+  frame(46.001); assert.equal(f.r.calls.length, 6, 'Elapsed time alone does not refresh static eyes');
   move(.30); frame(47); assert.equal(f.r.calls.length, 8, 'Abrupt translation never waits for cadence');
   for (const camera of [left, right]) { camera.rotation.y = 16 * Math.PI / 180; camera.updateMatrixWorld(true); }
   frame(48); assert.equal(f.r.calls.length, 10, 'A snap over 15 degrees is immediate');

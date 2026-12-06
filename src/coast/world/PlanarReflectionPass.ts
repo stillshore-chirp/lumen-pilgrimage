@@ -109,6 +109,9 @@ interface Capture {
 export interface PlanarReflectionTargetOptions { readonly mipmaps?: boolean; }
 export interface PlanarReflectionCaptureOptions {
   readonly hidden?: readonly Object3D[];
+  /** Entry state captured locally for this eye/callback. Each pass must restore it
+   * before reuse; the caller must not retain it across eyes, frames or state changes. */
+  readonly restorationState?: RendererCaptureState;
   /** The caller is inside the main draw, after scene matrices have already been updated. */
   readonly worldMatricesCurrent?: boolean;
   /** Opt-in temporal reuse for Light. Revision is a content generation, not a frame/time counter. */
@@ -229,7 +232,7 @@ export class PlanarReflectionPass {
     }
     capture.valid = false;
     if (!updatePlanarReflectionCamera(source, surface.matrixWorld, capture.camera, capture.textureMatrix, this.clipBias)) return;
-    const state = saveRendererCaptureState(renderer);
+    const state = options.restorationState ?? saveRendererCaptureState(renderer);
     const matrixWorldAutoUpdate = scene.matrixWorldAutoUpdate;
     // Head-locked UI is a separate presentation surface, not scenery reflected by a world mirror.
     const overlays: Object3D[] = [];

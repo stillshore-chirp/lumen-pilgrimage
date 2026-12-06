@@ -11,8 +11,8 @@ const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
-  coast: ['coast-controls', 'planar-reflection', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
-    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
+  coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
+    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement', 'xr-visual-state-profile'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
     'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion', 'residence-control-catalog'],
@@ -100,6 +100,14 @@ const browserEvidenceInputs = new Map([
   // visual parity or frame-time acceptance. Their .test name does not make them gate roots.
   ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
   ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-frame-probe.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-motion-profile.mjs', ['residence-browser', 'cinema-browser', 'atrium-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-cinema-shared-light.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-cinema-output-invariants.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-state-profile.mjs', ['residence-browser', 'cinema-browser', 'atrium-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-shared-media.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-session-entry.mjs', ['coast-browser', 'monitor-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+  ['scripts/xr-visual-anchor-trace.mjs', 'xr-ui-browser'],
   ['scripts/measure-exploration-ui.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/worker.mjs', 'coast-browser'],
   ['scripts/exploration-ui-measurement/observer.mjs', 'coast-browser'],

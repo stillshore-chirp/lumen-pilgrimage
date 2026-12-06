@@ -972,7 +972,7 @@ test('the residence menu opens individual controls and keeps remote and wall con
   const trigger = page.locator('[data-ui-entry]');
   const menu = residenceDialog(page, 'メニュー');
   const remote = uiControl(menu, 'nav.equipment');
-  const directory = residenceDialog(page, '設備を使う');
+  const directory = residenceDialog(page, '設備');
   const livingChoice = uiControl(directory, 'nav.device.lighting-LD');
   const livingLights = residenceDialog(page, 'リビング・ダイニング');
   const west = button(livingLights, 'ペンダント灯（西）');
@@ -1222,8 +1222,8 @@ test('the residence plan selects real rooms and keeps the individual device loca
   assert.ok(entryScripts.some(path => /^\/assets\/main-[^/]+\.js$/.test(path)), 'Use the actual built product entry');
   assert.ok(entryScripts.every(path => !path.includes('@vite/client')), 'The acceptance page must use preview, not dev modules');
   await page.locator('[data-ui-entry]').click();
-  await button(residenceDialog(page, 'メニュー'), '設備を使う').click();
-  const directory = residenceDialog(page, '設備を使う');
+  await button(residenceDialog(page, 'メニュー'), '設備').click();
+  const directory = residenceDialog(page, '設備');
   const room = directory.getByLabel('部屋', { exact: true });
   const focusEnds = await directory.evaluate(element => {
     const nodes = [...element.querySelectorAll('button, select, [tabindex="0"]')]
@@ -1239,7 +1239,7 @@ test('the residence plan selects real rooms and keeps the individual device loca
   await directory.locator('[data-focus-end="last"]').focus();
   await page.keyboard.press('Tab');
   assert.ok(await directory.locator('[data-focus-end="first"]').evaluate(element => element === document.activeElement));
-  await directory.getByRole('heading', { name: '設備を使う', exact: true }).focus();
+  await directory.getByRole('heading', { name: '設備', exact: true }).focus();
   await page.keyboard.press('Shift+Tab');
   assert.ok(await directory.locator('[data-focus-end="last"]').evaluate(element => element === document.activeElement));
   const kitchen = directory.locator('[data-residence-plan] [data-residence-room="K"]');

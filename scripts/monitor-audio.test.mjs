@@ -42,6 +42,8 @@ class MockNode {
 
 class MockTrack extends EventTarget {
   readyState = 'live';
+  enabled = true;
+  muted = false;
 
   constructor(kind) {
     super();
@@ -65,6 +67,11 @@ class MockStream extends EventTarget {
   addTrack(track) {
     this.tracks.push(track);
     this.dispatchEvent(new Event('addtrack'));
+  }
+
+  removeTrack(track) {
+    this.tracks = this.tracks.filter(candidate => candidate !== track);
+    this.dispatchEvent(new Event('removetrack'));
   }
 
   getAudioTracks() { return this.tracks.filter(track => track.kind === 'audio'); }
@@ -165,6 +172,52 @@ function setup(t, { spatial = true, blocked = false } = {}) {
 function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `expected ${expected}, got ${actual}`);
 }
+
+test('media readiness distinguishes an unlocked context, late input, mute, gain and removal', async t => {
+  const { audio, contexts } = setup(t);
+  const stream = new MockStream([]);
+  audio.setStream(stream);
+  await audio.start();
+  assert.equal(audio.getStatus(), 'ready', 'context permission remains independent of media readiness');
+  assert.deepEqual(audio.readReadiness(), { context: 'running', track: 'missing', graph: false, volume: .75, masterVolume: 1 });
+  let notifications = 0;
+  const unsubscribe = audio.subscribe(() => { ++notifications; });
+  const track = new MockTrack('audio');
+  stream.addTrack(track);
+  assert.equal(audio.readReadiness().track, 'live');
+  assert.equal(audio.readReadiness().graph, true);
+  const context = contexts[0], source = context.sources[0];
+  let before = notifications;
+  track.muted = true; track.dispatchEvent(new Event('mute'));
+  assert.equal(audio.readReadiness().track, 'muted');
+  assert.ok(notifications > before);
+  before = notifications;
+  track.muted = false; track.dispatchEvent(new Event('unmute'));
+  assert.equal(audio.readReadiness().track, 'live');
+  assert.ok(notifications > before);
+  track.enabled = false;
+  assert.equal(audio.readReadiness().track, 'disabled');
+  track.enabled = true;
+  audio.setVolume(0); audio.setMasterVolume(0);
+  assert.equal(audio.readReadiness().volume, 0);
+  assert.equal(audio.readReadiness().masterVolume, 0);
+  context.state = 'suspended'; context.dispatchEvent(new Event('statechange'));
+  assert.equal(audio.readReadiness().context, 'suspended');
+  await audio.start();
+  assert.equal(contexts.length, 1);
+  assert.equal(context.sources[0], source);
+  assert.equal(audio.getStatus(), 'ready');
+  stream.removeTrack(track);
+  assert.equal(audio.readReadiness().track, 'missing');
+  assert.equal(audio.readReadiness().graph, false);
+  assert.equal(getEventListeners(track, 'mute').length, 0);
+  assert.equal(getEventListeners(track, 'unmute').length, 0);
+  stream.addTrack(track); track.end();
+  assert.equal(audio.readReadiness().track, 'missing');
+  assert.equal(audio.readReadiness().graph, false);
+  unsubscribe(); audio.stop();
+  assert.equal(getEventListeners(context, 'statechange').length, 0);
+});
 
 test('floating stereo keeps separate edge channels and reuses the shared owner while moving', async t => {
   const { audio, contexts } = setup(t);
@@ -673,6 +726,7 @@ for (const reason of [undefined, null]) test(`aborted/stale world handoffs prese
   const track = new MockTrack('audio'), stream = new MockStream([track]);
   audio.setStream(stream); await audio.start();
   const context = contexts[0], master = context.gains[0], source = context.sources[0];
+  const contextListeners = getEventListeners(context, 'statechange').length;
   context.currentTime = 11;
   const first = audio.prepareWorldChange(new AbortController().signal);
   const abort = new AbortController();
@@ -683,12 +737,14 @@ for (const reason of [undefined, null]) test(`aborted/stale world handoffs prese
   assert.equal(master.gain.events.length, before, 'an older caller cannot release the current handoff');
   audio.setEnabled(false);
   assert.equal(getEventListeners(abort.signal, 'abort').length, 1);
-  assert.equal(getEventListeners(context, 'statechange').length, 1);
+  assert.equal(getEventListeners(context, 'statechange').length, contextListeners + 1,
+    'the handoff adds one temporary listener beside the media readiness observer');
   abort.abort(reason);
   const finish = await second; finish();
   assert.equal(abort.signal.aborted, true);
   assert.equal(getEventListeners(abort.signal, 'abort').length, 0);
-  assert.equal(getEventListeners(context, 'statechange').length, 0);
+  assert.equal(getEventListeners(context, 'statechange').length, contextListeners,
+    'aborting retires the handoff listener while preserving the live media observer');
   if (reason === null) assert.equal(abort.signal.reason, null);
   else assert.equal(abort.signal.reason.name, 'AbortError');
   assert.equal(master.gain.events.at(-1)[1], 0, 'cancelled world loading preserves a user mute');
@@ -704,6 +760,7 @@ for (const reason of [undefined, null]) test(`aborted/stale world handoffs prese
   await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(master.gain.events.length, afterStop);
   assert.equal(context.state, 'closed');
+  assert.equal(getEventListeners(context, 'statechange').length, 0, 'stopping releases the remaining media observer');
 });
 
 test('unchanged stereo/spatial routes and inaudible playback skip the world handoff', async t => {

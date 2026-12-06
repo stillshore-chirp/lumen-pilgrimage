@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Group, PerspectiveCamera, Scene } from 'three';
@@ -15,7 +15,12 @@ const hooks = registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-    return nextLoad(url, context);
+    const result = nextLoad(url, context);
+    // Supply Vite's public base constant so the real scene loader reaches the
+    // controlled DOM allocation seam in CPU-only travel lifecycle tests.
+    if (url.endsWith('/coast/world/coastSurface.ts')) return { ...result, format: 'module',
+      source: stripTypeScriptTypes(String(result.source).replaceAll('import.meta.env.BASE_URL', "'/'"), { mode: 'transform' }) };
+    return result;
   },
 });
 const { dispatchUICommand } = await import('../src/coast/ui/ExplorationDispatch.ts');
@@ -123,7 +128,8 @@ test('production catalog preserves the legacy bindings and separates additional 
       assert.ok(result.registeredCommandIds.includes(id));
       assert.ok(byId.get(id).routes.some(route => route.kind === 'travel' && route.worldId === destinationWorld.id));
     }
-    for (const id of ['nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    for (const id of ['nav.preferences.xr', 'nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));
+    if (world.id === 'cinema') assert.ok(byId.get('nav.watch.screening').routes.some(route => route.kind === 'home'));
     assert.deepEqual(byId.get('settings.uiScale').options.map(option => option.value), ['100', '125', '150', '200']);
     assert.deepEqual(byId.get('exploration.posture').options.map(option => option.value), ['standing', 'crouch']);
     assert.deepEqual(byId.get('xr.menu.hand').options.map(option => option.value), ['left', 'right']);
@@ -272,6 +278,21 @@ test('actual view placement exit clears controller mode and restores its display
   assert.deepEqual(writes, [null, null, null]);
 });
 
+test('Home exposes VR and sharing first, and the same VR view exposes the optional vignette immediately', () => {
+  const preferences = new ImmersivePreferences({ storage: null, mediaQuery: null });
+  const views = new ExplorationViews({ worldId: 'coast', world: {}, sound: {}, sections: [], monitor: () => undefined, status: () => '',
+    xrInteraction: { readInteractionPreferences: () => preferences.read(), setVignette: value => preferences.setVignette(value) } }, { restoreUiScale: false });
+  const host = { revision: 1, worldRevision: 1, element: { style: { setProperty() {} } }, refresh() {} };
+  const home = views.build({ kind: 'home' }, host);
+  assert.deepEqual(home.controls.slice(0, 2).map(command => [command.id, command.read().label]), [['nav.preferences.xr', 'VR設定'], ['nav.watch', '画面共有']]);
+  const xr = views.build({ kind: 'preferences', page: 'xr' }, host);
+  assert.deepEqual(xr.controls.slice(0, 2).map(command => command.id), ['xr.session.entry', 'xr.comfort.vignette']);
+  const vignette = xr.controls[1]; assert.equal(vignette.read().value, false);
+  assert.match(vignette.read().label, /視野制限.*ビネット/); assert.match(vignette.read().status, /周辺/);
+  vignette.invoke(); assert.equal(preferences.read().vignette, true);
+  preferences.dispose();
+});
+
 test('actual host exposes stack Back to shared views without replacing a custom Back callback', () => {
   const stack = new ExplorationRouteStack();
   const dialog = { open: false };
@@ -383,16 +404,29 @@ test('sensitive draft survives an ordinary refresh but retires on same-structure
   input.value = 'SYNTHETIC-EDIT'; stack.bindWorld(); host.renderRoute(); assert.equal(input.value, ''); assert.equal(clears, 2);
 });
 
-function qualityFixture(t, onApply) {
-  const originalFrame = globalThis.requestAnimationFrame, frames = [], feedback = [], applied = [];
-  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
-  t.after(() => originalFrame === undefined ? delete globalThis.requestAnimationFrame : globalThis.requestAnimationFrame = originalFrame);
+function qualityFixture(t, onApply, immersive = false) {
+  const originals = Object.fromEntries(['requestAnimationFrame', 'cancelAnimationFrame', 'document']
+    .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const frames = [], xrFrames = [], feedback = [], applied = [], cancelled = new Set(), handles = new WeakMap();
+  let nextHandle = 0;
+  const queue = (callback, target) => { const handle = ++nextHandle; handles.set(callback, handle); target.push(callback); return handle; };
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: document });
+  globalThis.requestAnimationFrame = callback => queue(callback, frames);
+  globalThis.cancelAnimationFrame = handle => cancelled.add(handle);
+  t.after(() => { for (const [key, descriptor] of Object.entries(originals)) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+  } });
+  const session = Object.assign(new EventTarget(), { requestAnimationFrame: callback => queue(callback, xrFrames),
+    cancelAnimationFrame: handle => cancelled.add(handle) });
   const app = Object.assign(Object.create(CoastApp.prototype), {
     quality: 'light', qualityTarget: undefined, qualityRequest: 0, disposed: false,
+    renderer: { xr: { isPresenting: immersive, getSession: () => session } }, events: new AbortController(),
     uiHost: { refresh() { feedback.push({ applied: app.quality, requested: app.qualityTarget }); } },
     applyQuality(value) { app.quality = value; applied.push(value); onApply?.(app, value); },
   });
-  return { app, frames, feedback, applied, async frame() { for (const callback of frames.splice(0)) callback(0); await Promise.resolve(); } };
+  const frame = async target => { for (const callback of target.splice(0)) if (!cancelled.has(handles.get(callback))) callback(0); await Promise.resolve(); };
+  return { app, frames, xrFrames, feedback, applied, frame: () => frame(frames), xrFrame: () => frame(xrFrames) };
 }
 
 test('quality stays selectable while busy, displays the requested value and preserves the applied value until completion', async t => {
@@ -445,6 +479,74 @@ test('quality preparation cannot apply or refresh after its app is retired', asy
   f.app.disposed = true; ++f.app.qualityRequest;
   await f.frame(); await f.frame(); await completion;
   assert.deepEqual(f.applied, []); assert.equal(f.feedback.length, feedback); assert.equal(f.app.quality, 'light');
+});
+
+test('actual quality consumer progresses on XR with Window withheld and preserves latest-request cancellation', async t => {
+  const f = qualityFixture(t, undefined, true);
+  const superseded = f.app.requestQuality('high'); await f.app.requestQuality('light');
+  const latest = f.app.requestQuality('high');
+  assert.equal(f.frames.length, 0); assert.equal(f.app.quality, 'light');
+  await f.xrFrame(); assert.equal(f.app.quality, 'light');
+  await f.xrFrame(); await Promise.all([superseded, latest]);
+  assert.deepEqual(f.applied, ['high']); assert.equal(f.app.qualityTarget, undefined); assert.equal(f.frames.length, 0);
+});
+
+test('actual startup consumer waits for XR presentation and does not prepare audio after retirement', async t => {
+  const f = qualityFixture(t, undefined, true); let preparations = 0;
+  f.app.audio = { prepare() { ++preparations; return Promise.resolve(); } };
+  const first = f.app.prepareStart(); assert.equal(preparations, 0);
+  await f.xrFrame(); assert.equal(preparations, 0);
+  await f.xrFrame(); await first; assert.equal(preparations, 1); assert.equal(f.frames.length, 0);
+  const retired = f.app.prepareStart(); f.app.disposed = true; f.app.events.abort(); await retired;
+  await f.xrFrame(); assert.equal(preparations, 1);
+});
+
+function travelPresentationFixture(t, immersive) {
+  const f = qualityFixture(t, undefined, immersive), status = [], operations = [];
+  let allocations = 0, oldDisposals = 0;
+  const oldWorld = { dispose() { ++oldDisposals; } }, oldURL = new URL('https://fixture.invalid/?world=residence&place=living-theater&time=day');
+  const allocate = () => { ++allocations; throw new Error('fixture-scene-allocation'); };
+  // Stop the real CoastWorld loader at its first texture/canvas request, before
+  // terrain construction. No network, renderer or full world is created here.
+  globalThis.document.createElementNS = allocate; globalThis.document.createElement = allocate;
+  Object.assign(f.app, { travelRequest: 0, world: oldWorld, currentUrl: oldURL,
+    controls: { releaseInput() { operations.push('release-input'); } },
+    desktopGrab: { release() { operations.push('release-grab'); } },
+    showTravelStatus(_message, loading = false) { status.push(loading); operations.push(loading ? 'loading' : 'failed'); },
+  });
+  f.app.uiHost.close = () => operations.push('close');
+  return { ...f, status, operations, oldWorld, oldURL,
+    get allocations() { return allocations; }, get oldDisposals() { return oldDisposals; },
+    start() { return f.app.changeWorld(new URL('https://fixture.invalid/?world=coast&place=inlet&time=day')); },
+    frame: immersive ? f.xrFrame : f.frame };
+}
+
+for (const immersive of [false, true]) test(`actual travel requests loading before allocation and drops a superseded request on ${immersive ? 'XR' : 'Window'} frames`, async t => {
+  const f = travelPresentationFixture(t, immersive), pending = f.start();
+  assert.deepEqual(f.status, [true]); assert.equal(f.operations.at(-1), 'loading'); assert.equal(f.allocations, 0);
+  if (immersive) assert.equal(f.frames.length, 0, 'XR travel does not wait for the Window clock');
+  await f.frame(); assert.equal(f.allocations, 0); assert.deepEqual(f.status, [true]);
+  ++f.app.travelRequest;
+  await f.frame(); await pending;
+  assert.equal(f.allocations, 0); assert.equal(f.oldDisposals, 0); assert.deepEqual(f.status, [true]);
+  assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+});
+
+test('actual travel abort settles its presentation wait without allocating or changing the old world', async t => {
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); f.app.events.abort(); await pending;
+  await f.frame();
+  assert.equal(f.allocations, 0); assert.equal(f.oldDisposals, 0); assert.deepEqual(f.status, [true]);
+  assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+});
+
+test('actual travel begins the real scene loader only after its second presentation callback', async t => {
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  assert.equal(f.allocations, 0); await f.frame(); assert.equal(f.allocations, 0);
+  await f.frame(); await pending;
+  assert.equal(f.allocations, 1, 'The controlled texture request proves the real loader starts after presentation');
+  assert.deepEqual(f.status, [true, false], 'The controlled allocation failure retains the existing rollback status');
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
 });
 
 function sceneFocusFixture(t) {
@@ -664,6 +766,21 @@ test('VR status presentation preserves fresh dispatch eligibility, synchronous a
   assert.deepEqual(views.registry.catalog(), catalog); assert.deepEqual(views.registry.registeredCommandIds(), ids);
 });
 
+test('action-labelled toggles preserve intent without a misleading visible on state in DOM or XR', t => {
+  hostDOMFixture(t);
+  const command = { id: 'audio.action', activation: 'none', semantics: { kind: 'toggle', stateText: 'none' },
+    read: () => ({ label: '音声を再開', value: true, status: '再開操作が必要です。', availability: { enabled: true } }), invoke() {} };
+  const view = { id: 'audio.view', revision: 1, worldRevision: 1, title: '音声', breadcrumb: [], controls: [command], status: [], close() {} };
+  const host = Object.create(ExplorationUIHost.prototype); host.currentModel = view; host.options = { onControlFocus() {} };
+  const rendered = host.renderControl(command); rendered.update(command);
+  assert.equal(rendered.native.textContent, '音声を再開'); assert.equal(rendered.native.getAttribute('aria-pressed'), 'true');
+  const xr = projectImmersiveView(view, 0);
+  assert.equal(xr.rows[0].detail.includes('オン'), false); assert.equal(xr.targets[0].selected, undefined);
+  assert.equal(xr.targets[0].action.value, false, 'Display policy does not rewrite the command intent');
+  const ordinary = { ...command, id: 'ordinary.toggle', semantics: { kind: 'toggle' } };
+  assert.equal(projectImmersiveView({ ...view, controls: [ordinary] }, 0).targets[0].selected, true);
+});
+
 function hostDOMFixture(t) {
   class ElementPort {
     constructor(tagName) { this.tagName = tagName; }
@@ -854,7 +971,7 @@ test('the actual VR settings keep first-four priority, synchronous choices and f
   host.openHome(); host.push({ kind: 'preferences', page: 'xr' });
   const model = host.readView(), hand = host.controls.get('xr.menu.hand').native;
   assert.equal(model.title, 'VR'); assert.deepEqual(model.breadcrumb, ['メニュー', '表示・操作', 'VR']);
-  assert.deepEqual(model.controls.map(command => command.id), ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'xr.session.entry', 'xr.comfort.vignette',
+  assert.deepEqual(model.controls.map(command => command.id), ['xr.session.entry', 'xr.comfort.vignette', 'xr.menu.hand', 'xr.menu.motion', 'xr.input.guide',
     'nav.preferences.display', 'nav.preferences.controls', 'nav.preferences.xr']);
   assert.equal(model.canGoBack, true); assert.equal(hand.value, 'left'); hand.focus();
   const invoke = (id, value, fields = {}) => {
@@ -1292,6 +1409,7 @@ test('cold watch readiness keeps the presented cinema target and captured invoca
   assert.ok(host.revision > secondReadyRevision, 'Only this explicit action expands the second ready task');
   assert.equal(reloads, 1, 'Opening a ready task does not request another resource load');
   const connected = { read: () => ({ connection: { active: true, phase: 'connected', detail: '', localPairingDetail: '' },
+    audio: { statusLabel: '停止中', detail: '音声は明示的な操作で開始します。' },
     display: { placementMode: null } }) };
   monitor = connected;
   const connectedView = views.build({ kind: 'watch', page: 'source' }, host);
