@@ -1286,6 +1286,17 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
       buildStart: null, buildEnd: null, firstCoastDraw: null, buildingCallbacks: 0, moving: false };
     probe.observeWorld = app => {
       probe.world = app.worldId;
+      const preparation = app.travelShaders;
+      if (preparation) {
+        // Numeric metadata only, immediately before the existing main render.
+        // The callback's later preparation advance may finish after this snapshot.
+        const scalars = value => Object.fromEntries(Object.entries(value ?? {})
+          .filter(([, item]) => ['number', 'boolean', 'string'].includes(typeof item)));
+        probe.preparation = { phase: 'before-main-render', shaderState: preparation.preparation?.state,
+          shaderCoverage: scalars(preparation.preparation?.coverage), shaderTimings: scalars(preparation.preparation?.timings),
+          textureState: preparation.textures?.state, textureCoverage: scalars(preparation.textures?.coverage),
+          textureTimings: scalars(preparation.textures?.timings) };
+      }
     };
     probe.observeBuild = async create => {
       probe.buildStart = performance.now(); probe.phase = 'building'; probe.moving = true;
@@ -1364,7 +1375,8 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
     if (!screenshotDirectory || viewer.isClosed()) return;
     const observed = await viewer.evaluate(() => {
       const { rows, overflow, buildStart, buildEnd, firstCoastDraw, buildingCallbacks, window: windowClock } = window.cooperativeAV;
-      return { rows, overflow, buildStart, buildEnd, firstCoastDraw, buildingCallbacks, windowClock };
+      return { rows, overflow, buildStart, buildEnd, firstCoastDraw, buildingCallbacks, windowClock,
+        preparation: window.cooperativeAV.preparation ?? null };
     });
     await writeFile(join(screenshotDirectory, 'cooperative-coast-xr-av.json'), JSON.stringify({ ...evidence, observed }, null, 2) + '\n');
   }

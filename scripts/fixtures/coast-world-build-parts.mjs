@@ -35,7 +35,7 @@ export function* createCoastTerrainSteps(rock) {
   try {
     yield; yield;
     if (state.fail === 'terrain-after-checkpoint') throw new Error('Synthetic component failure');
-    complete = true; return { mesh: value, mossRock, setQuality() {}, disposeTextures() {} };
+    complete = true; return { mesh: value, mossRock, preparationTextures: [rock, mossRock], setQuality() {}, disposeTextures() {} };
   } finally { if (!complete) { value.geometry.dispose(); value.material.dispose(); mossRock.dispose(); } }
 }
 export const createCoastTerrain = () => {};
@@ -45,7 +45,8 @@ export const createCoastOcean = () => water('ocean'), createUplandLake = () => w
 export function* createCoastOceanSteps() { return createCoastOcean(); }
 export function* createCoastVegetationSteps() {
   const value = group('vegetation'); let complete = false;
-  try { yield; complete = true; return Object.assign(value, { setQuality() {}, disposeTextures() {} }); }
+  try { yield; complete = true; return Object.assign(value, { setQuality() {}, disposeTextures() {},
+    texturePreparationLevels: () => [], preparationTexturesFor: () => [] }); }
   finally { if (!complete) { value.children[0].geometry.dispose(); value.children[0].material.dispose(); value.clear(); } }
 }
 export const createCoastVegetation = () => {};

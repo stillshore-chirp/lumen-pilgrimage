@@ -254,6 +254,40 @@ export class CoastWorld {
     finally { signal.removeEventListener('abort', onAbort); }
   }
 
+  /** Borrowed candidates only. Hidden vegetation levels are predicted by their
+   * existing LOD policy; no world update, visibility or texture settings change. */
+  texturePreparationCandidates(camera: THREE.Camera): readonly THREE.Texture[] {
+    const textures = new Set(this.terrain.preparationTextures);
+    const add = (value: unknown): void => {
+      if (value instanceof THREE.Texture) textures.add(value);
+      else if (Array.isArray(value)) for (const entry of value) add(entry);
+    };
+    const material = (value: THREE.Material): void => {
+      if (!value.visible) return;
+      for (const property of Object.values(value)) add(property);
+      if (value instanceof THREE.ShaderMaterial) for (const uniform of Object.values(value.uniforms)) add(uniform.value);
+      for (const texture of this.vegetation.preparationTexturesFor(value)) textures.add(texture);
+    };
+    const visit = (object: THREE.Object3D, selectedRoot = false): void => {
+      if (!object.visible && !selectedRoot) return;
+      if (object.layers.test(camera.layers)) {
+        const drawable = object as THREE.Object3D & { material?: THREE.Material | THREE.Material[];
+          customDepthMaterial?: THREE.Material; customDistanceMaterial?: THREE.Material };
+        for (const value of drawable.material ? Array.isArray(drawable.material) ? drawable.material : [drawable.material] : []) material(value);
+        if (object.castShadow) {
+          if (drawable.customDepthMaterial) material(drawable.customDepthMaterial);
+          if (drawable.customDistanceMaterial) material(drawable.customDistanceMaterial);
+        }
+      }
+      for (const child of object.children) visit(child);
+    };
+    visit(this.scene);
+    let visible = true;
+    for (let ancestor: THREE.Object3D | null = this.vegetation; ancestor; ancestor = ancestor.parent) visible &&= ancestor.visible;
+    if (visible) for (const level of this.vegetation.texturePreparationLevels(camera)) visit(level, true);
+    return Object.freeze([...textures]);
+  }
+
   diveObstacleHeight(x: number, z: number): number | undefined {
     return this.diveObstacles?.(x, z);
   }

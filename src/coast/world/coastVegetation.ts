@@ -12,6 +12,17 @@ type Range = readonly [light: number, high: number];
 type Level = { group: THREE.Object3D; limit: Range };
 type Tile = { origin: THREE.Vector3; levels: Level[]; active: number };
 
+function selectTileLevel(tile: Tile, position: THREE.Vector3, tier: 0 | 1): number {
+  const distanceSquared = tile.origin.distanceToSquared(position);
+  let next = 0;
+  for (const level of tile.levels) {
+    const limit = level.limit[tier] * (next === tile.active ? 1.04 : 1);
+    if (limit > 0 && distanceSquared <= limit * limit) break;
+    next += 1;
+  }
+  return next;
+}
+
 class CoastVegetation extends THREE.Group {
   private texturesDisposed = false;
 
@@ -27,6 +38,7 @@ class CoastVegetation extends THREE.Group {
 
   readonly leafDetail = { value: 0 };
   private readonly tiles: Tile[] = [];
+  private readonly materialTextures = new WeakMap<THREE.Material, readonly THREE.Texture[]>();
   private quality: Quality = 'high';
   private readonly lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   private readonly view = new THREE.Vector3();
@@ -50,19 +62,35 @@ class CoastVegetation extends THREE.Group {
     this.lastCamera.set(Infinity, Infinity, Infinity);
   }
 
+  registerPreparationTextures(material: THREE.Material, textures: readonly THREE.Texture[]): void {
+    this.materialTextures.set(material, Object.freeze([...textures]));
+  }
+
+  preparationTexturesFor(material: THREE.Material): readonly THREE.Texture[] {
+    return this.materialTextures.get(material) ?? [];
+  }
+
+  /** Predict exactly the next normal update without changing visibility, hysteresis
+   * history or the last-camera movement threshold. Returned roots remain borrowed. */
+  texturePreparationLevels(camera: THREE.Camera): readonly THREE.Object3D[] {
+    const position = camera.getWorldPosition(new THREE.Vector3());
+    const unchanged = this.lastCamera.distanceToSquared(position) < 0.22;
+    const tier = this.quality === 'light' ? 0 : 1;
+    const result: THREE.Object3D[] = [];
+    for (const tile of this.tiles) {
+      const next = unchanged ? tile.active : selectTileLevel(tile, position, tier);
+      if (next < tile.levels.length) result.push(tile.levels[next].group);
+    }
+    return Object.freeze(result);
+  }
+
   update(camera: THREE.Camera): void {
     const position = camera.getWorldPosition(this.view);
     if (this.lastCamera.distanceToSquared(position) < 0.22) return;
     this.lastCamera.copy(position);
     const tier = this.quality === 'light' ? 0 : 1;
     for (const tile of this.tiles) {
-      const distanceSquared = tile.origin.distanceToSquared(position);
-      let next = 0;
-      for (const level of tile.levels) {
-        const limit = level.limit[tier] * (next === tile.active ? 1.04 : 1);
-        if (limit > 0 && distanceSquared <= limit * limit) break;
-        next += 1;
-      }
+      const next = selectTileLevel(tile, position, tier);
       if (next === tile.active) continue;
       if (tile.active < tile.levels.length) tile.levels[tile.active].group.visible = false;
       if (next < tile.levels.length) tile.levels[next].group.visible = true;
@@ -608,8 +636,12 @@ export function* createCoastVegetationSteps(time: THREE.IUniform<number>, distan
     shaderTextures.push(barkAlbedo, barkHeight);
     const forest = yield* plantForestSteps(distanceToPath, streamDistance);
     const trees = (yield* plantShoreBroadleaf(distanceToPath)).concat(forest.trees);
+    const bark = resources.material(createBark(barkAlbedo, barkHeight));
+    const rootBark = resources.material(createBark(barkAlbedo, barkHeight, true));
+    vegetation.registerPreparationTextures(bark, [barkAlbedo, barkHeight]);
+    vegetation.registerPreparationTextures(rootBark, [barkAlbedo, barkHeight]);
     yield* groupTrees(resources, vegetation, trees, canopy, distant,
-      resources.material(createBark(barkAlbedo, barkHeight)), resources.material(createBark(barkAlbedo, barkHeight, true)));
+      bark, rootBark);
     const palms = yield* plantShorePalms(distanceToPath);
     yield* groupPalms(resources, vegetation, palms, floor, distant);
     yield* groupFloor(resources, vegetation, (yield* plantShoreFloor(distanceToPath)).concat(forest.understory), floor, distant);

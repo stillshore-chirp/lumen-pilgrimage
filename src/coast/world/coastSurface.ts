@@ -87,6 +87,7 @@ function registerTerrainOcclusion(mesh: THREE.Mesh, xs: readonly number[], zs: r
 export interface CoastTerrain {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   readonly mossRock: THREE.Texture;
+  readonly preparationTextures: readonly THREE.Texture[];
   disposeTextures(): void;
   setQuality(quality: CoastQuality): void;
 }
@@ -369,6 +370,7 @@ function* buildCoastTerrainSteps(rock: THREE.Texture, sand: THREE.Texture, time:
   return {
     mesh: terrain,
     mossRock,
+    preparationTextures: Object.freeze([rock, sand, litter, mossRock, mud, relief]),
     // The returned moss map and borrowed rock/sand also serve other scene users.
     // Only the shader-private maps have no owner in the drawable traversal.
     disposeTextures(): void {

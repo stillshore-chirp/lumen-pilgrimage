@@ -7,7 +7,7 @@ import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { yieldPresentationFrames } from '../xr/presentationYield';
-import { CoastControls, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
+import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
 import type { MonitorTheater } from '../monitor/monitorObject';
@@ -28,6 +28,8 @@ import { disposeSceneDrawables } from './disposeSceneDrawables';
 import type { WorldLightingControl } from './WorldLightingControl';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
 import { SceneShaderPreparation } from './SceneShaderPreparation';
+import { SceneTexturePreparation } from './SceneTexturePreparation';
+import { groundHeight } from './terrain';
 import { ExplorationUIHost, handleSceneEditingEscape } from './ui/ExplorationUIHost';
 import { ExplorationViews } from './ui/ExplorationViews';
 import { createExplorationRuntimeBindings } from './ui/ExplorationRuntimeBindings';
@@ -102,7 +104,10 @@ function readHistoryIndex(state: unknown): number {
 }
 
 type TravelShaderPreparation = {
-  readonly preparation: SceneShaderPreparation;
+  preparation?: SceneShaderPreparation;
+  readonly textures: SceneTexturePreparation;
+  readonly scene: Scene;
+  readonly signal: AbortSignal;
   readonly camera: PerspectiveCamera;
   readonly quality: CoastQuality;
   readonly qualityGeneration: number;
@@ -630,15 +635,37 @@ export class CoastApp {
       this.retireTravelRequest(); this.showTravelStatus('');
       throw new Error('Travel superseded by pending quality preparation');
     }
-    scene.world.setTimeOfDay(readInitialExplorationState(scene.id, url.search).time);
+    const initial = readInitialExplorationState(scene.id, url.search);
+    scene.world.setTimeOfDay(initial.time);
     scene.world.setQuality(this.quality);
     const camera = this.camera.clone();
     camera.layers.mask = this.camera.layers.mask;
-    const record = { camera, quality: this.quality, qualityGeneration: this.qualityRequest,
-      preparation: new SceneShaderPreparation(this.renderer, scene.world.scene,
-        { signal, includeOrdinaryReflection: true, budgetMs: 2 }) };
+    // Authored coast arrivals are supported standing poses. Reuse their public
+    // destination/terrain/eye-height data without constructing input controls.
+    const destination = findDestination('coast', initial.placeId)
+      ?? EXPLORATION_WORLDS.find(world => world.id === 'coast')!.places[0];
+    camera.position.set(destination.x, groundHeight(destination.x, destination.z) + EYE_HEIGHT, destination.z);
+    camera.rotation.set(destination.pitch, destination.yaw, 0, 'YXZ'); camera.updateMatrixWorld();
+    const record: TravelShaderPreparation = { camera, scene: scene.world.scene, signal,
+      quality: this.quality, qualityGeneration: this.qualityRequest,
+      textures: new SceneTexturePreparation(this.renderer, (scene.world as CoastWorld).texturePreparationCandidates(camera),
+        { signal, byteBudget: 256 * 1024 * 1024 }) };
     this.travelShaders = record;
     return record;
+  }
+
+  private async settleCoastTravelPreparation(record: TravelShaderPreparation): Promise<void> {
+    const textures = await record.textures.whenSettled();
+    record.signal.throwIfAborted();
+    // Partial is explicit bounded coverage: deferred/dynamic inputs retain their
+    // normal first-render path. It is never reported as a complete VRAM upload.
+    if (!['ready', 'partial'].includes(textures) || !this.travelShaderGenerationCurrent(record))
+      throw new Error('Destination texture preparation failed');
+    record.preparation = new SceneShaderPreparation(this.renderer, record.scene,
+      { signal: record.signal, includeOrdinaryReflection: true, budgetMs: 2, maxBatchObjects: 512 });
+    const state = await record.preparation.whenSettled();
+    record.signal.throwIfAborted();
+    if (state !== 'ready' || !this.travelShaderReady(record)) throw new Error('Destination shader preparation failed');
   }
 
   private travelShaderGenerationCurrent(record: TravelShaderPreparation | undefined): boolean {
@@ -647,14 +674,16 @@ export class CoastApp {
   }
 
   private travelShaderReady(record: TravelShaderPreparation | undefined): boolean {
-    return this.travelShaderGenerationCurrent(record) && (!record || record.preparation.state === 'ready');
+    return this.travelShaderGenerationCurrent(record) && (!record || ['ready', 'partial'].includes(record.textures.state)
+      && record.preparation?.state === 'ready');
   }
 
   private advanceShaderPreparation(viewer: PerspectiveCamera, immersive: boolean): void {
     const travel = this.travelShaders;
-    if (travel && (travel.preparation.pending || travel.preparation.state === 'ready')) {
+    if (travel) {
       if (this.disposed || !this.travelShaderGenerationCurrent(travel)) this.retireTravelRequest();
-      else travel.preparation.advance(travel.camera);
+      else if (travel.textures.pending) travel.textures.advance();
+      else if (travel.preparation && ['pending', 'ready'].includes(travel.preparation.state)) travel.preparation.advance(travel.camera);
     }
     if (this.residenceShaders && this.xrSupported) {
       const state = this.residenceShaders.state;
@@ -699,11 +728,11 @@ export class CoastApp {
           this.disposeUnstartedScene(loaded); return;
         }
         shaders = this.beginCoastTravelPreparation(loaded, url, build.signal);
-        const state = await shaders.preparation.whenSettled();
+        await this.settleCoastTravelPreparation(shaders);
         if (build.signal.aborted || request !== this.travelRequest || this.disposed) {
           this.disposeUnstartedScene(loaded); return;
         }
-        if (state !== 'ready' || !this.travelShaderReady(shaders)) throw new Error('Destination shader preparation failed');
+        if (!this.travelShaderReady(shaders)) throw new Error('Destination shader preparation failed');
       }
       finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(build.signal,
         loaded.world.monitorAudio ?? null, loaded.world.theater ?? null) : undefined;
@@ -740,7 +769,7 @@ export class CoastApp {
     } finally {
       if (shaders) {
         if (this.travelShaders === shaders) this.travelShaders = undefined;
-        shaders.preparation.dispose();
+        shaders.preparation?.dispose(); shaders.textures.dispose();
       }
       this.events.signal.removeEventListener('abort', abortBuild);
       if (this.travelBuildAbort === build) this.travelBuildAbort = undefined;

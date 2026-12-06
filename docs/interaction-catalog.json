@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "2f8eab1a2ce3df1d41e98cf1c043a0aca4760836675bfee1c2baab8156ad7f0b"
+      "sha256": "2fa91b904b924d8a851ae077f655d1929c889aba12d87979117da56a13099f80"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "c59d9ec8589aeb15cd2b08fee9521c88baae0f8cafdbdae95c74abe190fb9475"
+      "sha256": "237d69011329de37f863053486a30558b42b60fa385f07247eef5841156c7334"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -176,7 +176,7 @@
     },
     {
       "path": "src/coast/world/coastSurface.ts",
-      "sha256": "f6c4183a9a5ac8dc3224c7b91358efb9c86cff40156d63ed748803d7a9e2f453"
+      "sha256": "858c0db828f44a9da2aa7eb048edb320faf15c2108aabc9d8e4398f89aa6501f"
     },
     {
       "path": "src/coast/world/cooperativeNormals.ts",
@@ -474,7 +474,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "c59d9ec8589aeb15cd2b08fee9521c88baae0f8cafdbdae95c74abe190fb9475"
+      "sha256": "237d69011329de37f863053486a30558b42b60fa385f07247eef5841156c7334"
     },
     {
       "path": "src/coast/CoastControls.ts",

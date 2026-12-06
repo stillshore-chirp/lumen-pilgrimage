@@ -146,6 +146,8 @@ test('terrain keeps ordered Float32 attributes/indices, exact Three normals, sha
   equalBytes(geometry.getAttribute('normal').array, reference.getAttribute('normal').array, 'All actual surface normal bytes'); reference.dispose();
   assert.deepEqual(f.requests, ['forest-litter.webp', 'forest-rock.webp', 'forest-mud.webp', 'forest-relief.webp'].map(name => `/coast-materials/${name}`));
   assert.equal(terrain.mossRock, f.textures[1]); assert.equal(terrain.mesh.castShadow, true); assert.equal(terrain.mesh.receiveShadow, true);
+  assert.deepEqual(terrain.preparationTextures, [f.rock, f.sand, ...f.textures]);
+  assert.equal(Object.isFrozen(terrain.preparationTextures), true, 'Preparation metadata borrows every closed shader map without cloning');
   const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
   terrain.mesh.material.onBeforeCompile(shader, null);
   assert.equal(shader.uniforms.uStone.value, f.rock); assert.equal(shader.uniforms.uSand.value, f.sand);

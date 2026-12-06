@@ -11,7 +11,7 @@ const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
-  coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'cooperative-build', 'coast-surface-build', 'coast-vegetation-build', 'coast-scenery-assets', 'coast-world-build', 'coast-sky-ocean-build', 'coast-inari-build', 'scene-shader-preparation', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
+  coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'cooperative-build', 'coast-surface-build', 'coast-vegetation-build', 'coast-scenery-assets', 'coast-world-build', 'coast-sky-ocean-build', 'coast-inari-build', 'scene-shader-preparation', 'scene-texture-preparation', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
     'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement', 'xr-visual-state-profile', 'xr-visual-luminance-steps'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
@@ -22,7 +22,7 @@ const tests = {
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
-  coast: ['coast-browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser'],
+  coast: ['coast-browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser', 'scene-texture-preparation.browser'],
   residence: ['residence-browser', 'residence-light-motion'],
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],
@@ -69,7 +69,7 @@ const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
   ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected']].flatMap(testPaths));
 const sharedSources = new Set([
   'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
-  'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
+  'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'SceneTexturePreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
   'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));
 sharedSources.add('src/coast/world/PlanarReflectionPass.ts');

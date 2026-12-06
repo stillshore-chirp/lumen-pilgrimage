@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-import { BufferGeometry, Material, MeshStandardMaterial, Texture, TextureLoader, Vector3 } from 'three';
+import { BufferGeometry, Group, Material, MeshStandardMaterial, PerspectiveCamera, Texture, TextureLoader, Vector3 } from 'three';
 
 const sourceRoot = new URL('../src/coast/', import.meta.url).href;
 const hooks = registerHooks({
@@ -14,17 +14,41 @@ const hooks = registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
     if (url.startsWith(sourceRoot)) return { ...result, format: 'module', source: stripTypeScriptTypes(
-      String(result.source).replaceAll('import.meta.env.BASE_URL', "''"), { mode: 'transform' }) };
+      String(result.source).replaceAll('import.meta.env.BASE_URL', "''")
+        + (url.endsWith('/coastVegetation.ts') ? '\nexport { CoastVegetation };' : ''), { mode: 'transform' }) };
     return result;
   },
 });
 const { drainBuild } = await import('../src/coast/cooperativeBuild.ts');
 const { plantForest, plantForestSteps } = await import('../src/coast/world/coastForestVegetation.ts');
 const { createCoastRoots, createCoastRootsSteps, createCoastTreeMeshesSteps } = await import('../src/coast/world/coastTreeMeshes.ts');
-const { createCoastVegetationSteps } = await import('../src/coast/world/coastVegetation.ts');
+// Test-only export observes the real private class without adding a product API.
+const { createCoastVegetationSteps, CoastVegetation } = await import('../src/coast/world/coastVegetation.ts');
 hooks.deregister();
 
 const jsonHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+test('preparation predicts only the existing LOD level without changing visibility or hysteresis history', () => {
+  const vegetation = new CoastVegetation([]), near = new Group(), middle = new Group(), camera = new PerspectiveCamera();
+  vegetation.addTile('Synthetic tile', new Vector3(), [{ group: near, limit: [10, 20] }, { group: middle, limit: [30, 40] }]);
+  vegetation.setQuality('light'); camera.updateMatrixWorld();
+  assert.deepEqual(vegetation.texturePreparationLevels(camera), [near]); assert.equal(near.visible, false); assert.equal(middle.visible, false);
+  vegetation.update(camera); assert.equal(near.visible, true);
+  camera.position.x = 10.3; camera.updateMatrixWorld(); vegetation.update(camera);
+  camera.position.x = 10.5; camera.updateMatrixWorld();
+  assert.deepEqual(vegetation.texturePreparationLevels(camera), [near], 'The .22 movement threshold retains the previously active level');
+  camera.position.x = 10.9; camera.updateMatrixWorld();
+  assert.deepEqual(vegetation.texturePreparationLevels(camera), [middle]); assert.equal(near.visible, true); assert.equal(middle.visible, false);
+  vegetation.update(camera); assert.equal(near.visible, false); assert.equal(middle.visible, true);
+  vegetation.setQuality('high'); camera.position.x = 15; camera.updateMatrixWorld();
+  assert.deepEqual(vegetation.texturePreparationLevels(camera), [near]); assert.equal(middle.visible, true);
+  camera.position.x = 100; camera.updateMatrixWorld(); assert.deepEqual(vegetation.texturePreparationLevels(camera), []);
+  const material = new MeshStandardMaterial(), first = new Texture(), second = new Texture();
+  vegetation.registerPreparationTextures(material, [first, second]);
+  assert.deepEqual(vegetation.preparationTexturesFor(material), [first, second]);
+  const unrelated = new Material(); assert.deepEqual(vegetation.preparationTexturesFor(unrelated), []);
+  unrelated.dispose(); material.dispose(); first.dispose(); second.dispose();
+});
 function geometryHash(geometry) {
   const hash = createHash('sha256');
   for (const name of Object.keys(geometry.attributes).sort()) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import { Group, Mesh, MeshDepthMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderMaterial, Texture } from 'three';
 import { state, reset } from './fixtures/coast-world-build-parts.mjs';
 
 const sourceRoot = new URL('../src/coast/', import.meta.url).href;
@@ -98,6 +99,25 @@ test('already-aborted factory allocates no candidate resources', async () => {
   reset(); const controller = new AbortController(); controller.abort();
   await assert.rejects(CoastWorld.create({ signal: controller.signal }), { name: 'AbortError' });
   assert.equal(state.owned.length, 0);
+});
+
+test('texture candidates include closed terrain, selected LOD and shadow maps without exposing other hidden levels', () => {
+  reset(); const world = new CoastWorld(), camera = new PerspectiveCamera();
+  const visible = new Texture(), selectedMap = new Texture(), hiddenMap = new Texture(), depth = new Texture(), shader = new Texture(), bark = new Texture();
+  const selected = new Group(), hidden = new Group(), selectedMaterial = new MeshStandardMaterial({ map: selectedMap });
+  const caster = new Mesh(undefined, selectedMaterial); caster.castShadow = true; caster.customDepthMaterial = new MeshDepthMaterial({ alphaMap: depth });
+  selected.add(caster); selected.visible = hidden.visible = false; hidden.add(new Mesh(undefined, new MeshStandardMaterial({ map: hiddenMap })));
+  world.vegetation.add(selected, hidden);
+  world.vegetation.texturePreparationLevels = () => [selected];
+  world.vegetation.preparationTexturesFor = material => material === selectedMaterial ? [bark] : [];
+  world.scene.add(new Mesh(undefined, new MeshStandardMaterial({ map: visible })), new Mesh(undefined, new ShaderMaterial({ uniforms: { ownMap: { value: shader } } })));
+  try {
+    const candidates = world.texturePreparationCandidates(camera);
+    for (const texture of [...world.terrain.preparationTextures, visible, selectedMap, depth, shader, bark]) assert.ok(candidates.includes(texture));
+    assert.equal(candidates.includes(hiddenMap), false); assert.equal(selected.visible, false); assert.equal(hidden.visible, false);
+    assert.equal(new Set(candidates).size, candidates.length); assert.equal(Object.isFrozen(candidates), true);
+  } finally { world.dispose(); disposeSceneDrawables(world.scene); bark.dispose(); }
+  allDisposed();
 });
 
 test('explicit scenery readiness waits for landmark assembly and lighting without changing synchronous construction', async () => {
