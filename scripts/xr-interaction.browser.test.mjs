@@ -45,7 +45,7 @@ function observeMainFrames() {
   }
 }
 function observePublicCanvas() {
-  const labels = { '操作': 'home', '操作メニュー': 'home', '移動先': 'travel', '画面共有': 'watch',
+  const labels = { 'メニュー': 'home', '操作': 'home', '操作メニュー': 'home', '移動先': 'travel', '画面共有': 'watch',
     '音・環境': 'environment', '設備': 'equipment', '表示・操作': 'preferences', 'VRを終了': 'exit' };
   const output = { headings: {}, buttons: {}, paints: 0 }; window.xrPublicCanvas = output;
   const rectangles = new WeakMap(), context = CanvasRenderingContext2D.prototype;
@@ -143,11 +143,60 @@ async function openXRHome(page) {
   }
   assert.fail('The XR route stack did not reach Home');
 }
+let xrEntryEvidenceSequence = 0;
+async function readEntryPhase(page, phase) {
+  return page.evaluate(phase => {
+    const fixture = window.xrFixture, entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+    const labels = { 'VRを開始': 'start', 'VRを終了': 'exit', 'VRの描画を準備中': 'preparing',
+      '描画準備をやり直す': 'preparation-retry', 'VRの接続を再確認': 'support-recheck' };
+    const statusLabel = entry ? labels[entry.textContent.trim()] ?? 'other' : 'absent';
+    let contextLost = null;
+    try { contextLost = document.querySelector('canvas.coast-view')?.getContext('webgl2')?.isContextLost() ?? null; }
+    catch { /* Keep only the fixed unavailable tag, never an exception or driver string. */ }
+    return { phase, statusLabel, preparationTag: statusLabel === 'preparation-retry' ? 'failed-action'
+      : statusLabel === 'preparing' ? 'pending-action' : statusLabel === 'start' ? 'start-action' : 'not-classified',
+      disabled: entry?.disabled ?? null, busy: entry?.getAttribute('aria-busy') === 'true',
+      requests: fixture?.requests ?? null, ends: fixture?.ends ?? null, frames: fixture?.frames ?? null,
+      sessionActive: Boolean(fixture?.session && !fixture.session.ended),
+      workspaceOpen: document.getElementById('exploration-ui-dialog')?.open ?? null, contextLost };
+  }, phase).catch(() => ({ phase, unavailable: true }));
+}
 async function startXR(page) {
-  await startSharedXR(page);
-  await setSyntheticHands(page);
-  const actual = await handState(page); assert.equal(actual.menuHand, menuHand(page));
-  pagePointers.set(page, actual.pointHand);
+  const sequence = ++xrEntryEvidenceSequence, phases = []; let phase = 'controls', reset = false;
+  try {
+    const shell = await openView(page, 'preferences.xr');
+    await page.waitForFunction(() => {
+      const entry = document.querySelector('[data-ui-control="xr.session.entry"]'); return entry && !entry.disabled;
+    });
+    const before = await readEntryPhase(page, 'before-entry'); phases.push(before);
+    if (before.statusLabel === 'preparation-retry') {
+      // This is the product's explicit reset action, not a failed-session retry.
+      // The following normal entry remains a separate trusted browser click.
+      phase = 'preparation-reset'; reset = true;
+      assert.equal(before.sessionActive, false);
+      await uiControl(shell, 'xr.session.entry').click();
+      await page.waitForFunction(requests => {
+        const fixture = window.xrFixture, entry = document.querySelector('[data-ui-control="xr.session.entry"]');
+        return fixture.requests !== requests || fixture.session && !fixture.session.ended
+          || entry && !entry.disabled && entry.textContent.trim() === 'VRを開始';
+      }, before.requests);
+      const prepared = await readEntryPhase(page, 'after-preparation-reset'); phases.push(prepared);
+      assert.equal(prepared.requests, before.requests, 'Preparation reset cannot issue or retry an XR session');
+      assert.equal(prepared.sessionActive, false); assert.equal(prepared.statusLabel, 'start');
+    }
+    phase = 'trusted-entry'; await startSharedXR(page);
+    phase = 'tracked-input'; await setSyntheticHands(page);
+    const actual = await handState(page); assert.equal(actual.menuHand, menuHand(page));
+    pagePointers.set(page, actual.pointHand);
+    if (reset) {
+      phases.push(await readEntryPhase(page, 'presenting'));
+      await saveEvidence(`entry-preparation-reset-${menuHand(page)}-${sequence}`, { phases });
+    }
+  } catch (error) {
+    phases.push(await readEntryPhase(page, phase));
+    await saveEvidence(`entry-failure-${menuHand(page)}-${sequence}`, { category: 'XR_ENTRY_FIXTURE_FAILED', phase, phases });
+    throw error;
+  }
 }
 async function setSyntheticHands(page) {
   const sources = await page.evaluate(() => window.xrFixture.session.inputSources.map(source => ({ side: source.handedness, grip: Boolean(source.gripSpace) })));
@@ -470,12 +519,17 @@ roleTest('XR-HANDS-07 configured roles preserve every mapped action and reject h
   const up = (await eyePose(page)).centre[1]; assert.ok(up > beforeUp + .03, 'Pointer primary ascends in flight');
   await buttonEdge(page, pointer, 5, 10); assert.ok((await eyePose(page)).centre[1] < up - .03, 'Pointer secondary descends');
   await buttonEdge(page, role, 5);
-  await openXRHome(page); const stationary = await eyePose(page), focus = (await state(page)).focusId;
+  await openXRHome(page); const stationary = await eyePose(page), offset = (await state(page)).scrollOffset;
   await mutate(page, { side: role, axes: [0, -1], frames: 8 }); await mutate(page, { side: role, axes: [0, 0] });
   const masked = await eyePose(page); assert.ok(Math.hypot(...masked.centre.map((v, i) => v - stationary.centre[i])) < .02);
+  assert.equal((await state(page)).scrollOffset, offset, 'The movement/menu stick cannot scroll the open menu');
   assert.equal((await mainFrame(page)).sceneInputReady, false);
-  await mutate(page, { side: pointer, axes: [0, 1], frames: 2 }); await mutate(page, { side: pointer, axes: [0, 0] });
-  assert.notEqual((await state(page)).focusId, focus, 'Only the point stick navigates menu focus');
+  await mutate(page, { side: pointer, axes: [0, 1], frames: 2 });
+  const scrolling = await state(page);
+  assert.ok(scrolling.scrollOffset > offset, 'Only the point stick scrolls the menu content');
+  assert.equal(scrolling.scrolling, true); assert.equal(scrolling.hitReady, false, 'Held scrolling rejects new row selection');
+  await mutate(page, { side: pointer, axes: [0, 0] }); await readyForSelection(page);
+  assert.equal((await state(page)).scrolling, false, 'Neutral ends continuous scrolling before a fresh selection');
   await view(page, 'preferences', 'xr'); await selectXRTarget(page, 'xr.menu.hand');
   const next = role === 'left' ? 'right' : 'left';
   await page.evaluate(async ({ oldPoint, option }) => {
@@ -500,7 +554,7 @@ roleTest('XR-HANDS-07 configured roles preserve every mapped action and reject h
   await exitXR(page);
 });
 
-roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the same rendered transform', { timeout }, async t => {
+roleTest('XR-HANDS-08 world-fixed anchor, captured hit plane and safety retain the same rendered transform', { timeout }, async t => {
   const page = await newPage(t, { measure: true }); await startXR(page); await openXRHome(page);
   await view(page, 'environment', 'sound');
   await mutate(page, { side: pointHand(page), targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } } });
@@ -508,20 +562,26 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   const jitter = await page.evaluate(async side => {
     const f = window.xrFixture, source = f.session.inputSources.find(value => value.handedness === side);
     const base = structuredClone(source.gripSpace.transform.position), q = structuredClone(source.gripSpace.transform.orientation);
-    const initial = f.ui.panel.matrix.slice(), start = performance.now(), rows = [];
+    const initial = f.ui.panel.matrix.slice(), presentationEpoch = f.ui.handheld.presentationEpoch, start = performance.now(), rows = [];
     for (let i = 0; i < 120; i++) {
       const elapsed = performance.now() - start, wave = Math.sin(elapsed / 1000 * Math.PI * 20), half = .5 * Math.PI / 180 * wave / 2;
       const s = Math.sin(half), c = Math.cos(half);
       await f.mutate({ side, gripSpace: { position: { ...base, x: base.x + .002 * wave },
         orientation: { x: c * q.x + s * q.z, y: c * q.y + s * q.w, z: c * q.z - s * q.x, w: c * q.w - s * q.y } }, frames: 1 });
-      rows.push({ elapsed, fixtureFrame: f.frames, panel: f.ui.panel.matrix.slice(), frozen: f.ui.handheld.frozen });
+      rows.push({ elapsed, fixtureFrame: f.frames, panel: f.ui.panel.matrix.slice(), handheld: structuredClone(f.ui.handheld) });
     }
     await f.mutate({ side, gripSpace: { position: base, orientation: q }, frames: 1 });
-    return { initial, base, q, rows };
+    return { initial, presentationEpoch, base, q, rows };
   }, menuHand(page));
   await saveEvidence(`anchor-jitter-${menuHand(page)}`, jitter);
   assert.equal(jitter.rows.length, 120);
-  assert.ok(jitter.rows.every(row => poseDifference(matrix(row.panel), matrix(jitter.initial)).meters <= .002));
+  for (const row of jitter.rows) {
+    const drift = poseDifference(matrix(row.panel), matrix(jitter.initial));
+    assert.ok(drift.meters <= 1e-6 && drift.degrees <= .001, 'Grip jitter cannot move the world-fixed reading surface');
+    assert.equal(row.handheld.presentationEpoch, jitter.presentationEpoch);
+    assert.equal(row.handheld.anchorMode, 'viewer-fallback'); assert.equal(row.handheld.opacity, 1);
+    assert.equal(row.handheld.panelVisible && row.handheld.hitReady, true);
+  }
   await elapsedFrames(page, 250);
   const step = await page.evaluate(async ({ side, sign }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(value => value.handedness === side);
@@ -530,22 +590,35 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
     await f.mutate({ side, gripSpace: { position: { ...base, x: base.x + dx } }, frames: 1 });
     while (true) {
       const elapsed = performance.now() - start;
-      rows.push({ elapsed, panel: f.ui.panel.matrix.slice(), visible: f.ui.handheld.panelVisible });
+      rows.push({ elapsed, panel: f.ui.panel.matrix.slice(), handheld: structuredClone(f.ui.handheld) });
       if (elapsed >= 200) break;
       await f.mutate({ frames: 1 });
     }
     return { before, dx, base, rows };
   }, { side: menuHand(page), sign: menuHand(page) === 'left' ? 1 : -1 });
   await saveEvidence(`anchor-step-${menuHand(page)}`, step);
-  const last = step.rows.find(row => row.elapsed >= 200); assert.ok(last && last.visible && last.elapsed <= 250);
-  const expected = matrix(step.before.panel.matrix), delta = new Vector3(step.dx, 0, 0).transformDirection(matrix(step.before.handheld.rigMatrix)).multiplyScalar(Math.abs(step.dx));
-  const centre = new Vector3().setFromMatrixPosition(expected).add(delta); expected.setPosition(centre);
-  // The pre-step displayed centre may differ from the grip candidate by its 3mm deadband.
-  for (const row of step.rows.filter(row => row.elapsed < 200)) {
-    assert.ok(poseDifference(matrix(row.panel), expected).meters <= .1 * Math.exp(-row.elapsed / 60) + .003,
-      'Earlier rendered frames follow the elapsed-time convergence envelope');
+  assert.ok(step.rows.some(row => row.elapsed >= 200));
+  for (const row of step.rows) {
+    assert.deepEqual(row.panel, step.before.panel.matrix, 'A100mm grip step leaves every displayed panel sample fixed');
+    assert.equal(row.handheld.presentationEpoch, step.before.handheld.presentationEpoch);
+    assert.equal(row.handheld.opacity, 1); assert.equal(row.handheld.panelVisible && row.handheld.hitReady, true);
   }
-  assert.ok(poseDifference(matrix(last.panel), expected).meters <= .005, 'The first rendered sample after200ms is within5mm; exact200ms is checked with controlled unit timestamps');
+  const gaps = [];
+  for (const duration of [160, 700]) {
+    const initial = await state(page);
+    await mutate(page, { side: menuHand(page), gripSpace: { tracked: false }, frames: 1 });
+    const early = await state(page); await elapsedFrames(page, duration); const lost = await state(page);
+    await mutate(page, { side: menuHand(page), gripSpace: { tracked: true }, frames: 1 });
+    await elapsedFrames(page, 700); const recovered = await state(page);
+    for (const observed of [early, lost, recovered]) {
+      assert.deepEqual(observed.panel.matrix, initial.panel.matrix);
+      assert.equal(observed.handheld.presentationEpoch, initial.handheld.presentationEpoch);
+      assert.equal(observed.handheld.panelVisible && observed.handheld.hitReady, true);
+      assert.equal(observed.handheld.opacity, 1); assert.equal(observed.handheld.anchorMode, 'viewer-fallback');
+    }
+    gaps.push({ duration, initial, early, lost, recovered });
+  }
+  await saveEvidence(`anchor-grip-gaps-${menuHand(page)}`, gaps);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
   const before = (await target(page, 'settings.sound.footsteps')).selected;
@@ -561,16 +634,18 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
   assert.ok(reticle.distanceTo(hit) <= .002, 'The visible reticle is on the same actual hit plane');
   await capture(page, `anchor-pressed-${menuHand(page)}`);
   await mutate(page, { side: menuHand(page), gripSpace: { position: { ...step.base, x: step.base.x + step.dx + .13 } } });
-  assert.notEqual((await handState(page)).feedback, 'pressed');
+  assert.equal((await handState(page)).feedback, 'pressed', 'Grip movement does not retire a world-fixed captured hit');
   await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
-  assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'A retired frozen press cannot invoke');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
+  await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before, 'One captured press invokes only once');
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
   await readyForSelection(page);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await mutate(page, { frames: 2 }); await readyForSelection(page);
   await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
-  assert.equal((await handState(page)).feedback, 'pressed', 'Relocation starts from an actual captured press');
-  const bounds = [];
+  assert.equal((await handState(page)).feedback, 'pressed', 'Grip bounds are exercised during an actual captured press');
+  const bounds = [], captured = await state(page), selectedBeforeBounds = (await target(page, 'settings.sound.footsteps')).selected;
   for (const [name, position] of [['near', { x: 0, y: 1.55, z: -.1 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
     ['side', { x: 1, y: 1.35, z: -.4 }], ['behind', { x: 0, y: 1.35, z: .4 }], ['far', { x: 0, y: 1.35, z: -1.5 }]]) {
     await mutate(page, { side: menuHand(page), gripSpace: { position }, frames: 1 });
@@ -580,10 +655,13 @@ roleTest('XR-HANDS-08 actual anchor, freeze, hit plane and safety follow the sam
     assert.equal(observed.viewId, 'environment.sound', 'Automatic placement retains the current shared task');
     assert.ok(observed.handheld.clearance.signedPlaneDistanceMeters >= .45);
     assert.ok(observed.handheld.clearance.nearestDistanceMeters >= .45);
-    assert.notEqual(observed.handheld.feedback, 'pressed');
+    assert.deepEqual(observed.panel.matrix, captured.panel.matrix);
+    assert.equal(observed.handheld.presentationEpoch, captured.handheld.presentationEpoch);
+    assert.equal(observed.handheld.feedback, 'pressed');
   }
   await mutate(page, { select: { side: pointHand(page), phase: 'commit' } });
-  assert.equal((await target(page, 'settings.sound.footsteps')).selected, before, 'Relocation cancels the held press without hiding the panel');
+  assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, selectedBeforeBounds,
+    'Extreme grip positions retain the same captured hit and complete it once');
   await mutate(page, { side: pointHand(page), button: 0, pressed: false, select: { side: pointHand(page), phase: 'end' } });
   await readyForSelection(page); await tap(page, 'settings.sound.footsteps');
   assert.notEqual((await target(page, 'settings.sound.footsteps')).selected, before);
@@ -653,7 +731,7 @@ roleTest('XR-HANDS-09 appearance, reduced motion and feedback are visible in bot
       const f = window.xrFixture, inputAt = performance.now();
       await f.mutate({ side: menu, button: 4, pressed: true, frames: 1 });
       const state = structuredClone(f.ui); const image = f.requestStereoCapture();
-      f.aimAtTarget({ id: 'nav.environment', side: point }); await f.mutate({ select: { side: point, phase: 'start' } });
+      f.aimAtTarget({ id: 'nav.preferences.xr', side: point }); await f.mutate({ select: { side: point, phase: 'start' } });
       await f.mutate({ side: menu, button: 4, pressed: false, frames: 1 });
       return { inputAt, state, capture: await image };
     }, { menu: menuHand(page), point: pointHand(page) });
@@ -674,7 +752,7 @@ roleTest('XR-HANDS-09 appearance, reduced motion and feedback are visible in bot
     const full = await state(page); assert.equal(full.handheld.opacity, 1);
     assert.ok(full.handheld.fullOpacityEyeEpochs.every(epoch => epoch === full.handheld.fullOpacityEpoch));
     const drift = poseDifference(matrix(image.eyes[0].presentation.panelMatrix), matrix(full.panel.matrix));
-    assert.ok(drift.meters <= .001 && drift.degrees <= .1, 'Appearance changes opacity without moving or bouncing the settled hand panel');
+    assert.ok(drift.meters <= .001 && drift.degrees <= .1, 'Appearance changes opacity without moving or bouncing the settled reading panel');
     await capture(page, `appearance-${condition.id}-full`, [2048, 1539]);
     await view(page, 'environment', 'sound');
     await page.evaluate(({ id, side }) => { window.xrFixture.aimAtTarget({ id, side });
@@ -1284,10 +1362,12 @@ roleTest('XR-HANDS-NOOPTIN-16 normal rendering selects a public canvas control w
     await uiControl(page, 'xr.menu.hand').selectOption(role); await closeWorkspace(page); await startSharedXR(page); await setSyntheticHands(page);
     await elapsedFrames(page, 250); await buttonEdge(page, role, 4);
     await page.waitForFunction(() => Boolean(window.xrPublicCanvas.buttons.travel)); await elapsedFrames(page, 250);
-    const rect = await page.evaluate(() => window.xrPublicCanvas.buttons.travel), x = role === 'left' ? -.25 : .25;
-    const head = new Vector3(0, 1.65, 0), centre = new Vector3(x, 1.65, -.73);
-    const panel = new Matrix4().lookAt(head, centre, new Vector3(0, 1, 0)).setPosition(centre);
-    const target = new Vector3(((rect.x + rect.width / 2) / 1280 - .5) * .6, (.5 - (rect.y + rect.height / 2) / 960) * .45, 0).applyMatrix4(panel);
+    const rect = await page.evaluate(() => window.xrPublicCanvas.buttons.travel);
+    // Public default geometry in reference-space coordinates: horizontal panel,
+    // 1.5m forward and120mm below the opening head, independent of either grip.
+    const panel = new Matrix4().makeTranslation(0, 1.65 - .12, -1.5);
+    const target = new Vector3(((rect.x + rect.width / 2) / 1280 - .5) * 1.5,
+      (.5 - (rect.y + rect.height / 2) / 960) * 1.125, 0).applyMatrix4(panel);
     const position = { x: point === 'left' ? -.19 : .19, y: 1.38, z: -.12 }, direction = target.sub(new Vector3(position.x, position.y, position.z)).normalize();
     const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), direction);
     await mutate(page, { side: point, targetRaySpace: { position, orientation: { x: q.x, y: q.y, z: q.z, w: q.w } } });
@@ -1311,6 +1391,7 @@ roleTest('XR-HANDS-10 tracked-source recovery and global lifetime boundaries ret
   const page = await newPage(t, { probe: observeModelProbe }); await startXR(page); await waitStereo(page); await view(page, 'environment', 'sound');
   await assertActualModels(page, 'meta-quest-touch-plus');
   const role = menuHand(page), pointer = pointHand(page), id = 'settings.sound.footsteps', records = [];
+  const fixed = await state(page);
   const before = (await target(page, id)).selected;
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id, side: pointer });
   await mutate(page, { select: { side: pointer, phase: 'start' } });
@@ -1320,30 +1401,37 @@ roleTest('XR-HANDS-10 tracked-source recovery and global lifetime boundaries ret
       gripSpace: { tracked: false }, targetRaySpace: { tracked: false }, frames: 1 });
     return { at, sampledAt: performance.now(), ui: structuredClone(f.ui) };
   }, role);
-  assert.equal(lost.ui.handheld.panelVisible, false); assert.equal(lost.ui.handheld.hitReady, false);
+  assert.equal(lost.ui.handheld.panelVisible, true); assert.equal(lost.ui.handheld.opacity, 1);
+  assert.deepEqual(lost.ui.panel.matrix, fixed.panel.matrix);
+  assert.equal(lost.ui.handheld.presentationEpoch, fixed.handheld.presentationEpoch);
+  assert.equal(lost.ui.handheld.hitReady, false);
   assert.equal(lost.ui.handheld.models.find(model => model.side === role).visible, false);
   await elapsedFrames(page, 180);
   const suppression = await page.evaluate(() => ({ sampledAt: performance.now(), ui: structuredClone(window.xrFixture.ui.handheld) }));
-  const suppressed = suppression.ui; assert.ok(suppression.sampledAt - lost.at < 300, 'Suppression is sampled before the300ms fallback boundary');
-  assert.equal(suppressed.panelVisible, false); assert.equal(suppressed.hitReady, false);
-  await saveEvidence(`lifetime-${role}-fallback-suppression`, { lost, suppression });
-  await page.waitForFunction(() => { const h = window.xrFixture.ui.handheld;
-    return h.anchorMode === 'viewer-fallback' && h.panelVisible && h.opacity === 1
-      && h.fullOpacityEyeEpochs.length === 2 && h.fullOpacityEyeEpochs.every(epoch => epoch === h.fullOpacityEpoch); });
+  const suppressed = suppression.ui;
+  assert.equal(suppressed.panelVisible, true); assert.equal(suppressed.opacity, 1); assert.equal(suppressed.hitReady, false);
+  assert.equal(suppressed.presentationEpoch, fixed.handheld.presentationEpoch);
+  await saveEvidence(`lifetime-${role}-world-fixed-input-suppression`, { lost, suppression });
   const fallback = await handState(page); assert.equal(fallback.anchorMode, 'viewer-fallback'); assert.equal(fallback.inputMode, 'configured-controller');
   assert.equal(fallback.menuHand, role); assert.equal(fallback.pointHand, pointer);
   assert.equal(fallback.hitReady, false); assert.equal(fallback.rearming, true);
-  await capture(page, `lifetime-${role}-viewer-fallback-held`);
+  assert.deepEqual((await state(page)).panel.matrix, fixed.panel.matrix);
+  await capture(page, `lifetime-${role}-world-fixed-held`);
   assert.equal((await state(page)).viewId, 'environment.sound');
   await mutate(page, { select: { side: pointer, phase: 'commit' } }); await mutate(page, { select: { side: pointer, phase: 'end' } });
   await readyForSelection(page);
   assert.equal((await target(page, id)).selected, before, 'Source loss retired the pre-loss captured press');
   await mutate(page, { side: role, gripSpace: { tracked: true }, targetRaySpace: { tracked: true }, frames: 1 });
-  await elapsedFrames(page, 250); assert.equal((await handState(page)).anchorMode, 'viewer-fallback', 'Preferred grip is not readmitted before600ms');
-  await elapsedFrames(page, 420); assert.equal((await handState(page)).anchorMode, 'viewer-fallback', 'Held recovered controls prevent preferred re-entry');
+  await elapsedFrames(page, 250); assert.equal((await handState(page)).anchorMode, 'viewer-fallback');
+  await elapsedFrames(page, 420);
+  const recoveredHeld = await state(page);
+  assert.equal(recoveredHeld.handheld.anchorMode, 'viewer-fallback');
+  assert.equal(recoveredHeld.handheld.rearming, true, 'Restored held inputs remain quarantined until neutral');
+  assert.equal(recoveredHeld.handheld.opacity, 1); assert.deepEqual(recoveredHeld.panel.matrix, fixed.panel.matrix);
   await mutate(page, { side: role, button: 0, pressed: false, axes: [0, 0], squeeze: false, frames: 3 });
-  await readyForSelection(page); assert.equal((await handState(page)).anchorMode, 'hand');
-  records.push({ kind: 'held-anchor-loss', lost, fallback, recovered: await handState(page) });
+  await readyForSelection(page); assert.equal((await handState(page)).anchorMode, 'viewer-fallback');
+  assert.deepEqual((await state(page)).panel.matrix, fixed.panel.matrix);
+  records.push({ kind: 'held-input-loss-with-fixed-panel', lost, fallback, recoveredHeld, recovered: await handState(page) });
   for (const transition of ['head-loss', 'visible-blurred', 'hidden', 'reference-reset']) {
     await view(page, 'environment', 'sound'); const stable = (await target(page, id)).selected;
     await page.evaluate(({ id, side }) => { const f = window.xrFixture; f.aimAtTarget({ id, side }); window.xrOldSyntheticSource = f.session.inputSources.find(source => source.handedness === side); }, { id, side: pointer });
@@ -1584,7 +1672,8 @@ async function verifyFinalAnchorGuards(page) {
   const role = menuHand(page), point = pointHand(page), sign = role === 'left' ? 1 : -1;
   await mutate(page, { side: point, targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 2 }); await elapsedFrames(page, 150);
   const motion = await page.evaluate(async ({ role, point, sign }) => {
-    const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), base = { ...source.gripSpace.transform.position }, rows = [];
+    const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role),
+      base = { ...source.gripSpace.transform.position }, initial = f.ui.panel.matrix.slice(), rows = [];
     let previous = performance.now(), distance = 0;
     for (let index = 1; index <= 12; ++index) {
       const now = performance.now(); distance += .25 * (now - previous) / 1000; previous = now;
@@ -1592,23 +1681,71 @@ async function verifyFinalAnchorGuards(page) {
       await f.mutate({ side: role, gripSpace: { position: { ...base, x: base.x + sign * distance } }, frames: 1 });
       rows.push({ at: performance.now(), ui: structuredClone(f.ui) });
     }
-    return { base, rows };
+    return { base, initial, rows };
   }, { role, point, sign });
-  const moving = motion.rows.filter(row => Number.isFinite(row.ui.handheld.anchorSpeedMetersPerSecond) && row.ui.handheld.anchorSpeedMetersPerSecond > .15);
-  assert.ok(moving.length >= 8); assert.ok(moving.every(row => !row.ui.handheld.frozen), 'Hover cannot freeze an anchor above0.15m/s');
+  assert.equal(motion.rows.length, 12);
+  assert.ok(motion.rows.every(row => row.ui.handheld.anchorSpeedMetersPerSecond === 0));
+  assert.ok(motion.rows.every(row => row.ui.panel.matrix.every((value, index) => value === motion.initial[index])),
+    'Controller motion cannot impart speed or motion to the world-fixed reading surface');
   await elapsedFrames(page, 150); await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
-  const simultaneous = await page.evaluate(async role => {
+  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  const selected = (await target(page, 'settings.sound.footsteps')).selected;
+  const simultaneous = await page.evaluate(async ({ role, point }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), before = structuredClone(f.ui),
       grip = { ...source.gripSpace.transform.position }, head = { ...f.head };
-    await f.mutate({ side: role, head: { x: head.x + .1 }, gripSpace: { position: { ...grip, x: grip.x + .1 } }, frames: 1 });
-    return { before, after: structuredClone(f.ui), headDelta: .1, gripDelta: .1 };
-  }, role);
-  assert.equal(simultaneous.after.handheld.frozen, false, 'A100mm grip step retires the old freeze even with simultaneous head movement');
+    await f.mutate({ side: role, head: { x: head.x + .11 }, gripSpace: { position: { ...grip, x: grip.x + .1 } }, frames: 0 });
+    await f.mutate({ side: point, targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 1 });
+    return { before, after: structuredClone(f.ui), headDelta: .11, gripDelta: .1 };
+  }, { role, point });
+  assert.equal(simultaneous.after.handheld.frozen, false, 'Head displacement beyond100mm retires the freeze while grip movement alone does not');
+  assert.ok(simultaneous.after.handheld.presentationEpoch > simultaneous.before.handheld.presentationEpoch);
+  assert.notEqual(simultaneous.after.handheld.feedback, 'pressed');
   const c = simultaneous.after.handheld.clearance;
   assert.ok(!simultaneous.after.handheld.panelVisible || c.valid && c.signedPlaneDistanceMeters >= .45 && c.nearestDistanceMeters >= .45,
     'The displayed final filtered/rotated quad respects signed plane and nearest-edge clearance');
   await saveEvidence(`anchor-speed-simultaneous-${role}`, { motion, simultaneous });
-  await mutate(page, { head: { x: 0 } }); await setSyntheticHands(page); await readyForSelection(page);
+  await mutate(page, { select: { side: point, phase: 'commit' } });
+  assert.equal((await target(page, 'settings.sound.footsteps')).selected, selected, 'Head displacement cannot complete the retired captured press');
+  await mutate(page, { side: point, button: 0, pressed: false, select: { side: point, phase: 'end' }, head: { x: 0 }, frames: 3 });
+  await readyForSelection(page);
+  await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: point });
+  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  const captured = await state(page); assert.equal(captured.handheld.feedback, 'pressed');
+  await mutate(page, { head: { yaw: Math.PI }, frames: 1 }); await elapsedFrames(page, 700);
+  const heldBehind = await state(page);
+  assert.deepEqual(heldBehind.panel.matrix, captured.panel.matrix);
+  assert.equal(heldBehind.handheld.presentationEpoch, captured.handheld.presentationEpoch);
+  assert.equal(heldBehind.handheld.feedback, 'pressed', 'A captured press prevents behind-gaze reposition even beyond600ms');
+  await mutate(page, { side: point, button: 0, pressed: false, select: { side: point, phase: 'end' }, head: { yaw: 0 },
+    targetRaySpace: { orientation: { x: 0, y: 1, z: 0, w: 0 } }, frames: 3 });
+  await elapsedFrames(page, 150); await readyForSelection(page);
+  const behind = await page.evaluate(async () => {
+    const f = window.xrFixture, initial = structuredClone(f.ui), interrupted = [], rows = [];
+    const firstAt = performance.now(); await f.mutate({ head: { yaw: Math.PI }, frames: 1 });
+    while (performance.now() - firstAt < 300) {
+      interrupted.push({ elapsed: performance.now() - firstAt, ui: structuredClone(f.ui) }); await f.mutate({ frames: 1 });
+    }
+    await f.mutate({ head: { yaw: 0 }, frames: 1 }); const reset = structuredClone(f.ui);
+    const start = performance.now(); await f.mutate({ head: { yaw: Math.PI }, frames: 1 });
+    for (let index = 0; index < 180 && performance.now() - start < 2_000; index++) {
+      rows.push({ elapsed: performance.now() - start, ui: structuredClone(f.ui) });
+      if (f.ui.handheld.presentationEpoch !== initial.handheld.presentationEpoch) break;
+      await f.mutate({ frames: 1 });
+    }
+    return { initial, interrupted, reset, rows };
+  });
+  assert.ok(behind.interrupted.length > 0);
+  assert.equal(behind.reset.handheld.presentationEpoch, behind.initial.handheld.presentationEpoch, 'Returning gaze resets the incomplete dwell');
+  for (const row of [...behind.interrupted, ...behind.rows.filter(row => row.elapsed < 600)]) {
+    assert.deepEqual(row.ui.panel.matrix, behind.initial.panel.matrix);
+    assert.equal(row.ui.handheld.opacity, 1);
+  }
+  const relocated = behind.rows.find(row => row.ui.handheld.presentationEpoch !== behind.initial.handheld.presentationEpoch);
+  assert.ok(relocated && relocated.elapsed >= 600, 'Only a fresh continuous600ms behind-gaze dwell repositions the uncaptured panel');
+  assert.notDeepEqual(relocated.ui.panel.matrix, behind.initial.panel.matrix);
+  assert.equal(relocated.ui.handheld.opacity, 1); assert.equal(relocated.ui.viewId, 'environment.sound');
+  await saveEvidence(`anchor-behind-gaze-${role}`, { captured, heldBehind, behind });
+  await readyForSelection(page); await setSyntheticHands(page); await readyForSelection(page);
 }
 
 
