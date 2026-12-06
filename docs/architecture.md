@@ -53,6 +53,10 @@ flowchart LR
 
 `CoastApp` は移動ごとのAbortControllerを所有し、別の移動、同一worldへの移動、履歴、時刻変更、退役で古い構築を取り消します。完成前のsceneは公開せず、旧worldの提示と共有接続を保ちます。factoryが返る前の取消・例外は生成側が未接続root・専用mapを含め解放し、返った後の古い候補はAppがspecial資源とscene drawablesを解放します。GLTFの部分失敗・取消後に届くpackも生成側の一つのownerが回収します。
 
+[SceneShaderPreparation](../src/coast/SceneShaderPreparation.ts) は、移動元の主描画とPCミラーを終えた既存callbackから、移動先のprogram準備を進めます。移動先の時間帯・品質と遅延modelを確定し、候補AppのDOMや入力listenerを接続する前に待ちます。mainとowned 1px通常RTのcompileを別callbackへ分け、`KHR_parallel_shader_compile` の完了後に診断とuniform取得をprogramごとに行います。DoubleSideの両programを含むunionを対象にし、診断は無効化しません。現在の描画先とrenderer状態を毎回取得し、同じ同期呼出し内で復元します。取消・終了・context lossで待機と一時RTを退役し、共有programは破棄しません。品質世代の変更は旧要求を取り消します。
+
+この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。
+
 生成順序と出力の一致、取消、実XR callback・頭部姿勢・共有PCMの継続を別々に確認します。配列確保、分割外の部品生成、初回shader/driver/uploadは残り得るため、実際の最大停止と初回描画を測り、構築のsoft予算だけで快適性を保証しません。[検証](verification.md#ブラウザでの回帰テスト)
 
 ## 共通UIと入力の所有

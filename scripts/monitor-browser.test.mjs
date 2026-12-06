@@ -1453,18 +1453,25 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
     const boundaries = [result.buildStart, ...building.map(row => row.at), result.buildEnd];
     const gaps = boundaries.slice(1).map((at, i) => at - boundaries[i]);
     const sortedGaps = gaps.toSorted((a, b) => a - b);
+    const untilCommit = result.rows.filter(row => row.at <= result.firstCoastDraw);
+    const journeyBoundaries = [result.buildStart, ...untilCommit.map(row => row.at)];
+    const journeyGaps = journeyBoundaries.slice(1).map((at, i) => at - journeyBoundaries[i]);
+    const previousWorldDraw = untilCommit.findLast(row => row.world === 'residence');
     evidence.summary = { buildMs: result.buildEnd - result.buildStart, buildFrames: building.length,
       buildingCallbacks: result.buildingCallbacks,
       buildRenderGapsMs: gaps, maximumBuildRenderGapMs: Math.max(...gaps),
       p95BuildRenderGapMs: sortedGaps[Math.ceil(sortedGaps.length * .95) - 1],
       medianBuildRenderGapMs: (sortedGaps[Math.floor((sortedGaps.length - 1) / 2)] + sortedGaps[Math.ceil((sortedGaps.length - 1) / 2)]) / 2,
       firstNewWorldRenderAfterFactoryMs: result.firstCoastDraw - result.buildEnd,
-      transitionRenderGapMs: result.rows.find(row => row.world === 'coast')?.at - building.at(-1)?.at,
+      // Factory-to-first-world is loading duration; old-world frames may continue throughout it.
+      journeyRenderGapsMs: journeyGaps, maximumJourneyRenderGapMs: Math.max(...journeyGaps),
+      handoffRenderGapMs: previousWorldDraw ? result.firstCoastDraw - previousWorldDraw.at : null,
       identities: result.identities, videoAdvance: result.videoAdvance, audioAdvance: result.audioAdvance, windowClock: result.windowClock };
     await save();
     assert.equal(result.overflow, false);
     assert.ok(building.length >= 8, 'The actual factory advances through multiple rendered XR callbacks');
     assert.ok(gaps.every(gap => gap >= 0 && gap <= 250), 'Construction has no gross render stall above 250ms, including its first and last boundaries');
+    assert.ok(journeyGaps.every(gap => gap >= 0 && gap <= 250), 'Preparation and handoff also preserve actual old/new render callbacks within the same gross-stall bound');
     assert.equal(result.windowClock.restored, false, 'Coast commits before restoring the Window frame clock');
     assert.ok(result.windowClock.queued >= 1, 'The controlled Window callback remains queued while XR progresses');
     assert.equal(result.windowClock.executed, 0);

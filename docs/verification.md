@@ -378,6 +378,12 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 共有映像の光量比較では、同じgainの直近6行に通常更新とperiodic更新の両方がある時点で、draw総数と内訳を一つのbrowser turnで保存します。PNG取得後に変わる履歴を再切出しせず、保存したgain・時刻・draw serialと、取得後のallocation/readback counterを分けます。これは同条件の描画履歴であり、PNGと同一frameの計数という意味ではありません。lossy RTCの色鮮度は正規化chromaで調べ、実受信RGBと絶対色差は別に保持します。室内の色・光量・contrastの判定条件は維持します。
 
+### 海岸構築中のVR・共有メディア継続
+
+`monitor-browser.test.mjs` の `cooperative Coast construction` 条件は、住戸の実描画と合成WebRTCの再生から、実XRメニューで海岸へ移ります。Window RAFを保留した間も既存XR callbackで頭部姿勢と左右眼を更新し、同じsession・peer・stream・track・AudioContext/source、最終PCMと映像の進行を照合します。読取専用observerを入れた元/変更後bundleのhashを分け、factory内とfactory後の初回描画を別に測ります。250msは長い停止の回帰を検出する工学条件であり、XRの目標fpsや快適性の合格値ではありません。
+
+生成の一致は、同じgeneratorの同期/協調実行だけで判定しません。変更前sourceの独立閉包と、全attribute/index/instance・材/GLSL・texture byte・要求/child/乱数順を比較します。部分取消では借用textureを保ち、未接続root、専用map、GLTF decodeのImageBitmapも所有者の退役時に回収することを近傍CPU試験で確認します。program準備は現在target・通常RT・全program union、KHR完了後の診断、取消/終了/lossと旧world保持を個別に検査します。 [`scene-shader-preparation.browser.test.mjs`](../scripts/scene-shader-preparation.browser.test.mjs) は新しい実Three rendererをreference/batchごとに作り、defaultとXR相当の所有RTでprogram key集合と128×96の左右・通常RTのRGBAを厳密比較します。実drawableを再生する小batchと元Sceneを使い、reparent・独自のmaterial key省略は行いません。これはnative XRの試験ではありません。`test:monitor:browser` はこの2条件と本来の共有試験をファイル間でも直列に実行します。模擬XRからnative compositorの提示周期や実機の酔い改善を保証しません。
+
 ### PCVRミラーの直接検証
 
 `?vr=pc` のミラーは、同じXRフレームで主描画を終えた左眼をPCのcanvasへ複写します。[実装契約](architecture.md#pcvrの通常画面へのミラー)と[観測点](learning/vr-evaluation.md#実眼画像を複写して観測する)を確認し、通常画面から描き直した比較画像と区別します。

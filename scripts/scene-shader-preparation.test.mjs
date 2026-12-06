@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import { CubeUVReflectionMapping, DirectionalLight, Group, Mesh, Texture } from 'three';
+import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
+const src = new URL('../src/', import.meta.url).href;
+const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
+  const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
+  return nextResolve(internal ? `${specifier}.ts` : specifier, context);
+} });
+const { SceneShaderPreparation } = await import('../src/coast/SceneShaderPreparation.ts');
+test.after(() => hooks.deregister());
+
+function fixture(t, options = {}, rendererOptions = {}) {
+  const f = shaderPreparationFixture(t, rendererOptions);
+  f.preparation = new SceneShaderPreparation(f.renderer, f.scene, options);
+  t.after(() => f.preparation.dispose());
+  return f;
+}
+function submit(f) { f.preparation.advance(f.camera); f.preparation.advance(f.camera); }
+function finish(f) { submit(f); f.probe.complete = true; for (let i = 0; i < 8 && f.preparation.pending; i++) f.preparation.advance(f.camera); }
+
+test('all cached side programs wait for KHR, then reflect once each across callbacks', t => {
+  const f = fixture(t); submit(f);
+  f.preparation.advance(f.camera);
+  assert.equal(f.probe.uniformCalls, 0); assert.equal(f.preparation.pendingCount, 2);
+  f.probe.complete = true; f.preparation.advance(f.camera);
+  assert.equal(f.probe.uniformCalls, 1); assert.equal(f.preparation.state, 'pending');
+  f.preparation.advance(f.camera);
+  assert.equal(f.probe.uniformCalls, 2); assert.equal(f.preparation.state, 'ready');
+  f.preparation.advance(f.camera); assert.equal(f.probe.uniformCalls, 2);
+});
+
+test('main and ordinary submissions preserve fresh eye target/cube/mip/public and actual GL state', t => {
+  const f = fixture(t, {}, { xr: true });
+  f.renderer.setRenderTarget(f.mainTarget, 4, 1);
+  const main = f.state(); f.preparation.advance(f.camera); assert.deepEqual(f.state(), main);
+  // A different callback/eye has a different actual viewport and cube/mip; never retain the earlier snapshot.
+  f.renderer.state.viewport(f.mainTarget.viewport.clone().set(240, 0, 240, 240));
+  f.renderer.setRenderTarget(f.mainTarget, 2, 3);
+  f.renderer.state.viewport(f.mainTarget.viewport.clone().set(240, 0, 240, 240));
+  const nextEye = f.state();
+  f.preparation.advance(f.camera); assert.deepEqual(f.state(), nextEye);
+  const [a, b] = f.probe.snapshots;
+  assert.equal(a.target, f.mainTarget); assert.equal(a.xr, true);
+  assert.notEqual(b.target, f.mainTarget); assert.equal(b.target.width, 1); assert.equal(b.target.height, 1);
+  assert.equal(b.xr, false); assert.equal(b.shadowAuto, false);
+  assert.equal(b.output, 'srgb'); assert.equal(b.tone, 4); assert.equal(b.diagnostics, true);
+});
+
+test('r184 source independently determines ordinary NoToneMapping/workingSpace, not global output overrides', () => {
+  const source = readFileSync(new URL('../node_modules/three/src/renderers/webgl/WebGLPrograms.js', import.meta.url), 'utf8');
+  assert.match(source, /let toneMapping = NoToneMapping/);
+  assert.match(source, /currentRenderTarget === null \|\| currentRenderTarget\.isXRRenderTarget === true/);
+  assert.match(source, /outputColorSpace:.*ColorManagement\.workingColorSpace/);
+});
+
+test('cached programs are revisited after reset and a changed main output key reopens preparation', t => {
+  const f = fixture(t); finish(f); assert.equal(f.preparation.state, 'ready');
+  f.preparation.reset(); finish(f); assert.equal(f.probe.uniformCalls, 4);
+  f.renderer.outputColorSpace = 'srgb-linear'; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'pending'); assert.equal(f.preparation.coverage.main, true);
+});
+
+test('compile exceptions restore renderer/material state and fail without silent retry', t => {
+  const f = fixture(t); const before = f.state(); f.probe.compileThrows = true;
+  const side = f.mesh.material.side;
+  f.probe.compileHook = () => { f.mesh.material.side = 1; };
+  f.preparation.advance(f.camera); assert.equal(f.preparation.state, 'failed'); assert.deepEqual(f.state(), before);
+  assert.equal(f.mesh.material.side, side);
+  f.preparation.advance(f.camera); assert.equal(f.probe.compiles, 1);
+  f.probe.compileThrows = false; f.preparation.reset(); finish(f); assert.equal(f.preparation.state, 'ready');
+});
+
+test('synchronous abort inside compilation still restores state and cannot repopulate retired queues', async t => {
+  const controller = new AbortController(), f = fixture(t, { signal: controller.signal });
+  const before = f.state(), waiting = f.preparation.whenSettled();
+  f.probe.compileHook = () => controller.abort();
+  f.preparation.advance(f.camera);
+  assert.equal(await waiting, 'cancelled'); assert.deepEqual(f.state(), before);
+  assert.equal(f.preparation.pendingCount, 0); assert.equal(f.preparation.coverage.programCount, 0);
+});
+
+test('first-use exceptions and non-runnable diagnostics remain failures', t => {
+  const f = fixture(t); submit(f); f.probe.complete = true; f.probe.uniformsThrow = true;
+  f.preparation.advance(f.camera); assert.equal(f.preparation.failure, 'compile-or-reflection');
+  f.probe.uniformsThrow = false; f.programs[0].diagnostics = { runnable: false };
+  f.preparation.reset(); submit(f); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.failure, 'shader-diagnostic');
+});
+
+test('unfinished programs time out, and the explicit reset preserves a real retry', t => {
+  const f = fixture(t); submit(f); f.probe.now = 5_001; f.preparation.advance(f.camera);
+  assert.equal(f.preparation.failure, 'timeout'); assert.equal(f.probe.uniformCalls, 0);
+  f.preparation.reset(); finish(f); assert.equal(f.preparation.state, 'ready');
+});
+
+test('abort settles a waiter immediately and disposes only the owned target, never cached programs', async t => {
+  const controller = new AbortController(), f = fixture(t, { signal: controller.signal }); submit(f);
+  let disposals = 0; const target = f.probe.snapshots[1].target;
+  target.addEventListener('dispose', () => disposals++);
+  const waiting = f.preparation.whenSettled(); controller.abort();
+  assert.equal(await waiting, 'cancelled'); assert.equal(disposals, 1); assert.equal(f.preparation.pendingCount, 0);
+  f.preparation.advance(f.camera); assert.equal(f.probe.uniformCalls, 0);
+  assert.equal(f.renderer.info.programs.length, 2);
+});
+
+test('session end and context loss retire pending work and dispose the temporary target', t => {
+  const f = fixture(t); submit(f); f.renderer.xr.dispatchEvent({ type: 'sessionend' });
+  assert.equal(f.preparation.state, 'cancelled');
+  f.preparation.reset(); submit(f); f.probe.lost = true;
+  f.renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  assert.equal(f.preparation.failure, 'context-lost'); assert.equal(f.preparation.pendingCount, 0);
+});
+
+test('programs released by the old scene between callbacks are not queried or reflected', t => {
+  const f = fixture(t); submit(f);
+  f.renderer.info.programs.splice(0, 1); f.probe.complete = true;
+  f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'ready'); assert.equal(f.probe.uniformCalls, 1); assert.equal(f.probe.polls, 1);
+});
+
+test('no KHR allows flat preparation but never reflective status work during XR', t => {
+  const f = fixture(t, {}, { parallel: false }); finish(f); assert.equal(f.preparation.state, 'ready');
+  f.renderer.xr.isPresenting = true; f.preparation.reset(); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.failure, 'parallel-unavailable-in-xr'); assert.equal(f.probe.polls, 0);
+});
+
+test('unconverted environments stop without PMREM work; prefiltered CubeUV is permitted', t => {
+  const f = fixture(t); f.scene.environment = new Texture(); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.failure, 'environment-conversion'); assert.equal(f.probe.compiles, 0);
+  f.scene.environment.mapping = CubeUVReflectionMapping; f.preparation.reset(); finish(f);
+  assert.equal(f.preparation.state, 'ready');
+  assert.deepEqual(Object.fromEntries(['shadowDepth', 'privatePasses', 'renderCallbacks', 'textureUpload']
+    .map(key => [key, f.preparation.coverage[key]])), { shadowDepth: false, privatePasses: false, renderCallbacks: false, textureUpload: false });
+});
+
+test('reported submission/reflection durations expose indivisible operations exceeding the soft budget', t => {
+  const f = fixture(t, { budgetMs: 2 }); f.probe.compileMs = 11; f.probe.uniformMs = 7; finish(f);
+  assert.equal(f.preparation.timings.submissionMaxMs, 11); assert.equal(f.preparation.timings.reflectionMaxMs, 7);
+});
+
+test('bounded real-object batches preserve order, original target Scene and lights without reparenting or subtree duplicates', t => {
+  const f = fixture(t, { maxBatchObjects: 2 });
+  const nested = new Mesh(f.mesh.geometry, f.mesh.material), sibling = new Mesh(f.mesh.geometry, f.mesh.material);
+  const light = new DirectionalLight(), hidden = new Group(), hiddenLight = new DirectionalLight();
+  f.mesh.add(nested, light); hidden.visible = false; hidden.add(hiddenLight); f.scene.add(sibling, hidden);
+  f.preparation.reset(); const expected = [f.mesh, nested, sibling];
+  const parents = expected.map(object => object.parent);
+  for (let i = 0; i < 4; i++) { f.preparation.advance(f.camera); assert.equal(f.probe.compiles, i + 1); }
+  assert.deepEqual(f.probe.submissions.flatMap(row => row.objects), [...expected, ...expected]);
+  for (const row of f.probe.submissions) {
+    assert.equal(row.targetScene, f.scene); assert.ok(row.objects.length <= 2);
+    assert.deepEqual(row.lights, [light]); assert.deepEqual(row.input.children, []);
+  }
+  assert.deepEqual(expected.map(object => object.parent), parents);
+  assert.equal(f.preparation.timings.maxBatchObjectCount, 2);
+  assert.equal(f.preparation.timings.drawableCount, 3);
+  assert.equal(f.preparation.coverage.main, true); assert.equal(f.preparation.coverage.ordinaryReflection, true);
+  f.probe.complete = true; f.preparation.advance(f.camera); f.preparation.advance(f.camera);
+  assert.equal(f.preparation.state, 'ready');
+});
+
+test('abort between batches prevents submitting remaining real objects', t => {
+  const controller = new AbortController(), f = fixture(t, { maxBatchObjects: 1, signal: controller.signal });
+  f.scene.add(new Mesh(f.mesh.geometry, f.mesh.material)); f.preparation.reset();
+  f.preparation.advance(f.camera); assert.equal(f.preparation.coverage.main, false);
+  assert.equal(f.probe.submissions[0].objects.length, 1);
+  controller.abort(); f.preparation.advance(f.camera);
+  assert.equal(f.probe.compiles, 1); assert.equal(f.preparation.state, 'cancelled');
+});
+
+test('a drawable removed after inventory is never submitted as an original Scene member', t => {
+  const f = fixture(t, { maxBatchObjects: 1 });
+  const detached = new Mesh(f.mesh.geometry, f.mesh.material); f.scene.add(detached); f.preparation.reset();
+  detached.removeFromParent();
+  for (let i = 0; i < 4; i++) f.preparation.advance(f.camera);
+  assert.deepEqual(f.probe.submissions.flatMap(row => row.objects), [f.mesh, f.mesh]);
+  assert.equal(f.preparation.coverage.ordinaryReflection, true);
+});
