@@ -79,7 +79,11 @@ const buttresses = promontories.map(rock => ({
 }));
 
 function dune(x: number, z: number, cx: number, cz: number, rx: number, rz: number): number {
-  const radius = Math.hypot((x - cx) / rx, (z - cz) / rz);
+  const dx = (x - cx) / rx, dz = (z - cz) / rz;
+  // A normalized axis outside the radial support already makes the original weight exactly zero.
+  // Retain hypot's NaN/Infinity behavior when either component is NaN.
+  if ((Math.abs(dx) >= 1.22 || Math.abs(dz) >= 1.22) && !Number.isNaN(dx) && !Number.isNaN(dz)) return 0;
+  const radius = Math.hypot(dx, dz);
   return 1 - smoothstep(0.22, 1.22, radius);
 }
 
@@ -290,6 +294,28 @@ const uplandRidges = [
   [627, 1648, 148, 167, 284], [846, 1528, 133, 187, 297], [1073, 1438, 171, 220, 306],
 ] as const;
 
+const uplandRidgesAt = (() => {
+  const size = 128, minX = LANDSCAPE_BOUNDS.minX - 32, minZ = LANDSCAPE_BOUNDS.minZ - 32;
+  const maxX = LANDSCAPE_BOUNDS.maxX + 32, maxZ = LANDSCAPE_BOUNDS.maxZ + 32;
+  const columns = Math.floor((maxX - minX) / size) + 1, rows = Math.floor((maxZ - minZ) / size) + 1;
+  const cells: (typeof uplandRidges)[number][][] = Array.from({ length: columns * rows }, () => []);
+  // Twice each authored radius conservatively contains the original 1.21 support, including rounding.
+  // Insert in source order so every surviving accumulation retains its original floating-point order.
+  for (const ridge of uplandRidges) {
+    const [x, z, width, length] = ridge;
+    const firstX = Math.max(0, Math.floor((x - width * 2 - minX) / size));
+    const lastX = Math.min(columns - 1, Math.floor((x + width * 2 - minX) / size));
+    const firstZ = Math.max(0, Math.floor((z - length * 2 - minZ) / size));
+    const lastZ = Math.min(rows - 1, Math.floor((z + length * 2 - minZ) / size));
+    for (let row = firstZ; row <= lastZ; row++) for (let column = firstX; column <= lastX; column++) cells[row * columns + column].push(ridge);
+  }
+  return (x: number, z: number): readonly (typeof uplandRidges)[number][] => {
+    // Preserve the full original path outside the bounded authored region, including NaN/Infinity.
+    if (!(x >= minX && x <= maxX && z >= minZ && z <= maxZ)) return uplandRidges;
+    return cells[Math.floor((z - minZ) / size) * columns + Math.floor((x - minX) / size)];
+  };
+})();
+
 function inariSaddleDepth(x: number, z: number): number {
   if (z > 795 && z < 928 && x > 240 && x < 407) {
     const radius = Math.hypot((x - 312) / 94, (z - 856) / 72);
@@ -310,7 +336,7 @@ function uplandHeight(x: number, z: number): number {
   const wx = x + 11 * Math.sin(z * 0.051 + x * 0.015) + 3.7 * Math.sin(x * 0.16 - z * 0.19);
   const wz = z + 8 * Math.cos(x * 0.042 + z * 0.023) + 2 * Math.sin(x * 0.39 + z * 0.16);
   let slopes = 0, crests = 0;
-  for (const [cx, cz, width, length, height] of uplandRidges) {
+  for (const [cx, cz, width, length, height] of uplandRidgesAt(wx, wz)) {
     const dx = (wx - cx) / width, dz = (wz - cz) / length;
     if (Math.abs(dx) > 1.21 || Math.abs(dz) > 1.21) continue;
     const r = Math.hypot(dx, dz) * 0.84 + Math.max(Math.abs(dx), Math.abs(dz)) * 0.16;
@@ -344,6 +370,18 @@ function uplandHeight(x: number, z: number): number {
 
 function landscapeHeight(x: number, z: number): number {
   if (z >= 577) return uplandHeight(x, z);
+  const inner = 1 - smoothstep(162, 292, Math.abs(x + 15 * Math.sin(z * 0.021)));
+  const edgeX = smoothstep(336, 560, Math.abs(x + 13 * Math.sin(z * 0.031)));
+  const inlandEdge = 222 + 32 * Math.sin(x * 0.016) + 17 * Math.sin(x * 0.061) + 315 * inner;
+  const edgeZ = smoothstep(inlandEdge, inlandEdge + 107, z);
+  const shelfEdge = Math.max(edgeX, edgeZ);
+  if (shelfEdge === 1 && x >= LANDSCAPE_BOUNDS.minX && x <= LANDSCAPE_BOUNDS.maxX
+    && z >= LANDSCAPE_BOUNDS.minZ && z <= LANDSCAPE_BOUNDS.maxZ) {
+    // Authored finite inputs produce finite height; height*0-29 is exactly -29.
+    // Keep the original upper transition expression rather than simplifying a floating-point blend.
+    const coast = -29;
+    return z < 382 ? coast : coast + (uplandHeight(x, z) - coast) * smoothstep(382, 577, z);
+  }
   const shore = z - shoreline(x);
   const shelf = shore * (shore < 0 ? 0.177 : 0.208);
   const beachRipples = (0.1 * Math.sin(z * 0.58 + x * 0.24) + 0.13 * Math.sin(x * 0.14 - z * 0.26))
@@ -401,7 +439,6 @@ function landscapeHeight(x: number, z: number): number {
       height += fin.height * crest * (1 - smoothstep(0.39, 1.13, radius));
     }
   }
-  const inner = 1 - smoothstep(162, 292, Math.abs(x + 15 * Math.sin(z * 0.021)));
   const inland = smoothstep(115, 186, z) * inner;
   if (inland > 0) height += (inlandHeight(x, z) - height) * inland;
   let rockBed = 0;
@@ -423,10 +460,6 @@ function landscapeHeight(x: number, z: number): number {
       height += (Math.min(height, floor) - height) * patch;
     }
   }
-  const edgeX = smoothstep(336, 560, Math.abs(x + 13 * Math.sin(z * 0.031)));
-  const inlandEdge = 222 + 32 * Math.sin(x * 0.016) + 17 * Math.sin(x * 0.061) + 315 * inner;
-  const edgeZ = smoothstep(inlandEdge, inlandEdge + 107, z);
-  const shelfEdge = Math.max(edgeX, edgeZ);
   const coast = height * (1 - shelfEdge) - 29 * shelfEdge;
   if (z < 382) return coast;
   return coast + (uplandHeight(x, z) - coast) * smoothstep(382, 577, z);
@@ -698,9 +731,9 @@ export function coastTreadWear(x: number, z: number): number {
 export function groundHeight(x: number, z: number): number {
   const terrain = landscapeHeight(x, z);
   const trail = sampleNearestTrail(x, z);
-  const fromStart = Math.hypot(x - SPAWN.x, z - SPAWN.z);
   let height = terrain;
   if (trail) {
+    const fromStart = Math.hypot(x - SPAWN.x, z - SPAWN.z);
     const blend = (1 - smoothstep(trail.halfTread, trail.shoulder, trail.distance)) * smoothstep(2.25, 5.2, fromStart);
     const erosion = 0.065 * Math.sin(x * 0.68 + z * 0.81) * Math.cos(0.96 * z - 0.21 * x);
     const footfall = Math.sin(x * 1.19 + z * 0.68) * 0.040 + Math.cos(z * 1.72 - x * 0.63) * 0.028 + erosion;

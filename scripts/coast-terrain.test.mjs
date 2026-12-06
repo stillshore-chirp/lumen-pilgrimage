@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import { registerHooks } from 'node:module';
 import { test, after } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -592,6 +593,52 @@ test('the coast contains a dry approach, tidal edge, and submerged seabed', () =
     const edge = shoreline(beachX);
     assert.ok(groundHeight(beachX, edge - 3) < SEA_LEVEL);
     assert.ok(groundHeight(beachX, edge + 3) > SEA_LEVEL);
+  }
+});
+
+test('the authored outer seabed stays exactly level and invalid coordinates remain invalid', () => {
+  for (const x of [-1670, -1000, 1000, 1670]) for (const z of [-817, -760, -1, 0, 381.999]) {
+    assert.equal(groundHeight(x, z), -29, 'the fully blended outer shelf retains its exact seabed datum');
+  }
+  for (const [x, z] of [[NaN, 0], [0, NaN], [Infinity, 0], [-Infinity, 0], [0, Infinity], [0, -Infinity]]) {
+    assert.equal(Number.isNaN(groundHeight(x, z)), true, 'nonfinite input is not replaced by the finite shelf fast path');
+  }
+});
+
+test('the upland index retains every original contributor in source order', async () => {
+  const source = await readFile(new URL('../src/coast/terrain.ts', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(`${source}\nexport { uplandRidges, uplandRidgesAt };`, {
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+  }).outputText;
+  const { uplandRidges: ridges, uplandRidgesAt: at, LANDSCAPE_BOUNDS: bounds } =
+    await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+  const view = new DataView(new ArrayBuffer(8));
+  const adjacent = (value, direction) => {
+    if (value === 0) return direction > 0 ? Number.MIN_VALUE : -Number.MIN_VALUE;
+    view.setFloat64(0, value); const bits = view.getBigUint64(0);
+    view.setBigUint64(0, bits + BigInt(value > 0 ? direction : -direction)); return view.getFloat64(0);
+  };
+  const check = (x, z) => {
+    const selected = at(x, z), order = selected.map(ridge => ridges.indexOf(ridge));
+    assert.ok(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])), 'source order excludes duplicates');
+    for (const ridge of ridges) {
+      const [cx, cz, width, length] = ridge;
+      if (Math.abs((x - cx) / width) > 1.21 || Math.abs((z - cz) / length) > 1.21) continue;
+      assert.ok(selected.includes(ridge), 'the unchanged normalized support predicate cannot lose a contributor');
+    }
+  };
+  let seed = 7319;
+  const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  for (let i = 0; i < 2000; i++) check(bounds.minX + random() * (bounds.maxX - bounds.minX), bounds.minZ + random() * (bounds.maxZ - bounds.minZ));
+  for (const [x, z, width, length] of ridges) for (const sign of [-1, 1]) for (const delta of [-1, 0, 1]) {
+    const edgeX = x + sign * width * 1.21, edgeZ = z + sign * length * 1.21;
+    check(delta ? adjacent(edgeX, delta) : edgeX, z); check(x, delta ? adjacent(edgeZ, delta) : edgeZ);
+  }
+  for (let x = bounds.minX - 32; x <= bounds.maxX + 32; x += 128) for (let z = bounds.minZ - 32; z <= bounds.maxZ + 32; z += 128)
+    for (const delta of [-1, 0, 1]) check(delta ? adjacent(x, delta) : x, delta ? adjacent(z, -delta) : z);
+  for (const [x, z] of [[-0, 0], [0, -0], [-0, -0]]) check(x, z);
+  for (const [x, z] of [[NaN, 0], [0, NaN], [Infinity, 0], [-Infinity, 0], [0, Infinity], [0, -Infinity], [-1e6, 0], [0, 1e6]]) {
+    check(x, z); assert.deepEqual(at(x, z), ridges, 'outside and nonfinite queries retain the complete original path');
   }
 });
 

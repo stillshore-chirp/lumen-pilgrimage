@@ -116,7 +116,7 @@
     },
     {
       "path": "src/coast/terrain.ts",
-      "sha256": "4502f6aec853b5add7a8d19e43135c11c4fdcae3d9a6af8535f907233028f531"
+      "sha256": "2e6261af391dfe7a23d3fa6a72794c06dc90b53356db34495943dd8af9d70cf5"
     },
     {
       "path": "src/coast/ui/ExplorationCommands.ts",
