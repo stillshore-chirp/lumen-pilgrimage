@@ -12,7 +12,7 @@ const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
   coast: ['coast-controls', 'planar-reflection', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
-    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
+    'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',
     'residence-acoustic-paths', 'residence-monitor-audio', 'residence-screen-occlusion', 'residence-control-catalog'],
@@ -59,12 +59,12 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   ...testPaths(browsers[world]), ...sceneRoots[world],
   ...(world === 'koto' ? [] : ['index.html', 'src/main.ts', 'src/coast/CoastApp.ts']),
 ])), gate('xr-ui-browser', 'test:ui:xr:browser', [
-  'scripts/xr-interaction.browser.test.mjs', 'scripts/xr-vignette.browser.test.mjs', 'index.html', 'src/main.ts', 'src/coast/CoastApp.ts',
+  'scripts/xr-interaction.browser.test.mjs', 'scripts/xr-vignette.browser.test.mjs', 'scripts/xr-mirror.browser.test.mjs', 'index.html', 'src/main.ts', 'src/coast/CoastApp.ts',
   ...coastSceneRoots, residenceSceneRoot, cinemaSceneRoot,
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
-  ['xr-interaction.browser', 'xr-vignette.browser', 'validate-harness', 'validate-audio-samples', 'ci-impact', 'check-affected']].flatMap(testPaths));
+  ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'ci-impact', 'check-affected']].flatMap(testPaths));
 const sharedSources = new Set([
   'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',

@@ -261,6 +261,16 @@ PCVRのフレームは、アプリ更新、左右ビューの描画、XRコン�
 
 一致した画像から言えるのは、そのアプリ出力・場面・条件の一致までである。模擬XRの設定値はruntimeのfoveation、合成、映像転送、パネルや光学を再現しない。逆に差が出た場合も、無照明の色面、不透明な材質、反射面、提示UIなどの領域へ分け、設定・描画対象・撮影条件を一つずつ確かめてから原因を決める。実装例と取得手順は[軽量描画比較](../verification.md#通常画面とxrの軽量描画比較)を参照する。
 
+### 実眼画像を複写して観測する
+
+通常画面へ同じsceneを再描画すると、眼ごとの投影、XR用shader分岐、描画品質、反射cacheや提示UIの条件が変わり得る。XRの描画結果を調べるミラーは、主描画の完了後、同じXR callback内の眼画像を取得する。これはアプリ出力の観測であり、コンポジターによる再投影・レンズ補正や転送先の表示まで観測したことにはならない。
+
+[WebXR Device API 2026-12-04 §11.2](https://www.w3.org/TR/2026/CRD-webxr-20261204/#opaque-framebuffer)では、opaque framebufferのattachment検査・変更を禁止し、対応sessionのXR callback外で不完全になると定める。[WebXR Layers 2026-12-04 §6.2](https://www.w3.org/TR/2026/WD-webxrlayers-1-20261204/#opaque-textures)も、opaque textureはそのsessionのcallback内で `getViewSubImage()` などから取得した後だけ有効とする。runtime所有資源を独自の長寿命cacheへ保持せず、その場で所有画像へ複写して参照を外す。
+
+[WebGL 2.0 §3.7.4](https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.4)の `blitFramebuffer()` は読取り・書込み先の矩形を転送し、MSAAから単一サンプルへのresolveも行う。その基準となる[OpenGL ES 3.0.6 §4.3.3、p.198](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf#page=211)では、MSAA取得元のresolveに同じ座標境界を要求する。幅・高さが同じでも、非原点の眼領域を `(0, 0)` へ移す複写は成立しない。原点を含む領域を所有画像に確保して同じ座標へresolveし、提示時に眼領域を切り出せば、取得の制約とcanvasのCSS縦横比を分けられる。画像の上限は眼領域だけでなく実確保量に適用する。
+
+WebGLの検証エラーはJavaScript例外になるとは限らない。読取り元のframebuffer完全性を許されたcallback内で確かめ、実際のMSAAと非原点viewportで画素の一致を調べる。完成した眼画像の色変換を再実行せず、既知の左右別画像、非正方形、暗部と白、GL状態の前後比較で複写経路を検証する。模擬資源での合格をnative opaque資源の確認へ読み替えない。Lumenの[ミラー実装](../../src/xr/ImmersiveMirror.ts)と[直接検証](../verification.md#pcvrミラーの直接検証)は、この観測点を分けて扱う。
+
 ## フレーム予算を数値で読む――合成例
 
 次の表はP95・P99と予算超過率の関係を示す合成例である。72 Hzの表示間隔は `1000 / 72 = 13.89 ms`、90 Hzは `1000 / 90 = 11.11 ms` になる。アプリのフレーム時間 `t_app` がこの間隔を越えた回数を「アプリ側の予算超過」と数える。ランタイムの合成・転送・表示の余裕は別途必要なので、この値をシステム全体の保証値へ置き換えない。

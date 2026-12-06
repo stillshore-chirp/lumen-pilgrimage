@@ -348,6 +348,30 @@ COAST_CHROME_CHANNEL=chromium RESIDENCE_SCREENSHOTS=/tmp/residence-spatial \
 
 性能を比較するときは、影・反射・深度/法線・陰影積分・再構成を含む `prepareRender` 入口から最終主描画までの重複しないGPU区間を測ります。画像読戻し、DOM照会、ノード列挙、別の重い検査を区間から外し、同じ姿勢列、実viewport、時間帯、品質、shaderの増加、timerの有効性とdisjoint状態を記録します。主描画だけの時間とは比較せず、CPUのsubmit時間、GPU時間、音声制御と音声グラフ処理も分けます。局所120frameの結果を、実機の全frameやPCVRの期限保証へ拡張しません。
 
+### PCVRミラーの直接検証
+
+`?vr=pc` のミラーは、同じXRフレームで主描画を終えた左眼をPCのcanvasへ複写します。[実装契約](architecture.md#pcvrの通常画面へのミラー)と[観測点](learning/vr-evaluation.md#実眼画像を複写して観測する)を確認し、通常画面から描き直した比較画像と区別します。
+
+```sh
+# CPUの寸法・状態・資源寿命
+node --experimental-transform-types --test scripts/immersive-mirror.test.mjs
+
+# ビルド後のミラー直接評価。通常は既存のXRブラウザーゲートにも含まれる。
+npm run build
+node --test scripts/xr-mirror.browser.test.mjs
+npm run test:ui:xr:browser
+```
+
+CPU試験は既存の `test:coast`、ブラウザー試験は既存の `test:ui:xr:browser` に登録します。変更時の通常入口は `npm run check:affected -- --browser` とし、主描画・ミラー・試験fixtureの依存を含む選択理由を記録します。
+
+ブラウザーでは、従来型の非null framebufferと投影レイヤーの左眼textureを模擬し、左右非対称な既知画像で取得元、向き、符号値、同一フレームの更新を判定します。従来型には実際の4x-MSAA renderbufferを使い、左眼viewportの原点を `(23, 31)` へずらした条件も含めます。取得・転送の失敗をJavaScript例外だけで模擬せず、GLの非throwエラーで画素が更新されない条件と区別します。CPU試験では、同一座標境界、原点を含む実確保量の上限、不完全な読取り元での停止も確認します。
+
+主描画を追加実行せず、XR側の元画像を変えないこと、CSS寸法と内部描画寸法が異なるときの比率と余白、GL状態の復元、セッション終了・再開時の解放を確認します。証拠には対象版、ブラウザー、GPU backend、レイヤー経路、MSAA sample数、viewportとcanvas寸法、模擬条件、判定と取得画像を対応付けます。試験用の画素読戻しは観測器の処理であり、製品の毎フレーム処理には含めません。
+
+この試験のXRレイヤーと姿勢は開発用の模擬入力です。native WebXRのopaque資源、実機のGPU・XRコンポジター、レンズ越しの像、Link転送の成立・性能は保証しません。鏡像の一致は黒い材質面などの描画不具合を修正した証拠にもなりません。描画不具合は再現した場面・品質・姿勢・観測点を固定し、別に原因と修正を確認します。
+
+所有者の運用確認では[Windows PCVR](#windows-pcvr)で接続し、昼夜・描画品質・ワールド・頭部姿勢を記録して、HMD左眼とPCミラーの対応、VR終了後の通常画面復帰を確認します。結果はアプリ眼画像と最終表示の差を分けて記録し、未実施は実機未確認として残します。
+
 ### 実眼反射と近接陰影の直接検証
 
 [共通passのCPU対照](../scripts/planar-reflection.test.mjs)は鏡映と非対称投影、眼別target、主callback連番、同callbackでの再bind、所有状態の復元、再帰拒否、context世代とdisposeを確認する。
