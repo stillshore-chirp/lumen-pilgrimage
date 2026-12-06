@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { test } from 'node:test';
+import { BufferGeometry, Material, MeshStandardMaterial, Texture, TextureLoader, Vector3 } from 'three';
+
+const sourceRoot = new URL('../src/coast/', import.meta.url).href;
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.startsWith(sourceRoot) && specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier))
+      return nextResolve(`${specifier}.ts`, context);
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    if (url.startsWith(sourceRoot)) return { ...result, format: 'module', source: stripTypeScriptTypes(
+      String(result.source).replaceAll('import.meta.env.BASE_URL', "''"), { mode: 'transform' }) };
+    return result;
+  },
+});
+const { drainBuild } = await import('../src/coast/cooperativeBuild.ts');
+const { plantForest, plantForestSteps } = await import('../src/coast/world/coastForestVegetation.ts');
+const { createCoastRoots, createCoastRootsSteps, createCoastTreeMeshesSteps } = await import('../src/coast/world/coastTreeMeshes.ts');
+const { createCoastVegetationSteps } = await import('../src/coast/world/coastVegetation.ts');
+hooks.deregister();
+
+const jsonHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function geometryHash(geometry) {
+  const hash = createHash('sha256');
+  for (const name of Object.keys(geometry.attributes).sort()) {
+    const attribute = geometry.attributes[name], array = attribute.array;
+    hash.update(JSON.stringify([name, attribute.itemSize, attribute.normalized, attribute.count]));
+    hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  }
+  const index = geometry.index?.array;
+  if (index) hash.update(Buffer.from(index.buffer, index.byteOffset, index.byteLength));
+  return hash.digest('hex');
+}
+function interleave(first, second) {
+  let a, b;
+  for (let count = 0; count < 200000; count++) {
+    if (!a?.done) a = first.next();
+    if (!b?.done) b = second.next();
+    if (a.done && b.done) return [a.value, b.value];
+  }
+  assert.fail('the finite component builders must complete');
+}
+
+test('interleaved forest planting preserves local random streams and rejected attempts', () => {
+  const path = (x, z) => Math.abs(x + 7) + Math.abs(z - 228), stream = (x, z) => Math.abs(x - 35) + Math.abs(z - 265);
+  const expected = jsonHash(plantForest(path, stream));
+  const [first, second] = interleave(plantForestSteps(path, stream), plantForestSteps(path, stream));
+  assert.equal(jsonHash(first), expected); assert.equal(jsonHash(second), expected);
+});
+
+test('interleaved root records and normal checkpoints preserve exact geometry bytes', () => {
+  const trees = [{ x: -20, y: 12, z: 179, width: 5.4, height: 17, yaw: .37, form: 'buttressed' },
+    { x: 3, y: 19, z: 210, width: 4.2, height: 12, yaw: -.81, form: 'spreading' }];
+  const origin = new Vector3(-18, 10, 180), expected = createCoastRoots(trees, origin);
+  const [first, second] = interleave(createCoastRootsSteps(trees, origin), createCoastRootsSteps(trees, origin));
+  try { assert.equal(geometryHash(first), geometryHash(expected)); assert.equal(geometryHash(second), geometryHash(expected)); }
+  finally { expected.dispose(); first.dispose(); second.dispose(); }
+});
+
+test('return during tree normal construction releases orphan geometries exactly once', () => {
+  const original = BufferGeometry.prototype.setAttribute, geometries = new Map();
+  BufferGeometry.prototype.setAttribute = function (...args) {
+    if (!geometries.has(this)) { geometries.set(this, 0); this.addEventListener('dispose', () => geometries.set(this, geometries.get(this) + 1)); }
+    return original.apply(this, args);
+  };
+  const steps = createCoastTreeMeshesSteps('buttressed');
+  try {
+    for (let i = 0; i < 5000 && geometries.size === 0; i++) assert.equal(steps.next().done, false);
+    assert.ok(geometries.size > 0, 'cancellation is exercised after allocation and before ownership transfer');
+    steps.return(undefined);
+    for (const count of geometries.values()) assert.equal(count, 1);
+  } finally { steps.return(undefined); BufferGeometry.prototype.setAttribute = original; }
+});
+
+for (const interruption of ['return', 'throw']) test(`vegetation ${interruption} releases unpublished materials and borrowed-loader textures`, () => {
+  const oldLoad = TextureLoader.prototype.load, oldValues = Material.prototype.setValues;
+  const textures = new Map(), materials = new Map(), live = new MeshStandardMaterial(); let liveDisposals = 0;
+  live.addEventListener('dispose', () => { liveDisposals++; });
+  TextureLoader.prototype.load = function () {
+    const texture = new Texture(); textures.set(texture, 0);
+    texture.addEventListener('dispose', () => textures.set(texture, textures.get(texture) + 1)); return texture;
+  };
+  Material.prototype.setValues = function (...args) {
+    if (!materials.has(this)) { materials.set(this, 0); this.addEventListener('dispose', () => materials.set(this, materials.get(this) + 1)); }
+    return oldValues.apply(this, args);
+  };
+  let queries = 0;
+  const distance = () => { if (interruption === 'throw' && ++queries === 20) throw new Error('Synthetic planting failure'); return Infinity; };
+  const steps = createCoastVegetationSteps({ value: 0 }, distance, () => Infinity);
+  try {
+    if (interruption === 'return') { assert.equal(steps.next().done, false); steps.return(undefined); }
+    else assert.throws(() => drainBuild(steps), /Synthetic planting failure/);
+    assert.equal(textures.size, 2); assert.ok(materials.size >= 3);
+    for (const count of textures.values()) assert.equal(count, 1);
+    for (const count of materials.values()) assert.equal(count, 1);
+    assert.equal(liveDisposals, 0, 'an unrelated live owner is untouched');
+  } finally {
+    steps.return(undefined); TextureLoader.prototype.load = oldLoad; Material.prototype.setValues = oldValues; live.dispose();
+  }
+});

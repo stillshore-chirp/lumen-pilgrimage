@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { coastRandom, groundHeight } from '../terrain';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
+import { computeVertexNormalsSteps } from './cooperativeNormals';
+
+type OwnGeometry = (geometry: THREE.BufferGeometry) => void;
+type TreeMeshes = { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry };
 
 export const GOLDEN_ANGLE = 2.39996323;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -43,14 +48,23 @@ export class PlantSurface {
     this.indices.push(a, b, c);
   }
 
-  geometry(): THREE.BufferGeometry {
+  geometry(ownGeometry?: OwnGeometry): THREE.BufferGeometry {
+    return drainBuild(this.geometrySteps(ownGeometry));
+  }
+
+  *geometrySteps(ownGeometry?: OwnGeometry): BuildSteps<THREE.BufferGeometry> {
     const mesh = new THREE.BufferGeometry();
-    mesh.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    mesh.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    if (this.leafUvs) mesh.setAttribute('bladeUv', new THREE.Float32BufferAttribute(this.uvs, 2));
-    mesh.setIndex(this.indices);
-    mesh.computeVertexNormals();
-    return mesh;
+    ownGeometry?.(mesh);
+    let complete = false;
+    try {
+      mesh.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+      mesh.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+      if (this.leafUvs) mesh.setAttribute('bladeUv', new THREE.Float32BufferAttribute(this.uvs, 2));
+      mesh.setIndex(this.indices);
+      yield* computeVertexNormalsSteps(mesh);
+      complete = true;
+      return mesh;
+    } finally { if (!complete && !ownGeometry) mesh.dispose(); }
   }
 }
 
@@ -211,7 +225,8 @@ function addLeaf(surface: PlantSurface, base: THREE.Vector3, tip: THREE.Vector3,
   surface.triangle(previousCenter, previousRight, b);
 }
 
-function createTreeDetail(form: TreeForm, skeleton: ReturnType<typeof makeSkeleton>, detail: Detail) {
+function* createTreeDetailSteps(form: TreeForm, skeleton: ReturnType<typeof makeSkeleton>, detail: Detail,
+  ownGeometry?: OwnGeometry): BuildSteps<TreeMeshes> {
   const profile = treeProfiles[form];
   const wood = new PlantSurface();
   const leaves = new PlantSurface(true);
@@ -235,12 +250,14 @@ function createTreeDetail(form: TreeForm, skeleton: ReturnType<typeof makeSkelet
   }
 
   const random = coastRandom(profile.seed + 3170);
+  let attempts = 0;
   for (let index = 0; index < skeleton.shoots.length; index += 1) {
     const shoot = skeleton.shoots[index];
     const direction = shoot.tip.clone().sub(shoot.base).setY(0).normalize();
     const lateral = new THREE.Vector3().crossVectors(UP, direction);
     const leavesPerShoot = 7;
     for (let leaf = 0; leaf < leavesPerShoot; leaf += 1) {
+      if (++attempts % 32 === 0) yield;
       const t = (leaf + 1) / leavesPerShoot;
       const sign = leaf % 2 === 0 ? -1 : 1;
       const blade = profile.blade * shoot.size * (1.24 - t * 0.50) * (0.59 + random() * 0.61);
@@ -263,16 +280,37 @@ function createTreeDetail(form: TreeForm, skeleton: ReturnType<typeof makeSkelet
       addStem(wood, { points: [shoot.base, shoot.tip], radii: [0.003, 0.0008] }, bark, 3, 0);
     }
   }
-  return { wood: wood.geometry(), leaves: leaves.geometry() };
+  const woodGeometry = yield* wood.geometrySteps(ownGeometry);
+  const leafGeometry = yield* leaves.geometrySteps(ownGeometry);
+  return { wood: woodGeometry, leaves: leafGeometry };
 }
 
-export function createCoastTreeMeshes(form: TreeForm) {
+export function createCoastTreeMeshes(form: TreeForm): TreeMeshes[] {
+  return drainBuild(createCoastTreeMeshesSteps(form));
+}
+
+export function* createCoastTreeMeshesSteps(form: TreeForm, ownGeometry?: OwnGeometry): BuildSteps<TreeMeshes[]> {
   const skeleton = makeSkeleton(form);
-  return (['near', 'middle', 'distant'] as const).map(detail => createTreeDetail(form, skeleton, detail));
+  const result: TreeMeshes[] = [], owned = new Set<THREE.BufferGeometry>();
+  const own = (geometry: THREE.BufferGeometry) => { owned.add(geometry); ownGeometry?.(geometry); };
+  let complete = false;
+  try {
+    for (const detail of ['near', 'middle', 'distant'] as const) {
+      result.push(yield* createTreeDetailSteps(form, skeleton, detail, own));
+      yield;
+    }
+    complete = true; return result;
+  } finally {
+    if (!complete && !ownGeometry) for (const geometry of owned) geometry.dispose();
+  }
 }
 
 // The skyline keeps an uneven, porous crown while distant tiles use one material and one draw.
 export function createHorizonTreeMesh(): THREE.BufferGeometry {
+  return drainBuild(createHorizonTreeMeshSteps());
+}
+
+export function* createHorizonTreeMeshSteps(ownGeometry?: OwnGeometry): BuildSteps<THREE.BufferGeometry> {
   const form = 'spreading';
   const { trunk, limbs, shoots } = makeSkeleton(form);
   const surface = new PlantSurface();
@@ -282,23 +320,32 @@ export function createHorizonTreeMesh(): THREE.BufferGeometry {
   addStem(surface, { points: indices.map(i => trunk.points[i]), radii: indices.map(i => trunk.radii[i]) }, bark, 3, 0.7);
   for (const limb of limbs) {
     addStem(surface, { points: [limb.points[0], limb.points[4]], radii: [limb.radii[0], limb.radii[4]] }, bark, 3, 0.4);
+    yield;
   }
-  shoots.forEach((shoot, index) => {
-    if (index % 3 !== 0) return;
+  for (const [index, shoot] of shoots.entries()) {
+    if (index % 3 !== 0) continue;
     const axis = shoot.tip.clone().sub(shoot.base).normalize();
     const normal = UP.clone().applyAxisAngle(axis, Math.sin(index * 2.39) * 1.08);
     const tip = shoot.base.clone().addScaledVector(axis, 0.41 * shoot.size);
     addLeaf(surface, shoot.base, tip, normal, 0.185 * shoot.size, leaf, shoot.shade, 'horizon');
-  });
-  return surface.geometry();
+    yield;
+  }
+  return yield* surface.geometrySteps(ownGeometry);
 }
 
 type RootPlacement = { x: number; y: number; z: number; width: number; height: number; yaw: number; form: TreeForm };
 
 export function createCoastRoots(trees: RootPlacement[], origin: THREE.Vector3): THREE.BufferGeometry {
+  return drainBuild(createCoastRootsSteps(trees, origin));
+}
+
+export function* createCoastRootsSteps(trees: RootPlacement[], origin: THREE.Vector3,
+  ownGeometry?: OwnGeometry): BuildSteps<THREE.BufferGeometry> {
   const surface = new PlantSurface();
   const bark = new THREE.Color();
+  let processed = 0;
   for (const tree of trees) {
+    if (++processed % 32 === 0) yield;
     const profile = treeProfiles[tree.form];
     bark.setHex(profile.bark);
     if (tree.form === 'sapling') continue;
@@ -334,7 +381,8 @@ export function createCoastRoots(trees: RootPlacement[], origin: THREE.Vector3):
         surface.triangle(previous[1], rib[1], previous[2]);
         surface.triangle(previous[2], rib[1], rib[2]);
       }
+      yield;
     }
   }
-  return surface.geometry();
+  return yield* surface.geometrySteps(ownGeometry);
 }

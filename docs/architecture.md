@@ -47,6 +47,14 @@ flowchart LR
 - VRの操作設定は [ImmersivePreferences](../src/xr/ImmersivePreferences.ts) の一つの状態から通常画面・XRへ投影します。`CoastXR` は設定と現在の追跡・入力源から実行時の役割と可用性を解決します。モデルのgrip座標、照準のtarget-ray座標、メニューの安定化座標は用途を分け、同じrigとreference spaceへ結び付けます。メニューの入力占有は表示の有無と別に管理し、近接安全のため一時的に隠れたときもシーン操作へ入力を漏らしません。[操作設計](interaction-design.md#vrへの投影)
 - [ExplorationSoundController](../src/coast/ExplorationSoundController.ts) が環境音、歩行音、全体・種類別の音量と保存・再開を所有します。希望するオン設定、準備中、実際の再生状態を分け、同じ状態からUIを描きます。全体音量は [MonitorView](../src/monitor/monitorView.ts) にも渡します。BFCache復帰時は保存値を読み直し、既存の音響資源を使って再開を試みます。[保存形式](worlds.md#設定の保存)
 
+## 海岸生成の継続と取消
+
+`CoastWorld.create({ signal })` は、通常の `new CoastWorld()` と同じ順序のgeneratorを協調実行します。地形の頂点/index、Three r184と同じFloat32演算順の法線、植生試行・root・instanceの境界で制御を返します。[構築driver](../src/coast/cooperativeBuild.ts)は既定2msのsoft予算で `scheduler.yield()`、利用不能なら `setTimeout(0)` を使い、別の描画loopやWindow RAFを構築の時計にしません。これは各部品の最大時間やXR frameの保証ではありません。
+
+`CoastApp` は移動ごとのAbortControllerを所有し、別の移動、同一worldへの移動、履歴、時刻変更、退役で古い構築を取り消します。完成前のsceneは公開せず、旧worldの提示と共有接続を保ちます。factoryが返る前の取消・例外は生成側が未接続root・専用mapを含め解放し、返った後の古い候補はAppがspecial資源とscene drawablesを解放します。GLTFの部分失敗・取消後に届くpackも生成側の一つのownerが回収します。
+
+生成順序と出力の一致、取消、実XR callback・頭部姿勢・共有PCMの継続を別々に確認します。配列確保、分割外の部品生成、初回shader/driver/uploadは残り得るため、実際の最大停止と初回描画を測り、構築のsoft予算だけで快適性を保証しません。[検証](verification.md#ブラウザでの回帰テスト)
+
 ## 共通UIと入力の所有
 
 ホームは「VR」「画面共有」を先頭に置き、「移動先」「音・環境」「設備」「表示・操作」を続けます。映画館の「上映・場内設定」は別の直接入口です。[RouteStack](../src/coast/ui/ExplorationRouteStack.ts) が経路、操作IDによるフォーカス、スクロール位置を保持し、Hostが単一のdialogを開閉します。「戻る」は前のframe、「閉じる」は起点の操作または探索画面へ戻します。全体入口はホーム、視聴中の明示入口は現在の視聴操作、設備の入口は同じ住戸で保持している部屋・種類を開きます。UIを閉じても接続、音、設備の運転は終了しません。

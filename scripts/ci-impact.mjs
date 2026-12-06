@@ -11,7 +11,7 @@ const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto'];
 const tests = {
-  coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
+  coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'cooperative-build', 'coast-surface-build', 'coast-vegetation-build', 'coast-scenery-assets', 'coast-world-build', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
     'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement', 'xr-visual-state-profile'],
   monitor: ['monitor-signaling', 'monitor-session', 'monitor-capture', 'monitor-pose', 'monitor-xr', 'monitor-audio', 'monitor-controller'],
   residence: ['residence-navigation', 'residence-audio', 'residence-street', 'residence-lighting', 'residence-appliances',

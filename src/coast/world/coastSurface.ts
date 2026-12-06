@@ -6,6 +6,8 @@ import {
   smoothstep, uplandSpillWetness,
 } from '../terrain';
 import { coastNoise } from './coastNoise';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
+import { computeVertexNormalsSteps } from './cooperativeNormals';
 
 export function loadCoastTexture(file: string, repeat = false): THREE.Texture {
   const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}coast-materials/${file}`);
@@ -82,15 +84,61 @@ function registerTerrainOcclusion(mesh: THREE.Mesh, xs: readonly number[], zs: r
   });
 }
 
-export function createCoastTerrain(rock: THREE.Texture, sand: THREE.Texture, time: THREE.IUniform<number>) {
+export interface CoastTerrain {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  readonly mossRock: THREE.Texture;
+  disposeTextures(): void;
+  setQuality(quality: CoastQuality): void;
+}
+
+interface TerrainBuildResources {
+  geometry?: THREE.BufferGeometry;
+  material?: THREE.MeshStandardMaterial;
+  readonly textures: THREE.Texture[];
+}
+
+export function createCoastTerrain(rock: THREE.Texture, sand: THREE.Texture, time: THREE.IUniform<number>): CoastTerrain {
+  return drainBuild(createCoastTerrainSteps(rock, sand, time));
+}
+
+/** Inputs are borrowed. Only a completed result transfers ownership of the new
+ * geometry/material/maps; return/throw disposes everything allocated so far. */
+export function* createCoastTerrainSteps(rock: THREE.Texture, sand: THREE.Texture, time: THREE.IUniform<number>): BuildSteps<CoastTerrain> {
+  const owned: TerrainBuildResources = { textures: [] };
+  let completed = false;
+  try {
+    const terrain = yield* buildCoastTerrainSteps(rock, sand, time, owned);
+    completed = true;
+    return terrain;
+  } finally {
+    if (!completed) {
+      owned.geometry?.dispose(); owned.material?.dispose();
+      for (const texture of owned.textures) texture.dispose();
+      // No unfinished attribute buffer is published; release attached arrays too.
+      if (owned.geometry) {
+        for (const name of Object.keys(owned.geometry.attributes)) owned.geometry.deleteAttribute(name);
+        owned.geometry.setIndex(null);
+      }
+    }
+    owned.geometry = undefined; owned.material = undefined; owned.textures.length = 0;
+  }
+}
+
+function* buildCoastTerrainSteps(rock: THREE.Texture, sand: THREE.Texture, time: THREE.IUniform<number>,
+  owned: TerrainBuildResources): BuildSteps<CoastTerrain> {
   const { minX, maxX, minZ, maxZ } = LANDSCAPE_BOUNDS;
   const xs = terrainAxis(minX, maxX, COAST_BOUNDS.minX, COAST_BOUNDS.maxX, -164, 153, 246, [194, 270]);
   const zs = terrainAxis(minZ, maxZ, COAST_BOUNDS.minZ, COAST_BOUNDS.maxZ, -59, 416, 1115, [889, 1044]);
   const positions = new Float32Array(xs.length * zs.length * 3);
+  yield;
   const trail = new Float32Array(xs.length * zs.length);
+  yield;
   const damp = new Float32Array(xs.length * zs.length);
+  yield;
   const bedrock = new Float32Array(xs.length * zs.length);
+  yield;
   const indices = new Uint32Array((xs.length - 1) * (zs.length - 1) * 6);
+  yield;
   let offset = 0;
   for (const z of zs) {
     for (const x of xs) {
@@ -100,6 +148,7 @@ export function createCoastTerrain(rock: THREE.Texture, sand: THREE.Texture, tim
       positions[offset++] = x;
       positions[offset++] = groundHeight(x, z);
       positions[offset++] = z;
+      if (offset / 3 % 64 === 0) yield;
     }
   }
   offset = 0;
@@ -113,23 +162,30 @@ export function createCoastTerrain(rock: THREE.Texture, sand: THREE.Texture, tim
       indices[offset++] = a + 1;
       indices[offset++] = next;
       indices[offset++] = next + 1;
+      if (offset % (64 * 6) === 0) yield;
     }
   }
   const geometry = new THREE.BufferGeometry();
+  owned.geometry = geometry;
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('coastTrail', new THREE.BufferAttribute(trail, 1));
   geometry.setAttribute('forestDamp', new THREE.BufferAttribute(damp, 1));
   geometry.setAttribute('bedrock', new THREE.BufferAttribute(bedrock, 1));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.computeVertexNormals();
+  yield* computeVertexNormalsSteps(geometry);
 
   const litter = loadCoastTexture('forest-litter.webp', true);
+  owned.textures.push(litter); yield;
   const mossRock = loadCoastTexture('forest-rock.webp', true);
+  owned.textures.push(mossRock); yield;
   const mud = loadCoastTexture('forest-mud.webp', true);
+  owned.textures.push(mud); yield;
   const relief = loadCoastTexture('forest-relief.webp', true);
+  owned.textures.push(relief); yield;
   relief.colorSpace = THREE.NoColorSpace;
   const microRelief = { value: 0.52 };
   const surface = new THREE.MeshStandardMaterial({ roughness: 0.91 });
+  owned.material = surface; yield;
   surface.onBeforeCompile = shader => {
     shader.uniforms.uStone = { value: rock };
     shader.uniforms.uSand = { value: sand };

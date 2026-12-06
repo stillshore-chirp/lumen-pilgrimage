@@ -332,6 +332,14 @@ LOD生成後の診断は次の順で行う。
 - [Bruce Walter et al., *Microfacet Models for Refraction through Rough Surfaces*](https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html)。粗い表面の反射・屈折とサンプリングの根拠に使った。実験ではエッチングガラスを扱う。
 - [zeux/meshoptimizer — simplification and LOD](https://github.com/zeux/meshoptimizer#simplification)。属性-aware simplification、シーム保護、画面サイズに基づく誤差判定の実装資料として使った。実例では歩行経路を通して、両眼での接点と連続移動の見え方を確認する。
 
+## 長い手続き生成を分ける
+
+出力する形を保ちながら応答を改善するには、同じ生成順序を小さな単位に分け、ブラウザーへ制御を返します。棄却された植生の配置試行も処理時間を使うため、採用した要素だけをcheckpointに数えると長い区間が残ります。三角形の法線では、Float32への加算・書込・正規化の順序まで保ち、独立した従来計算と全byteを比べます。Three r184の[計算原典](https://github.com/mrdoob/three.js/blob/r184/src/core/BufferGeometry.js)に対応する派生処理には、[MIT通知](../../public/licenses/ATTRIBUTION.md)を同梱します。
+
+[scheduler.yieldの仕様](https://wicg.github.io/scheduling-apis/#dom-scheduler-yield)は継続taskを選ぶ方法を定めます。対応を確認し、利用不能な環境ではmacrotaskへ戻る代替を使います。生成側のsoft予算は、配列確保、個別部品、GC、driver、初回uploadの上限を保証しません。最大停止、XR更新、入力、音声は実出力で別々に確認します。
+
+完成前の候補は利用側へ公開せず、取消・例外で未接続の形状や専用mapも解放します。完成後の所有者へ渡す時点を明示し、遅れて届くモデルも同じ終了契約に含めます。同期と協調実行で同じ手順を共有しても、変更前との形の一致は独立した比較で確認します。
+
 ---
 
 [前章　2. 建築と動線](architecture.md) · [目次](README.md) · [次章　4. 光環境](lighting.md)

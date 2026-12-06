@@ -64,7 +64,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "a8544107654a014488a01bcd2de418f5502a4075de0ba3e4bbdd42ef1c890e8c"
+      "sha256": "80052f949d5890b2a391f9eced0f8407f4df9f995bfe3eacde9ec8f610b83f19"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
+      "sha256": "da2839cf609e1834d0c680d3bf5863c7a4b30350c979a1a5352020c8771a2032"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -97,6 +97,10 @@
     {
       "path": "src/coast/coastDestinations.ts",
       "sha256": "2da34cc3ac5956ba13b7bf0075b75f4b91d92900ad9f0861476bdc5775d0107d"
+    },
+    {
+      "path": "src/coast/cooperativeBuild.ts",
+      "sha256": "4659ccfa7be8561088766fa29b3d90edd64ed8ad6be184b2da40e164cc803e25"
     },
     {
       "path": "src/coast/desktopGrabOcclusion.ts",
@@ -172,7 +176,11 @@
     },
     {
       "path": "src/coast/world/coastSurface.ts",
-      "sha256": "34ac2dcbe4dd384a4fbfd3146ae6a623085c6d94af5eeab651b2eabecb12a8ba"
+      "sha256": "f6c4183a9a5ac8dc3224c7b91358efb9c86cff40156d63ed748803d7a9e2f453"
+    },
+    {
+      "path": "src/coast/world/cooperativeNormals.ts",
+      "sha256": "70de2a07ab2656704d64ff1356522e2338e2fb07fbed780843b6dbf31e1eb47a"
     },
     {
       "path": "src/coast/world/lake/lakeAndon.ts",
@@ -466,7 +474,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "9dcbccb45f77585b5c694db44681a0d20d960aaf092e06ab3abceb27106b1daa"
+      "sha256": "da2839cf609e1834d0c680d3bf5863c7a4b30350c979a1a5352020c8771a2032"
     },
     {
       "path": "src/coast/CoastControls.ts",

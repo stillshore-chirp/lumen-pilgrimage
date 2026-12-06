@@ -83,14 +83,14 @@ export type ExplorationScene = {
   | { readonly id: Exclude<ExplorationWorldId, 'coast'>; readonly navigation: CoastNavigation }
 );
 
-export async function loadExplorationScene(worldId: ExplorationWorldId): Promise<ExplorationScene> {
+export async function loadExplorationScene(worldId: ExplorationWorldId, signal?: AbortSignal): Promise<ExplorationScene> {
   switch (worldId) {
     case 'residence': return (await import('./world/residence/ResidenceWorld')).loadResidenceScene();
     case 'cinema': return (await import('./world/cinema/CinemaWorld')).loadCinemaScene();
     case 'atrium': return (await import('./world/atrium/AtriumWorld')).loadAtriumScene();
     case 'lake': return (await import('./world/lake/LakeWorld')).loadLakeScene();
     case 'overlook': return (await import('./world/overlook/OverlookWorld')).loadOverlookScene();
-    case 'coast': return { id: 'coast', world: new CoastWorld(), audio: new CoastAudio() };
+    case 'coast': return { id: 'coast', world: await CoastWorld.create({ signal }), audio: new CoastAudio() };
   }
 }
 
@@ -153,6 +153,7 @@ export class CoastApp {
   private elapsed = 0;
   private disposed = false;
   private travelRequest = 0;
+  private travelBuildAbort: AbortController | undefined;
   private restoringHistory = false;
   private refreshGrabHintAt = 0;
 
@@ -531,7 +532,7 @@ export class CoastApp {
       void this.changeWorld(decision.url);
       return;
     }
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.showTravelStatus('');
     const relocate = () => {
       this.controls.relocate(decision.destination);
@@ -559,7 +560,7 @@ export class CoastApp {
       void this.changeWorld(url, index);
       return;
     }
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.seatTransition?.cancel();
     this.showTravelStatus('');
     this.currentHistoryIndex = index;
@@ -581,8 +582,25 @@ export class CoastApp {
     return this.cinemaControls?.localScreening.available ?? this.hasRetainedCinemaScreening;
   }
 
+  /** Retire pending CPU work as soon as another route/state owns travel. */
+  private retireTravelRequest(): number {
+    this.travelBuildAbort?.abort();
+    this.travelBuildAbort = undefined;
+    return ++this.travelRequest;
+  }
+
+  private disposeUnstartedScene(scene: ExplorationScene): void {
+    scene.audio.dispose(); scene.world.dispose();
+    disposeSceneDrawables(scene.world.scene);
+  }
+
   private async changeWorld(url: URL, historyIndex?: number): Promise<void> {
-    const request = ++this.travelRequest;
+    const request = this.retireTravelRequest();
+    const build = new AbortController();
+    this.travelBuildAbort = build;
+    const abortBuild = () => build.abort();
+    this.events.signal.addEventListener('abort', abortBuild, { once: true });
+    if (this.events.signal.aborted) abortBuild();
     const { worldId } = parseStartupRoute(url.search);
     const label = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!.label;
     this.uiHost.close();
@@ -592,24 +610,22 @@ export class CoastApp {
     this.uiHost.close();
     this.showTravelStatus(`${label}を読み込んでいます。`, true);
     let loaded: ExplorationScene | undefined;
-    let next: CoastApp;
+    let next: CoastApp | undefined;
     let targetHistoryIndex: number;
     let finishAudioTransition: (() => void) | undefined;
     try {
-      await yieldPresentationFrames(this.renderer.xr, this.events.signal);
+      await yieldPresentationFrames(this.renderer.xr, build.signal);
       if (request !== this.travelRequest || this.disposed || this.events.signal.aborted) return;
-      loaded = await loadExplorationScene(worldId);
+      loaded = await loadExplorationScene(worldId, build.signal);
       if (request !== this.travelRequest || this.disposed) {
-        loaded.audio.dispose();
-        loaded.world.dispose();
+        this.disposeUnstartedScene(loaded);
         return;
       }
-      finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(this.events.signal,
+      finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(build.signal,
         loaded.world.monitorAudio ?? null, loaded.world.theater ?? null) : undefined;
       if (request !== this.travelRequest || this.disposed) {
         finishAudioTransition?.();
-        loaded.audio.dispose();
-        loaded.world.dispose();
+        this.disposeUnstartedScene(loaded);
         return;
       }
       targetHistoryIndex = historyIndex ?? readHistoryIndex(history.state) + 1;
@@ -622,8 +638,8 @@ export class CoastApp {
       }
     } catch {
       finishAudioTransition?.();
-      loaded?.audio.dispose();
-      loaded?.world.dispose();
+      if (next) next.disposeWorld();
+      else if (loaded) this.disposeUnstartedScene(loaded);
       if (request === this.travelRequest && !this.disposed) {
         if (historyIndex !== undefined && historyIndex !== this.currentHistoryIndex) {
           // Return to the displayed world's entry and leave the failed entry available to retry.
@@ -633,6 +649,9 @@ export class CoastApp {
         this.showTravelStatus(`${label}を読み込めませんでした。もう一度移動を試してください。`);
       }
       return;
+    } finally {
+      this.events.signal.removeEventListener('abort', abortBuild);
+      if (this.travelBuildAbort === build) this.travelBuildAbort = undefined;
     }
     try {
       if (historyIndex === undefined) history.pushState({ coastWorldIndex: targetHistoryIndex }, '', url);
@@ -668,7 +687,7 @@ export class CoastApp {
   }
 
   private setTimeOfDay(time: CoastTimeOfDay): void {
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.showTravelStatus('');
     this.applyTimeOfDay(time);
     this.replaceUrl(urlForTime(this.currentUrl.href, time));
@@ -741,7 +760,7 @@ export class CoastApp {
   };
 
   private readonly onPageHide = (event: PageTransitionEvent): void => {
-    ++this.travelRequest;
+    this.retireTravelRequest();
     this.desktopGrab.release();
     if (event.persisted) {
       this.showTravelStatus('');
@@ -759,6 +778,7 @@ export class CoastApp {
 
   private disposeWorld(): void {
     this.disposed = true;
+    this.retireTravelRequest();
     ++this.qualityRequest;
     // UI teardown needs no exception stack that could retain the replacement App.
     this.events.abort(null);

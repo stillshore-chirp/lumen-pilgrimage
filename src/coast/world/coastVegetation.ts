@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { COAST_WALKS, LANDSCAPE_BOUNDS, coastRandom, groundHeight, groundSlope, smoothstep, SPAWN } from '../terrain';
-import { isInlandForest, makePlant, plantForest, type FloorPlant, type Plant, type PlantingDistance, type Tree } from './coastForestVegetation';
+import { isInlandForest, makePlant, plantForestSteps, type FloorPlant, type Plant, type PlantingDistance, type Tree } from './coastForestVegetation';
 import { createFloorModel, createPalmCrown, floorForms } from './coastPlantMeshes';
 import { coastNoise } from './coastNoise';
 import { loadCoastTexture } from './coastSurface';
-import { createCoastRoots, createCoastTreeMeshes, createHorizonTreeMesh } from './coastTreeMeshes';
+import { createCoastRootsSteps, createCoastTreeMeshesSteps, createHorizonTreeMeshSteps } from './coastTreeMeshes';
+import { drainBuild, type BuildSteps } from '../cooperativeBuild';
 
 type Quality = 'light' | 'high';
 type Range = readonly [light: number, high: number];
@@ -73,9 +74,29 @@ class CoastVegetation extends THREE.Group {
 const placed = new THREE.Object3D();
 const color = new THREE.Color();
 
-function instances(geometry: THREE.BufferGeometry, material: THREE.Material, plants: Plant[],
-  origin: THREE.Vector3, castShadow = false, depth?: THREE.MeshDepthMaterial): THREE.InstancedMesh {
+class VegetationBuildResources {
+  private readonly geometries = new Set<THREE.BufferGeometry>();
+  private readonly materials = new Set<THREE.Material>();
+  private readonly textures = new Set<THREE.Texture>();
+  private readonly meshes = new Set<THREE.InstancedMesh>();
+  readonly geometry = <T extends THREE.BufferGeometry>(value: T): T => { this.geometries.add(value); return value; };
+  material<T extends THREE.Material>(value: T): T { this.materials.add(value); return value; }
+  texture<T extends THREE.Texture>(value: T): T { this.textures.add(value); return value; }
+  readonly mesh = (value: THREE.InstancedMesh): void => { this.meshes.add(value); };
+  dispose(): void {
+    for (const mesh of this.meshes) mesh.dispose();
+    for (const geometry of this.geometries) geometry.dispose();
+    for (const material of this.materials) material.dispose();
+    for (const texture of this.textures) texture.dispose();
+    this.release();
+  }
+  release(): void { this.meshes.clear(); this.geometries.clear(); this.materials.clear(); this.textures.clear(); }
+}
+
+function* instances(resources: VegetationBuildResources, geometry: THREE.BufferGeometry, material: THREE.Material, plants: Plant[],
+  origin: THREE.Vector3, castShadow = false, depth?: THREE.MeshDepthMaterial): BuildSteps<THREE.InstancedMesh> {
   const mesh = new THREE.InstancedMesh(geometry, material, plants.length);
+  resources.mesh(mesh);
   for (let i = 0; i < plants.length; i += 1) {
     const p = plants[i];
     placed.position.set(p.x, p.y, p.z).sub(origin);
@@ -84,6 +105,8 @@ function instances(geometry: THREE.BufferGeometry, material: THREE.Material, pla
     placed.updateMatrix();
     mesh.setMatrixAt(i, placed.matrix);
     mesh.setColorAt(i, color.setRGB(0.72 + p.tone * 0.42, 0.82 + p.tone * 0.19, 0.91 - p.tone * 0.21));
+    // Both scratch values have been copied. Every following record overwrites all their fields.
+    if ((i + 1) % 32 === 0) yield;
   }
   mesh.computeBoundingSphere();
   if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.38; // Wind displacement at full scale.
@@ -305,8 +328,9 @@ function palmTrunk(): THREE.BufferGeometry {
   return geometry;
 }
 
-function plantTiles<T extends Plant>(plants: T[], size: number): Map<string, T[]> {
+function* plantTiles<T extends Plant>(plants: T[], size: number): BuildSteps<Map<string, T[]>> {
   const tiles = new Map<string, T[]>();
+  let processed = 0;
   for (const plant of plants) {
     const key = `${Math.floor(plant.x / size)},${Math.floor(plant.z / size)}`;
     let tile = tiles.get(key);
@@ -315,6 +339,7 @@ function plantTiles<T extends Plant>(plants: T[], size: number): Map<string, T[]
       tiles.set(key, tile);
     }
     tile.push(plant);
+    if (++processed % 32 === 0) yield;
   }
   return tiles;
 }
@@ -328,17 +353,19 @@ function tileOrigin(tile: Plant[], size: number): THREE.Vector3 {
   );
 }
 
-function plantShoreBroadleaf(distanceToPath: PlantingDistance): Tree[] {
+function* plantShoreBroadleaf(distanceToPath: PlantingDistance): BuildSteps<Tree[]> {
   const random = coastRandom(6395194);
   const trees: Tree[] = [];
   const { minX, maxX, minZ, maxZ } = LANDSCAPE_BOUNDS;
   const regionSize = 88;
+  let attempts = 0;
   for (let z0 = minZ; z0 < maxZ; z0 += regionSize) {
     for (let x0 = minX; x0 < maxX; x0 += regionSize) {
       const distance = Math.hypot(x0 + regionSize * 0.5 - SPAWN.x, z0 + regionSize * 0.5 - SPAWN.z);
       const spacing = distance < 340 ? 4.8 : 7.6;
       for (let cz = z0; cz < Math.min(z0 + regionSize, maxZ); cz += spacing) {
         for (let cx = x0; cx < Math.min(x0 + regionSize, maxX); cx += spacing) {
+          if (++attempts % 32 === 0) yield;
           const x = cx + random() * spacing;
           const z = cz + random() * spacing;
           if (x > maxX || z > maxZ || isInlandForest(x, z)) continue;
@@ -368,7 +395,7 @@ function plantShoreBroadleaf(distanceToPath: PlantingDistance): Tree[] {
   return trees;
 }
 
-function plantShorePalms(distanceToPath: PlantingDistance): Plant[] {
+function* plantShorePalms(distanceToPath: PlantingDistance): BuildSteps<Plant[]> {
   const random = coastRandom(441201);
   const palms: Plant[] = [];
   const addPalm = (x: number, z: number, height: number) => {
@@ -382,6 +409,7 @@ function plantShorePalms(distanceToPath: PlantingDistance): Plant[] {
   ]) addPalm(x, z, height);
 
   for (let i = 0; i < 2160 && palms.length < 116; i += 1) {
+    if ((i + 1) % 32 === 0) yield;
     const x = -174 + random() * 355;
     const z = -156 + random() * 274;
     const y = groundHeight(x, z);
@@ -392,9 +420,10 @@ function plantShorePalms(distanceToPath: PlantingDistance): Plant[] {
   return palms;
 }
 
-function plantShoreFloor(distanceToPath: PlantingDistance): FloorPlant[] {
+function* plantShoreFloor(distanceToPath: PlantingDistance): BuildSteps<FloorPlant[]> {
   const random = coastRandom(200513);
   const plants: FloorPlant[] = [];
+  let attempts = 0;
   const addPlant = (x: number, z: number, width: number, height: number, form: FloorPlant['form'], detailOnly = false) => {
     const grass = form === 'grass' || form === 'sedge';
     if (distanceToPath(x, z) < (grass ? 1.76 + width * 0.30 : 2.12 + width * 0.84)
@@ -410,12 +439,14 @@ function plantShoreFloor(distanceToPath: PlantingDistance): FloorPlant[] {
   for (const walk of COAST_WALKS) {
     const points = walk.points;
     for (let i = 2; i < points.length - 1; i += 2 + Math.floor(random() * 2)) {
+      if (++attempts % 32 === 0) yield;
       const point = points[i];
       if (point.y < 2.6 || point.z < SPAWN.z - 2 && Math.abs(point.x - SPAWN.x) < 10) continue;
       const dx = points[i + 1].x - points[i - 1].x;
       const dz = points[i + 1].z - points[i - 1].z;
       const sideLength = Math.hypot(dx, dz);
       for (const side of [-1, 1]) {
+        if (++attempts % 32 === 0) yield;
         const offset = side * (2.1 + random() * 2.92);
         const x = point.x + dz / sideLength * offset;
         const z = point.z - dx / sideLength * offset;
@@ -431,6 +462,7 @@ function plantShoreFloor(distanceToPath: PlantingDistance): FloorPlant[] {
   const spacing = 2.45;
   for (let row = -95; row <= 141; row += spacing) {
     for (let column = -167; column <= 170; column += spacing) {
+      if (++attempts % 32 === 0) yield;
       const x = column + spacing * random();
       const z = row + spacing * random();
       if (isInlandForest(x, z)) continue;
@@ -454,65 +486,76 @@ function plantShoreFloor(distanceToPath: PlantingDistance): FloorPlant[] {
   return plants;
 }
 
-function groupTrees(parent: CoastVegetation, trees: Tree[], canopy: Foliage, leaves: Foliage,
-  bark: THREE.MeshStandardMaterial, rootBark: THREE.MeshStandardMaterial): void {
+function* groupTrees(resources: VegetationBuildResources, parent: CoastVegetation, trees: Tree[], canopy: Foliage, leaves: Foliage,
+  bark: THREE.MeshStandardMaterial, rootBark: THREE.MeshStandardMaterial): BuildSteps<void> {
   const forms = ['emergent', 'spreading', 'windPruned', 'buttressed', 'sapling'] as const;
-  const models = forms.map(createCoastTreeMeshes);
-  const horizon = createHorizonTreeMesh();
-  const plainWood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-  const horizonMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.88 });
+  const models: { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry }[][] = [];
+  for (const form of forms) models.push(yield* createCoastTreeMeshesSteps(form, resources.geometry));
+  const horizon = yield* createHorizonTreeMeshSteps(resources.geometry);
+  const plainWood = resources.material(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+  const horizonMaterial = resources.material(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.88 }));
   const tileSize = 36;
-  for (const tile of plantTiles(trees, tileSize).values()) {
+  for (const tile of (yield* plantTiles(trees, tileSize)).values()) {
     const origin = tileOrigin(tile, tileSize);
     const placements = forms.map(form => tile.filter(tree => tree.form === form));
     const limits: Range[] = [[29, 38], [68, 94], [143, 188]];
-    const levels = limits.map((limit, detail) => {
+    const levels: Level[] = [];
+    for (const [detail, limit] of limits.entries()) {
       const group = new THREE.Group();
       const foliage = detail === 0 ? canopy : leaves;
       const shadows = detail < 2;
-      placements.forEach((plants, form) => {
-        if (!plants.length) return;
+      for (const [form, plants] of placements.entries()) {
+        if (!plants.length) continue;
         const model = models[form][detail];
-        group.add(instances(model.wood, detail === 0 ? bark : plainWood, plants, origin, shadows),
-          instances(model.leaves, foliage.surface, plants, origin, shadows, foliage.depth));
-      });
+        const wood = yield* instances(resources, model.wood, detail === 0 ? bark : plainWood, plants, origin, shadows);
+        const leaf = yield* instances(resources, model.leaves, foliage.surface, plants, origin, shadows, foliage.depth);
+        group.add(wood, leaf);
+      }
       if (detail === 0 && tile.some(tree => tree.form !== 'sapling')) {
-        const roots = new THREE.Mesh(createCoastRoots(tile, origin), rootBark);
+        const roots = new THREE.Mesh(yield* createCoastRootsSteps(tile, origin, resources.geometry), rootBark);
         roots.castShadow = roots.receiveShadow = true;
         group.add(roots);
       }
-      return { group, limit };
-    });
-    const distant = instances(horizon, horizonMaterial, tile, origin);
+      levels.push({ group, limit });
+    }
+    const distant = yield* instances(resources, horizon, horizonMaterial, tile, origin);
     distant.receiveShadow = false;
     parent.addTile('Forest canopy tile', origin, [...levels, { group: distant, limit: [867, 892] }]);
+    yield;
   }
 }
 
-function groupPalms(parent: CoastVegetation, plants: Plant[], leaves: Foliage, reduced: Foliage): void {
-  const wood = palmTrunk();
-  const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90 });
-  const nearCrown = createPalmCrown(true);
-  const farCrown = createPalmCrown(false);
+function* groupPalms(resources: VegetationBuildResources, parent: CoastVegetation, plants: Plant[], leaves: Foliage, reduced: Foliage): BuildSteps<void> {
+  const wood = resources.geometry(palmTrunk());
+  const bark = resources.material(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90 }));
+  const nearCrown = resources.geometry(createPalmCrown(true));
+  const farCrown = resources.geometry(createPalmCrown(false));
   const tileSize = 48;
-  for (const tile of plantTiles(plants, tileSize).values()) {
+  for (const tile of (yield* plantTiles(plants, tileSize)).values()) {
     const origin = tileOrigin(tile, tileSize);
     const detail = new THREE.Group();
     const distant = new THREE.Group();
-    detail.add(instances(wood, bark, tile, origin, true),
-      instances(nearCrown, leaves.surface, tile, origin, true, leaves.depth));
-    distant.add(instances(wood, bark, tile, origin, true),
-      instances(farCrown, reduced.surface, tile, origin, true));
+    const nearWood = yield* instances(resources, wood, bark, tile, origin, true);
+    const nearLeaves = yield* instances(resources, nearCrown, leaves.surface, tile, origin, true, leaves.depth);
+    detail.add(nearWood, nearLeaves);
+    const farWood = yield* instances(resources, wood, bark, tile, origin, true);
+    const farLeaves = yield* instances(resources, farCrown, reduced.surface, tile, origin, true);
+    distant.add(farWood, farLeaves);
     parent.addTile('Coastal palms tile', origin, [
       { group: detail, limit: [40, 62] }, { group: distant, limit: [221, 267] },
     ]);
+    yield;
   }
 }
 
-function groupFloor(parent: CoastVegetation, plants: FloorPlant[], leaves: Foliage, reduced: Foliage): void {
-  const geo = floorForms.map(form => ({ near: createFloorModel(form, true), middle: createFloorModel(form, false) }));
+function* groupFloor(resources: VegetationBuildResources, parent: CoastVegetation, plants: FloorPlant[], leaves: Foliage, reduced: Foliage): BuildSteps<void> {
+  const geo: { near: THREE.BufferGeometry; middle: THREE.BufferGeometry }[] = [];
+  for (const form of floorForms) {
+    geo.push({ near: resources.geometry(createFloorModel(form, true)), middle: resources.geometry(createFloorModel(form, false)) });
+    yield;
+  }
   const tileSize = 22;
-  for (const tile of plantTiles(plants, tileSize).values()) {
+  for (const tile of (yield* plantTiles(plants, tileSize)).values()) {
     const origin = tileOrigin(tile, tileSize);
     const near = new THREE.Group();
     const middle = new THREE.Group();
@@ -522,11 +565,11 @@ function groupFloor(parent: CoastVegetation, plants: FloorPlant[], leaves: Folia
       const extra = tile.filter(plant => plant.form === form && plant.detailOnly);
       const shadows = form !== 'grass' && form !== 'sedge';
       if (group.length) {
-        near.add(instances(geo[index].near, leaves.surface, group, origin, shadows, leaves.depth));
-        middle.add(instances(geo[index].middle, reduced.surface, group, origin, shadows));
+        near.add(yield* instances(resources, geo[index].near, leaves.surface, group, origin, shadows, leaves.depth));
+        middle.add(yield* instances(resources, geo[index].middle, reduced.surface, group, origin, shadows));
       }
       if (extra.length) {
-        details.add(instances(geo[index].near, leaves.surface, extra, origin));
+        details.add(yield* instances(resources, geo[index].near, leaves.surface, extra, origin));
       }
     }
 
@@ -535,25 +578,44 @@ function groupFloor(parent: CoastVegetation, plants: FloorPlant[], leaves: Folia
     if (near.children.length) parent.addTile('Forest understory tile', origin, [
       { group: near, limit: [28, 42] }, { group: middle, limit: [66, 88] },
     ]);
+    yield;
   }
 }
 
 export function createCoastVegetation(time: THREE.IUniform<number>, distanceToPath: PlantingDistance = () => Infinity,
   streamDistance: PlantingDistance = () => Infinity): CoastVegetation {
+  return drainBuild(createCoastVegetationSteps(time, distanceToPath, streamDistance));
+}
+
+export function* createCoastVegetationSteps(time: THREE.IUniform<number>, distanceToPath: PlantingDistance = () => Infinity,
+  streamDistance: PlantingDistance = () => Infinity): BuildSteps<CoastVegetation> {
+  const resources = new VegetationBuildResources();
   const shaderTextures: THREE.Texture[] = [];
   const vegetation = new CoastVegetation(shaderTextures);
-  vegetation.name = 'Rainforest canopy, palms and understory';
-  const floor = createFoliage(time, 'understory', vegetation.leafDetail);
-  const canopy = createFoliage(time, 'canopy', vegetation.leafDetail);
-  const distant = createFoliage(time, 'distant', vegetation.leafDetail);
-  const barkAlbedo = loadCoastTexture('forest-bark.webp', true);
-  const barkHeight = loadCoastTexture('forest-bark-height.webp', true);
-  barkHeight.colorSpace = THREE.NoColorSpace;
-  shaderTextures.push(barkAlbedo, barkHeight);
-  const forest = plantForest(distanceToPath, streamDistance);
-  groupTrees(vegetation, plantShoreBroadleaf(distanceToPath).concat(forest.trees), canopy, distant,
-    createBark(barkAlbedo, barkHeight), createBark(barkAlbedo, barkHeight, true));
-  groupPalms(vegetation, plantShorePalms(distanceToPath), floor, distant);
-  groupFloor(vegetation, plantShoreFloor(distanceToPath).concat(forest.understory), floor, distant);
-  return vegetation;
+  let complete = false;
+  try {
+    vegetation.name = 'Rainforest canopy, palms and understory';
+    const ownFoliage = (foliage: Foliage) => {
+      resources.material(foliage.surface); if (foliage.depth) resources.material(foliage.depth);
+      return foliage;
+    };
+    const floor = ownFoliage(createFoliage(time, 'understory', vegetation.leafDetail));
+    const canopy = ownFoliage(createFoliage(time, 'canopy', vegetation.leafDetail));
+    const distant = ownFoliage(createFoliage(time, 'distant', vegetation.leafDetail));
+    const barkAlbedo = resources.texture(loadCoastTexture('forest-bark.webp', true));
+    const barkHeight = resources.texture(loadCoastTexture('forest-bark-height.webp', true));
+    barkHeight.colorSpace = THREE.NoColorSpace;
+    shaderTextures.push(barkAlbedo, barkHeight);
+    const forest = yield* plantForestSteps(distanceToPath, streamDistance);
+    const trees = (yield* plantShoreBroadleaf(distanceToPath)).concat(forest.trees);
+    yield* groupTrees(resources, vegetation, trees, canopy, distant,
+      resources.material(createBark(barkAlbedo, barkHeight)), resources.material(createBark(barkAlbedo, barkHeight, true)));
+    const palms = yield* plantShorePalms(distanceToPath);
+    yield* groupPalms(resources, vegetation, palms, floor, distant);
+    yield* groupFloor(resources, vegetation, (yield* plantShoreFloor(distanceToPath)).concat(forest.understory), floor, distant);
+    complete = true; resources.release();
+    return vegetation;
+  } finally {
+    if (!complete) { resources.dispose(); vegetation.clear(); }
+  }
 }

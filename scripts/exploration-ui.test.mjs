@@ -549,6 +549,41 @@ test('actual travel begins the real scene loader only after its second presentat
   assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
 });
 
+test('superseding actual travel aborts the pending cooperative world factory while keeping the old world', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  let signal, aborts = 0;
+  t.mock.method(CoastWorld, 'create', options => {
+    signal = options.signal;
+    return new Promise((_, reject) => signal.addEventListener('abort', () => {
+      ++aborts; reject(signal.reason);
+    }, { once: true }));
+  });
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); await f.frame();
+  assert.ok(signal); assert.equal(signal.aborted, false);
+  f.app.retireTravelRequest(); await pending;
+  assert.equal(signal.aborted, true); assert.equal(aborts, 1);
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld);
+  assert.equal(f.app.currentUrl, f.oldURL); assert.deepEqual(f.status, [true]);
+});
+
+test('a stale completed travel candidate releases its actual drawables as well as special resources', async t => {
+  const { CoastWorld } = await import('../src/coast/CoastWorld.ts');
+  const { Scene, Mesh, BoxGeometry, MeshBasicMaterial } = await import('three');
+  const scene = new Scene(), geometry = new BoxGeometry(), material = new MeshBasicMaterial();
+  scene.add(new Mesh(geometry, material));
+  let release, special = 0, geometries = 0, materials = 0;
+  geometry.addEventListener('dispose', () => ++geometries); material.addEventListener('dispose', () => ++materials);
+  t.mock.method(CoastWorld, 'create', () => new Promise(resolve => { release = resolve; }));
+  const f = travelPresentationFixture(t, true), pending = f.start();
+  await f.frame(); await f.frame();
+  assert.equal(typeof release, 'function'); f.app.retireTravelRequest();
+  release({ scene, dispose() { ++special; } }); await pending;
+  assert.deepEqual([special, geometries, materials, scene.children.length], [1, 1, 1, 0]);
+  assert.equal(f.oldDisposals, 0); assert.equal(f.app.world, f.oldWorld); assert.equal(f.app.currentUrl, f.oldURL);
+  assert.deepEqual(f.status, [true]);
+});
+
 function sceneFocusFixture(t) {
   class EventPort {
     listeners = new Map();

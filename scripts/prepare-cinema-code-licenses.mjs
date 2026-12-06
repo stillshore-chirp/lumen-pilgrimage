@@ -14,7 +14,7 @@ const metadata = {
   source: 'node_modules/three/LICENSE',
   file: name, sha256: createHash('sha256').update(license).digest('hex'), bytes: license.length,
   generator: 'scripts/prepare-cinema-code-licenses.mjs',
-  adoptedBy: 'Cinema speaker enclosure and mounting geometry',
+  adoptedBy: 'Cinema speaker geometry and cooperative coast normal generation',
 };
 await mkdir(destination, { recursive: true });
 await writeFile(new URL(name, destination), license);

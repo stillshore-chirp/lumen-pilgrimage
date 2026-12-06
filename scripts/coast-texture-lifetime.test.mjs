@@ -13,7 +13,7 @@ const hooks = registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('/coastSceneryAssets.ts')) {
-      return { format: 'module', shortCircuit: true, source: 'export const loadCoastScenery = () => new Promise(() => {});' };
+      return { format: 'module', shortCircuit: true, source: 'export const loadCoastScenery = () => new Promise(() => {}); export const disposeCoastScenery = () => {};' };
     }
     const result = nextLoad(url, context);
     if (url.includes('/src/') && url.endsWith('.ts')) {
