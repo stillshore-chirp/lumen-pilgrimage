@@ -172,6 +172,13 @@ test('shared audio reports the effective media path and recovers the same reques
   monitor.setStream(stream);
   assert.equal(monitor.read().audio.reason, 'off');
   assert.equal(monitor.audioActionLabel, '共有映像の音を再生');
+  monitor.setConnectionState({ ...connected, audio: { available: true, output: 'pc', pcPlaybackSuppressed: true } });
+  const suppressed = monitor.read().audio;
+  assert.deepEqual({ reason: suppressed.reason, playback: suppressed.playback, requestedOn: suppressed.requestedOn,
+    enabled: suppressed.toggleAvailability.enabled, recovery: suppressed.recoveryCommandId, status: suppressed.statusLabel },
+    { reason: 'sender-muted', playback: 'unavailable', requestedOn: false, enabled: false, recovery: undefined, status: '送信停止中' });
+  monitor.setConnectionState(connected);
+  assert.equal(monitor.read().audio.reason, 'off', 'restoring sender output does not unmute explicit OFF intent');
   await monitor.toggleAudio();
   assert.equal(contexts[0].state, 'running');
   const context = contexts[0], createSource = context.createMediaStreamSource;

@@ -372,6 +372,8 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 既存サーバーを比較に使うときはoriginと実際のbuild rootを対で指定し、別checkoutのソースを対象版の証拠へ混ぜません。自動検証の出力は既定でローカルの非公開cacheへ置き、個人の共有画面・OS音声を素材にしません。
 
+共有映像の光量比較では、同じgainの直近6行に通常更新とperiodic更新の両方がある時点で、draw総数と内訳を一つのbrowser turnで保存します。PNG取得後に変わる履歴を再切出しせず、保存したgain・時刻・draw serialと、取得後のallocation/readback counterを分けます。これは同条件の描画履歴であり、PNGと同一frameの計数という意味ではありません。lossy RTCの色鮮度は正規化chromaで調べ、実受信RGBと絶対色差は別に保持します。室内の色・光量・contrastの判定条件は維持します。
+
 ### PCVRミラーの直接検証
 
 `?vr=pc` のミラーは、同じXRフレームで主描画を終えた左眼をPCのcanvasへ複写します。[実装契約](architecture.md#pcvrの通常画面へのミラー)と[観測点](learning/vr-evaluation.md#実眼画像を複写して観測する)を確認し、通常画面から描き直した比較画像と区別します。
@@ -537,6 +539,8 @@ npm run test:ui:xr:browser
 常設入口の表示条件は `XR-HANDS-21` で左右それぞれを確認します。物理メニューボタンが使える間は両眼の主描画回数が0でrayからも開けず、物理ボタンでは開閉できることを照合します。メニュー手の追跡喪失時は代替入口が両眼へ描画され、追跡復帰で古い押下を取り消すことも確認します。手・視線・汎用コントローラーと観測の無効状態は、対応する既存ケースを併用します。
 
 `XR-PRESENTATION-CLOCK-01`は、通常画面のWindow RAF callbackだけを保留し、session RAFと実際のray選択を継続する条件で画質変更とワールド移動を確認します。Windowのsentinelが未実行のまま完了し、同じsession・input source・gamepad、XR frame進行と新しいUI rootへの移管を維持することを要求します。通常画面が必ず停止するという仮定や、物理HMD症状の再現とは区別します。
+
+monitorのXR画質・移動試験では、初回shader使用の準備と操作後の応答を区別します。entryのDOM生成から2回の実Window RAFを観測する冷起動準備を60秒で制限し、接続・可視性・contextとpage errorを確認した後に、従来の12秒の操作期限でXR開始・品質・移動を判定します。準備時間は専用artifactへ保存し、操作遅延の測定へ混ぜません。
 
 既存のブラウザー統合試験でcontrollerの姿勢をそろえる箇所は、[`prepareSimulatedXRMenu`](../scripts/simulated-xr-menu-setup.mjs)で追跡中の頭に対するgrip姿勢を明示し、実両眼の完全な濃さ・texture upload・hit許可を待ちます。現在の通常パネルはworld固定であり、このgrip姿勢を手元配置の必要条件や追従の証拠には使いません。fixtureの既定値や安全域外を調べる入力は変更せず、ボタン・スティック・グリップを勝手に中立へ戻しません。続けて把持の物理挙動を測るケースは、画面を閉じて保存したraw gripを復元します。native selectの送信とXRフレームの更新も分け、入力送信直後の古いsnapshotを描画済みとして扱いません。
 
