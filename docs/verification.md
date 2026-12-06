@@ -376,6 +376,22 @@ manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash�
 
 共有映像の光量比較では、同じgainの直近6行に通常更新とperiodic更新の両方がある時点で、draw総数と内訳を一つのbrowser turnで保存します。PNG取得後に変わる履歴を再切出しせず、保存したgain・時刻・draw serialと、取得後のallocation/readback counterを分けます。これは同条件の描画履歴であり、PNGと同一frameの計数という意味ではありません。lossy RTCの色鮮度は正規化chromaで調べ、実受信RGBと絶対色差は別に保持します。室内の色・光量・contrastの判定条件は維持します。
 
+### XR出力境界の低輝度ステップ
+
+[`xr-visual-luminance-steps.mjs`](../scripts/xr-visual-luminance-steps.mjs) は、0〜32のRGB8符号値と、独立したsRGB参照値からThree.js r184のOETFへ通す線形入力を分けて検査します。左右眼と同一callbackのPCミラーから1行ずつを保存し、alpha、GL error、copy範囲、前後のGL状態も照合します。保存物は細い検査列と数値で、共有映像や画面全体は収録しません。
+
+```sh
+# 各条件を直列に実行。出力先はXR_LUMINANCE_OUTPUTで分けられます。
+XR_LUMINANCE_GPU=software node scripts/xr-visual-luminance-steps.mjs
+XR_LUMINANCE_GPU=hardware node scripts/xr-visual-luminance-steps.mjs
+```
+
+このCLIは所有するPlaywrightページでRGBA8のbase、原点をずらした4x MSAA、projection相当の3条件を作ります。実際の `ImmersiveMirror` と色変換shader chunkを使いますが、rendererとXR sessionは制御fixtureです。アプリのThree.js renderer全体、native opaque framebuffer、compositor、HMDの黒レベルを測った結果ではありません。既知のsoftware rendererを優先分類し、明示したGPU vendor以外はunknownとして、要求したbackendの確認を不合格にします。
+
+nativeの追加観測は、既存の許可済みセッションがある専用検証ページだけに明示的に接続します。ページ遷移前に `installLuminanceStepsOnPage(page)` を登録し、実行中の同ページで `window.xrLuminanceSteps.captureRegisteredNative()` を呼びます。すでにApp参照を公開した検証ページでは `registerApp()` による接続も可能です。App参照を持たない未計測ページへ後付けするために、再読み込みやVRの終了・再開は行いません。このhelperにセッション開始経路はありません。
+
+native経路は一致するXR callbackを2回待ち、終了・context loss・5秒のcallback期限で解除します。この期限は同期driver呼出しの強制中断を保証しません。opaque attachmentの形式と符号化は照会せず、取得不可の理由とnullを保存します。制御fixtureの成功からnative経路の成功や、HMDの知覚上の暗さの解消を推定しません。物理機材での確認は運用確認として別に記録します。
+
 ### PCVRミラーの直接検証
 
 `?vr=pc` のミラーは、同じXRフレームで主描画を終えた左眼をPCのcanvasへ複写します。[実装契約](architecture.md#pcvrの通常画面へのミラー)と[観測点](learning/vr-evaluation.md#実眼画像を複写して観測する)を確認し、通常画面から描き直した比較画像と区別します。
