@@ -352,19 +352,23 @@ COAST_CHROME_CHANNEL=chromium RESIDENCE_SCREENSHOTS=/tmp/residence-spatial \
 
 メニュー面の安定性と、ワールド全体のVR映像のちらつき・振動は別の検証対象です。固定視点の画素一致だけでは、頭を動かしたときのcamera更新や描画時間を確認できません。所有者の個人ブラウザーを使わず、専用のブラウザーと合成入力を使い、GPU・native XR・重いCPU検査は同時実行しません。
 
-[`xr-visual-motion-profile.mjs`](../scripts/xr-visual-motion-profile.mjs) は住戸または映画館で連続6DoFの頭部移動を与えます。既定は片眼2064×2272、60 warmup・60計測・12整合性確認frameです。通常のworld時刻を進め、CPUのupdate/prepare/main/mirror/tailと、重ならない非同期GPU timerを記録します。計測中はreadPixels・gl.finish・画面取得・全scene走査を行いません。別区間でrig×XRView、左右眼の間隔・viewport、実GPUのview/projection uniformを照合します。品質とミラー有無は一条件ずつ比較し、必要なときだけ時刻固定を追加します。
+[`xr-visual-motion-profile.mjs`](../scripts/xr-visual-motion-profile.mjs) は住戸・映画館・アトリウムで連続6DoFの頭部移動を与えます。既定は片眼2064×2272、60 warmup・60計測・12整合性確認frameです。通常のworld時刻を進め、CPUのupdate/prepare/main/mirror/tailと、重ならない非同期GPU timerを記録します。計測中はreadPixels・gl.finish・画面取得・全scene走査を行いません。別区間でrig×XRView、左右眼の間隔・viewport、実GPUのview/projection uniformを照合します。品質とミラー有無は一条件ずつ比較し、必要なときだけ時刻固定を追加します。
 
 ```powershell
 $env:COAST_CHROME_CHANNEL = 'chrome'
 $env:XR_MOTION_QUALITIES = 'light' # highも同じ入力で比較
 $env:XR_MOTION_MIRRORS = 'on' # offでcopyの追加負荷を分離
-$env:XR_MOTION_WORLD = 'residence' # cinemaも選択可能
+$env:XR_MOTION_WORLD = 'residence' # cinema/atriumも選択可能
 node --experimental-transform-types scripts/xr-visual-motion-profile.mjs
 ```
 
 manifestはharnessとruntimeの入力hash、元bundleと観測挿入後のhash、GPU timerの有効性・disjoint・shader準備、時間統計を分けます。標準の対称投影fixtureとdesktopの合成RAFであり、native compositor・reprojection・HMDの実刷新間隔は測りません。72/90Hzの時間予算は比較シナリオであり、実HMDのfpsや症状の解消と同一視しません。
 
 [`xr-visual-frame-probe.mjs`](../scripts/xr-visual-frame-probe.mjs) は映画館の固定時刻・視点・品質・照明で、両眼の実framebufferと左眼PCミラーを比較します。`XR_VISUAL_LIGHTING=on|off|auto`、`XR_VISUAL_SOURCE=none|black|white`、`XR_VISUAL_AISLE=none|left|right`、`XR_VISUAL_HEAD_HEIGHT` を条件として記録します。120frameの行列・画素変化、足元矩形と地物に当たる疎なray、alpha、照明uniform、mirror copyとGL状態を確認します。読戻しを含むため性能測定には使いません。画面の相対輝度は実照度・HMDの光学系やパネル輝度ではありません。
+
+アトリウムの固定出力比較では `XR_VISUAL_WORLD=atrium`、`XR_VISUAL_PLACE=concourse` と `XR_VISUAL_ATRIUM_VIEW=concourse|reverse|garden-close` を使えます。実眼の中心と向きが要求したworld姿勢へ一致することを記録し、同一条件の通常画面・両眼・PCミラーを比較します。この3視点を実歩行や全域可視性の証拠には使わず、庭側ガラスと影の更新・再利用は施設browser試験でも確認します。
+
+`XR_MOTION_STATE_PROFILE=1` は描画と選択したGL状態取得の呼出数・CPU時間を分類します。追加のobserver費用を含むため、非計測時のprofileと区別し、CPU API時間をGPU実行時間と呼びません。アトリウムのbatch inventoryは論理頂点・index・material・instance数と重複を除いたgeometry buffer量です。総heapやGPUメモリーの測定ではありません。
 
 既存サーバーを比較に使うときはoriginと実際のbuild rootを対で指定し、別checkoutのソースを対象版の証拠へ混ぜません。自動検証の出力は既定でローカルの非公開cacheへ置き、個人の共有画面・OS音声を素材にしません。
 

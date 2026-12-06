@@ -128,6 +128,14 @@ test('standalone capture tooling selects only its declared scene browser consume
     ['scripts/vr-world-reflection-probe.mjs', ['coast-browser', 'residence-browser', 'atrium-browser', 'lake-browser']],
     ['scripts/xr-light-parity.browser.test.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
     ['scripts/xr-light-parity-performance.mjs', ['residence-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-frame-probe.mjs', ['coast-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-motion-profile.mjs', ['residence-browser', 'cinema-browser', 'atrium-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-state-profile.mjs', ['residence-browser', 'cinema-browser', 'atrium-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-cinema-shared-light.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-cinema-output-invariants.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-shared-media.mjs', ['monitor-browser', 'cinema-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-session-entry.mjs', ['coast-browser', 'monitor-browser', 'residence-browser', 'cinema-browser', 'atrium-browser', 'lake-browser', 'xr-ui-browser']],
+    ['scripts/xr-visual-anchor-trace.mjs', ['xr-ui-browser']],
   ];
   for (const [path, expected] of cases) {
     const root = await fixture(t, { [path]: '' });
@@ -164,7 +172,7 @@ test('declared capture tooling retains additional test and browser consumers', a
 });
 
 test('unclassified reflection probe and shared source variants retain the full safety fallback', async t => {
-  for (const path of ['scripts/vr-reflection-probe-v2.mjs', 'scripts/vr-world-reflection-probe-extra.mjs', 'scripts/vr-reflection-performance-extra.mjs', 'scripts/xr-light-parity-performance-extra.mjs', 'src/coast/world/PlanarReflectionPassExtra.ts']) {
+  for (const path of ['scripts/vr-reflection-probe-v2.mjs', 'scripts/vr-world-reflection-probe-extra.mjs', 'scripts/vr-reflection-performance-extra.mjs', 'scripts/xr-light-parity-performance-extra.mjs', 'scripts/xr-visual-motion-profile-extra.mjs', 'src/coast/world/PlanarReflectionPassExtra.ts']) {
     const root = await fixture(t, { [path]: '' });
     const plan = await planAffected({ root, changedPaths: [path] });
     assert.deepEqual(plan.fallbackReasons, [`Unclassified input: ${path}`]);

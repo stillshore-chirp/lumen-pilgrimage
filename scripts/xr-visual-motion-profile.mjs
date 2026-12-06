@@ -392,7 +392,7 @@ try {
     result.conditions = { world, place, quality, mirror, clock, samples, warmFrames, correctnessFrames, eyeWidth, eyeHeight, subpassTimers, stateProfile, media };
     result.errors = errors; result.classifiedConsole = classifiedConsole; result.entryDiagnostics = entryDiagnostics;
     const file = `${quality}-${mirror}-${clock}.json`; await writeFile(join(output, file), JSON.stringify(result, null, 2));
-    results.push({ file, ...result.conditions, failure: result.failure, stage: result.stage,
+    results.push({ file, ...result.conditions, failure: result.failure, stage: result.stage, errors: result.errors,
       entryDiagnostics: result.failure ? entryDiagnostics : undefined, gpuStatus: result.gpuStatus, validation: result.validation,
       stats: result.stats, gpuStats: result.gpuStats, subpassStats: result.subpassStats });
     console.log(JSON.stringify({ output, ...results.at(-1) }));
