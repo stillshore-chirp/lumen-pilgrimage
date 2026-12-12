@@ -166,7 +166,8 @@ function belfry(f: Frame) {
       for (const l of [-1, 1]) {
         const x = k * half,
           z = l * half;
-        f.post(x, start + 5, z, 0.34, 10.3, vermilion);
+        // Seat each upper column on the frame below the tiles.
+        f.post(x, start + 3.76, z, 0.34, 12.88, vermilion);
         f.post(x, start + 8.78, z, 0.52, 0.4, brass, Skin.Brass);
         f.box(x, start + 9, z, 2.4, 0.5, 1.11, red);
         f.box(x, start + 9.52, z, 1.4, 0.48, 3.16, wood);
@@ -180,6 +181,7 @@ function belfry(f: Frame) {
       for (const e of [-1, 1]) {
         side.beam([e * half, 7.3, 0], [e * (half - 1.6), 8.7, 0], 0.32, 0.41, vermilion);
         side.post(half * e * 0.81, 6.88, 0, 0.27, 1.28, 0xffb661, Skin.Paper);
+        side.post(half * e * 0.81, 7.52, 0, 0.041, 0.4, ebony);
         side.glow(half * e * 0.81, 6.88, 0, 5, 0.88);
       }
     }
@@ -187,9 +189,11 @@ function belfry(f: Frame) {
     roof(f.at(0, start + 9.78, 0), half * 2 + 5, half * 2 + 5, j === 2 ? 4 : 2.28, 2);
     f.shape('taper', 0, start + 5.49, 0, 1.21, 3.28, 1.21, 0x71502c, Skin.Brass);
     f.post(0, start + 3.93, 0, 1.29, 0.25, brass, Skin.Brass);
+    f.box(0, start + 7.78, 0, half * 2 + 0.38, 0.5, 0.71, wood);
+    f.box(0, start + 7.83, 0, 0.49, 0.46, half * 2 + 0.48, red);
     f.post(0, start + 7.4, 0, 0.16, 1.2, brass, Skin.Brass);
   }
-  f.post(0, 46, 0, 0.115, 6.24, brass, Skin.Brass);
+  f.post(0, 45.74, 0, 0.115, 6.93, brass, Skin.Brass);
   for (let j = 0; j < 9; j++) f.post(0, 44.28 + j * 0.39, 0, 0.66 - j * 0.046, 0.16, brass, Skin.Brass);
 }
 
@@ -207,10 +211,15 @@ export function buildMachiya(city: Fabric) {
   const walk = city.parcel('Covered link').at(-37.8, 15.1, 80);
   walk.box(0, -0.19, 0, 12, 0.38, 2.44, ebony);
   for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      walk.box(end * 5.49, -0.29, side * 0.79, 2.7, 0.54, 0.42, red);
+      walk.beam([end * 6.12, -1.84, side * 0.79], [end * 4.28, -0.37, side * 0.79], 0.25, 0.29, wood);
+    }
     baluster(walk.at(0, 0, side * 1.09), 11.9, 0.95, red, 1.41);
     for (let i = -2; i <= 2; i++) {
       const x = i * 2.3;
       walk.post(x, 1.26, side * 1.09, 0.101, 2.52, wood);
+      walk.box(x, 2.31, side * 1.13, 0.13, 0.12, 0.42, wood);
       walk.post(x, 2.01, side * 1.22, 0.159, 0.44, 0xff9a59, Skin.Paper);
       walk.glow(x, 2.01, side * 1.32, 1.9, 0.73);
     }

@@ -58,7 +58,7 @@ function gateway(f: Frame) {
       f.beam([x + w * a, h + sag(a) + level, s], [x + w * b, h + sag(b) + level, s], height, d, c);
     }
   }
-  // Braided rice-straw strands share the catenary centreline.
+  // Braided strands, tassels and folded paper share the centreline of the rope.
   const rope = (u: number, angle: number): Point => [
     x + (half - 0.4) * u,
     h + 12.2 + 5.4 * u * u + 0.36 * Math.sin(angle),
@@ -70,10 +70,15 @@ function gateway(f: Frame) {
       f.beam(rope(j / 64 - 1, a), rope((j + 1) / 64 - 1, a + 0.49), 0.355, 0.355, 0xaa7842, Skin.Wood, 'spindle');
     }
     if (j % 16 === 0 && j > 0) {
-      const [a, b, c] = rope(j / 64 - 1, 0);
-      f.shape('taper', a, b - 1.93, c, 0.36, 2.51, 0.36, 0xb48548);
+      const u = j / 64 - 1;
+      const [a, b] = rope(u, 0);
+      const z = s - 0.51;
+      f.post(a, b - 0.43, z, 0.178, 1.08, 0x925b34);
+      f.shape('taper', a, b - 1.93, z, 0.36, 2.51, 0.36, 0xb48548);
+      const [px, py] = rope(u + 1.04 / (half - 0.4), 0);
+      f.box(px, py - 0.29, z, 0.296, 0.98, 0.086, 0xffebc9, Skin.Cloth);
       for (let i = 0; i < 4; i++)
-        f.box(a + 1.04 + (i % 2) * 0.21, b - 0.91 - 0.405 * i, c, 0.57, 0.48, 0.049, 0xf4e0ba, Skin.Cloth);
+        f.box(px + (i % 2) * 0.21, py - 0.91 - 0.405 * i, z, 0.57, 0.48, 0.049, 0xf4e0ba, Skin.Cloth);
     }
   }
 }
@@ -259,7 +264,17 @@ function mountains(city: Fabric) {
       const x = e * (45.9 + rand() * 2);
       const h = 12 + rand() ** 2 * 16;
       cell.box(e * 49, floor - 8, s, 20, 16, 16.4, 0x605a50, Skin.Rock);
-      distantHouse(cell.at(x, floor - 0.21, s, (-e * pi) / 2), 12.8, 10.5, Math.round(h / 5.5), 4.21, j % 3 === 0);
+      const landing = e < 0 && j === 10;
+      const building = cell.at(landing ? -47 : x, floor - 0.21, s, (-e * pi) / 2);
+      distantHouse(building, 12.8, 10.5, landing ? 4 : Math.round(h / 5.5), 4.21, j % 3 === 0 || landing);
+      if (landing) {
+        cell.box(-43.84, 14.82, 80, 3.53, 0.57, 3.78, wood);
+        cell.box(-42.56, 16.27, 80, 0.54, 2.84, 3.41, ebony);
+        for (const offset of [-1, 1]) {
+          cell.box(-42.25, 16.38, 80 + 1.46 * offset, 0.43, 3.13, 0.37, red);
+          cell.beam([-43.54, 12.49, 80 + offset], [-41.96, 14.77, 80 + offset], 0.32, 0.32, wood);
+        }
+      }
       const rise = 14 + rand() * 19;
       cell.post(e * 74, floor + rise * 0.47, s, 17.55, rise * 1.12, 0x655f54, Skin.Rock);
       distantHouse(cell.at(e * 70, floor + rise, s, rand()), 12 + rand() * 7, 14, 2 + Math.floor(rand() * 3), 4.2);

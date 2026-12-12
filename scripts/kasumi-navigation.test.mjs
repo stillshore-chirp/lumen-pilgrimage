@@ -213,3 +213,44 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
     assert.ok(hit.distance > 0.12, 'near plane clears rear posts');
   }
 });
+
+test('the belfry, upper passage and folded papers meet their physical supports', async () => {
+  const { buildMachiya, buildSanctuary } = await loadBuilders();
+  const scene = buildModel(buildMachiya, buildSanctuary);
+  const tower = scene.getObjectByName('Pagoda'),
+    axis = HOUSES.find((h) => h.kind === 'bell');
+  const X = axis.x + axis.depth / 2,
+    h = street(axis.s);
+  const up = new Vector3(0, 1, 0),
+    west = new Vector3(-1, 0, 0);
+  for (const x of [-3.2, 3.2])
+    for (const z of [-3.2, 3.2]) {
+      // The four pillars pass through the lower tiled roof into the ceiling beam.
+      const probe = new Vector3(X + x, h + 7.64, -axis.s - z);
+      assert.ok(new Raycaster(probe, west, 0, 0.35).intersectObject(tower).length, 'column reaches the lower beam');
+    }
+  for (const start of [10, 20, 30]) {
+    const center = new Vector3(X, h + start + 7.38, -axis.s);
+    const hits = new Raycaster(center, up, 0, 0.6).intersectObject(tower);
+    assert.ok(
+      hits.some((hit) => hit.object.name.endsWith('block')),
+      'a cross beam bears the bell hanger',
+    );
+  }
+  const fromWalk = new Vector3(-43.78, 15.17, -80);
+  const receiver = new Raycaster(fromWalk, west, 0, 1.14).intersectObjects(scene.children);
+  assert.ok(
+    receiver.some((hit) => hit.object.name.startsWith('Terraces -1')),
+    'a receiving floor at the west end',
+  );
+  const gate = scene.getObjectByName('Shimenawa and the sanctuary');
+  for (let j = -3; j <= 3; j++) {
+    const x = t.gate.x + 1.04 + (j * (t.gate.half - 0.4)) / 4;
+    const z = -t.gate.s + 0.51;
+    const probe = new Vector3(x, street(t.gate.s) + 8, z);
+    const hits = new Raycaster(probe, up, 0, 11).intersectObject(gate);
+    const paper = hits.filter((hit) => hit.object.name.endsWith('block'));
+    const rope = hits.find((hit) => hit.object.name.endsWith('spindle'));
+    assert.ok(paper.length && rope && paper.at(-1).distance >= rope.distance, 'paper reaches the braid');
+  }
+});
