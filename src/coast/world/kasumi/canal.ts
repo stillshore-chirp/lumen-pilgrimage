@@ -78,7 +78,7 @@ export function addHalos(city: Fabric) {
  vec4 p=viewMatrix*vec4(position,1.);
  float d=length(p.xyz);
  q=uv;
- power=.66*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.003*d)*(.97+.03*cos(time*2.4+position.z));
+ power=.57*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.003*d)*(.97+.03*cos(time*2.4+position.z));
  p.xyz-=normalize(p.xyz+vec3(.0001))*min(.45,aura.x*.15);
  p.xy+=uv*(aura.x*.63+d*.0043);gl_Position=projectionMatrix*p;
  }`,
@@ -134,7 +134,7 @@ function lanternPaths(city: Fabric) {
  vec2 dir=toLamp/len;
  float center=h/max(.01,h+position.y);
  float t=center+path.y*min(.37,min(center-.015,1.-center));
- float radius=min(1.7,.32+len*.011+path.z*.033);
+ float radius=min(1.5,.24+len*.009+path.z*.022);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=path.xy;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,16.,len)*exp(-len*.005)*smoothstep(.001,.31,h);
@@ -146,9 +146,9 @@ function lanternPaths(city: Fabric) {
  vec2 u=p*vec2(4.,10.)+vec2(.5,-1.)*time;
  vec3 n=texture2D(grain,u/256.).xyz-.5;
  n+=.58*(texture2D(grain,(p*vec2(12.,25.)+vec2(-.51,1.83)*time+n.xy)/256.).xyz-.5);
- float spec=exp(-28.*pow(abs(q.x+n.r*.77),2.)-4.*q.y*q.y);
+ float spec=exp(-39.*pow(abs(q.x+n.r*.68),2.)-2.4*q.y*q.y);
  float spark=smoothstep(.04,.41,n.y-.18*q.y);
- gl_FragColor=vec4(1.,.47,.129,bright*spec*(.091+spark*1.49));
+ gl_FragColor=vec4(1.,.47,.129,bright*spec*(.033+spark*1.22));
  }`,
     }),
   );
@@ -197,14 +197,14 @@ export function addCanal(city: Fabric) {
  vec2 n=ripple(p+wave*.047,time);
  n.y+=wave*.102;
  vec2 center=reflected.xy/max(.001,reflected.w);
- vec2 bend=n*vec2(.026,.162)*clamp(.52+d*.011,.61,1.4);
+ vec2 bend=n*vec2(.016,.129)*clamp(.52+d*.011,.61,1.4);
  vec2 uv=clamp(center+bend,.002,.998);
  vec3 refl=texture2D(reflection,uv).rgb*.68+textureLod(reflection,mix(center,uv,.71),1.45).rgb*.32;
  float fresnel=pow(1.-max(0.,dot(normalize(vec3(n.x*.13,1.,n.y*.14)),v)),3.);
  vec3 base=vec3(.004,.015,.014)*(.23+day)*(.8+n.x*.33);
  vec3 col=base+valid*refl*(.122+.36*fresnel);
  float hot=max(0.,refl.r-refl.b*.97);
- col+=hot*vec3(1.,.44,.13)*(.59+1.61*smoothstep(.11,.63,hot))*(1.16+n.x);
+ col+=hot*vec3(1.,.44,.13)*(.36+1.16*smoothstep(.11,.68,hot))*(1.16+n.x);
  col+=pow(max(0.,n.y+.25),5.)*vec3(.08,.11,.116)*day;
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
@@ -220,12 +220,14 @@ export function addCanal(city: Fabric) {
   let revision = 0,
     high = false;
   const last = new WeakMap<PerspectiveCamera, number>();
+  // Small fittings behind shop windows cover less than a reflection texel.
+  const hidden = [paths, ...city.interiorDetails()];
   sheet.onBeforeRender = (renderer, scene, eye) => {
     if (!(eye instanceof PerspectiveCamera) || PlanarReflectionPass.active(renderer)) return;
     const now = U.time.value,
       age = now - (last.get(eye) ?? -Infinity);
     const sample = mirror.capture(renderer, scene, eye, sheet, revision, {
-      hidden: [paths],
+      hidden,
       worldMatricesCurrent: true,
       cache: {
         width: high ? 1536 : 864,

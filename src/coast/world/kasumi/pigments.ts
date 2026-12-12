@@ -1,6 +1,6 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three';
 import { coastRandom } from '../../terrain';
-import { HOUSES, TOWN, street } from './kasumiLayout';
+import { BANK_TREES, HOUSES, TOWN, street } from './kasumiLayout';
 
 // Lighting on the stepped town is a height-relative field. R is lamp irradiance,
 // G the open sky fraction, B inside coverage and A normalized street elevation.
@@ -11,6 +11,27 @@ export function illumination() {
     data = new Uint8Array(w * h * 4),
     field = new DataTexture(data, w, h);
   field.minFilter = field.magFilter = LinearFilter;
+  const contact = new Uint8Array(w * h),
+    occlusion = new DataTexture(contact, w, h, RedFormat);
+  occlusion.minFilter = occlusion.magFilter = LinearFilter;
+  // A soft contact footprint in street coordinates. Furniture does not
+  // obstruct the player, but still receives and casts local contact shade.
+  function shade(x: number, s: number, dx: number, ds: number, falloff: number, strength: number) {
+    const l = Math.max(0, Math.floor((x + 64 - dx - falloff) * scale));
+    const right = Math.min(w, (x + 64 + dx + falloff) * scale);
+    for (
+      let j = Math.max(0, Math.floor((s + 44 - ds - falloff) * scale));
+      j < Math.min(h, (s + 44 + ds + falloff) * scale);
+      j++
+    ) {
+      const v = Math.max(0, Math.abs((j + 0.5) / scale - 44 - s) - ds);
+      for (let i = l; i < right; i++) {
+        const u = Math.max(0, Math.abs((i + 0.5) / scale - 64 - x) - dx);
+        const factor = 1 - (u * u + v * v) / (falloff * falloff);
+        if (factor > 0) contact[j * w + i] = Math.max(contact[j * w + i], strength * factor * factor * 255);
+      }
+    }
+  }
   const pools: number[][] = [];
   function pool(x: number, s: number, r: number, power: number) {
     pools.push([x, s, r, power]);
@@ -53,7 +74,13 @@ export function illumination() {
         if (f < 1) data[k] = Math.min(255, data[k] + (p * 246 * (1 - f) ** 3) / (1 + f * 5));
       });
     }
+    for (const tree of BANK_TREES) {
+      shade(tree.x, tree.s, 0.53, 0.53, 1.37, 0.73);
+      shade(tree.x + 1.1, tree.s + 1.7, 0.2, 0.3, tree.size * 1.31, 0.48);
+    }
+    pools.length = 0;
     field.needsUpdate = true;
+    occlusion.needsUpdate = true;
   }
   const n = 256,
     rng = coastRandom(387414),
@@ -67,9 +94,11 @@ export function illumination() {
   grain.needsUpdate = true;
   return {
     pool,
+    shade,
     bake,
     uniforms: {
       field: { value: field },
+      occlusion: { value: occlusion },
       grain: { value: grain },
       day: { value: 1 },
       lit: { value: 1 },
@@ -110,7 +139,7 @@ float clouds(vec2 p){
 vec3 air(float alt){
  return mix(vec3(.085,.138,.21),vec3(.677,.777,.794),day)+alt*vec3(.048,.04,.03);
 }
-float veil(float d){return 1.-exp(-d*(.00131+d*.0000018));}
+float veil(float d){return 1.-exp(-d*(.00156+d*.0000019));}
 vec4 townField(vec3 p){
  vec2 at=(vec2(p.x,-p.z)+vec2(64.,44.))/vec2(128.,320.);
  return mix(vec4(0.,1.,0.,.09),texture2D(field,at),
@@ -130,7 +159,7 @@ export const masonry =
 varying vec3 wp,N;
 varying vec4 finish;
 varying vec2 st;
-uniform float bridge;
+uniform float bridge;uniform sampler2D occlusion;
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);
 }
@@ -181,14 +210,24 @@ void main(){
  spec=.23;
  }else if(kind==4||kind==5||kind==8){
  float bulbs=.82+.31*mottled+.12*fleck;
- if(kind==4)bulbs*=.95+.05*cos(wp.y*145.);
+ if(kind==4)bulbs*=.96+.04*cos(wp.y*145.);
+ if(kind==5){
+ vec2 bars=abs(fract(st*vec2(9.,5.))-.5);
+ vec2 lines=smoothstep(vec2(.425),vec2(.493),bars);
+ bulbs*=1.-.67*max(lines.x,lines.y)*(1.-smoothstep(.052,.166,length(fwidth(st))));
+ bulbs*=.78+.23*st.y+.14*sin(floor(st.x*4.)*9.);
+ }
  glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?1.29:.59)*lit;
  warmth=bulbs;
  }else if(kind==7||kind==14){
  pattern*=.91+.086*fleck+.055*sin(q.y*263.);
  }else if(kind==10){
  pattern*=.74+.47*clouds(q*2.35);
- }else if(kind==11){spec=.45;pattern*=.62;}
+ }else if(kind==11){
+    float ripples=noise2(wp.xz*9.+sin(wp.zx*4.-time)*.33+vec2(.93,-.67)*time);
+    spec=.53;pattern*=.58+.32*ripples;
+    glow=.25*ripples*ripples;
+ }
  float shade=(.404+.28*n.y+.19*key)*(.46+.54*openSky);
  shade=mix(shade,.24+.11*key+.075*n.y,inRoom);
  shade*=.8+.2*smoothstep(-.04,1.,h);
@@ -209,8 +248,13 @@ void main(){
  c*=1.-.16*bridgeShadow;
  }
  if(kind==10)c=col*pattern*(light+.25*day);
+ if(h<1.15&&h>-.8){
+ vec2 cell=(vec2(wp.x,-wp.z)+vec2(64.,44.))/vec2(128.,320.);
+ float contact=texture2D(occlusion,clamp(cell,0.,1.)).r;
+ c*=1.-contact*(1.-smoothstep(.06,1.15,abs(h)))*(.67+.22*mottled);
+ }
  c=mix(c,air(max(0.,-view.y)),veil(d)*.8);
- c+=glow*warmth*col*exp(-d*.0028);
+ c+=glow*warmth*col*exp(-d*.0022);
  gl_FragColor=vec4(lightGrade(c),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

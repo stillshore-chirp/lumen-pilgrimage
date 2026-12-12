@@ -5,6 +5,7 @@ import {
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
+  FrontSide,
   IcosahedronGeometry,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -17,6 +18,7 @@ import {
   type Scene,
 } from 'three';
 import { coastRandom } from '../../terrain';
+import { street } from './kasumiLayout';
 import { illumination, masonry, vertex } from './pigments';
 
 // All construction, including the rotated frames inside shops, uses (east, height, upstream).
@@ -51,6 +53,8 @@ const templates = {
   block: new BoxGeometry(),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
+  // A branch terminates in a joint or a leaf cluster, so neither cap contributes.
+  branch: new CylinderGeometry(0.59, 1, 1, 5, 1, true),
   rock: new IcosahedronGeometry(1),
   round: new IcosahedronGeometry(1, 1),
 };
@@ -71,11 +75,11 @@ class Section {
   ) {
     this.group.name = key;
   }
-  finish(material: ShaderMaterial) {
+  finish(material: ShaderMaterial, solid: ShaderMaterial) {
     for (const [form, batch] of this.shapes) {
       const geo = templates[form].clone();
       geo.setAttribute('surface', new InstancedBufferAttribute(new Float32Array(batch.surface), 4));
-      const mesh = new InstancedMesh(geo, material, batch.transforms.length / 16);
+      const mesh = new InstancedMesh(geo, solid, batch.transforms.length / 16);
       mesh.instanceMatrix.array.set(batch.transforms);
       mesh.computeBoundingSphere();
       mesh.name = this.key + ' ' + form;
@@ -124,9 +128,18 @@ export class Fabric {
     return new Frame(this, cell);
   }
   finish() {
-    for (const section of this.sections.values()) section.finish(this.material);
+    const solid = new ShaderMaterial({
+      uniforms: this.paint.uniforms,
+      vertexShader: vertex,
+      fragmentShader: masonry,
+      side: FrontSide,
+    });
+    for (const section of this.sections.values()) section.finish(this.material, solid);
     this.sections.clear();
     this.paint.bake();
+  }
+  interiorDetails() {
+    return this.limited.map((entry) => entry.group);
   }
   cull(eye: Vector3, high: boolean) {
     for (const { group, range, anchor } of this.limited)
@@ -185,6 +198,17 @@ export class Frame {
     const [x, z, s] = this.point(u, y, v);
     matrix.compose(a3.set(x, z, -s), turn.setFromAxisAngle(axis, this.yaw + angle), size3.set(w, h, d));
     this.instance(form, tint, skin, light);
+    if (this.cell.worldLights && Math.abs(x) < 41 && s >= -18 && s <= 244 && h > 0.09 && w < 12 && d < 12) {
+      const floor = street(s),
+        bottom = z - h * 0.5 - floor;
+      if (bottom < 1.3 && bottom + h > 0.15) {
+        const a = form === 'block' ? 0.5 : 0.84,
+          near = Math.max(0, bottom);
+        const dx = a * (Math.abs(this.cos) * w + Math.abs(this.sin) * d),
+          ds = a * (Math.abs(this.cos) * d + Math.abs(this.sin) * w);
+        this.fabric.paint.shade(x, s, dx, ds, 0.34 + 0.45 * near, 0.72 / (1 + near * 1.2));
+      }
+    }
   }
   box(u: number, y: number, v: number, w: number, h: number, d: number, tint = wood, skin = Skin.Wood, light = 1) {
     this.shape('block', u, y, v, w, h, d, tint, skin, light);

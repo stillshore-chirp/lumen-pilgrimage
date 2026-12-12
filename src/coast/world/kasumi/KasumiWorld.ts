@@ -22,7 +22,7 @@ export function buildTown() {
   buildStreets(city);
   buildMachiya(city);
   buildSanctuary(city);
-  growGardens(city);
+  const density = growGardens(city);
   const float = buildHarbour(city);
   driftingLights(city);
   city.finish();
@@ -55,6 +55,7 @@ export function buildTown() {
       u.time.value = seconds;
       float(seconds);
       city.cull(camera.position, high);
+      density(camera.position, high);
       return [];
     },
     dispose() {
