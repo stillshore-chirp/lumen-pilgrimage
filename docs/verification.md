@@ -228,7 +228,7 @@ CPU/GCとHRTF負荷は録音器を外した実ブラウザーで、同じpose・
 | 仮想モニター、WebXR | `npm run check:affected -- --browser` | 別タブの接続、合成メディアの伝送、表示・配置・音声、Fキーでの掴みと解放、模擬WebXRでの探索を確認します。OSの画面選択ダイアログは試験用に置き換えます。 |
 | 住戸または映画館 | `npm run check:affected -- --browser`（個別は residence/cinema のbrowser） | 該当ワールドの画面操作とブラウザー描画を確認します。物理ディスプレイ、スピーカー、VR機器の出力品質は所有者の運用確認へ分けます。 |
 | 商業アトリウム | `npm run check:affected -- --browser`（個別は `test:atrium:browser`） | ソファ初期位置、立ち上がり、上階への移動、点灯による画面の変化を確認します。 |
-| 星渦の大広間 | `npm run check:affected -- --browser`（個別は `test:sidereal`、ビルド後に `test:sidereal:browser`） | [投影・着地点と境界](../scripts/sidereal-navigation.test.mjs)、[撮影・飛行・音量・模擬XR・再訪](../scripts/sidereal-browser.test.mjs)。追加の比較は[設計資料](sidereal/hall.md)に従う。 |
+| 星渦の大広間 | `npm run check:affected -- --browser`（個別は `test:sidereal`、ビルド後に `test:sidereal:browser`） | [投影・着地点と境界](../scripts/sidereal-navigation.test.mjs)、[撮影・飛行・音量・模擬XR・再訪](../scripts/sidereal-browser.test.mjs)。追加の比較は[設計資料](sidereal/hall.md)に従う。[撮影・巡回と移流の測定結果](sidereal/verification.md)。 |
 | 湖畔の広間 | `npm run check:affected -- --browser`（個別は `test:lake:browser`） | 正面の昼夜、Fキーと模擬WebXRのグリップによる行灯と光源の持ち運び、両窓と背面の歩行境界、全方向の見え方、ワールド間の時刻、環境音と模擬WebXRを確認します。 |
 
 `npm run check:affected` は通常のローカルとCIの選択ゲートです。ブラウザー試験と実機の画面共有・入力・音響は、それぞれ別の確認です。`validate:harness` は維持対象の各文書を README から辿れることも検査します。

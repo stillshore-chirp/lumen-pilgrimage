@@ -1883,7 +1883,7 @@
       "position": [
         6.136354766331231e-10,
         1.6500000645019712,
-        -1.8371784094028953e-09
+        -1.8371784094028953e-9
       ],
       "direction": [
         -0.037708476185798645,
@@ -2328,7 +2328,7 @@
       "animation": "normal requestAnimationFrame; no time override",
       "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
       "position": [
-        -6.173484301541521e-08,
+        -6.173484301541521e-8,
         1.649999881010146,
         7.00000017335179
       ],
@@ -2374,7 +2374,7 @@
       "animation": "normal requestAnimationFrame; no time override",
       "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
       "position": [
-        -1.4064710285310866e-07,
+        -1.4064710285310866e-7,
         1.6500000626875533,
         7.000000083115708
       ],
@@ -2397,6 +2397,486 @@
       "pageerrors": [],
       "resourceFailures": [],
       "route": "/?world=lake&place=hall&time=day"
+    },
+    {
+      "id": "sidereal-nave-day",
+      "subject": "大アーチから望む降着円盤と反射床",
+      "world": "sidereal",
+      "place": "nave",
+      "time": "day",
+      "capturedAt": "2026-12-12T17:46:00.354Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        8,
+        1.6500000850327083,
+        -8.76840999808337e-9
+      ],
+      "direction": [
+        0,
+        0.30746328830718994,
+        -0.9515599608421326
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=nave&time=day",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
+    },
+    {
+      "id": "sidereal-gallery-day",
+      "subject": "東回廊から見下ろす広間と大階段",
+      "world": "sidereal",
+      "place": "gallery",
+      "time": "day",
+      "capturedAt": "2026-12-12T17:46:03.624Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "mouse look yaw=1.1 pitch=0.045"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        38.00000015141805,
+        6.450000091696452,
+        -10.000001072380329
+      ],
+      "direction": [
+        -0.8898520469665527,
+        0.04718247801065445,
+        -0.4538029730319977
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=gallery&time=day",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
+    },
+    {
+      "id": "sidereal-carving-day",
+      "subject": "内輪を支える柱と西の翼飾り",
+      "world": "sidereal",
+      "place": "rim",
+      "time": "day",
+      "capturedAt": "2026-12-12T17:46:11.228Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (-18, -57)",
+        "mouse look yaw=1.56 pitch=0.397"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        -17.96647736956934,
+        1.650000460500796,
+        -57.0394591477167
+      ],
+      "direction": [
+        -0.9224984645843506,
+        0.38591551780700684,
+        -0.008114807307720184
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=rim&time=day",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
+    },
+    {
+      "id": "sidereal-rear-day",
+      "subject": "背面回廊と天球の暦",
+      "world": "sidereal",
+      "place": "nave",
+      "time": "day",
+      "capturedAt": "2026-12-12T17:46:14.566Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "mouse look yaw=2.94 pitch=0.63"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        8.000000344463412,
+        1.6500000099634988,
+        6.56080558769645e-8
+      ],
+      "direction": [
+        -0.1625043898820877,
+        0.5886000394821167,
+        0.7919231653213501
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=nave&time=day",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
+    },
+    {
+      "id": "sidereal-flight-day",
+      "subject": "飛行中に振り返る大広間と左右のテラス",
+      "world": "sidereal",
+      "place": "east",
+      "time": "day",
+      "capturedAt": "2026-12-12T17:49:12.281Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "fly from terrace above y=22 to z<=-164",
+        "mouse look yaw=2.93 pitch=0.049"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        23.33026722036496,
+        22.263154447002535,
+        -164.2956850242997
+      ],
+      "direction": [
+        -0.20978140830993652,
+        0.047382254153490067,
+        0.9765995740890503
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=east&time=day",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
+    },
+    {
+      "id": "sidereal-nave-night",
+      "subject": "夜の大広間と欄干の灯り",
+      "world": "sidereal",
+      "place": "nave",
+      "time": "night",
+      "capturedAt": "2026-12-12T17:46:27.169Z",
+      "sourceRevision": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        8,
+        1.6500000850327083,
+        -8.76840999808337e-9
+      ],
+      "direction": [
+        0,
+        0.30746328830718994,
+        -0.9515599608421326
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "route": "/?world=sidereal&place=nave&time=night",
+      "publicComponents": {
+        "world": "2378c7fca32b574f0f961f3d52d7e092d105dfec",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "fbcd7e2de91d10bb3d91b7a52faff9c3b4e35bccda0cf6db851625371284556c",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-qtW46RWW.js",
+            "sha256": "cb899b744cda10dfcf0aa792fa3b05b214a753b02abe739c9440e16788fc42d7"
+          },
+          {
+            "path": "/assets/explorationRoute-Bo95vitv.js",
+            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+          },
+          {
+            "path": "/assets/main-q23YY87U.js",
+            "sha256": "9026139c172f1557e26d1faf147d5eee98e89e0b5792a7532a72ce0face33a33"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-DJ75wTJX.js",
+            "sha256": "4b549f5d5b690ef5739d1755d6a71d37f81c6aa7d25bd20d5c139f74fa4ec702"
+          }
+        ],
+        "sha256": "7d351ab627567755485730383869889d7f88a0d67038545b5eaf351801d09627"
+      }
     }
   ],
   "images": [
@@ -2927,14 +3407,102 @@
       "shotId": "lake-hall-day",
       "ui": false,
       "thumbnail": true
+    },
+    {
+      "file": "images/sidereal-nave-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 326826,
+      "sha256": "7bb552b24b58f3bce1ad5d206e620541a66329434719618b15cc0ab811178039",
+      "sourcePngSha256": "d592cfa0b3eb09994348f1e809e45991bb0fdff24704ed1d549fb86d17ab63de",
+      "shotId": "sidereal-nave-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-nave-day-ui.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 327400,
+      "sha256": "9d6b7a4871851b392efb1cbe9dc227fdba709db6a50e2efa97ea24b7810fa608",
+      "sourcePngSha256": "d5d95b263db2dd3d150e99ef871ed1d4c11141ebd7aca0825de6c88a9305dbb0",
+      "shotId": "sidereal-nave-day",
+      "ui": true,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-nave-day-thumb.webp",
+      "width": 640,
+      "height": 360,
+      "bytes": 56750,
+      "sha256": "0c6b35f4819fd2c9c9ee2abf118aa71fd43ed63bbf57641c0f2c8d67e5b0ebe2",
+      "sourcePngSha256": "d592cfa0b3eb09994348f1e809e45991bb0fdff24704ed1d549fb86d17ab63de",
+      "shotId": "sidereal-nave-day",
+      "ui": false,
+      "thumbnail": true
+    },
+    {
+      "file": "images/sidereal-gallery-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 290980,
+      "sha256": "e1ac2108bfd34066f4d9af486cc5dffd1c37dee6c6e44c97c318382ce20bf42e",
+      "sourcePngSha256": "48a5bf4a1a4dd3dec75e82a359d2f74a0cb5a5e0d9621e5df8ddcb3af1945343",
+      "shotId": "sidereal-gallery-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-carving-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 290546,
+      "sha256": "3e02c17b5e2877d9e3981346743a47f20f746f31da9062a1ca6c66ed8333d131",
+      "sourcePngSha256": "df237209c342023d85d176bce999b3a4788033cd0d02d4b3f5af08b1b120c4c0",
+      "shotId": "sidereal-carving-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-rear-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 194362,
+      "sha256": "44b9de120e083b9ed4e639911b9f8d392897d4e92e834aa123c190cd659cb636",
+      "sourcePngSha256": "611e1871b072ea0eedef39cdb6998a86711afdd0626f7360494b7a0ad0a3069c",
+      "shotId": "sidereal-rear-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-flight-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 304724,
+      "sha256": "be6d7b9de2b049be1cecaee93b7d2a0c2dfcf296c46a912d12b5bbb64b1f0443",
+      "sourcePngSha256": "9ce19bac44907d30b962f09e1743709b72f804ac03ef2c8dbcfa7643943474b8",
+      "shotId": "sidereal-flight-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-nave-night.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 155020,
+      "sha256": "673712ef31d24756cd09979c3826b8b8566fae6d180ef4fc57107b9285a79ed3",
+      "sourcePngSha256": "e5c8088744ea8988a8bfd9d222631fdc91ca6e2811bc9d3551a38b34bd86810b",
+      "shotId": "sidereal-nave-night",
+      "ui": false,
+      "thumbnail": false
     }
   ],
   "totals": {
-    "scenes": 36,
-    "uiScreens": 6,
-    "thumbnails": 6,
-    "publishedImages": 48,
-    "bytes": 7801498
+    "scenes": 42,
+    "uiScreens": 7,
+    "thumbnails": 7,
+    "publishedImages": 56,
+    "bytes": 9748106
   },
   "captureSources": {
     "8d24d11d37f5e6fa37afad308b8d5621761bc7df": {
@@ -2993,6 +3561,21 @@
         "differingFiles": 0,
         "compiledInventorySha256": "e2f1ffc6659720b762049c6bc6352f653dd93a1e254dfa7b1552420a082b823e",
         "basis": "Complete captured build and all served HTML/scripts match the frozen validated build; the published descendant retains all334 runtime inputs with fixture-only changes"
+      }
+    },
+    "2378c7fca32b574f0f961f3d52d7e092d105dfec": {
+      "role": "Production build used for the sidereal hall photographs",
+      "worlds": [
+        "sidereal"
+      ],
+      "publicComponentRevisions": {
+        "sidereal": "2378c7fca32b574f0f961f3d52d7e092d105dfec"
+      },
+      "sharedControlsRevision": "74fb186c1459932d53720992047a663f032bebde",
+      "buildVerification": {
+        "files": 155,
+        "compiledInventorySha256": "8c9fe0af61e7fcbf2914e4cf0dfd66f7a9d7cbd2ab97884a46335c2fcaef7696",
+        "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
       }
     }
   }
