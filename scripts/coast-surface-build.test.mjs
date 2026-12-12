@@ -10,10 +10,9 @@ const surfaceURL = new URL('../src/coast/world/coastSurface.ts', import.meta.url
 const terrainURL = 'data:text/javascript,' + encodeURIComponent(`
 export const COAST_BOUNDS = {minX:0,maxX:2.34,minZ:0,maxZ:2.34};
 export const LANDSCAPE_BOUNDS = COAST_BOUNDS;
-export const coastTreadWear = (x,z) => (x+z)/7;
+export const sampleCoastGround = (x,z) => ({ height: .125*x*x-.0625*z+.2, wear: (x+z)/7 });
 export const coastBedrock = (x,z) => x/4+z/9;
 export const forestStreamDistance = (x,z) => (x-z)*(x-z)+.5;
-export const groundHeight = (x,z) => .125*x*x-.0625*z+.2;
 export const uplandSpillWetness = (x,z) => .2+x*.03;
 export const smoothstep = (a,b,x) => { const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
 `);

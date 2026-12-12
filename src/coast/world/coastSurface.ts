@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { registerDesktopGrabOccluder } from '../desktopGrabOcclusion';
 import type { CoastQuality } from '../CoastWorld';
 import {
-  COAST_BOUNDS, LANDSCAPE_BOUNDS, coastBedrock, coastTreadWear, forestStreamDistance, groundHeight,
+  COAST_BOUNDS, LANDSCAPE_BOUNDS, coastBedrock, forestStreamDistance, sampleCoastGround,
   smoothstep, uplandSpillWetness,
 } from '../terrain';
 import { coastNoise } from './coastNoise';
@@ -143,11 +143,12 @@ function* buildCoastTerrainSteps(rock: THREE.Texture, sand: THREE.Texture, time:
   let offset = 0;
   for (const z of zs) {
     for (const x of xs) {
-      trail[offset / 3] = coastTreadWear(x, z);
+      const ground = sampleCoastGround(x, z);
+      trail[offset / 3] = ground.wear;
       damp[offset / 3] = Math.max(uplandSpillWetness(x, z), 1 - smoothstep(0, 6.2, forestStreamDistance(x, z)));
       bedrock[offset / 3] = coastBedrock(x, z);
       positions[offset++] = x;
-      positions[offset++] = groundHeight(x, z);
+      positions[offset++] = ground.height;
       positions[offset++] = z;
       if (offset / 3 % 64 === 0) yield;
     }
