@@ -81,7 +81,7 @@ test('destination lookup stays scoped to a known world and place ID', () => {
   assert.equal(findDestination('lake', 'west-veranda'), findDestination('lake', 'west-window'));
   assert.equal(findDestination('lake', 'east-veranda'), findDestination('lake', 'east-window'));
   assert.equal(findDestination('lake', 'lake'), undefined);
-  assert.equal(findDestination('kasumi', 'gate')?.z, -181);
+  assert.equal(findDestination('kasumi', 'gate')?.z, -175);
   assert.equal(findDestination('kasumi', 'prayer')?.z, -229);
   assert.equal(findDestination('sidereal', 'gallery')?.floorY, 4.8);
   assert.equal(findDestination('sidereal', 'nave')?.x, 8);
