@@ -292,7 +292,11 @@ test('native Escape owns one menu transition, repeats, cancel and actual pointer
       await openHome(page);
       const begin = await page.evaluate(() => window.menuInputEvidence.length);
       await page.locator('[data-ui-look]').click();
-      await page.waitForFunction(() => document.pointerLockElement === document.querySelector('canvas.coast-view'));
+      // The lock can be observable before CoastControls receives pointerlockchange.
+      // Wait for this request's event, then assert the resulting UI without polling it.
+      await page.waitForFunction(start =>
+        document.pointerLockElement === document.querySelector('canvas.coast-view')
+        && window.menuInputEvidence.slice(start).some(row => row.type === 'pointerlockchange' && row.locked), begin);
       assert.equal(await entry.isVisible(), false, 'Actual pointer lock hides the remaining scene entry');
       assert.equal(await shell.isVisible(), false);
       if (method === 'delivered-key') await page.keyboard.press('Escape');
