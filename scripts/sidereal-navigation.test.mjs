@@ -53,6 +53,16 @@ test('stairs connect both galleries without admitting lateral jumps across the r
   assert.equal(siderealBlocked(0, 24), true);
 });
 
+test('the standing and airborne path stops in front of all ten raised panels on the rear wall', () => {
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = sign * (12.69 + i * 7.1);
+      assert.equal(siderealBlocked(x, 32.9), false);
+      for (const z of [32.95, 33.24, 33.42, 33.66]) assert.equal(siderealBlocked(x, z), true);
+    }
+  }
+});
+
 test('terraces control both transitions and the exterior excludes low fog and the arch spandrels', () => {
   assert.equal(siderealBlocked(0, HALL.front), true);
   assert.equal(onTerrace(0, -70), false);

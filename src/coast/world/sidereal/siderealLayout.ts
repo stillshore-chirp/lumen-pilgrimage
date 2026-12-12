@@ -12,6 +12,7 @@ export const HALL = {
   pierFace: -61,
   wall: 46,
   rear: 34,
+  rearTrim: 33.24,
   gallery: 33,
   cross: 24,
   rise: 4.8,
@@ -67,9 +68,8 @@ export function siderealFloor(x: number, z: number): number | undefined {
 
 export function siderealBlocked(x: number, z: number): boolean {
   const u = Math.abs(x);
-  if (u > h.wall - 0.84 || z > h.rear - margin || z < h.terrace + margin) return true;
+  if (u > h.wall - 0.84 || z > h.rearTrim - margin || z < h.terrace + margin) return true;
   if (z > h.rear - 3.6 && h.rearColumns.some((p) => Math.abs(u - p) < 1.56)) return true;
-  if (z > 33 && u < 7.3) return true;
   if (z < h.front + margin && (u < h.inner + margin || u > h.outer - margin)) return true;
   if (z < h.pierBack + margin && u > h.arch - margin) return true;
   if (u > h.arch && u < 36.22 && z < h.pierBack + 1.65) return true;
