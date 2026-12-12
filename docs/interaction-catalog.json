@@ -120,7 +120,7 @@
     },
     {
       "path": "src/coast/terrain.ts",
-      "sha256": "2e6261af391dfe7a23d3fa6a72794c06dc90b53356db34495943dd8af9d70cf5"
+      "sha256": "c87f49027d91f8582c00d96cea665b6bb84d3b0e3ec84d231ec7067fc01fde6d"
     },
     {
       "path": "src/coast/ui/ExplorationCommands.ts",
@@ -176,7 +176,7 @@
     },
     {
       "path": "src/coast/world/coastSurface.ts",
-      "sha256": "858c0db828f44a9da2aa7eb048edb320faf15c2108aabc9d8e4398f89aa6501f"
+      "sha256": "606ef0f3a720ef866a74e7e7d9d73cbe38b0d66689c5bee6946a3a47967f4973"
     },
     {
       "path": "src/coast/world/cooperativeNormals.ts",
