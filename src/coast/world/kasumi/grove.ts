@@ -1,0 +1,319 @@
+import {
+  CanvasTexture,
+  DoubleSide,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
+  Uint16BufferAttribute,
+  Uint8BufferAttribute,
+} from 'three';
+import { coastRandom } from '../../terrain';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
+import { BANK_TREES, GARDENS, street } from './kasumiLayout';
+import { type Fabric, type Frame, type Point, Skin, pi } from './fabric';
+import { atmosphere } from './pigments';
+
+// Four clusters per species. Alpha cutouts carry the little lobes and petals,
+// while the distribution, angle and light of every spray are in three dimensions.
+function sprays() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 768;
+  const g = canvas.getContext('2d')!,
+    rand = coastRandom(9817);
+  for (let species = 0; species < 3; species++)
+    for (let cell = 0; cell < 4; cell++) {
+      g.save();
+      g.translate(cell * 256 + 128, species * 256 + 128);
+      const count = species === 1 ? 116 : 82;
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.39996 + rand() * 0.34,
+          R = 95 * Math.sqrt(rand());
+        const x = R * Math.cos(a),
+          y = R * Math.sin(a) * (0.69 + 0.31 * rand());
+        const k = Math.round(100 + rand() * 152);
+        g.save();
+        g.translate(x, y);
+        g.rotate(a + rand() * 1.4);
+        g.fillStyle = 'rgb(' + k + ',' + k + ',' + k + ')';
+        const r = 7 + rand() * 13;
+        g.beginPath();
+        if (species === 1) {
+          for (let j = 0; j < 5; j++) {
+            g.rotate(pi * 0.4);
+            g.moveTo(0, 0);
+            g.bezierCurveTo(-r * 0.88, -r * 0.83, -r * 0.21, -r * 1.15, 0, -r * 0.84);
+            g.bezierCurveTo(r * 0.2, -r * 1.15, r * 0.88, -r * 0.83, 0, 0);
+          }
+        } else if (species === 0) {
+          for (let j = 0; j < 7; j++) {
+            const u = (j - 3) * 0.707,
+              b = r * (1.5 - 0.25 * Math.abs(j - 3));
+            g.lineTo(Math.cos(u - 0.23) * b * 0.41, Math.sin(u - 0.23) * b * 0.41);
+            g.lineTo(Math.cos(u) * b, Math.sin(u) * b);
+            g.lineTo(Math.cos(u + 0.23) * b * 0.41, Math.sin(u + 0.23) * b * 0.41);
+          }
+        } else g.ellipse(0, 0, r * 1.62, r * 0.48, 0, 0, 2 * pi);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+      g.restore();
+    }
+  const map = new CanvasTexture(canvas);
+  map.flipY = false;
+  map.anisotropy = 2;
+  return map;
+}
+
+function crowns(city: Fabric, rng: () => number) {
+  const material = new ShaderMaterial({
+    uniforms: { ...city.paint.uniforms, blossom: { value: sprays() } },
+    side: DoubleSide,
+    vertexShader: `attribute vec3 tint;varying vec3 petal,p;varying vec2 tex;uniform float time;
+ void main(){
+ p=position;
+ float bend=.045*sin(p.z*.76+p.x*.34+time*1.35)+.021*cos(time*2.3+p.y*4.3+p.x);
+ p+=vec3(1.,.58,.23)*bend;
+ petal=tint*1.5;tex=uv;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ }`,
+    fragmentShader:
+      atmosphere +
+      `
+ uniform sampler2D blossom;
+ varying vec3 petal,p;varying vec2 tex;
+ void main(){
+ vec4 stamp=texture2D(blossom,tex);
+ if(stamp.a<.39)discard;
+ float d=distance(cameraPosition,p);
+ vec4 fieldAt=townField(p);
+ float up=1.-smoothstep(1.,8.2,p.y-fieldAt.a*25.5);
+ vec3 c=petal*(.34+.72*stamp.r)*mix(vec3(.21,.33,.47),vec3(.85,.93,1.),day);
+ c+=lit*(.17+.9*fieldAt.r)*up*(.55+.48*stamp.r)*vec3(1.,.54,.24)*petal;
+ c*=.67+.63*clouds(p.xz*vec2(.49,.32)+p.y*.35);
+ c=mix(c,air(.2),veil(d));
+ gl_FragColor=vec4(lightGrade(c),1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }`,
+  });
+  const pos: number[] = [],
+    uv: number[] = [],
+    tint: number[] = [],
+    indices: number[] = [];
+  const a = new Vector3(),
+    b = new Vector3();
+  function spray(x: number, y: number, s: number, size: number, kind: number, diffuse: number) {
+    const u = rng() * pi * 2,
+      v = (rng() - 0.5) * 2.58,
+      axis = rng() * 2 * pi;
+    a.set(Math.cos(u), 0, Math.sin(u)).multiplyScalar(size);
+    b.set(-Math.sin(u) * Math.sin(v), Math.cos(v), Math.cos(u) * Math.sin(v)).multiplyScalar(size * 0.85);
+    const start = pos.length / 3,
+      j = Math.floor(rng() * 4);
+    const tone = diffuse * (0.67 + 0.58 * rng()),
+      rose = rng() * 0.12;
+    for (let i = 0; i < 4; i++) {
+      const z = axis + i * pi * 0.5,
+        A = Math.cos(z),
+        B = Math.sin(z);
+      pos.push(x + A * a.x + B * b.x, y + A * a.y + B * b.y, -s + A * a.z + B * b.z);
+      const c = tone * (0.94 + 0.19 * B);
+      if (kind === 1) tint.push(c * 0.96, c * (0.92 - rose * 0.43), c * (0.78 - rose * 0.45));
+      else if (kind === 0) tint.push(c * 0.62, c * (0.068 + rose * 0.62), c * 0.033);
+      else tint.push(0.225 * c, 0.326 * c, 0.196 * c);
+      uv.push((j + (i === 1 || i === 2 ? 1 : 0)) / 4, (kind + (i > 1 ? 1 : 0)) / 3);
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  const foliage: { geo: BufferGeometry; count: number; visible: number; reflected: number }[] = [];
+  function flush() {
+    if (!pos.length) return;
+    const geo = new BufferGeometry();
+
+    // Keep all four vertices of a spray together. A stable permutation lets
+    // the draw range thin every part of a distant crown by the same fraction.
+    const count = indices.length / 6;
+    for (let j = count - 1; j > 0; j--) {
+      const k = ((j * 2654435761) >>> 0) % (j + 1);
+      for (let a = 0; a < 6; a++) {
+        const tmp = indices[j * 6 + a];
+        indices[j * 6 + a] = indices[k * 6 + a];
+        indices[k * 6 + a] = tmp;
+      }
+    }
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute(
+      'uv',
+      new Uint16BufferAttribute(
+        uv.map((v) => Math.round(v * 65535)),
+        2,
+        true,
+      ),
+    );
+    geo.setAttribute(
+      'tint',
+      new Uint8BufferAttribute(
+        tint.map((v) => Math.min(255, Math.round(v * 170))),
+        3,
+        true,
+      ),
+    );
+    geo.setIndex(indices.slice());
+    geo.computeBoundingSphere();
+    const range = { geo, count, visible: count, reflected: count };
+    foliage.push(range);
+    const mesh = new Mesh(geo, material);
+    // The reflected image is filtered and then perturbed by the canal.
+    // Keep a stable subset per crown, restoring the full range for either eye.
+    mesh.onBeforeRender = (renderer) => {
+      geo.setDrawRange(0, 6 * (PlanarReflectionPass.active(renderer) ? range.reflected : range.visible));
+    };
+    mesh.name = 'Maple, cherry and evergreen sprays';
+    city.scene.add(mesh);
+    pos.length = uv.length = tint.length = indices.length = 0;
+  }
+  function density(eye: Vector3, high: boolean) {
+    for (const range of foliage) {
+      const { geo, count } = range;
+      const d = Math.max(0, geo.boundingSphere!.distanceToPoint(eye));
+      const keep = Math.min(1, Math.max(high ? 0.58 : 0.32, (high ? 106 : 62) / Math.max(1, d)));
+      range.visible = Math.ceil(keep * count);
+      range.reflected = Math.ceil(range.visible * (high ? 0.62 : 0.39));
+    }
+  }
+  return { spray, flush, density };
+}
+
+export function growGardens(city: Fabric) {
+  const rng = coastRandom(8438),
+    { spray, flush, density } = crowns(city, rng);
+  function tree(f: Frame, x: number, y: number, s: number, r: number, kind: number, lean = 0, overhang = false) {
+    const bark = 0x49332a,
+      depth = r * 0.78;
+    const base: Point = [x, y, s],
+      fork: Point = [x + 0.09, y + 2.27, s + 0.13];
+    f.beam(base, [x - 0.13, y + 1.37, s + 0.07], 0.35, 0.35, bark, Skin.Timber, 'branch');
+    f.beam([x - 0.13, y + 1.19, s + 0.07], fork, 0.266, 0.266, bark, Skin.Timber, 'branch');
+    f.post(x, y + 0.12, s, 0.64, 0.29, 0x595644, Skin.Stone);
+    const count = kind === 2 ? 10 : 19;
+    for (let j = 0; j < count; j++) {
+      const sector = j % 5,
+        angle = sector * 1.25663 + 0.21 * x;
+      const a = angle + (rng() - 0.5) * 1.61,
+        v = 0.28 + 0.72 * Math.sqrt(rng()),
+        R = r * v;
+      const crotch: Point = [
+        x + lean * 0.25 + r * 0.21 * Math.cos(angle),
+        y + 2.96 + Math.sin(angle) * 0.38,
+        s + depth * 0.26 * Math.sin(angle),
+      ];
+      if (j < 5) f.beam(fork, crotch, 0.172, 0.172, bark, Skin.Wood, 'branch');
+      const bx = lean + R * Math.cos(a) * (overhang ? 0.86 : 1),
+        bs = depth * v * Math.sin(a) + (overhang ? 1.59 : s === 39 ? -3.35 : 0);
+      const by = (overhang ? 5.11 : s === 39 ? 2.73 : 3.65) + r * (0.89 - v * 0.74) + rng() * 1.31;
+      const elbow: Point = [x + bx * 0.59, y + 3.05 + (by - 3.4) * 0.31 + rng() * 0.64, s + bs * 0.71];
+      const tip: Point = [x + bx, y + by, s + bs];
+      f.beam(crotch, elbow, 0.104, 0.104, bark, Skin.Wood, 'branch');
+      f.beam(elbow, tip, 0.069, 0.069, bark, Skin.Wood, 'branch');
+      for (let k = 0; k < 5; k++) {
+        const x0 = x + bx + (rng() - 0.5) * r * 0.52,
+          z0 = s + bs + (rng() - 0.5) * r * 0.46;
+        const h = Math.max(y + 3.48, y + by + (rng() - 0.55) * r * 0.59);
+        f.beam(tip, [x0, h, z0], 0.042, 0.042, 0x412c21, Skin.Wood, 'branch');
+        const m = kind === 2 ? 6 : 17;
+        spray(x0, h, z0, 0.155 * r, kind, 0.86);
+        for (let i = 1; i < m; i++) {
+          const dx = (rng() - 0.5) * r * 0.4,
+            ds = (rng() - 0.5) * r * 0.38,
+            dy = (rng() - 0.53) * r * 0.31;
+          const Y = Math.max(y + 3.43, h + dy);
+          const exposure = 0.48 + 0.29 * v + (0.21 * (Y - y - 4)) / r + 0.09 * Math.cos(a) + 0.18 * (i / m);
+          spray(x0 + dx, Y, z0 + ds, (0.073 + 0.103 * rng()) * r, kind, exposure);
+        }
+      }
+    }
+  }
+  for (const b of BANK_TREES) {
+    const f = city.parcel('Riverside branches ' + Math.floor(b.s / 48));
+    const y = street(b.s),
+      over = b.s === 6;
+    const drift = over
+      ? b.side < 0
+        ? 9.81
+        : 1.62
+      : b.flower
+        ? b.s === 39
+          ? -0.37
+          : -b.side * 1.53
+        : b.side * (b.s === 11 ? 1.13 : 0.17);
+    tree(f, b.x, y, b.s, b.size, b.flower, drift, over);
+    for (let i = 0; i < 23; i++) {
+      const x = b.x + rng() - 0.5,
+        s = b.s + rng() - 0.5;
+      spray(x, y + 0.42 + rng() * 0.38, s, 0.61, 2, 0.73);
+    }
+    flush();
+  }
+  for (const [index, plot] of GARDENS.entries()) {
+    const f = city.parcel('Garden branches ' + Math.floor(plot.s / 50));
+    const s = plot.s,
+      x = plot.x;
+    const elevated = plot.steps ? 1.25 : 0.58;
+    for (const j of [-1, 1]) {
+      tree(
+        f,
+        x,
+        street(s + j * plot.b * 0.51) + elevated,
+        s + j * plot.b * 0.51,
+        (plot.steps ? 3.1 : 2.44) + rng() * 0.91,
+        (index + (j > 0 ? 1 : 0)) % 3,
+      );
+    }
+    for (let j = 0; j < 75; j++) {
+      const u = s + (rng() - 0.5) * plot.b * 1.88;
+      spray(x + (rng() - 0.5) * plot.a * 1.8, street(u) + elevated + rng() * 0.52, u, 0.8 + rng() * 0.44, 2, 0.8);
+    }
+    flush();
+  }
+  for (let k = 0; k < 10; k++) {
+    const g = city.parcel('Gardens ' + k);
+    for (let j = 0; j < 4; j++) {
+      const s = -15 + k * 26 + j * 6.54,
+        e = j % 2 === 0 ? -1 : 1;
+      tree(g, e * 39.67, street(s), s, 2.57 + rng() * 2.51, k % 3 === 0 ? 0 : 2, -e * 1.6);
+    }
+    flush();
+  }
+  for (let j = 0; j < 14; j++)
+    tree(city.parcel('Rear grove'), -36 + j * 5.3, street(244), 246, 4.15 + rng() * 2.13, j % 3 ? 2 : 0);
+  flush();
+  const terrace = city.parcel('Pine shelves');
+  for (let j = 0; j < 16; j++) {
+    const e = j % 2 ? 1 : -1;
+    const s = -12 + Math.floor(j / 2) * 24;
+    for (let i = 0; i < 22; i++) {
+      const u = s + (rng() - 0.5) * 16;
+      const x = e * (55 + rng() * 8);
+      const top = street(u) + 9 + 6 * Math.abs(Math.cos(i + j));
+      terrace.shape('rock', x, 0.5 * top, u, 4.7, 0.58 * top, 5, 0x414d44, Skin.Rock);
+      for (let k = 0; k < 8; k++) spray(x + rng() * 2, top + rng() * 3.6, u + rng() * 4, 2.6 + rng() * 3.4, 2, 0.89);
+    }
+  }
+  flush();
+  // Roof gardens and clumps of forest break up the distant stone courses.
+  for (let j = 0; j < 6; j++) {
+    for (let i = 0; i < 90; i++) {
+      const x = (rng() - 0.5) * 355,
+        s = 330 + Math.abs(x + 38) * 0.19;
+      const h = 41 + 43 * Math.exp(-((x + 38) ** 2) * 0.0001) + 4 * Math.sin(x * 0.213);
+      terrace.shape('rock', x + 3.4, h - 4, s + 5, 6.1, 6.7, 6.5, 0x445349, Skin.Rock);
+      for (let k = 0; k < 9; k++) spray(x + rng() * 9, h + 2 * rng(), s + rng() * 9, 3.6 + rng() * 3, 2, 0.67);
+    }
+    flush();
+  }
+  return density;
+}

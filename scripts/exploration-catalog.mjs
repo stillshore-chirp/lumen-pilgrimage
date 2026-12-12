@@ -7,7 +7,7 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const catalogPath = 'docs/interaction-catalog.json';
 const scriptPath = 'scripts/exploration-catalog.mjs';
-const worlds = ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake', 'sidereal'];
+const worlds = ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake', 'sidereal', 'kasumi'];
 const kinds = new Set(['action', 'toggle', 'choice', 'range', 'color', 'text', 'output', 'scene-input', 'layout', 'navigation', 'startup']);
 const surfaces = new Set(['command', 'scene-input', 'readout', 'sensitive-readout', 'sender', 'layout', 'startup', 'history']);
 const preparationTasks = new Set(['capture', 'screening-files', 'connection-code']);

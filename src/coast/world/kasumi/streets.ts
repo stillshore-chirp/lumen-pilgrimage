@@ -1,0 +1,319 @@
+import { GARDENS, BANK_LAMPS, TOWN as t, bank, bridge, street } from './kasumiLayout';
+import { Frame, Skin, brass, ebony, pi, red, slate, wood, type Point, type Fabric } from './fabric';
+import { baluster, lantern, paperLamp, roof } from './carpentry';
+
+const granite = 0x8f8a7b,
+  basalt = 0x5e6460;
+function rail(f: Frame, a: Point, b: Point, color: number, spacing: number) {
+  const run = Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const n = Math.ceil(run / spacing);
+  const at = (u: number, h: number): Point => [
+    a[0] + u * (b[0] - a[0]),
+    a[1] + u * (b[1] - a[1]) + h,
+    a[2] + u * (b[2] - a[2]),
+  ];
+  for (const h of [1, 0.36]) f.beam(at(0, h), at(1, h), 0.12, 0.12, color);
+  for (let j = 0; j <= n; j++) {
+    const [x, y, s] = at(j / n, 0);
+    f.box(x, y + 0.53, s, 0.134, 1.1, 0.134, color);
+    f.box(x, y + 1.12, s, 0.165, 0.088, 0.165, brass, Skin.Brass);
+  }
+}
+function shores(city: Fabric) {
+  const f = city.parcel('Stone revetments and landings');
+  const marks = [
+    -160,
+    -18,
+    t.landing.s - t.landing.half,
+    t.landing.s + t.landing.half,
+    20,
+    76,
+    t.arch.s - t.arch.half,
+    t.arch.s + t.arch.half,
+    ...t.stairs.flatMap((a) => [a, a + t.run]),
+    t.portal,
+    t.north,
+  ].sort((a, b) => a - b);
+  for (const e of [-1, 1]) {
+    const end = e * t.halfWidth;
+    for (let i = 1; i < marks.length; i++) {
+      const a = marks[i - 1],
+        b = marks[i],
+        crossed = a >= t.portal;
+      const x0 = crossed ? 0 : bank(e, a),
+        x1 = crossed ? 0 : bank(e, b);
+      const y = street(a),
+        top = street(b);
+      if (y === top) {
+        f.face([x0, y, a], [end, y, a], [end, y, b], [x1, y, b], 0x989181, Skin.Ground);
+        if (!crossed) {
+          const edge = (inset: number, s: number): Point => [bank(e, s) + e * inset, y + 0.018, s];
+          f.face(edge(0, a), edge(2.7, a), edge(2.7, b), edge(0, b), wood, Skin.Timber);
+          for (const shift of [0, 2.68]) {
+            f.beam(edge(shift, a), edge(shift, b), 0.14, 0.14, 0x715440);
+          }
+        }
+      } else {
+        const step = t.run / t.steps;
+        for (let j = 0; j < t.steps; j++) {
+          const s = a + (j + 0.5) * step,
+            H = y + ((j + 0.5) * t.rise) / t.steps;
+          f.box(
+            (x0 + end) / 2,
+            H - 0.19,
+            s,
+            Math.abs(end - x0),
+            0.38,
+            step,
+            granite,
+            Skin.Stone,
+            0.94 + 0.07 * (j % 2),
+          );
+          f.box((x0 + end) / 2, H - 0.025, s - step * 0.5, Math.abs(end - x0), 0.055, 0.045, 0xb2a58c, Skin.Stone);
+        }
+      }
+      if (!crossed) {
+        f.face([x0, -1, a], [x1, -1, b], [x1, top, b], [x0, y, a], basalt, Skin.Stone);
+        const gap =
+          (b <= t.landing.s + t.landing.half && a >= t.landing.s - t.landing.half) ||
+          (a >= t.arch.s - t.arch.half && b <= t.arch.s + t.arch.half);
+        if (!gap) {
+          rail(f, [x0, y, a], [x1, top, b], 0x4b342a, 1.86);
+          for (let s = a + 1; s < b; s += 2.4) {
+            const x = bank(e, s),
+              Y = street(s);
+            f.box(x, Y - 0.25, s, 0.34, 0.5, 0.34, wood);
+            f.post(x - e * 0.095, (Y - 1) * 0.5, s, 0.16, Y + 0.47, ebony);
+            f.post(x - e * 0.095, Y - 0.42, s, 0.19, 0.18, 0x696047, Skin.Brass);
+          }
+        }
+      }
+      // The retaining wall and continuous covered coping follow the stepped grade.
+      const blocks = Math.ceil((b - a) / 2.6);
+      for (let j = 0; j < blocks; j++) {
+        const len = (b - a) / blocks,
+          s = a + len * (j + 0.5),
+          H = street(s);
+        f.box(end + e * 2, H * 0.5 - 1, s, 4, H + 2, len + 0.01, basalt, Skin.Stone);
+        f.box(end + e * 0.11, H + 1.18, s, 0.42, 3.4, len + 0.02, 0xa58f72, Skin.Stone);
+        f.box(end, H + 2.97, s, 0.67, 0.24, len + 0.1, slate);
+        f.box(end - e * 0.11, H + 1.38, s - len / 2, 0.23, 3.35, 0.24, wood);
+      }
+    }
+    const x0 = bank(e, t.south),
+      width = Math.abs(end - x0);
+    f.box((end + x0) * 0.5, t.quay + 1.2, t.south, width, 2.5, 0.34, granite, Skin.Stone);
+    f.box((end + x0) * 0.5, t.quay + 2.52, t.south, width + 0.2, 0.24, 0.57, slate);
+  }
+  f.box(0, street(t.north) + 2, t.north, t.halfWidth * 2, 4, 0.34, 0x804e39, Skin.Timber);
+  f.box(0, street(t.north) + 4, t.north, t.halfWidth * 2, 0.3, 0.88, slate);
+  rail(f, [t.arch.west, street(t.portal), t.portal], [t.arch.east, street(t.portal), t.portal], red, 2.1);
+}
+
+function bridges(city: Fabric) {
+  const f = city.parcel('Crown, spandrel and timber frames');
+  const { s, half, west, east } = t.arch;
+  const length = east - west,
+    n = 56;
+  for (let i = 0; i < n; i++) {
+    const x = west + (i * length) / n,
+      X = west + ((i + 1) * length) / n,
+      y = bridge(x),
+      Y = bridge(X);
+    f.face(
+      [x, y, s - half],
+      [X, Y, s - half],
+      [X, Y, s + half],
+      [x, y, s + half],
+      i % 2 ? 0x8b5f44 : 0x77503b,
+      Skin.Wood,
+    );
+    for (const side of [-1, 1]) {
+      const z = s + side * (half - 0.08);
+      const span = (height: number, w: number, d: number, color: number, extra = 0) => {
+        const sag = (p: number) => extra * ((2 * p - east - west) / length) ** 2;
+        f.beam([x, y + height - sag(x), z], [X, Y + height - sag(X), z], w, d, color);
+      };
+      span(-0.24, 0.51, 0.35, wood);
+      span(-0.84, 0.28, 0.42, ebony, 1.03);
+      span(-1.15, 0.32, 0.37, 0x6d4833, 1.15);
+      span(0.98, 0.13, 0.16, red);
+      span(0.44, 0.11, 0.095, red);
+      if (i % 2 === 0) {
+        f.box(x, y + 0.5, z, 0.12, 1, 0.12, red);
+        const h = 0.93 + ((2 * x - east - west) / length) ** 2;
+        f.box(x, y - h * 0.54, z, 0.19, h, 0.3, ebony);
+        if (i % 4 === 0) {
+          f.box(x, y - 0.24, s, 0.24, 0.26, 5.63, ebony);
+          f.box(x, y + 1.01, z, 0.21, 0.19, 0.22, brass, Skin.Brass);
+          f.post(x, y - 0.47, z + side * 0.22, 0.08, 0.18, 0xff9541, Skin.Paper);
+          f.glow(x, y - 0.48, z + side * 0.29, 1.34, 0.61);
+        }
+      }
+    }
+    if (i % 2 === 0) f.box(x, y - 0.26, s, 0.22, 0.39, half * 2, wood);
+  }
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = (e > 0 ? east : west) - e * i * 0.5;
+      f.box(x, 1.04 - i * 0.25, s, 1.1, 2.43 - i * 0.35, 5.82, basalt, Skin.Stone);
+    }
+    for (const i of [-1, 1]) {
+      const x = 1.5 + e * 5.25,
+        z = s + i * (half + 0.23);
+      // A cantilevered shoe carries each lantern outside the handrail.
+      f.box(x, bridge(x) - 0.034, s + i * half, 0.48, 0.21, 0.86, ebony);
+      f.beam([x, bridge(x) - 0.68, s + i * (half - 0.1)], [x, bridge(x) - 0.1, z], 0.106, 0.123, red);
+      f.post(x, bridge(x) + 1.07, z, 0.095, 2.19, ebony);
+      lantern(f.at(x, bridge(x) + 2.29, z), 0.206);
+      f.post(x, bridge(x) + 2.67, z, 0.4, 0.13, slate);
+    }
+  }
+  const landing = t.landing,
+    westEnd = bank(-1, 0),
+    eastEnd = bank(1, 0),
+    mid = (eastEnd + westEnd) / 2;
+  f.box(mid, t.quay - 0.26, landing.s, eastEnd - westEnd, 0.52, landing.half * 2, 0x896049, Skin.Timber);
+  for (const side of [-1, 1]) {
+    const z = landing.s + side * (landing.half - 0.08);
+    baluster(f.at(mid, t.quay, z), eastEnd - westEnd, 0.97, wood);
+    for (const x of [-14, -9, -4, 2]) {
+      f.post(x, 0.69, z, 0.24, 2.9, wood);
+      f.box(x, 1.7, z, 0.83, 0.35, 0.69, ebony);
+    }
+  }
+}
+
+function tunnel(f: Frame) {
+  const y = street(t.portal),
+    mid = 4,
+    width = 8;
+  f.box(-9.05, 6.2, t.portal + 3, 10.1, 16.12, 6, basalt, Skin.Stone);
+  f.box(14.52, 6.2, t.portal + 3, 5.1, 16.12, 6, basalt, Skin.Stone);
+  for (let i = 0; i < 36; i++) {
+    const a = (Math.PI * i) / 36,
+      b = a + Math.PI / 36;
+    const p = (q: number, r: number, z: number = t.portal): Point => [mid + r * Math.cos(q), 3 + r * Math.sin(q), z];
+    const A = p(a, width),
+      B = p(b, width);
+    f.face(A, B, [B[0], y, t.portal], [A[0], y, t.portal], basalt, Skin.Stone);
+    f.face(A, B, p(b, width, 195), p(a, width, 195), 0x8d6b52, Skin.Stone);
+    f.face(
+      p(a, width, t.portal - 0.1),
+      p(b, width, t.portal - 0.1),
+      p(b, width + 1, t.portal - 0.1),
+      p(a, width + 1, t.portal - 0.1),
+      granite,
+      Skin.Stone,
+      0.77 + 0.21 * (i % 2),
+    );
+  }
+  for (const e of [-1, 1]) f.box(mid + e * width, 0.8, 183, 0.4, 4.5, 22, granite, Skin.Stone);
+  f.box(4, 5, 194, 18, 14, 1, 0x694331, Skin.Stone);
+  f.post(4, 0.33, 184, 2.52, 0.75, 0x534130, Skin.Stone);
+  f.post(4, 0.87, 184, 1.49, 0.32, brass, Skin.Brass);
+  for (const e of [-1, 1]) f.box(1.5, 13.86 + e * 0.24, t.portal, 31, 0.22, 0.46, granite, Skin.Stone);
+}
+
+function gardens(city: Fabric) {
+  const f = city.parcel('Rain gardens and processional lanterns');
+  for (const { x, s, a, b, steps } of GARDENS) {
+    const n = steps ? 12 : 1;
+    for (let j = 0; j < n; j++) {
+      const z = s - b + ((j + 0.5) * 2 * b) / n,
+        y = street(z);
+      f.box(x, y + (steps ? 0.38 : 0.15), z, 2 * a, steps ? 1.65 : 0.74, (2 * b) / n + 0.01, basalt, Skin.Stone);
+      f.box(x, y + (steps ? 1.204 : 0.529), z, 2 * a + 0.124, 0.19, (2 * b) / n + 0.016, granite, Skin.Stone);
+    }
+    for (const dir of [-1, 1]) {
+      const z = s + dir * (b - 0.63);
+      for (const side of [-1, 1]) {
+        const u = x + side * (a - 0.58),
+          y = street(z) + (steps ? 1.23 : 0.56);
+        f.post(u, y + 0.57, z, 0.147, 1.42, 0x574c42, Skin.Stone);
+        lantern(f.at(u, y + 1.49, z), 0.222);
+        f.shape('taper', u, y + 1.98, z, 0.55, 0.35, 0.55, slate);
+      }
+    }
+  }
+  // Freight bay and drying yard on the east side of the lowest terrace.
+  const quay = f.at(28, t.quay + 0.61, -2);
+  for (let j = -2; j <= 2; j++)
+    for (const side of [-1, 1]) {
+      const z = j * 4.24,
+        x = side * 2.91;
+      quay.post(x, 1.52, z, 0.13, 3.04, wood);
+      quay.box(x, 2.82, z, 0.32, 0.18, 4.34, wood);
+      quay.box(x, 3.09, z, 0.17, 0.27, 4.35, ebony);
+      if (j < 2) {
+        const canvas = quay.at(x, 1.68, z + 2.12, pi * 0.5);
+        for (const dir of [-1, 1]) {
+          canvas.box(dir * 0.76, 0, 0, 1.39, 2.27, 0.06, dir < 0 ? 0x37405a : 0x8d4833, Skin.Cloth);
+          canvas.box(dir * 0.76, -0.94, 0, 1.41, 0.077, 0.077, 0xd3a45d, Skin.Cloth);
+        }
+      }
+    }
+  for (const sign of [-1, 1]) {
+    const lane = city.parcel('Rear alley ' + sign);
+    for (let j = 0; j < 29; j++) {
+      const s = -14 + j * 8.92,
+        y = street(s);
+      const g = lane.at(sign * (t.halfWidth - 0.09), y, s, (sign * pi) / 2);
+      g.box(0, 1.71, 0, 0.23, 3.42, 0.25, wood);
+      g.box(0, 2.97, 0.24, 0.23, 0.16, 0.96, wood);
+      g.post(0, 2.77, 0.59, 0.19, 0.61, 0xffac55, Skin.Paper);
+      g.glow(0, 2.55, 0.59, 2.48, 0.62, 4.8);
+    }
+  }
+}
+
+export function buildStreets(city: Fabric) {
+  shores(city);
+  bridges(city);
+  gardens(city);
+  tunnel(city.parcel('Vault over the head of the canal'));
+  for (const [j, { x, s, side, roof: stout }] of BANK_LAMPS.entries()) {
+    const f = city.parcel('Quayside ' + Math.floor(s / 60)).at(x, street(s), s);
+    const high = j % 4 === 0;
+    const y = stout ? (s === 8 ? 1.38 : 1.69) : high ? 4.54 : 1.53;
+    f.post(0, 0.16, 0, 0.37, 0.32, basalt, Skin.Stone);
+    f.post(0, 0.37, 0, 0.28, 0.17, granite, Skin.Stone);
+    f.post(0, y * 0.5, 0, high ? 0.092 : 0.142, y, high ? ebony : basalt, high ? Skin.Brass : Skin.Stone);
+    f.post(0, y - 0.41, 0, 0.32, 0.16, brass, Skin.Brass);
+    lantern(f.at(0, y, 0), stout ? 0.287 : 0.215);
+    if (stout) {
+      roof(f.at(0, y + 0.46, 0), 1.42, 1.25, 0.36, 2);
+      for (const e of [-1, 1]) paperLamp(f.at(0, y - 0.05, e * 0.546), 0.165);
+    } else {
+      f.shape('taper', 0, y + 0.42, 0, 0.456, 0.234, 0.456, slate);
+      f.post(0, y + 0.635, 0, 0.058, 0.22, brass, Skin.Brass);
+    }
+    if (high && !stout) {
+      f.box(0, y - 0.5, 0, 1.3, 0.085, 0.09, brass, Skin.Brass);
+      for (const sign of [-1, 1]) lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
+    }
+    if (side > 0 && s === 14) {
+      // Bronze standards with a rain hood stand above the smaller shore lights.
+      f.post(0, 3.68, 0, 0.073, 2.89, ebony, Skin.Brass);
+      for (const h of [2.82, 3.12, 4.26, 4.97]) f.post(0, h, 0, 0.123, 0.12, brass, Skin.Brass);
+      f.box(0, 4.57, 0, 1.69, 0.092, 0.097, brass, Skin.Brass);
+      for (const e of [-1, 1]) {
+        f.beam([0, 4.12, 0], [e * 0.7, 4.58, 0], 0.071, 0.081, wood, Skin.Brass);
+        lantern(f.at(e * 0.71, 4.85, 0), 0.177);
+        f.shape('taper', e * 0.71, 5.146, 0, 0.328, 0.121, 0.328, ebony, Skin.Brass);
+        f.post(e * 0.71, 5.28, 0, 0.046, 0.159, brass, Skin.Brass);
+      }
+      lantern(f.at(0, 5.27, 0), 0.222);
+      f.shape('taper', 0, 5.68, 0, 0.63, 0.212, 0.63, ebony, Skin.Brass);
+      f.shape('round', 0, 5.78, 0, 0.38, 0.136, 0.38, 0x94653b, Skin.Brass);
+      f.post(0, 5.95, 0, 0.063, 0.13, brass, Skin.Brass);
+    }
+    if (s === 37 || s === 83) {
+      const g = f.at(0, 0, 0, (side * pi) / 2);
+      g.post(0, 3.45, 0, 0.119, 6.9, ebony, Skin.Brass);
+      g.post(0, 7.23, 0, 0.78, 0.13, ebony, Skin.Brass);
+      g.box(0, 6.36, 0, 2.44, 0.113, 0.19, brass, Skin.Brass);
+      for (const e of [-1, 0, 1]) lantern(g.at(e * 1.02, e ? 6.8 : 6.88, 0), 0.233);
+    }
+  }
+}

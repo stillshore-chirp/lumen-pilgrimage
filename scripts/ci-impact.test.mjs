@@ -78,6 +78,14 @@ test('sidereal simulation and the angular sky asset select the new world checks'
   }
 });
 
+test('Kasumi waterside graphics and audio run the canal checks without other scene suites', async () => {
+  for (const path of ['src/coast/world/kasumi/canal.ts', 'src/coast/world/kasumi/kasumiAudio.ts']) {
+    const plan = await planAffected({ root: repository, changedPaths: [path] });
+    assert.ok(selected(plan).includes('kasumi'));
+    assert.deepEqual(browser(plan), ['kasumi-browser']);
+  }
+});
+
 test('offline koto synthesis and production tools do not acquire world or browser suites', async () => {
   for (const path of ['src/coast/world/lake/kotoPhysicalModel.ts', 'scripts/prepare-koto-performance.mjs', 'scripts/koto-analysis.mjs']) {
     const plan = await planAffected({ root: repository, changedPaths: [path] });

@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
 const codeExtension = /\.(?:[cm]?js|tsx?)$/;
 const testExtension = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto', 'sidereal'];
+const worlds = ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake', 'koto', 'sidereal', 'kasumi'];
 const tests = {
   coast: ['coast-controls', 'planar-reflection', 'presentation-yield', 'cooperative-build', 'coast-surface-build', 'coast-vegetation-build', 'coast-scenery-assets', 'coast-world-build', 'coast-waterfall-build', 'coast-sky-ocean-build', 'coast-inari-build', 'scene-shader-preparation', 'scene-texture-preparation', 'coast-texture-lifetime', 'coast-terrain', 'coast-acoustics', 'exploration-route',
     'exploration-ui', 'exploration-sound-controller', 'coast-audio-lifecycle', 'immersive-ui', 'immersive-preferences', 'immersive-vignette', 'immersive-mirror', 'immersive-input-roles', 'immersive-menu-anchor', 'immersive-controller-model', 'xr-controller-assets', 'exploration-ui-measurement-inputs', 'exploration-ui-measurement-observer', 'exploration-catalog', 'xr-fixture-input', 'xr-handheld-measurement', 'xr-preferences-dom-measurement', 'xr-visual-state-profile', 'xr-visual-luminance-steps'],
@@ -20,6 +20,7 @@ const tests = {
   atrium: ['atrium-navigation', 'atrium-audio', 'atrium-facility'],
   lake: ['lake-navigation', 'lake-audio', 'lake-geometry', 'lake-fish', 'lake-vegetation', 'lake-input-metadata'],
   sidereal: ['sidereal-navigation'],
+  kasumi: ['kasumi-navigation'],
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
@@ -28,6 +29,7 @@ const browsers = {
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],
   sidereal: ['sidereal-browser'],
+  kasumi: ['kasumi-browser'],
   lake: ['lake-browser', 'lake-sky-browser'], koto: ['koto-audition-browser'],
 };
 const testPaths = names => names.map(name => `scripts/${name}.test.mjs`);
@@ -58,6 +60,7 @@ const sceneRoots = {
   cinema: [cinemaSceneRoot, ...coastSceneRoots], atrium: ['src/coast/world/atrium/AtriumWorld.ts'],
   lake: ['src/coast/world/lake/LakeWorld.ts', overlookSceneRoot],
   sidereal: ['src/coast/world/sidereal/SiderealWorld.ts', overlookSceneRoot],
+  kasumi: ['src/coast/world/kasumi/KasumiWorld.ts', overlookSceneRoot],
   koto: ['src/dev/kotoAudition.ts', 'src/dev/kotoAudition.css', 'tools/koto-audition.html'],
 };
 const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${world}:browser`, [
@@ -160,7 +163,7 @@ function controllerAssetEdges(text, files) {
 
 function owner(path) {
   if (/^src\/coast\/world\/lake\/(?:koto|lakeKoto)/.test(path) || path === 'src/coast/lakeKotoTransport.ts') return 'koto';
-  const match = path.match(/^src\/coast\/world\/(residence|cinema|atrium|lake|sidereal)\//);
+  const match = path.match(/^src\/coast\/world\/(residence|cinema|atrium|lake|sidereal|kasumi)\//);
   if (match) return match[1];
   if (/^src\/coast\/world\/(?:coast[^/]+|overlook\/)/.test(path)
     || /^src\/coast\/(?:CoastAudio|CoastFoley|CoastWorld|coastAcoustics|coastBirdCue|coastShore|terrain)\.ts$/.test(path)) return 'coast';
@@ -534,7 +537,7 @@ export async function planAffected(options = {}) {
       if (sourceOwner !== 'shared' && sourceOwner !== 'audition') select(sourceOwner, `Owned source: ${path}`);
       if (sourceOwner === 'audition') select('koto-browser', `Audition UI: ${path}`);
     }
-    const publicOwner = path.match(/^public\/(coast|residence|cinema|atrium|lake|sidereal)-(?:audio|materials)\//)?.[1]
+    const publicOwner = path.match(/^public\/(coast|residence|cinema|atrium|lake|sidereal|kasumi)-(?:audio|materials)\//)?.[1]
       ?? (path.startsWith('public/coast-overlook/') ? 'coast' : undefined);
     if (publicOwner) {
       classified = true;

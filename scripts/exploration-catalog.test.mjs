@@ -185,7 +185,7 @@ test('source input identities normalize Windows and POSIX paths without admittin
 });
 
 test('empty or unchecked runtime contexts cannot produce a complete current catalog', async () => {
-  const empty=['coast','overlook','residence','cinema','atrium','lake','sidereal','sender'].map(worldId=>snapshot([],{worldId}));
+  const empty=['coast','overlook','residence','cinema','atrium','lake','sidereal','kasumi','sender'].map(worldId=>snapshot([],{worldId}));
   const unchecked=await createPublicCatalog(empty);
   assert.equal(unchecked.generation.runtimeRegistrationComplete,false);
   assert.equal(unchecked.sourceDefinitionClosure.result,'not-checked');

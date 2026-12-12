@@ -131,7 +131,7 @@ test('retirement releases subscribers and prevents late effects without destroyi
 
 test('sound catalogs enumerate real world channels without calling a controller or leaking values', () => {
   const union = new Map();
-  for (const world of ['coast','overlook','residence','cinema','atrium','lake','sidereal']) {
+  for (const world of ['coast','overlook','residence','cinema','atrium','lake','sidereal','kasumi']) {
     for (const descriptor of describeExplorationSoundOperations(world)) {
       assert.ok(descriptor.source.startsWith('src/coast/ExplorationSoundController.ts#'));
       assert.equal(descriptor.invokes, true);
