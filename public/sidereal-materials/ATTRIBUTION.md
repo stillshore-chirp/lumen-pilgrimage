@@ -8,4 +8,4 @@
 
 2026-12-13 に [OpenAI 利用規約の Content](https://openai.com/policies/terms-of-use/) を確認。出力の権利に関する規定を根拠に本作で生成・配布する。出力の一意性や第三者の権利について保証するものではない。生成画像を独自に CC0 と表示しない。
 
-遠景は [流体の描画](../../src/coast/world/sidereal/siderealFlow.ts) で方向に対応付け、星と流れる微粒子を加える。画像生成は非決定的なので同じ景観の再現には同梱 PNG を使用する。手前の流れは位置と経過時間から算出し、飛行時には視差が生じる。
+[星空の描画](../../src/coast/world/sidereal/siderealFlow.ts)で同梱 PNG の周辺部を空の方位に対応付ける。画像の中心部はマスクし、[流体面・光の筋・発光帯](../../src/coast/world/sidereal/siderealAccretion.ts)を位置と経過時間から描く。密度と形状を変えながら、手前の流れから立ち上がって中心に入る。

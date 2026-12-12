@@ -159,18 +159,27 @@ export class SiderealAudio {
     ear.upZ.value = up.z;
     if (now >= this.nextUpdate) {
       this.nextUpdate = now + 0.044;
-      const outside = Math.min(1, Math.max(0, (HALL.front + 3 - position.z) / 10));
+      // From the camera position to the inner railing the rumble draws nearer.
+      // Only at the lip do the high-frequency tears overtake the stone reflections.
+      const approach = Math.min(1, Math.max(0, position.z / HALL.front));
+      const edge = Math.min(1, Math.max(0, (HALL.front + 1 - position.z) / 3.5));
+      const outside = edge * edge * (3 - 2 * edge);
       const behind = Math.abs(position.x) > HALL.arch && position.z > HALL.pierBack;
       g.send.gain.setTargetAtTime(0.056 + 0.46 * (1 - outside), now, 0.08);
+      const swell = 0.5 + 0.32 * Math.sin(seconds * 0.81) + 0.18 * Math.sin(seconds * 1.93);
+      const turbulence = (0.36 + 0.25 * approach ** 3 + 0.43 * outside) * (0.78 + 0.36 * swell);
+      const opening = 450 + 920 * approach ** 3 + 5800 * outside;
       g.voices.forEach(({ gain, filter, panner }, i) => {
         if (i === 3) {
           panner.positionX.value = position.x;
           panner.positionY.value = -12;
           panner.positionZ.value = position.z - 4;
         }
-        const energy = i === 3 ? 0.94 * outside : i === 2 ? 0.43 : behind ? 0.38 : 0.91;
+        let energy = behind ? 0.25 : turbulence;
+        if (i === 2) energy = 0.32 + 0.18 * approach + 0.24 * outside;
+        if (i === 3) energy = (0.8 + 0.36 * swell) * outside;
         gain.gain.setTargetAtTime(energy, now, 0.074);
-        filter.frequency.setTargetAtTime(i === 2 ? 185 : behind ? 550 : 1960 + 4400 * outside, now, 0.07);
+        filter.frequency.setTargetAtTime(i === 2 ? 156 + 99 * outside : behind ? 370 : opening, now, 0.07);
       });
     }
     const last = this.previous;

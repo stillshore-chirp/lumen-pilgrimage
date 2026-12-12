@@ -22,15 +22,22 @@ import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 function observe() {
   const probe = (window.hallView = {});
   const gl = WebGL2RenderingContext.prototype,
-    matrices = new WeakSet();
+    matrices = new WeakSet(),
+    clocks = new WeakSet();
   const get = gl.getUniformLocation,
     upload = gl.uniformMatrix4fv,
+    scalar = gl.uniform1f,
     bind = gl.bindFramebuffer;
   let main = true;
   gl.getUniformLocation = function (program, name) {
     const location = get.call(this, program, name);
     if (name === 'viewMatrix' && location) matrices.add(location);
+    if (name === 'clockTime' && location) clocks.add(location);
     return location;
+  };
+  gl.uniform1f = function (location, value) {
+    if (main && clocks.has(location)) probe.time = value;
+    return scalar.call(this, location, value);
   };
   gl.bindFramebuffer = function (target, framebuffer) {
     if (target !== this.READ_FRAMEBUFFER) main = !framebuffer;
@@ -67,29 +74,51 @@ async function frame(page, id) {
     path: directory ? join(directory, id + '.png') : undefined,
     style: '.coast-ui {visibility:hidden!important}',
   });
-  return page.evaluate(async (bytes) => {
-    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]));
-    const canvas = document.createElement('canvas');
-    canvas.width = 184;
-    canvas.height = 103;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(bitmap, 0, 0, 184, 103);
-    bitmap.close();
-    const mean = (x, y, w, h) => {
-      const data = ctx.getImageData(x, y, w, h).data;
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
-      return sum / (w * h);
-    };
-    return {
-      core: mean(85, 51, 4, 3),
-      arc: mean(81, 54, 7, 5),
-      west: mean(12, 41, 16, 43),
-      east: mean(139, 38, 14, 28),
-      sky: mean(46, 25, 76, 45),
-      floor: mean(55, 95, 66, 7),
-    };
-  }, image.toString('base64'));
+  return page.evaluate(
+    async ({ bytes, id }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]));
+      const canvas = document.createElement('canvas');
+      canvas.width = 184;
+      canvas.height = 103;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, 184, 103);
+      bitmap.close();
+      const mean = (x, y, w, h) => {
+        const data = ctx.getImageData(x, y, w, h).data;
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+        return sum / (w * h);
+      };
+      // Crop out the fast crests, the floor and the HUD. A few animated sparkles
+      // on a fixed photograph should fail even though the frame checksum changes.
+      const movement = { rim: [], arm: [], stone: [] };
+      if (id === 'nave' || id === 'infall') {
+        const data = ctx.getImageData(0, 0, 184, 103).data;
+        for (let y = 13; y < 86; y++) {
+          for (let x = 5; x < 135; x++) {
+            const u = x - 86.85,
+              v = 52.2 - y;
+            const radius = Math.hypot(0.73 * u - 0.684 * v, 1.57 * (0.684 * u + 0.73 * v));
+            const i = (184 * y + x) * 4;
+            const value = data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+            if (radius > 10 && radius < 16) movement.rim.push(value);
+            if (radius > 18 && radius < 32) movement.arm.push(value);
+            if (x < 12) movement.stone.push(value);
+          }
+        }
+      }
+      return {
+        movement,
+        core: mean(85, 51, 4, 3),
+        arc: mean(81, 54, 7, 5),
+        west: mean(12, 41, 16, 43),
+        east: mean(139, 38, 14, 28),
+        sky: mean(46, 25, 76, 45),
+        floor: mean(55, 95, 66, 7),
+      };
+    },
+    { bytes: image.toString('base64'), id },
+  );
 }
 
 test('sidereal photo, locomotion, spatial audio, simulated eyes and return travel', { timeout: 260000 }, async (t) => {
@@ -115,7 +144,18 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   const start = await page.evaluate(() => window.hallView.position);
   assert.ok(Math.hypot(start.x - 8, start.y - 1.65, start.z) < 0.04 && Math.abs(start.up - 0.3075) < 0.01);
   const day = await frame(page, 'nave');
-  assert.ok(day.west > day.east * 1.3 && day.arc > day.core && day.floor > 45, JSON.stringify(day));
+  assert.ok(day.west > day.east * 1.3 && day.arc > day.core && day.floor > 45, 'daylight, shadow and central opening');
+  const clock = await page.evaluate(() => window.hallView.time);
+  await page.waitForFunction((t) => window.hallView.time > t + 1.25, clock);
+  const later = await frame(page, 'infall');
+  const change = (key) => {
+    const a = day.movement[key],
+      b = later.movement[key];
+    return a.filter((v, i) => Math.abs(v - b[i]) > 16).length / a.length;
+  };
+  const drift = { rim: change('rim'), arm: change('arm'), stone: change('stone') };
+  t.diagnostic(JSON.stringify(drift));
+  assert.ok(drift.rim > 0.18 && drift.arm > 0.12 && drift.stone < 0.02, 'visible inflow against steady masonry');
   const display = await openView(page, 'preferences.display');
   assert.equal(await uiControl(display, 'settings.fov').inputValue(), '48');
   await closeWorkspace(page);

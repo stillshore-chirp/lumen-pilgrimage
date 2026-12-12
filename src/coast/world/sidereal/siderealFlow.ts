@@ -14,6 +14,7 @@ import {
   type Scene,
 } from 'three';
 import { coastRandom } from '../../terrain';
+import { accretion } from './siderealAccretion';
 import { HALL } from './siderealLayout';
 
 const turbulence = /* glsl */ `
@@ -64,7 +65,7 @@ const skyFragment = /* glsl */ `
     vec2 star = (d.xy+vec2(.32,-.47)*d.z)*690.;
     sky += step(.995,hash(floor(star)))*(1.-smoothstep(.04,.48,length(fract(star)-.5)))*.68;
     if (r < 1.15) {
-      // The bright asymmetric ring remains tilted. Differential drift is confined to the dust.
+      // Keep only the peripheral clouds and sky. The funnel crosses the foreground in 3D.
       vec2 point = q;
       vec2 crossAxis=vec2(.684,.73);
       point-=crossAxis*dot(point,crossAxis)*.39*(1.-smoothstep(.083,.255,r));
@@ -73,23 +74,10 @@ const skyFragment = /* glsl */ `
       vec3 col = texture2D(plate,clamp(uv,.001,.999)).rgb;
       col = col*.98+vec3(.038,.041,.039);
       vec2 orbit=vec2(dot(q,vec2(.73,-.684)),dot(q,crossAxis)*1.57);
-      float radial=max(.0001,length(orbit));
-      // Backtrace a logarithmic spiral. At t seconds a parcel has rotated
-      // +.026*t radians and contracted by exp(-.007*t). No seam at +/- pi.
-      float origin=log(radial)+.007*clockTime;
-      vec2 arm=spin(2.7*origin-.026*clockTime)*orbit/radial;
-      vec2 disk=arm*vec2(3.9,4.6)+origin*vec2(3.,1.4);
-      float drift=billows(arm*vec2(2.,3.8)+origin*vec2(-1.,3.));
-      float dust=billows(disk+vec2(2.,-3.)*drift);
-      float fibres=billows(disk*vec2(1.9,2.6)+origin*vec2(9.,5.)+4.*dust+1.8*drift);
-      float ring=smoothstep(.049,.093,radial)*(1.-smoothstep(.128,.51,radial));
-      ring*=1.-.81*smoothstep(.038,.193,dot(q,crossAxis));
-      float thread=smoothstep(.36,.82,fibres*.71+dust*.51);
-      col*=1.+ring*(.49*(dust-.5)+.24*(fibres-.45));
-      col+=ring*thread*thread*mix(vec3(.28,.13,.047),vec3(.115,.103,.09),smoothstep(.064,.165,radial));
-      // Rim light diffuses into a broad bank of pale dust below the opening.
-      float veil=smoothstep(.042,.17,-dot(q,crossAxis))*(1.-smoothstep(.16,.41,r));
-      col+=veil*vec3(.19,.17,.154)*(.42+dust*.59+fibres*.34);
+      float radius=length(orbit);
+      vec3 shade=mix(vec3(.031,.033,.029),vec3(.063,.074,.075),smoothstep(.015,.16,radius));
+      shade+=vec3(.18,.065,.022)*smoothstep(.043,.085,radius)*(1.-smoothstep(.09,.14,radius));
+      col=mix(shade,col,smoothstep(.18,.43,radius));
       vec2 starCell=plane*1630.;
       col+=smoothstep(.996,1.,hash(floor(starCell)))*(.85-.84*smoothstep(.05,.57,length(fract(starCell)-.5)))*smoothstep(.125,.36,r);
       sky = mix(sky,col,fade.x*fade.y);
@@ -382,7 +370,8 @@ export async function createSiderealFlow(scene: Scene) {
     pixels.value = viewport * camera.projectionMatrix.elements[5] * 0.48;
   };
   const veils = tornVeils(uniforms);
-  scene.add(sky, grid, spray, veils);
+  const funnel = accretion(uniforms, flowFunctions);
+  scene.add(sky, grid, spray, veils, funnel);
   return {
     setDay(lit: boolean) {
       day.value = lit ? 1 : 0;
