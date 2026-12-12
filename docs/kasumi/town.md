@@ -1,6 +1,6 @@
 # 水都・霞ノ宮の全域設計
 
-[ワールド一覧](../worlds.md) · [散策図](walk.svg) · [写真帳](../gallery/kasumi.md) · [制作工程](../agent-harness.md) · [共通の寸法と支持判定](../../src/coast/world/kasumi/kasumiLayout.ts)
+[ワールド一覧](../worlds.md) · [散策図](walk.svg) · [写真帳](../gallery/kasumi.md) · [実装・出力の判定記録](verification.md) · [制作工程](../agent-harness.md) · [共通の寸法と支持判定](../../src/coast/world/kasumi/kasumiLayout.ts)
 
 ## 資料から決められる範囲
 
