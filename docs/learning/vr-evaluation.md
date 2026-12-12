@@ -275,6 +275,8 @@ PCVRのフレームは、アプリ更新、左右ビューの描画、XRコン�
 
 [WebGL 2.0 §3.7.4](https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.4)の `blitFramebuffer()` は読取り・書込み先の矩形を転送し、MSAAから単一サンプルへのresolveも行う。その基準となる[OpenGL ES 3.0.6 §4.3.3、p.198](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf#page=211)では、MSAA取得元のresolveに同じ座標境界を要求する。幅・高さが同じでも、非原点の眼領域を `(0, 0)` へ移す複写は成立しない。原点を含む領域を所有画像に確保して同じ座標へresolveし、提示時に眼領域を切り出せば、取得の制約とcanvasのCSS縦横比を分けられる。画像の上限は眼領域だけでなく実確保量に適用する。
 
+表示側のアンチエイリアスも考慮する。整数倍でない拡大では、表示画素の中心が元のテクセルの境界に当たりうる。四隅の色や平均値だけでは、隣接する二つのテクセルが数十画素だけ混ざった場合に見落とす。[GLSL ES 3.00 の組み込み変数](https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf#page=89)では、マルチサンプル時の `gl_FragCoord` が画素内のどこを取るかに幅を認めている。同じ出力画素に属するサンプルは、整数部を取って0.5を足し、同じ中心座標から読み出す。縦横の拡大率が異なる既知のパターンで、出力の各RGBAが元の一つのテクセルと一致するかを検査する。
+
 WebGLの検証エラーはJavaScript例外になるとは限らない。読取り元のframebuffer完全性を許されたcallback内で確かめ、実際のMSAAと非原点viewportで画素の一致を調べる。完成した眼画像の色変換を再実行せず、既知の左右別画像、非正方形、暗部と白、GL状態の前後比較で複写経路を検証する。模擬資源での合格をnative opaque資源の確認へ読み替えない。Lumenの[ミラー実装](../../src/xr/ImmersiveMirror.ts)と[直接検証](../verification.md#pcvrミラーの直接検証)は、この観測点を分けて扱う。
 
 ### 見えていない物体の更新を測る
