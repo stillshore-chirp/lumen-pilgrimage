@@ -28,6 +28,52 @@ hooks.deregister();
 
 const jsonHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
+test('static tile transforms are shared across frames, including hidden levels and quality changes', () => {
+  const parent = new Group(), vegetation = new CoastVegetation([]), camera = new PerspectiveCamera();
+  const near = new Group(), far = new Group(), leaf = new Group(), origin = new Vector3(10, 2, 3);
+  parent.add(vegetation);
+  near.add(leaf);
+  leaf.position.set(1, 2, 3);
+  vegetation.addTile('Tree', origin, [{ group: near, limit: [10, 20] }, { group: far, limit: [30, 40] }]);
+  const tile = vegetation.children[0];
+  let visits = 0;
+  const update = tile.updateMatrixWorld;
+  tile.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
+  const position = object => new Vector3().setFromMatrixPosition(object.matrixWorld).toArray();
+  parent.updateMatrixWorld();
+  assert.deepEqual(position(leaf), [11, 4, 6]);
+  assert.deepEqual(position(far), [10, 2, 3], 'Even the initially hidden level is ready');
+
+  for (const [quality, distance, active] of [['light', 0, near], ['light', 15, far], ['high', 15, near],
+    ['high', 100, undefined], ['light', 0, near]]) {
+    vegetation.setQuality(quality);
+    camera.position.copy(origin); camera.position.x += distance;
+    vegetation.update(camera);
+    parent.updateMatrixWorld(true);
+    assert.equal(near.visible, active === near);
+    assert.equal(far.visible, active === far);
+    assert.deepEqual(position(leaf), [11, 4, 6]);
+  }
+  assert.equal(visits, 1, 'Scene force alone does not visit the tile again');
+
+  parent.position.x = 5;
+  vegetation.scale.setScalar(2);
+  parent.updateMatrixWorld();
+  assert.equal(visits, 2);
+  assert.deepEqual(position(leaf), [27, 8, 12]);
+  assert.deepEqual(position(far), [25, 4, 6]);
+  parent.position.x = 7;
+  assert.deepEqual(leaf.getWorldPosition(new Vector3()).toArray(), [29, 8, 12]);
+  parent.position.x = 5;
+  parent.updateMatrixWorld();
+  assert.deepEqual(position(leaf), [27, 8, 12], 'Restore a branch queried while the parent was displaced');
+
+  const added = new Group();
+  vegetation.addTile('Added', new Vector3(2, 1, 0), [{ group: added, limit: [10, 20] }]);
+  parent.updateMatrixWorld();
+  assert.deepEqual(position(added), [9, 2, 0]);
+});
+
 test('preparation predicts only the existing LOD level without changing visibility or hysteresis history', () => {
   const vegetation = new CoastVegetation([]), near = new Group(), middle = new Group(), camera = new PerspectiveCamera();
   vegetation.addTile('Synthetic tile', new Vector3(), [{ group: near, limit: [10, 20] }, { group: middle, limit: [30, 40] }]);
