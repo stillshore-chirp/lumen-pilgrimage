@@ -65,22 +65,31 @@ const skyFragment = /* glsl */ `
     sky += step(.995,hash(floor(star)))*(1.-smoothstep(.04,.48,length(fract(star)-.5)))*.68;
     if (r < 1.15) {
       // The bright asymmetric ring remains tilted. Differential drift is confined to the dust.
-      float flow = (1.-smoothstep(.10,.56,r))*smoothstep(.025,.105,r);
-      vec2 point = spin(.047*sin(.057*clockTime-r*8.)*flow)*q;
+      vec2 point = q;
       vec2 crossAxis=vec2(.684,.73);
       point-=crossAxis*dot(point,crossAxis)*.39*(1.-smoothstep(.083,.255,r));
       vec2 uv = vec2(.435,.476) + point*vec2(.63,1.12);
       vec2 fade = smoothstep(vec2(0.),vec2(.095,.10),min(uv,1.-uv));
       vec3 col = texture2D(plate,clamp(uv,.001,.999)).rgb;
       col = col*.98+vec3(.038,.041,.039);
-      float dust = billows(spin(.019*clockTime+4.*r)*q*vec2(31.,51.));
       vec2 orbit=vec2(dot(q,vec2(.73,-.684)),dot(q,crossAxis)*1.57);
-      float radial=length(orbit);
-      vec2 vortex=spin(2.3*radial-.017*clockTime)*orbit;
-      float fibres=billows(vortex*vec2(27.,66.)+4.4*dust);
-      float ring=smoothstep(.048,.094,radial)*(1.-smoothstep(.106,.49,radial));
-      col*=1.+.42*(dust-.47)*flow;
-      col+=ring*smoothstep(.45,.88,fibres)*vec3(.091,.077,.057);
+      float radial=max(.0001,length(orbit));
+      // Backtrace a logarithmic spiral. At t seconds a parcel has rotated
+      // +.026*t radians and contracted by exp(-.007*t). No seam at +/- pi.
+      float origin=log(radial)+.007*clockTime;
+      vec2 arm=spin(2.7*origin-.026*clockTime)*orbit/radial;
+      vec2 disk=arm*vec2(3.9,4.6)+origin*vec2(3.,1.4);
+      float drift=billows(arm*vec2(2.,3.8)+origin*vec2(-1.,3.));
+      float dust=billows(disk+vec2(2.,-3.)*drift);
+      float fibres=billows(disk*vec2(1.9,2.6)+origin*vec2(9.,5.)+4.*dust+1.8*drift);
+      float ring=smoothstep(.049,.093,radial)*(1.-smoothstep(.128,.51,radial));
+      ring*=1.-.81*smoothstep(.038,.193,dot(q,crossAxis));
+      float thread=smoothstep(.36,.82,fibres*.71+dust*.51);
+      col*=1.+ring*(.49*(dust-.5)+.24*(fibres-.45));
+      col+=ring*thread*thread*mix(vec3(.28,.13,.047),vec3(.115,.103,.09),smoothstep(.064,.165,radial));
+      // Rim light diffuses into a broad bank of pale dust below the opening.
+      float veil=smoothstep(.042,.17,-dot(q,crossAxis))*(1.-smoothstep(.16,.41,r));
+      col+=veil*vec3(.19,.17,.154)*(.42+dust*.59+fibres*.34);
       vec2 starCell=plane*1630.;
       col+=smoothstep(.996,1.,hash(floor(starCell)))*(.85-.84*smoothstep(.05,.57,length(fract(starCell)-.5)))*smoothstep(.125,.36,r);
       sky = mix(sky,col,fade.x*fade.y);
@@ -117,9 +126,10 @@ const flowFunctions = /* glsl */ `
     float crest=pow(max(0.,1.-abs(ridge-.72)*2.5),2.);
     // Bound the fast ridges below the observer even when the fields coincide.
     float height=-20.+5.2*ridge+4.3*crest+2.*curl+2.7*tear;
-    float bank=smoothstep(65.,340.,abs(p.x));
+    float bank=smoothstep(70.,280.,abs(p.x));
+    float wall=smoothstep(.16,.43,p.x/max(1.,-p.y)+.052*(curl-.5));
     float eddy=noise2(vec2(.009*p.x+.003*p.y,.015*p.y)+vec2(.11,.18)*t);
-    float ramp=6.+11.*bend+21.*eddy*eddy+bank*(18.+19.*eddy);
+    float ramp=6.+11.*bend+21.*eddy*eddy+bank*(18.+19.*eddy)+wall*(29.+21.*bend);
     return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+5.*crest*(1.-distant));
   }
 `;
@@ -168,6 +178,8 @@ const flowFragment = /* glsl */ `
     col*=.25+.78*fibre+.64*wisps+.46*filaments;
     col+=silver*smoothstep(.55,.84,filaments)*pow(fibre,2.)*(.24+.86*froth);
     col+=silver*(rip*.86+.17*smoothstep(.64,.82,fibre)*froth);
+    float umbra=smoothstep(.09,.41,world.x/max(1.,-world.z))*smoothstep(310.,425.,-world.z);
+    col*=1.-.56*umbra;
     float dist=length(world-cameraPosition);
     col=mix(col,vec3(.20,.207,.194),smoothstep(440.,2000.,dist));
     gl_FragColor=vec4(col*mix(vec3(.18,.285,.43),vec3(1.),day),1.);
@@ -202,10 +214,10 @@ const sprayVertex = /* glsl */ `
     float distant=smoothstep(270.,390.,-p.y);
     float strength=smoothstep(-17.,-10.,y-24.*distant);
     particle=vec3(lift*(.34+.66*strength),seed.y,age);
-    float top=min(-5.+distant*85.,y+lift*(2.+6.*seed.z+11.*distant));
+    float top=min(-5.+distant*145.,y+lift*(2.+6.*seed.z+19.*distant));
     vec4 v=viewMatrix*vec4(p.x,top,p.y,1.);
     gl_Position=projectionMatrix*v;
-    gl_PointSize=clamp(pixels*(.3+seed.x*seed.x*7.5+5.*distant)*(.55+age)/max(1.,-v.z),1.,94.);
+    gl_PointSize=clamp(pixels*(.3+seed.x*seed.x*7.5+11.*distant)*(.55+age)/max(1.,-v.z),1.,94.);
   }
 `;
 
@@ -267,7 +279,7 @@ function tornVeils(uniforms: { day: { value: number }; clockTime: { value: numbe
       vec2 p=root+vec2((v-.5)*(4.+s*9.)+sin(angle)*3.,-u*(7.+t*18.))*(1.+.54*f);
       p+=vec2(3.*sin(angle),7.*cos(angle))*u*(1.+f);
       float height=base+life*s*(7.+20.*f)*sin(2.82*u)+cos(angle+3.*v)*3.5*u;
-      float y=min(height,-5.3+f*88.);
+      float y=min(height,-5.3+f*148.);
       sheet=vec4(u,v,life,plume.z);
       extent=mix(.72,.53,f)*smoothstep(-17.,-10.,base-17.*f);
       gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
