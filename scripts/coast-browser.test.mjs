@@ -746,6 +746,13 @@ test('desktop C renders a continuous posture transition without changing tracked
     const menuEntry = await page.locator('[data-ui-entry]').boundingBox();
     assert.ok(menuEntry, 'The actual menu entry is visible before the transition');
     before = await mark('menu-down'); await page.keyboard.press('c');
+    // Opening the menu clears queued input. Wait for the first rendered descent
+    // so the click interrupts a transition that has actually started.
+    await page.waitForFunction(([high, low]) => {
+      const frame = window.posturePresentation.latest;
+      return frame.phase === 'menu-down' && !frame.menuOpen
+        && frame.position[1] < high - .002 && frame.position[1] > low + .002;
+    }, [standing.position[1], lowY], { timeout: 4000 });
     // Premeasure the stationary target: locator stability waits otherwise open
     // the menu after the 180ms posture transition has already completed.
     await page.mouse.click(menuEntry.x + menuEntry.width / 2, menuEntry.y + menuEntry.height / 2);

@@ -42,6 +42,7 @@ class CoastVegetation extends THREE.Group {
   private quality: Quality = 'high';
   private readonly lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   private readonly view = new THREE.Vector3();
+  private tileWorldMatrix?: THREE.Matrix4;
 
   addTile(name: string, origin: THREE.Vector3, levels: Level[]): void {
     const tile = new THREE.Group();
@@ -53,6 +54,23 @@ class CoastVegetation extends THREE.Group {
     }
     this.tiles.push({ origin, levels, active: levels.length });
     this.add(tile);
+    this.tileWorldMatrix = undefined;
+  }
+
+  override updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void {
+    super.updateWorldMatrix(updateParents, updateChildren);
+    // A direct world-space query can update just one branch between renders.
+    if (!this.tileWorldMatrix?.equals(this.matrixWorld)) this.tileWorldMatrix = undefined;
+  }
+
+  override updateMatrixWorld(_force?: boolean): void {
+    // Three propagates force every frame from the scene. Tile transforms are fixed
+    // after addTile: LOD changes visibility, and wind runs in the vertex shader.
+    this.updateWorldMatrix(false, false);
+    this.matrixWorldNeedsUpdate = false;
+    if (this.tileWorldMatrix) return;
+    for (const tile of this.children) tile.updateMatrixWorld(true);
+    this.tileWorldMatrix = this.matrixWorld.clone();
   }
 
   setQuality(quality: Quality): void {

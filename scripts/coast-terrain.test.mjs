@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, ShaderLib, Texture, Vector3, Vector4 } from 'three';
 import { PRIMARY_RAINBOW_ANGLE } from '../src/coast/world/coastSprayRainbow.ts';
 import {
-  COAST_BOUNDS, COAST_FALLS, COAST_WALKS, FOREST_STREAM, FOREST_WALKS, SEA_LEVEL, SPAWN,
-  coastBedrock, coastPlantingDistance, coastTreadWear, forestStreamLevel, groundHeight, shoreline,
+  COAST_BOUNDS, COAST_FALLS, COAST_WALKS, FOREST_STREAM, FOREST_WALKS, INARI_WALKS, SEA_LEVEL, SPAWN, UPLAND_WALKS,
+  coastBedrock, coastPlantingDistance, coastTreadWear, forestStreamLevel, groundHeight, sampleCoastGround, shoreline,
 } from '../src/coast/terrain.ts';
 
 const acousticsUrl = new URL('../src/coast/coastAcoustics.ts', import.meta.url).href;
@@ -729,6 +729,20 @@ test('both coast circuits now follow low limestone beside the bay before climbin
   }
   assert.ok(coastBedrock(-38, 159) > 0.9 && coastBedrock(48, 253) > 0.9);
   assert.equal(coastBedrock(SPAWN.x, SPAWN.z), 0);
+});
+
+test('surface vertices share the exact height and wear of independent trail queries', () => {
+  for (const walk of [...COAST_WALKS, ...FOREST_WALKS, ...UPLAND_WALKS, ...INARI_WALKS]) {
+    for (let i = 0; i < walk.points.length; i += 13) {
+      const { x, z } = walk.points[i];
+      for (const [dx, dz] of [[0, 0], [-0.78, 1.1], [2, -1], [0, 6.8], [-7.2, 0], [16, 0], [0, -32]]) {
+        const vertex = sampleCoastGround(x + dx, z + dz);
+        assert.equal(vertex.height, groundHeight(x + dx, z + dz));
+        assert.equal(vertex.wear, coastTreadWear(x + dx, z + dz));
+      }
+    }
+  }
+  assert.deepEqual(sampleCoastGround(-1000, 0), { height: -29, wear: 0 });
 });
 
 test('the worn tread stays continuous off the center of bends in the ravine and on the ascent', () => {

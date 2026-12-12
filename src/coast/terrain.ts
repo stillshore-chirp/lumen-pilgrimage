@@ -299,14 +299,15 @@ const uplandRidgesAt = (() => {
   const maxX = LANDSCAPE_BOUNDS.maxX + 32, maxZ = LANDSCAPE_BOUNDS.maxZ + 32;
   const columns = Math.floor((maxX - minX) / size) + 1, rows = Math.floor((maxZ - minZ) / size) + 1;
   const cells: (typeof uplandRidges)[number][][] = Array.from({ length: columns * rows }, () => []);
-  // Twice each authored radius conservatively contains the original 1.21 support, including rounding.
+  // A quarter-radius margin encloses the 1.21 cutoff, including rounding at cell boundaries.
   // Insert in source order so every surviving accumulation retains its original floating-point order.
   for (const ridge of uplandRidges) {
     const [x, z, width, length] = ridge;
-    const firstX = Math.max(0, Math.floor((x - width * 2 - minX) / size));
-    const lastX = Math.min(columns - 1, Math.floor((x + width * 2 - minX) / size));
-    const firstZ = Math.max(0, Math.floor((z - length * 2 - minZ) / size));
-    const lastZ = Math.min(rows - 1, Math.floor((z + length * 2 - minZ) / size));
+    const reachX = width * 1.25, reachZ = length * 1.25;
+    const firstX = Math.max(0, Math.floor((x - reachX - minX) / size));
+    const lastX = Math.min(columns - 1, Math.floor((x + reachX - minX) / size));
+    const firstZ = Math.max(0, Math.floor((z - reachZ - minZ) / size));
+    const lastZ = Math.min(rows - 1, Math.floor((z + reachZ - minZ) / size));
     for (let row = firstZ; row <= lastZ; row++) for (let column = firstX; column <= lastX; column++) cells[row * columns + column].push(ridge);
   }
   return (x: number, z: number): readonly (typeof uplandRidges)[number][] => {
@@ -699,7 +700,10 @@ function sampleNearestTrail(
     const px = x - start.x, pz = z - start.z;
     const projection = trailProjection(segment, x, z);
     const t = Math.max(0, Math.min(1, projection));
-    const segmentDistance = Math.hypot(px - dx * t, pz - dz * t);
+    const offsetX = px - dx * t, offsetZ = pz - dz * t;
+    // Either component alone can put this segment outside the blend radius.
+    if (Math.abs(offsetX) > edge || Math.abs(offsetZ) > edge) continue;
+    const segmentDistance = Math.hypot(offsetX, offsetZ);
     if (segmentDistance > edge || segmentDistance >= shoulder) continue;
     const weight = (1 - smoothstep(distance, edge, segmentDistance))
       * (1 - smoothstep(shoulder - 0.65, shoulder, segmentDistance));
@@ -721,16 +725,30 @@ export function coastTrailDistance(x: number, z: number): number {
   return sampleNearestTrail(x, z, false)?.distance ?? Number.POSITIVE_INFINITY;
 }
 
-export function coastTreadWear(x: number, z: number): number {
-  const trail = sampleNearestTrail(x, z);
+type TrailSample = ReturnType<typeof sampleNearestTrail>;
+
+function treadWear(x: number, z: number, trail: TrailSample): number {
   if (!trail) return 0;
   const margins = 0.24 * Math.sin(x * 0.68 + z * 0.37) + 0.21 * Math.cos(x * 0.43 - z * 0.77);
   return 1 - smoothstep(0.5, trail.halfTread + 0.36, trail.distance + margins);
 }
 
+export function coastTreadWear(x: number, z: number): number {
+  return treadWear(x, z, sampleNearestTrail(x, z));
+}
+
 export function groundHeight(x: number, z: number): number {
-  const terrain = landscapeHeight(x, z);
+  return groundHeightAt(x, z, sampleNearestTrail(x, z));
+}
+
+/** The surface writes both attributes at the same point. Share the grade blend only for that vertex. */
+export function sampleCoastGround(x: number, z: number): { height: number; wear: number } {
   const trail = sampleNearestTrail(x, z);
+  return { height: groundHeightAt(x, z, trail), wear: treadWear(x, z, trail) };
+}
+
+function groundHeightAt(x: number, z: number, trail: TrailSample): number {
+  const terrain = landscapeHeight(x, z);
   let height = terrain;
   if (trail) {
     const fromStart = Math.hypot(x - SPAWN.x, z - SPAWN.z);

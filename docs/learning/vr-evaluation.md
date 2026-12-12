@@ -271,6 +271,12 @@ PCVRのフレームは、アプリ更新、左右ビューの描画、XRコン�
 
 WebGLの検証エラーはJavaScript例外になるとは限らない。読取り元のframebuffer完全性を許されたcallback内で確かめ、実際のMSAAと非原点viewportで画素の一致を調べる。完成した眼画像の色変換を再実行せず、既知の左右別画像、非正方形、暗部と白、GL状態の前後比較で複写経路を検証する。模擬資源での合格をnative opaque資源の確認へ読み替えない。Lumenの[ミラー実装](../../src/xr/ImmersiveMirror.ts)と[直接検証](../verification.md#pcvrミラーの直接検証)は、この観測点を分けて扱う。
 
+### 見えていない物体の更新を測る
+
+視界に入る木を減らしても、全域の木について座標を計算していれば、描画前の負荷は残る。Three.js r184では、[シーンの行列更新](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js#L1627)が[表示判定](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js#L1823-L1825)に先行する。[行列の更新処理](https://github.com/mrdoob/three.js/blob/r184/src/core/Object3D.js#L1165-L1203)は非表示の子にも進む。描画回数と併せて、行列を更新した物体数とその処理時間を測ると、どこに負荷が残っているか分かる。
+
+風をシェーダーで表す植生のように、子の相対位置・回転・縮尺がすべて一定なら、親のワールド行列が同じ間は計算結果を再利用できる。枝が個別に動く場合はその枝を分ける。遠くから近づいて初めて表示される形状、親の移動、途中で一部の座標だけを照会して元に戻る場合も[配置の検査](../../scripts/coast-vegetation-build.test.mjs)に含める。
+
 ### 初回GPU準備と旧画面の継続
 
 shaderの並列compile拡張があっても、初回準備の全費用が非同期になるわけではない。Three r184の [`compile`](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) はdrawableごとのparameterとcache keyも処理する。既存programを共有する大量の非表示objectでも、この走査費用は残る。実drawableを小batchへ分け、元Sceneをtargetに渡す方式では、light・fog・environmentを保ち、reparentや独自keyによるvariantの省略を避ける。program集合と実画素の比較を別の新rendererで確認する。
