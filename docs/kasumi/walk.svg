@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 2030" width="1240" height="2030" role="img" aria-labelledby="title desc">
+  <title id="title">水都・霞ノ宮 散策図</title>
+  <desc id="desc">北が上。見晴らし橋から東の花見茶屋を抜け、太鼓橋で西へ渡り、舟文庫の裏から石段を上る。大鳥居をくぐった拝所で折り返し、東岸を下る。丸印の店は反対側に出口がある。</desc>
+  <defs>
+    <pattern id="paving" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#f1e5cd"/><path d="M0 0H16M0 8H16M0 0V8M8 8V16" fill="none" stroke="#ddcbaf" stroke-width=".8"/></pattern>
+    <pattern id="ripples" width="48" height="24" patternUnits="userSpaceOnUse"><rect width="48" height="24" fill="#225864"/><path d="M1 4h17m-7 5h14m4 9h12" stroke="#39717b" stroke-width="1.8"/></pattern>
+    <pattern id="steps" width="12" height="9.525" patternUnits="userSpaceOnUse"><rect width="12" height="9.525" fill="#d5be98"/><path d="M0 1H12" stroke="#a58a65" stroke-width="2"/></pattern>
+  </defs>
+  <rect width="1240" height="2030" fill="#f9f3e5"/>
+  <g font-family="'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif">
+    <rect x="0" y="0" width="1240" height="146" rx="0" fill="#16393e" stroke="none" stroke-width="1"/>
+    <circle cx="92" cy="73" r="46" fill="none" stroke="#cca15e" stroke-width="4"/>
+    <circle cx="92" cy="73" r="34" fill="none" stroke="#cca15e" stroke-width="1.6"/>
+    <path d="M37 77q27-16 55 0t55 0M40 88q24-15 52 0t52 0M50 98q14-11 42 0t39 1" fill="none" stroke="#efcd94" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="177" y="96" font-size="62" fill="#fff8ea" text-anchor="start" font-weight="620" font-family="'Hiragino Mincho ProN','Yu Mincho',serif" letter-spacing="5">水都・霞ノ宮</text>
+    <text x="1150" y="71" font-size="33" fill="#fff8ea" text-anchor="end" font-weight="600">散　策　図</text>
+    <text x="1150" y="110" font-size="21" fill="#ead4aa" text-anchor="end" font-weight="500">歩いて入れる建物　全23棟</text>
+    <text x="312" y="203" font-size="28" fill="#16393e" text-anchor="end" font-weight="660">西　岸</text>
+    <text x="928" y="203" font-size="28" fill="#16393e" text-anchor="start" font-weight="660">東　岸</text>
+    <text x="620" y="198" font-size="27" fill="#ad3823" text-anchor="middle" font-weight="640">石 環 の 拝 所</text>
+    <path d="M100 250V184L88 208L100 203L112 208L100 184" fill="#16393e" stroke="#16393e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="100" y="278" font-size="20" fill="#16393e" text-anchor="middle" font-weight="500">北</text>
+    <path d="M1090 204V212H1153.5V204M1121.75 208V212" fill="none" stroke="#16393e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1122" y="242" font-size="20" fill="#16393e" text-anchor="middle" font-weight="500">10 m</text>
+    <rect x="372.35" y="227.6" width="495.3" height="1663.7" rx="8" fill="url(#paving)" stroke="#865e2d" stroke-width="4"/>
+    <path d="M518.4 1891.3L518.4 1650L531.1 1294.4L531.1 684.8L727.95 684.8L727.95 1294.4L645.4 1650L645.4 1891.3Z" fill="url(#ripples)" stroke="#16393e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="372.35" y="938.8" width="158.75" height="114.3" rx="0" fill="url(#steps)" stroke="#9c815b" stroke-width="1.6"/>
+    <rect x="727.95" y="938.8" width="139.7" height="114.3" rx="0" fill="url(#steps)" stroke="#9c815b" stroke-width="1.6"/>
+    <rect x="372.35" y="735.6" width="158.75" height="114.3" rx="0" fill="url(#steps)" stroke="#9c815b" stroke-width="1.6"/>
+    <rect x="727.95" y="735.6" width="139.7" height="114.3" rx="0" fill="url(#steps)" stroke="#9c815b" stroke-width="1.6"/>
+    <rect x="372.35" y="532.4" width="495.3" height="114.3" rx="0" fill="url(#steps)" stroke="#9c815b" stroke-width="1.6"/>
+    <rect x="427.28" y="945.15" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="782.88" y="945.15" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="427.28" y="741.95" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="782.88" y="741.95" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="427.28" y="538.75" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="535.23" y="538.75" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="681.28" y="538.75" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="782.88" y="538.75" width="29.84" height="101.6" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="775.89" y="1719.85" width="43.81" height="139.7" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="798.43" y="1550.31" width="20.32" height="85.09" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="540.94" y="251.1" width="18.41" height="80.01" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <rect x="716.96" y="255.54" width="21.97" height="71.12" rx="4" fill="#829869" stroke="#536d49" stroke-width="1.5"/>
+    <circle cx="513.13" cy="1738.9" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="517.44" cy="1529.35" r="8" fill="#fff4ed" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="521.75" cy="1408.7" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="525.15" cy="1313.45" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="525.83" cy="1180.1" r="8" fill="#fff4ed" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="525.83" cy="1078.5" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="525.83" cy="818.15" r="8" fill="#fff4ed" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="525.83" cy="710.2" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="650.67" cy="1738.9" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="650.67" cy="1707.15" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="699.32" cy="1440.45" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="733.22" cy="1281.7" r="8" fill="#fff4ed" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="733.22" cy="1186.45" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="733.22" cy="976.9" r="8" fill="#ba6343" stroke="#893d23" stroke-width="1.9"/>
+    <circle cx="733.22" cy="786.4" r="8" fill="#fff4ed" stroke="#893d23" stroke-width="1.9"/>
+    <rect x="518.4" y="1766.84" width="127" height="41.91" rx="2" fill="#c99252" stroke="#865e2d" stroke-width="3"/>
+    <rect x="531.1" y="1126.13" width="196.85" height="31.75" rx="2" fill="#e89a71" stroke="#ad3823" stroke-width="3"/>
+    <circle cx="567.29" cy="462.55" r="13" fill="#ad3823" stroke="#632719" stroke-width="2"/>
+    <circle cx="707" cy="462.55" r="13" fill="#ad3823" stroke="#632719" stroke-width="2"/>
+    <path d="M534.27 462.55L740.01 462.55" fill="none" stroke="#ad3823" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1834.15H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="1792.88" width="63.5" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="1798.88" width="51.5" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M473.95 1834.15L410.45 1834.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1713.5H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="1665.88" width="76.2" height="95.25" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="1671.88" width="64.2" height="83.25" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 1713.5L448.55 1713.5" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1592.85H423.15" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="423.15" y="1551.58" width="63.5" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="429.15" y="1557.58" width="51.5" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 1592.85L423.15 1592.85" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1472.2H416.8" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="416.8" y="1427.75" width="69.85" height="88.9" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="422.8" y="1433.75" width="57.85" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 1472.2L416.8 1472.2" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1370.6H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="1338.85" width="63.5" height="63.5" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="1344.85" width="51.5" height="51.5" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M473.95 1370.6L442.2 1370.6" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1269H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="1221.38" width="76.2" height="95.25" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="1227.38" width="64.2" height="83.25" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 1269L410.45 1269" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 1122.95H416.8" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="416.8" y="1075.33" width="63.5" height="95.25" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="422.8" y="1081.33" width="51.5" height="83.25" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M480.3 1122.95L416.8 1122.95" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 894.35H416.8" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="416.8" y="862.6" width="69.85" height="63.5" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="422.8" y="868.6" width="57.85" height="51.5" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 894.35L416.8 894.35" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 691.15H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="659.4" width="76.2" height="63.5" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="665.4" width="64.2" height="51.5" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M486.65 691.15L448.55 691.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 437.15H423.15" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="423.15" y="389.53" width="69.85" height="95.25" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="429.15" y="395.53" width="57.85" height="83.25" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M493 437.15L423.15 437.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 303.8H410.45" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="410.45" y="262.53" width="69.85" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="416.45" y="268.53" width="57.85" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M480.3 303.8L445.38 303.8" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1834.15H759.7" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="689.85" y="1792.88" width="69.85" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="695.85" y="1798.88" width="57.85" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M689.85 1834.15L759.7 1834.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1713.5H753.35" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="683.5" y="1669.05" width="69.85" height="88.9" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="689.5" y="1675.05" width="57.85" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M683.5 1713.5L753.35 1713.5" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1592.85H785.1" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="708.9" y="1551.58" width="76.2" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="714.9" y="1557.58" width="64.2" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M708.9 1592.85L747 1592.85" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1478.55H804.15" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="734.3" y="1434.1" width="69.85" height="88.9" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="740.3" y="1440.1" width="57.85" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M734.3 1478.55L769.23 1478.55" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1357.9H823.2" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="753.35" y="1313.45" width="69.85" height="88.9" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="759.35" y="1319.45" width="57.85" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M753.35 1357.9L823.2 1357.9" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1243.6H829.55" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="766.05" y="1202.33" width="63.5" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="772.05" y="1208.33" width="51.5" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M766.05 1243.6L829.55 1243.6" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 1116.6H835.9" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="766.05" y="1072.15" width="69.85" height="88.9" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="772.05" y="1078.15" width="57.85" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M766.05 1116.6L835.9 1116.6" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 894.35H835.9" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="766.05" y="862.6" width="69.85" height="63.5" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="772.05" y="868.6" width="57.85" height="51.5" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M766.05 894.35L835.9 894.35" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 691.15H829.55" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="766.05" y="659.4" width="63.5" height="63.5" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="772.05" y="665.4" width="51.5" height="51.5" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M766.05 691.15L829.55 691.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 437.15H835.9" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="772.4" y="389.53" width="63.5" height="95.25" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="778.4" y="395.53" width="51.5" height="83.25" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M772.4 437.15L835.9 437.15" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M910 303.8H829.55" fill="none" stroke="#b8a384" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="759.7" y="262.53" width="69.85" height="82.55" rx="3" fill="#77563f" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="765.7" y="268.53" width="57.85" height="70.55" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M759.7 303.8L829.55 303.8" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="564.12" y="265.7" width="146.05" height="88.9" rx="3" fill="#943d2b" stroke="#16393e" stroke-width="1.6"/>
+    <rect x="570.12" y="271.7" width="134.05" height="76.9" rx="1" fill="none" stroke="#bb9364" stroke-width="1.4"/>
+    <path d="M637.14 354.6L637.14 297.45" fill="none" stroke="#fff8ea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="637.14" cy="287.29" r="10" fill="none" stroke="#efd298" stroke-width="3"/>
+    <text x="312" y="1843.15" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">櫂の蔵</text>
+    <text x="142" y="1842.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">舟具</text>
+    <circle cx="84" cy="1834.15" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="1722.5" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">川千鳥</text>
+    <text x="142" y="1721.5" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">客間</text>
+    <text x="312" y="1601.85" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">花灯</text>
+    <text x="142" y="1600.85" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">紙灯</text>
+    <circle cx="84" cy="1592.85" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="1481.2" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">桜桟敷</text>
+    <text x="142" y="1480.2" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">茶屋</text>
+    <circle cx="84" cy="1472.2" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="1379.6" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">青磁堂</text>
+    <text x="142" y="1378.6" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">器</text>
+    <text x="312" y="1278" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">月見楼</text>
+    <text x="142" y="1277" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">客間</text>
+    <circle cx="84" cy="1269" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="1131.95" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">舟文庫</text>
+    <text x="142" y="1130.95" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">書物</text>
+    <circle cx="84" cy="1122.95" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="903.35" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">紫苑</text>
+    <text x="142" y="902.35" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">反物</text>
+    <circle cx="84" cy="894.35" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="700.15" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">石の湯</text>
+    <text x="142" y="699.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">湯屋</text>
+    <text x="312" y="446.15" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">結び処</text>
+    <text x="142" y="445.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">紙灯</text>
+    <circle cx="84" cy="437.15" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="312" y="312.8" font-size="29" fill="#16393e" text-anchor="end" font-weight="640">雲居</text>
+    <text x="142" y="311.8" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">茶屋</text>
+    <text x="928" y="1843.15" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">錦蔵</text>
+    <text x="1098" y="1842.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">反物</text>
+    <circle cx="1156" cy="1834.15" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="1722.5" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">花見茶屋</text>
+    <text x="1098" y="1721.5" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">茶屋</text>
+    <circle cx="1156" cy="1713.5" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="1601.85" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">絵巻処</text>
+    <text x="1098" y="1600.85" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">書物</text>
+    <text x="928" y="1487.55" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">紅葉湯</text>
+    <text x="1098" y="1486.55" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">湯屋</text>
+    <text x="928" y="1366.9" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">灯市</text>
+    <text x="1098" y="1365.9" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">紙灯</text>
+    <circle cx="1156" cy="1357.9" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="1252.6" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">釉薬房</text>
+    <text x="1098" y="1251.6" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">器</text>
+    <circle cx="1156" cy="1243.6" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="1125.6" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">橋の宿</text>
+    <text x="1098" y="1124.6" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">客間</text>
+    <circle cx="1156" cy="1116.6" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="903.35" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">時の楼</text>
+    <text x="1098" y="902.35" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">鐘楼</text>
+    <circle cx="1156" cy="894.35" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="700.15" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">水守</text>
+    <text x="1098" y="699.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">舟具</text>
+    <circle cx="1156" cy="691.15" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="446.15" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">参集所</text>
+    <text x="1098" y="445.15" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">客間</text>
+    <circle cx="1156" cy="437.15" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="928" y="312.8" font-size="29" fill="#16393e" text-anchor="start" font-weight="640">神酒蔵</text>
+    <text x="1098" y="311.8" font-size="22" fill="#865e2d" text-anchor="middle" font-weight="500">器</text>
+    <circle cx="1156" cy="303.8" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="578.09" y="507.65" font-size="24" fill="#ad3823" text-anchor="middle" font-weight="640">大鳥居</text>
+    <text x="620" y="736.25" font-size="21" fill="#fff8ea" text-anchor="middle" font-weight="640">水門上広場</text>
+    <text x="626.35" y="1104.55" font-size="21" fill="#fff8ea" text-anchor="middle" font-weight="640">太鼓橋</text>
+    <text x="581.9" y="1851.94" font-size="21" fill="#fff8ea" text-anchor="middle" font-weight="640">見晴らし橋</text>
+    <text x="620" y="881.3" font-size="19" fill="#c2ddcf" text-anchor="middle" font-weight="500">上 流</text>
+    <path d="M620 958.9v36l-7-10m7 10l7-10" fill="none" stroke="#a2c9c2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M620 1231.95v36l-7-10m7 10l7-10" fill="none" stroke="#a2c9c2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M620 1339.9v36l-7-10m7 10l7-10" fill="none" stroke="#a2c9c2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M597.77 1473.25v36l-7-10m7 10l7-10" fill="none" stroke="#a2c9c2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="581.9" y="1630.6" font-size="19" fill="#c2ddcf" text-anchor="middle" font-weight="500">下 流</text>
+    <path d="M620 1777L674.61 1777L674.61 1713.5L842.25 1713.5L842.25 1535.7L705.09 1535.7L748.14 1307.1L755.89 1256.3L755.89 1142L505.7 1142L505.7 1122.95L397.75 1122.95L397.75 1065.8L505.7 1065.8L505.7 665.75L637.14 665.75L637.14 322.85" fill="none" stroke="#fff8ea" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M620 1777L674.61 1777L674.61 1713.5L842.25 1713.5L842.25 1535.7L705.09 1535.7L748.14 1307.1L755.89 1256.3L755.89 1142L505.7 1142L505.7 1122.95L397.75 1122.95L397.75 1065.8L505.7 1065.8L505.7 665.75L637.14 665.75L637.14 322.85" fill="none" stroke="#ad3823" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M637.14 380L740.65 380L740.65 1142L740.65 1281.7L702.55 1529.35L662.67 1675.4L662.67 1777L620 1777" fill="none" stroke="#fff8ea" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M637.14 380L740.65 380L740.65 1142L740.65 1281.7L702.55 1529.35L662.67 1675.4L662.67 1777L620 1777" fill="none" stroke="#006676" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 9"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(842.25 1611.9) rotate(0)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(740.97 1345.2) rotate(11)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(658.1 1142) rotate(270)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(505.7 976.9) rotate(0)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(505.7 780.05) rotate(0)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#ad3823" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(637.14 583.2) rotate(0)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#006676" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(740.65 583.2) rotate(180)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#006676" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(740.65 995.95) rotate(180)"/>
+    <path d="M-9 7L0-12L9 7L0 4Z" fill="#006676" stroke="#fff8ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(719.06 1421.4) rotate(171)"/>
+    <circle cx="620" cy="1777" r="14" fill="#ad3823" stroke="#fff8ea" stroke-width="4"/>
+    <circle cx="620" cy="1777" r="4" fill="#fff8ea" stroke="none" stroke-width="1"/>
+    <text x="581.9" y="1732.55" font-size="20" fill="#fff8ea" text-anchor="middle" font-weight="500">出発</text>
+    <circle cx="637.14" cy="322.85" r="11" fill="#ad3823" stroke="#fff8ea" stroke-width="4"/>
+    <path d="M68 1922H1172" fill="none" stroke="#ad936a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78 1964h55" fill="none" stroke="#ad3823" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="151" y="1973" font-size="24" fill="#16393e" text-anchor="start" font-weight="600">行き</text>
+    <path d="M303 1964h55" fill="none" stroke="#006676" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="11 8"/>
+    <text x="375" y="1973" font-size="24" fill="#16393e" text-anchor="start" font-weight="600">帰り</text>
+    <circle cx="533" cy="1964" r="7" fill="none" stroke="#ad3823" stroke-width="4"/>
+    <text x="555" y="1973" font-size="24" fill="#16393e" text-anchor="start" font-weight="600">通り抜け可</text>
+    <rect x="779" y="1952" width="40" height="27" rx="0" fill="url(#steps)" stroke="#865e2d" stroke-width="1"/>
+    <text x="840" y="1973" font-size="24" fill="#16393e" text-anchor="start" font-weight="600">石段</text>
+    <rect x="991" y="1952" width="40" height="27" rx="0" fill="url(#ripples)" stroke="#16393e" stroke-width="1"/>
+    <text x="1054" y="1973" font-size="24" fill="#16393e" text-anchor="start" font-weight="600">水路</text>
+  </g>
+</svg>

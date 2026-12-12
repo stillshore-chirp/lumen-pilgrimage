@@ -16,6 +16,12 @@ Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごす
 | [![丘陵展望台](docs/gallery/images/overlook-main-night-thumb.webp)](docs/gallery/overlook.md)<br>**[丘陵展望台](docs/gallery/overlook.md)**<br>高さと方角を変えて、街並みと夜の灯りを眺める。 | [![商業アトリウム](docs/gallery/images/atrium-concourse-day-thumb.webp)](docs/gallery/atrium.md)<br>**[商業アトリウム](docs/gallery/atrium.md)**<br>曲階段と回廊を巡り、店先とガラス越しの光庭を眺める。 |
 | [![湖畔の広間](docs/gallery/images/lake-hall-day-thumb.webp)](docs/gallery/lake.md)<br>**[湖畔の広間](docs/gallery/lake.md)**<br>畳の広間から湖と石の環を望み、昼夜の景色の中で過ごす。 | [![都心の70階住戸](docs/gallery/images/residence-living-day-thumb.webp)](docs/gallery/residence.md)<br>**[都心の70階住戸](docs/gallery/residence.md)**<br>窓外の街を眺め、リビング、茶室、書斎を行き来する。 |
 
+### [水都・霞ノ宮](docs/gallery/kasumi.md)
+
+[![見晴らし橋から眺める水路と太鼓橋、山上の石環](docs/gallery/images/kasumi-wharf-day-thumb.webp)](docs/gallery/kasumi.md)
+
+川沿いの茶屋で囲炉裏をのぞき、朱の太鼓橋を渡って大鳥居の先まで歩けます。23棟の戸口から、文庫や陶工の作業場、湯屋に立ち寄れます。
+
 ### [星渦の大広間](docs/gallery/sidereal.md)
 
 [![大アーチ越しのブラックホールと流体](docs/gallery/images/sidereal-nave-day-thumb.webp)](docs/gallery/sidereal.md)
@@ -47,6 +53,8 @@ VRのメニューは開いた時の正面に固定されます。長い本文は
 
 湖畔の広間は `?world=lake` で畳敷きの中央から始まります。広間の左右の窓辺で湖を見下ろし、夜に切り替えると星空を眺められます。 [湖畔の広間の操作](docs/exploration.md#湖畔の広間)
 
+水都・霞ノ宮は `?world=kasumi` で見晴らし橋から始まります。花見茶屋の裏通りから朱橋に出て、対岸の石段を上ると大鳥居に着きます。 [町の歩き方と撮影条件](docs/exploration.md#水都霞ノ宮)
+
 星渦の大広間は `?world=sidereal` で撮影点から始まります。広間の床に映る光をたどってアーチの下まで歩けます。 [撮影条件と散策路](docs/exploration.md#星渦の大広間)
 
 「メニュー」→「画面共有」→「この端末の画面を共有」から配信画面を開き、共有対象を選びます。両画面の確認番号を照合し、配信画面で視聴先を許可すると映像が届きます。「閉じる」で探索に戻っても共有は続き、「メニュー」→「画面共有」から視聴操作へ戻れます。終了は「共有を切断」です。[共有・配置・音声の操作](docs/exploration.md#仮想モニター)
@@ -68,6 +76,7 @@ Windows PCで描画してQuest 3で遊ぶ場合は、Meta Horizon Linkで接続�
 | 映画館シアター（大）の客席・光・音の計画 | [基本設計 PDF](docs/cinema/cinema-floor-plan.pdf) · [音響・照明設計 PDF](docs/cinema/cinema-light-sound-design.pdf) |
 | 商業アトリウム1階の店舗内装 | [詳細設計](docs/atrium/tenant-interior-design.md) · [寸法図 PDF](docs/atrium/tenant-interior-drawings.pdf) |
 | 商業アトリウムのソファ正面 | [光庭・専門店・上階コモンズの施設設計](docs/atrium/sofa-facing-facility-design.md) |
+| 水都・霞ノ宮の街路・屋内・水路 | [町の平面と断面](docs/kasumi/town.md) |
 | 星渦の大広間の投影と飛行範囲 | [大開口・渦・外域の設計](docs/sidereal/hall.md) |
 | 湖畔の広間の配置と環境設計 | [湖畔の広間の設計](docs/lake/lake-hall-design.md) |
 | 建築・造形・照明・音響を学ぶ | [専門書「歩ける空間の設計」](docs/learning/README.md) |

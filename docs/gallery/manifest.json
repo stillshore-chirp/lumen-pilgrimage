@@ -2877,6 +2877,806 @@
         ],
         "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
       }
+    },
+    {
+      "id": "kasumi-wharf-day",
+      "subject": "見晴らし橋から太鼓橋と大鳥居、崖の石環へ",
+      "world": "kasumi",
+      "place": "wharf",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:32:57.065Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        0,
+        3.9500000634348744,
+        6.039785560574273e-9
+      ],
+      "direction": [
+        0,
+        0.07492970675230026,
+        -0.9971888065338135
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=wharf&time=day"
+    },
+    {
+      "id": "kasumi-downstream-day",
+      "subject": "下流へ続く舟溜まりと関所橋",
+      "world": "kasumi",
+      "place": "wharf",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:00.309Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "mouse look yaw=3.14159 pitch=0.117"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        4.0268538720536484e-11,
+        3.950000011978591,
+        2.0921053334177486e-8
+      ],
+      "direction": [
+        -0.002177712507545948,
+        0.11653461307287216,
+        0.9931842684745789
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=wharf&time=day"
+    },
+    {
+      "id": "kasumi-hearth-day",
+      "subject": "花見茶屋の茶器と炉端",
+      "world": "kasumi",
+      "place": "tea",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:04.790Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (12.25, -10)",
+        "mouse look yaw=-0.74 pitch=-0.14"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        12.151510320334665,
+        3.949999762962193,
+        -10.000000031788034
+      ],
+      "direction": [
+        0.6688423752784729,
+        -0.1381566822528839,
+        -0.7304537296295166
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=tea&time=day"
+    },
+    {
+      "id": "kasumi-alley-day",
+      "subject": "通り庭を抜けた東の裏通り",
+      "world": "kasumi",
+      "place": "tea",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:13.994Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (34.9, -10)",
+        "mouse look yaw=0.1 pitch=0.08"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        34.7890607673365,
+        3.950000114965704,
+        -10.000000224649337
+      ],
+      "direction": [
+        -0.09853217750787735,
+        0.07911722362041473,
+        -0.9919838309288025
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=tea&time=day"
+    },
+    {
+      "id": "kasumi-arc-day",
+      "subject": "朱の太鼓橋の上から川下を見る",
+      "world": "kasumi",
+      "place": "arc",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:17.077Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        1.5000000000000122,
+        7.950000524149644,
+        -100.00000521528463
+      ],
+      "direction": [
+        -1.2191247271646619e-16,
+        -0.09485717117786407,
+        0.9954909086227417
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=arc&time=day"
+    },
+    {
+      "id": "kasumi-library-day",
+      "subject": "橋の西の文庫で巻物と書棚を眺める",
+      "world": "kasumi",
+      "place": "arc",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:27.245Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (-18, -100)",
+        "walk to (-18, -103)",
+        "walk to (-24, -103)",
+        "mouse look yaw=2.45 pitch=-0.211"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        -23.867037675784573,
+        3.950000043928812,
+        -103.00739342435483
+      ],
+      "direction": [
+        -0.6248929500579834,
+        -0.20787304639816284,
+        0.7525274753570557
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=arc&time=day"
+    },
+    {
+      "id": "kasumi-bell-day",
+      "subject": "石段の途中で向こう岸の鐘楼を見上げる",
+      "world": "kasumi",
+      "place": "bell",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:30.268Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        -17.999999439285723,
+        9.949999690605306,
+        -138.99999506603868
+      ],
+      "direction": [
+        0.8823325634002686,
+        0.4706258773803711,
+        -0.0007026251987554133
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=bell&time=day"
+    },
+    {
+      "id": "kasumi-gate-day",
+      "subject": "水門の上から大鳥居と注連縄を見上げる",
+      "world": "kasumi",
+      "place": "gate",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:33.319Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        2.700000047683716,
+        15.949997905597229,
+        -174.99999758381455
+      ],
+      "direction": [
+        0,
+        0.5320332050323486,
+        -0.8467234969139099
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=gate&time=day"
+    },
+    {
+      "id": "kasumi-shrine-day",
+      "subject": "拝所の円環と祭壇",
+      "world": "kasumi",
+      "place": "prayer",
+      "time": "day",
+      "capturedAt": "2026-12-12T20:33:36.538Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "mouse look yaw=0 pitch=0"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        2.700000055422566,
+        21.950000100418553,
+        -228.99999194045594
+      ],
+      "direction": [
+        -0.002192649058997631,
+        0.0015999992610886693,
+        -0.9999963045120239
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=prayer&time=day"
+    },
+    {
+      "id": "kasumi-wharf-night",
+      "subject": "見晴らし橋に戻って見る夜の水面",
+      "world": "kasumi",
+      "place": "wharf",
+      "time": "night",
+      "capturedAt": "2026-12-12T20:33:39.620Z",
+      "sourceRevision": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        0,
+        3.9500000634348744,
+        6.039785560574273e-9
+      ],
+      "direction": [
+        0,
+        0.07492970675230026,
+        -0.9971888065338135
+      ],
+      "projection": {
+        "verticalFovDeg": 39.99999849896589,
+        "aspect": 1.777777846342531
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "ca4c4e4b70bb9810324900e2f37a19f8b287606d",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "441ffd39aeffdb32637478451503a30b87882c7385ef114b83a6be43e188f4b8",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-CLKLGIqg.js",
+            "sha256": "6b9c69c9c35bb0b91075955dda0ef949b5e392afbbf6072d259096698f603590"
+          },
+          {
+            "path": "/assets/explorationRoute-8bNP7F4Y.js",
+            "sha256": "f2a4c28823c39ebd99c17296347549b1387f1573656c858da3ebeb074f0ac94c"
+          },
+          {
+            "path": "/assets/KasumiWorld-btZ5k_lM.js",
+            "sha256": "f7abf8fd26f1bf6c85730032400dd55b9af02a13fba420102460d738f5b8e083"
+          },
+          {
+            "path": "/assets/main-B4tYX4x8.js",
+            "sha256": "6fc9140e4b0b8958431e474ef69e457ffe58d30beecfc4c1d0d1d95a7d23086e"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          }
+        ],
+        "sha256": "1ade53c8705369391a392f68acbab97281eb6c91ae441898af179b283bbbc0cc"
+      },
+      "route": "/?world=kasumi&place=wharf&time=night"
     }
   ],
   "images": [
@@ -3495,14 +4295,146 @@
       "shotId": "sidereal-nave-night",
       "ui": false,
       "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-wharf-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 511160,
+      "sha256": "99d16748d26782ee6066d4454e26e51361286141c026388ab2ed87e8c5e196dc",
+      "sourcePngSha256": "80f7c5115e22713e259eac384e017d6266931ebc9832b2960224561ba2984f04",
+      "shotId": "kasumi-wharf-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-wharf-day-ui.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 511302,
+      "sha256": "32f0d056a1c8ae24e707db2d0aaefbb8d3041eef327b96e0da23dd838b1f0cb3",
+      "sourcePngSha256": "3f0d7833dc1c49997f2ed83e22ba10ecde0ee9016479741dac6db770bb2c80b5",
+      "shotId": "kasumi-wharf-day",
+      "ui": true,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-wharf-day-thumb.webp",
+      "width": 640,
+      "height": 360,
+      "bytes": 78396,
+      "sha256": "1cff52c67acb4b29c397eb72c63c99abef487cafaa751a8691272bc1ae15ec0e",
+      "sourcePngSha256": "80f7c5115e22713e259eac384e017d6266931ebc9832b2960224561ba2984f04",
+      "shotId": "kasumi-wharf-day",
+      "ui": false,
+      "thumbnail": true
+    },
+    {
+      "file": "images/kasumi-downstream-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 213840,
+      "sha256": "7de9030694952cafa8c97c251362ca53ea3b15eb938d018e73dd5a8f3a32007e",
+      "sourcePngSha256": "9f78780bfcc98140e569f69c0abb881fab9ebfab45de65e33ac7c1aec4410b07",
+      "shotId": "kasumi-downstream-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-hearth-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 195500,
+      "sha256": "491a838c247b6d77e612d6873ce694de49073d96695c285198fd9e72bf2d6fc3",
+      "sourcePngSha256": "71ecbccd0b77b45efa5667c077dec72d179da14902084073ac6b6f28692e9e87",
+      "shotId": "kasumi-hearth-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-alley-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 351776,
+      "sha256": "668b575ec145ead17d58da03d79ac1851bbcd74b439d626883c4731bc9526f60",
+      "sourcePngSha256": "1a6d004b23a409ab10e4a766f3da9f3deb8491aa45ca313f6f903e52dfc6dda1",
+      "shotId": "kasumi-alley-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-arc-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 382516,
+      "sha256": "c2c51bbbfe1adfd9bb17c5c1d93e7bcf1caef3f492dc73500fde4b0934eba12a",
+      "sourcePngSha256": "c1e46fcabb7cba390d7671872642889554ada56b6579c6ab1a1d4f8afb1c8e91",
+      "shotId": "kasumi-arc-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-library-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 237394,
+      "sha256": "bab895b444b1bfac2003ce819640c95918b8b7da9ee1727866f64b216e3b97af",
+      "sourcePngSha256": "a54f21415d1bf20246a258cd69ca64f48c1e9c2864342a72a28da973946b294c",
+      "shotId": "kasumi-library-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-bell-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 176252,
+      "sha256": "5614df052f222a2b0a700015376a0faacdacbcec98be5bcb4c134b25758d8379",
+      "sourcePngSha256": "d26c00ebbd1e229877e0ce184ca6d9702bfb59a843c551a4c424690887267a8c",
+      "shotId": "kasumi-bell-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-gate-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 260602,
+      "sha256": "d2ee4439fb846e94d8eb376ac19eca71f6eb315c45923488709291dbcdffc4ec",
+      "sourcePngSha256": "4d35668ea5122cea83cbf863472f63d498b53d29613aef85e8d58d475b460207",
+      "shotId": "kasumi-gate-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-shrine-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 110826,
+      "sha256": "6ca779f7a23ecc076f32029908bfb588fd8f4cb715cc32491c418fc529df99cf",
+      "sourcePngSha256": "e59f50d6ef2b07932f371ec9ca1c9fb8ded43b0b70f4b1af0fa65e75e32ebe8e",
+      "shotId": "kasumi-shrine-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/kasumi-wharf-night.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 331320,
+      "sha256": "8a1580ad1d2a737335ad6aa783919688d23bdfad12b80f4e6c43cb74be0fea4d",
+      "sourcePngSha256": "971df40cf1c76ad9743cae80602590bbdf1a43f63228a6848e64e2e49c6a80aa",
+      "shotId": "kasumi-wharf-night",
+      "ui": false,
+      "thumbnail": false
     }
   ],
   "totals": {
-    "scenes": 42,
-    "uiScreens": 7,
-    "thumbnails": 7,
-    "publishedImages": 56,
-    "bytes": 9903542
+    "scenes": 52,
+    "uiScreens": 8,
+    "thumbnails": 8,
+    "publishedImages": 68,
+    "bytes": 13264426
   },
   "captureSources": {
     "8d24d11d37f5e6fa37afad308b8d5621761bc7df": {
@@ -3575,6 +4507,21 @@
       "buildVerification": {
         "files": 155,
         "compiledInventorySha256": "f046f73c4109124578e29647e3e5483103e74537bbda6598d1dadcca8a4d2f7f",
+        "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
+      }
+    },
+    "ca4c4e4b70bb9810324900e2f37a19f8b287606d": {
+      "role": "Production build used for the canal town photographs",
+      "worlds": [
+        "kasumi"
+      ],
+      "publicComponentRevisions": {
+        "kasumi": "ca4c4e4b70bb9810324900e2f37a19f8b287606d"
+      },
+      "sharedControlsRevision": "74fb186c1459932d53720992047a663f032bebde",
+      "buildVerification": {
+        "files": 156,
+        "compiledInventorySha256": "b441c814877e9833571a912eef187561163ab0302c679c7d4f991a2dfa0cdf2a",
         "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
       }
     }

@@ -44,6 +44,16 @@
     { "id": "sidereal-carving-day", "world": "sidereal", "place": "rim", "time": "day", "walk": [[-18,-57]], "yaw": 1.56, "pitch": 0.397, "subject": "内輪を支える柱と西の翼飾り" },
     { "id": "sidereal-rear-day", "world": "sidereal", "place": "nave", "time": "day", "yaw": 2.94, "pitch": 0.63, "subject": "背面回廊と天球の暦" },
     { "id": "sidereal-flight-day", "world": "sidereal", "place": "east", "time": "day", "flight": {"y": 22, "z": -164}, "yaw": 2.93, "pitch": 0.049, "subject": "飛行中に振り返る大広間と左右のテラス" },
-    { "id": "sidereal-nave-night", "world": "sidereal", "place": "nave", "time": "night", "subject": "夜の大広間と欄干の灯り" }
+    { "id": "sidereal-nave-night", "world": "sidereal", "place": "nave", "time": "night", "subject": "夜の大広間と欄干の灯り" },
+    { "id": "kasumi-wharf-day", "world": "kasumi", "place": "wharf", "time": "day", "ui": true, "proof": true, "subject": "見晴らし橋から太鼓橋と大鳥居、崖の石環へ" },
+    { "id": "kasumi-downstream-day", "world": "kasumi", "place": "wharf", "time": "day", "yaw": 3.14159, "pitch": 0.117, "subject": "下流へ続く舟溜まりと関所橋" },
+    { "id": "kasumi-hearth-day", "world": "kasumi", "place": "tea", "time": "day", "walk": [[12.25,-10]], "yaw": -0.74, "pitch": -0.14, "subject": "花見茶屋の茶器と炉端" },
+    { "id": "kasumi-alley-day", "world": "kasumi", "place": "tea", "time": "day", "walk": [[34.9,-10]], "yaw": 0.1, "pitch": 0.08, "subject": "通り庭を抜けた東の裏通り" },
+    { "id": "kasumi-arc-day", "world": "kasumi", "place": "arc", "time": "day", "subject": "朱の太鼓橋の上から川下を見る" },
+    { "id": "kasumi-library-day", "world": "kasumi", "place": "arc", "time": "day", "walk": [[-18,-100],[-18,-103],[-24,-103]], "yaw": 2.45, "pitch": -0.211, "subject": "橋の西の文庫で巻物と書棚を眺める" },
+    { "id": "kasumi-bell-day", "world": "kasumi", "place": "bell", "time": "day", "subject": "石段の途中で向こう岸の鐘楼を見上げる" },
+    { "id": "kasumi-gate-day", "world": "kasumi", "place": "gate", "time": "day", "subject": "水門の上から大鳥居と注連縄を見上げる" },
+    { "id": "kasumi-shrine-day", "world": "kasumi", "place": "prayer", "time": "day", "yaw": 0, "pitch": 0, "subject": "拝所の円環と祭壇" },
+    { "id": "kasumi-wharf-night", "world": "kasumi", "place": "wharf", "time": "night", "subject": "見晴らし橋に戻って見る夜の水面" }
   ]
 }
