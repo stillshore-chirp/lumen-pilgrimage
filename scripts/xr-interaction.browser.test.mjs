@@ -226,7 +226,10 @@ async function view(page, purpose, child) {
   if (purpose === 'watch' && child !== 'screening' && await target(page, 'monitor.prepare')) {
     await page.waitForFunction(() => {
       const action = document.querySelector('[data-ui-control="monitor.prepare"]');
-      return action?.textContent === '共有操作を開く' && !action.disabled;
+      // The DOM may be ready a frame before the XR target receives the change.
+      const drawn = window.xrFixture.uiMainDraw;
+      return action?.textContent === '共有操作を開く' && !action.disabled
+        && drawn?.targets.some(target => target.id === 'monitor.prepare' && target.enabled && !target.busy);
     });
     await selectXRTarget(page, 'monitor.prepare');
     await page.waitForFunction(() => !window.xrFixture.ui.targets.some(target => target.id === 'monitor.prepare'));
@@ -653,6 +656,16 @@ roleTest('XR-HANDS-07 configured roles preserve every mapped action and reject h
   await exitXR(page);
 });
 
+async function startPanelPress(page) {
+  await page.evaluate(async side => {
+    const fixture = window.xrFixture;
+    await fixture.mutate({ side, button: 0, pressed: true, select: { side, phase: 'start' } });
+    // Select events return immediately. Read feedback only after the next XR
+    // frame publishes the panel, without waiting for a particular result.
+    await fixture.mutate({ frames: 1 });
+  }, pointHand(page));
+}
+
 roleTest('XR-HANDS-08 world-fixed anchor, captured hit plane and safety retain the same rendered transform', { timeout }, async t => {
   const page = await newPage(t, { measure: true }); await startXR(page); await openXRHome(page);
   await view(page, 'environment', 'sound');
@@ -721,7 +734,7 @@ roleTest('XR-HANDS-08 world-fixed anchor, captured hit plane and safety retain t
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
   const before = (await target(page, 'settings.sound.footsteps')).selected;
-  await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  await startPanelPress(page);
   const frozen = await state(page);
   await mutate(page, { side: menuHand(page), gripSpace: { position: { ...step.base, x: step.base.x + step.dx + .04 } } });
   const drift = poseDifference(matrix((await state(page)).panel.matrix), matrix(frozen.panel.matrix));
@@ -742,7 +755,7 @@ roleTest('XR-HANDS-08 world-fixed anchor, captured hit plane and safety retain t
   await readyForSelection(page);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await mutate(page, { frames: 2 }); await readyForSelection(page);
-  await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  await startPanelPress(page);
   assert.equal((await handState(page)).feedback, 'pressed', 'Grip bounds are exercised during an actual captured press');
   const bounds = [], captured = await state(page), selectedBeforeBounds = (await target(page, 'settings.sound.footsteps')).selected;
   for (const [name, position] of [['near', { x: 0, y: 1.55, z: -.1 }], ['raised', { x: 0, y: 2.1, z: -.5 }],
@@ -795,7 +808,7 @@ roleTest('XR-HANDS-20 menu opens and selects from unrestricted initial hand posi
   const before = await state(page), selected = (await target(page, 'settings.sound.footsteps')).selected;
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: pointHand(page) });
   await mutate(page, { frames: 2 }); await readyForSelection(page);
-  await mutate(page, { side: pointHand(page), button: 0, pressed: true, select: { side: pointHand(page), phase: 'start' } });
+  await startPanelPress(page);
   assert.equal((await handState(page)).feedback, 'pressed', 'Head approach starts from an actual captured press');
   await mutate(page, { head: { z: -1.1 }, frames: 1 });
   const relocated = await state(page);
@@ -1787,7 +1800,7 @@ async function verifyFinalAnchorGuards(page) {
   assert.ok(motion.rows.every(row => row.ui.panel.matrix.every((value, index) => value === motion.initial[index])),
     'Controller motion cannot impart speed or motion to the world-fixed reading surface');
   await elapsedFrames(page, 150); await page.waitForFunction(() => window.xrFixture.ui.handheld.frozen);
-  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  await startPanelPress(page);
   const selected = (await target(page, 'settings.sound.footsteps')).selected;
   const simultaneous = await page.evaluate(async ({ role, point }) => {
     const f = window.xrFixture, source = f.session.inputSources.find(source => source.handedness === role), before = structuredClone(f.ui),
@@ -1808,7 +1821,7 @@ async function verifyFinalAnchorGuards(page) {
   await mutate(page, { side: point, button: 0, pressed: false, select: { side: point, phase: 'end' }, head: { x: 0 }, frames: 3 });
   await readyForSelection(page);
   await page.evaluate(({ id, side }) => window.xrFixture.aimAtTarget({ id, side }), { id: 'settings.sound.footsteps', side: point });
-  await mutate(page, { side: point, button: 0, pressed: true, select: { side: point, phase: 'start' } });
+  await startPanelPress(page);
   const captured = await state(page); assert.equal(captured.handheld.feedback, 'pressed');
   await mutate(page, { head: { yaw: Math.PI }, frames: 1 }); await elapsedFrames(page, 700);
   const heldBehind = await state(page);
