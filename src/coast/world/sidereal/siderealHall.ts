@@ -39,6 +39,19 @@ function portal(m: Masonry, side: number) {
   ] as const) {
     box(f, x, y, z, width + b * 2, t, depth + b * 2);
   }
+  // The raking light at the spring picks out the two rows of undercut ornament.
+  for (let i = 0; i < 31; i++) {
+    const at = z - 3.9 + i * 0.26;
+    box('warm', side * 29.45, 32.69, at, 0.45, 0.26, 0.157);
+    box('pale', side * 29.31, 34.72, at, 0.49, 0.28, 0.186);
+    part('leaf', 'gold', side * 29.39, 34.12, at, 0.23, 0.31, 0.17, 0.18, (-side * Math.PI) / 2, 0.55);
+    box('stone', side * 29.34, 10.28, at, 0.28, 0.22, 0.164);
+  }
+  for (let i = 0; i < 6; i++) {
+    const at = z - 3.36 + i * 1.344;
+    part('scroll', 'bronze', side * 29.35, 34.06, at, 0.54, 0.48, 0.74, i % 2 ? -0.45 : 0.45, (-side * Math.PI) / 2);
+    part('leaf', 'pale', side * 29.15, 34.02, at, 0.11, 0.14, 0.14);
+  }
   for (const at of [-59.65, -56.99, -54.33]) column(m, side * 30.86, 13.16, at, 1.03, 19.06, true);
   for (const at of [34.12, 38.16, 42.2]) {
     column(m, side * at, 13.16, h.pierBack + 0.77, 1.1, 19.06, true);
@@ -74,6 +87,11 @@ function portal(m: Masonry, side: number) {
     }
     part('hoop', 'gold', centre, 6.12, face + s * 0.52, 1.05, 1.05, 2.5);
     part('bead', 'stone', centre, 6.12, face + s * 0.52, 0.85, 0.85, 0.53);
+    for (let i = 0; i < 12; i++) {
+      const u = x - 7.37 + i * 1.34;
+      part('scroll', 'warm', u, 34.13, face + s * 0.49, 0.6, 0.57, 0.91, 0.55, s > 0 ? 0 : Math.PI);
+      part('bead', 'gold', u, 34.13, face + s * 0.69, 0.09, 0.1, 0.08);
+    }
     for (let i = 0; i < 60; i++) {
       const u = x - 7.87 + i * 0.267;
       box('stone', u, 32.67, face + s * 0.52, 0.175, 0.35, 0.33);
@@ -251,6 +269,18 @@ function gallery(m: Masonry, s: number) {
     for (const dir of [-1, 1]) {
       const z = centre + dir * h.stairHalfWidth;
       rail(m, s * h.stairFoot, 0, z, s * h.gallery, h.rise, z);
+      const slope = s * Math.atan2(h.rise, h.gallery - h.stairFoot);
+      const span = Math.hypot(h.rise, h.gallery - h.stairFoot);
+      box('warm', s * 28, 2.24, z, span, 0.26, 0.34, slope);
+      box('pale', s * 28, 2.09, z, span, 0.063, 0.36, slope);
+      // Rustication stays within the stringer, clear of the walkable stair width.
+      for (let course = 0; course < 8; course++) {
+        for (let i = course; i < 8; i++) {
+          const x = s * (h.stairFoot + 1.92 + i * 1.05);
+          box('warm', x, 0.26 + course * 0.49, z + dir * 0.04, 1.025, 0.47, 0.13);
+          box('stone', x, 0.26 + course * 0.49, z + dir * 0.109, 0.92, 0.381, 0.052);
+        }
+      }
       lamp(m, s * h.gallery, h.rise + 1.16, z);
     }
     start = centre + h.stairHalfWidth;

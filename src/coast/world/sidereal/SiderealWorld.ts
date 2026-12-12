@@ -21,6 +21,9 @@ export async function loadSiderealScene(): Promise<ExplorationScene> {
   const ambient = new AmbientLight(0xc9d9e5);
   const sky = new HemisphereLight(0xffefd8, 0x968f8b);
   const key = new DirectionalLight(0xffe4bd);
+  // Daylight scattered back from the open end grazes the unlit capitals.
+  const bounce = new DirectionalLight(0xffead0);
+  bounce.position.set(-15, 6, -52);
   key.position.set(76, 43, -68);
   key.target.position.set(-8, 10, -32);
   Object.assign(key.shadow.camera, { left: -77, right: 77, top: 70, bottom: -70, near: 1, far: 220 });
@@ -30,7 +33,7 @@ export async function loadSiderealScene(): Promise<ExplorationScene> {
   key.shadow.normalBias = 0.043;
   key.shadow.autoUpdate = false;
   key.castShadow = true;
-  scene.add(ambient, sky, key, key.target);
+  scene.add(ambient, sky, bounce, key, key.target);
   const flow = await createSiderealFlow(scene);
   const marble = await new TextureLoader().loadAsync('/atrium-materials/marble-color.webp').catch((error) => {
     disposeSceneDrawables(scene);
@@ -46,7 +49,8 @@ export async function loadSiderealScene(): Promise<ExplorationScene> {
     disposed = false;
   function lighting() {
     const lit = mode !== 'off';
-    sky.intensity = day ? 0.61 : 0.26;
+    sky.intensity = day ? 0.52 : 0.26;
+    bounce.intensity = day ? 0.37 : 0.036;
     sky.color.setHex(day ? 0xd7e6f9 : 0x86b0db);
     ambient.intensity = (day ? 0.16 : 0.025) + (lit ? 0.054 : 0);
     key.intensity = day ? 3.75 : 0.51;

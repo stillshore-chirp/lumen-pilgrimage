@@ -42,7 +42,7 @@ export function buildSiderealFloor(scene: Scene, marble: Texture) {
         vec3 stone=texture2D(marble,p/14.).rgb;
         float shade=.5+.5*cos(floor(tile.x)*39.+floor(tile.y)*9.);
         float angle=max(0.,normalize(cameraPosition-world).y);
-        float reflectivity=.17+.44*pow(1.-angle,3.);
+        float reflectivity=.14+.39*pow(1.-angle,3.);
         vec2 uv=projected.xy/max(projected.w,.0001);
         uv+=vec2(.002,.005)*(stone.rg-.34);
         vec3 refl=textureLod(reflection,clamp(uv,.001,.999),.78+.61*shade).rgb*captured;
@@ -51,10 +51,10 @@ export function buildSiderealFloor(scene: Scene, marble: Texture) {
         float pool=(1.-smoothstep(3.8,4.48,spacing))*(1.-smoothstep(12.,26.,abs(light.x+6.)));
         float muntins=smoothstep(.045,.22,abs(sin(light.y*1.81)))*smoothstep(.09,.28,abs(sin(light.x*1.29)));
         muntins=mix(muntins,.76,smoothstep(.1,.51,length(fwidth(light))));
-        vec3 sun=vec3(.94,.73,.56)*pool*(.031+.39*muntins);
+        vec3 sun=vec3(.94,.73,.56)*pool*(.024+.46*muntins);
         float border=abs(abs(p.x)-17.6);
         float inlay=max(1.-smoothstep(.07,.10,border),1.-smoothstep(.025,.05,abs(border-.31)));
-        vec3 color=(.29+.12*shade+.54*stone)*mix(vec3(.105,.084,.068),vec3(.04,.034,.03),inlay);
+        vec3 color=(.25+.12*shade+.48*stone)*mix(vec3(.105,.084,.068),vec3(.04,.034,.03),inlay);
         color=color*mix(vec3(.12,.21,.38),vec3(1.),day)+sun*day*(.57+stone*.68);
         float lampPools=9./(1.+lampDistance2(world));
         color+=lamps*vec3(.24,.105,.025)*lampPools;

@@ -188,8 +188,15 @@ function limestone(marble: Texture, lamps: { value: number }) {
         float shaft=(1.-smoothstep(.52,1.,abs(sin((p.z-.38*p.y)*1.04))))*.28+.72;
         diffuseColor.rgb*=mix(1.,.78+.30*shaft,west);
         float underEave=1.-smoothstep(.01,2.2,abs(p.y-13.09));
-        diffuseColor.rgb*=1.-.26*underEave;
-        diffuseColor.rgb*=1.-.32*smoothstep(36.,51.,p.y);
+        diffuseColor.rgb*=1.-.34*underEave;
+        float moulding=exp(-2.7*abs(p.y-9.83))+exp(-2.4*abs(p.y-12.48))+exp(-1.8*abs(p.y-32.7));
+        float portal=smoothstep(50.,53.,-p.z)*smoothstep(27.,29.,abs(p.x));
+        diffuseColor.rgb*=1.-.49*portal*moulding;
+        float recess=smoothstep(29.42,30.,abs(p.x))*(1.-smoothstep(32.,34.,abs(p.x)));
+        diffuseColor.rgb*=1.-.38*recess*smoothstep(13.,14.,p.y)*(1.-smoothstep(30.,33.,p.y))*portal;
+        diffuseColor.rgb*=1.-.36*smoothstep(35.,41.,p.y);
+        float covered=smoothstep(-55.8,-52.,p.z);
+        diffuseColor.rgb*=1.-.72*covered*smoothstep(34.,39.,p.y);
         float reveal=smoothstep(40.,46.,abs(p.x))*smoothstep(14.,18.,p.y)*(1.-smoothstep(30.,34.,p.y));
         diffuseColor.rgb*=1.+reveal*1.06;
       `,
