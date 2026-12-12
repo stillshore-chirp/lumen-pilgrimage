@@ -1,7 +1,8 @@
 import {
   BoxGeometry,
   BufferGeometry,
-  Color,
+  Int8BufferAttribute,
+  Uint8BufferAttribute,
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -48,7 +49,6 @@ export enum Skin {
   Ceramic,
 }
 const axis = new Vector3(0, 1, 0);
-const color = new Color();
 const templates = {
   block: new BoxGeometry(),
   spindle: new CylinderGeometry(1, 1, 1, 10),
@@ -60,8 +60,15 @@ const templates = {
 };
 type Form = keyof typeof templates;
 function attributes(a: number[], tint: number, skin: Skin, light = 1) {
-  color.setHex(tint).convertLinearToSRGB();
-  a.push(color.r * light, color.g * light, color.b * light, skin);
+  // Hex colours are already in display space. Reserve headroom up to 1.5
+  // for brighter detailing. The fourth byte remains an exact material ID.
+  const gain = light * (170 / 255);
+  a.push(
+    Math.min(255, Math.round((tint >>> 16) * gain)),
+    Math.min(255, Math.round(((tint >>> 8) & 255) * gain)),
+    Math.min(255, Math.round((tint & 255) * gain)),
+    skin,
+  );
 }
 
 class Section {
@@ -78,7 +85,7 @@ class Section {
   finish(material: ShaderMaterial, solid: ShaderMaterial) {
     for (const [form, batch] of this.shapes) {
       const geo = templates[form].clone();
-      geo.setAttribute('surface', new InstancedBufferAttribute(new Float32Array(batch.surface), 4));
+      geo.setAttribute('surface', new InstancedBufferAttribute(new Uint8Array(batch.surface), 4));
       const mesh = new InstancedMesh(geo, solid, batch.transforms.length / 16);
       mesh.instanceMatrix.array.set(batch.transforms);
       mesh.computeBoundingSphere();
@@ -90,9 +97,18 @@ class Section {
       const geo = new BufferGeometry();
       geo.setAttribute('position', new Float32BufferAttribute(p, 3));
       geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-      geo.setAttribute('surface', new Float32BufferAttribute(surface, 4));
+      geo.setAttribute('surface', new Uint8BufferAttribute(surface, 4));
       geo.setIndex(indices);
       geo.computeVertexNormals();
+      const normals = geo.getAttribute('normal').array;
+      geo.setAttribute(
+        'normal',
+        new Int8BufferAttribute(
+          Int8Array.from(normals, (x) => Math.round(x * 127)),
+          3,
+          true,
+        ),
+      );
       geo.computeBoundingSphere();
       const mesh = new Mesh(geo, material);
       mesh.name = this.key + ' surfaces';

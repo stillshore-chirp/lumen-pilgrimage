@@ -10,6 +10,7 @@ import {
   Uint8BufferAttribute,
 } from 'three';
 import { coastRandom } from '../../terrain';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { BANK_TREES, GARDENS, street } from './kasumiLayout';
 import { type Fabric, type Frame, type Point, Skin, pi } from './fabric';
 import { atmosphere } from './pigments';
@@ -128,7 +129,7 @@ function crowns(city: Fabric, rng: () => number) {
     }
     indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
-  const foliage: { geo: BufferGeometry; count: number }[] = [];
+  const foliage: { geo: BufferGeometry; count: number; visible: number; reflected: number }[] = [];
   function flush() {
     if (!pos.length) return;
     const geo = new BufferGeometry();
@@ -163,17 +164,25 @@ function crowns(city: Fabric, rng: () => number) {
     );
     geo.setIndex(indices.slice());
     geo.computeBoundingSphere();
-    foliage.push({ geo, count });
+    const range = { geo, count, visible: count, reflected: count };
+    foliage.push(range);
     const mesh = new Mesh(geo, material);
+    // The reflected image is filtered and then perturbed by the canal.
+    // Keep a stable subset per crown, restoring the full range for either eye.
+    mesh.onBeforeRender = (renderer) => {
+      geo.setDrawRange(0, 6 * (PlanarReflectionPass.active(renderer) ? range.reflected : range.visible));
+    };
     mesh.name = 'Maple, cherry and evergreen sprays';
     city.scene.add(mesh);
     pos.length = uv.length = tint.length = indices.length = 0;
   }
   function density(eye: Vector3, high: boolean) {
-    for (const { geo, count } of foliage) {
+    for (const range of foliage) {
+      const { geo, count } = range;
       const d = Math.max(0, geo.boundingSphere!.distanceToPoint(eye));
       const keep = Math.min(1, Math.max(high ? 0.58 : 0.32, (high ? 106 : 62) / Math.max(1, d)));
-      geo.setDrawRange(0, 6 * Math.ceil(keep * count));
+      range.visible = Math.ceil(keep * count);
+      range.reflected = Math.ceil(range.visible * (high ? 0.62 : 0.39));
     }
   }
   return { spray, flush, density };

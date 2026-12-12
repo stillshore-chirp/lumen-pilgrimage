@@ -125,7 +125,7 @@ void main(){
  #endif
  wp=(modelMatrix*p).xyz;
  N=normalize(mat3(modelMatrix)*n);
- finish=surface;st=uv;
+ finish=vec4(surface.rgb/170.,surface.a);st=uv;
  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }`;
 
