@@ -1,5 +1,6 @@
 import { Frame, type Fabric, type Point, Skin, pi, ebony, red, brass, wood, slate } from './fabric';
 import { TOWN as t, COURTS, gatePillars, street } from './kasumiLayout';
+import { lowerValley } from './lowerValley';
 import { distantHouse, lantern, roof } from './carpentry';
 
 function gateway(f: Frame) {
@@ -244,11 +245,31 @@ function mountains(city: Fabric) {
     const cliff = city.parcel('Horizon ' + Math.floor(j / 11));
     // Leave the throat of the stone ring open to the sky and the isolated spires.
     if (s > 400 && Math.abs(x + 51) < 100) continue;
-    cliff.shape('rock', x, -18, s, 105, h + 37, 98, 0x545953, Skin.Rock);
+    const valley = s < 0 ? Math.min(1, 0.26 + Math.abs(x) * 0.0022) : 1;
+    const summit = h * valley;
+    cliff.shape('rock', x, -27, s, 106, summit * 0.86 + 34, 98, 0x545953, Skin.Rock);
     for (let k = 0; k < 2; k++) {
       const z = s + rand() * 37,
         X = x + rand() * 34;
-      cliff.shape('taper', X, h * 0.36, z, 18 + rand() * 19, h, 21, 0x535250, Skin.Rock);
+      const width = 18 + rand() * 19;
+      const top = summit * (1 - 0.16 * k);
+      const p: Point = [X + width * 0.39 * Math.cos(a * 11), top * 0.921, z + 9 * Math.sin(j * 6.71)];
+      cliff.shape('rock', p[0], top * 0.775, p[2], width * 0.76, top * 0.24, 17, 0x58534a, Skin.Rock, 0.89, a);
+      const ridge = (l: number, foot: boolean): Point => {
+        const theta = (2 * pi * (l % 9)) / 9;
+        const r = foot ? 1.44 : 0.63 + 0.28 * Math.cos(theta * 3 + j);
+        return [
+          X + Math.cos(theta) * r * width,
+          foot ? -19 : top * (0.68 + 0.16 * Math.cos(theta * 4 - j)),
+          z + Math.sin(theta) * r * 42,
+        ];
+      };
+      for (let l = 0; l < 9; l++) {
+        const A = ridge(l, false),
+          B = ridge(l + 1, false);
+        cliff.face(ridge(l, true), ridge(l + 1, true), B, A, 0x544f44, Skin.Rock);
+        cliff.face(A, B, p, p, 0x59564a, Skin.Rock);
+      }
     }
     if (s > 250 && j % 2 === 0 && Math.abs(x + 31) > 134) {
       const tower = cliff.at(x - 28, 0, s - 97);
@@ -277,23 +298,46 @@ function mountains(city: Fabric) {
       }
       const rise = 14 + rand() * 19;
       cell.post(e * 74, floor + rise * 0.47, s, 17.55, rise * 1.12, 0x655f54, Skin.Rock);
+      cell.shape('rock', e * 60, floor + rise * 0.39, s, 9.1, rise * 0.79, 12.8, 0x5f5c54, Skin.Rock, 1.15, j);
       distantHouse(cell.at(e * 70, floor + rise, s, rand()), 12 + rand() * 7, 14, 2 + Math.floor(rand() * 3), 4.2);
       for (let k = 0; k < 5; k++) {
         const X = e * (110 + rand() * 138),
           S = s + rand() * 28,
           H = 36 + rand() * 57;
-        cell.shape('taper', X, H * 0.46, S, 28, H * 1.22, 24, 0x676959, Skin.Rock);
-        if (k % 2 === 0) distantHouse(cell.at(X, H * 1.056, S), 13, 11, 3, 3.9);
+        const built = k % 2 === 0;
+        if (built) {
+          cell.shape('taper', X, H * 0.46, S, 19, H * 1.19, 17, 0x676959, Skin.Rock);
+          distantHouse(cell.at(X, H * 1.051, S), 13, 11, 3, 3.9);
+        } else cell.shape('rock', X, H * 0.17, S, 24, H, 24, 0x6d6659, Skin.Rock);
+        for (let n = 0; n < 5; n++) {
+          const phase = 1.7 * j + k + n * 4.87;
+          const peak = H * (0.78 + 0.18 * Math.cos(phase));
+          const x0 = X - e * (10 + 8 * Math.cos(phase)),
+            z0 = S + 12 * Math.sin(phase);
+          cell.shape(
+            'rock',
+            x0,
+            peak * 0.36,
+            z0,
+            11.3,
+            peak * 0.77,
+            9.37,
+            0x6e6559,
+            Skin.Rock,
+            0.78 + 0.24 * Math.cos(phase),
+            phase,
+          );
+          cell.shape('rock', x0 - e * 4, peak * 0.76, z0, 7.89, peak * 0.168, 7.2, 0x49523d, Skin.Rock, 0.92, phase);
+        }
       }
     }
   }
   for (let i = -8; i <= 8; i++) {
     const x = i * 12;
-    for (const s of [-111, 256]) {
-      const y = s > 0 ? 25 + rand() * 11 : 4 + rand() * 13;
-      f.box(x, y * 0.5 - 4, s, 13, y + 8, 21, 0x6e6757, Skin.Rock);
-      distantHouse(f.at(x, y, s, rand() * 0.45), 11.2, 13, Math.ceil(rand() * 3), 3.6);
-    }
+    const s = 256 + rand() * 4,
+      y = 25 + rand() * 11;
+    f.box(x, y * 0.5 - 4, s, 13, y + 8, 21, 0x6e6757, Skin.Rock);
+    distantHouse(f.at(x, y, s, rand() * 0.45), 11.2, 13, 1 + Math.floor(rand() * 3), 3.6);
   }
 }
 
@@ -316,4 +360,5 @@ export function buildSanctuary(city: Fabric) {
   upperCourts(f);
   stoneRing(city.parcel('Stone ring'));
   mountains(city);
+  lowerValley(city);
 }

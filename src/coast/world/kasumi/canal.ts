@@ -101,7 +101,7 @@ function lanternPaths(city: Fabric) {
     indices: number[] = [];
   for (let j = 0; j < city.halos.length; j += 5) {
     const [x, y, z, r, power] = city.halos.slice(j, j + 5);
-    if (Math.abs(x) > 25 || y > 7 || z > 50) continue;
+    if (Math.abs(x) > 25 || y > 7 || z > 148) continue;
     const i = pos.length / 3;
     for (const [u, v] of [
       [-1, -1],
@@ -134,7 +134,7 @@ function lanternPaths(city: Fabric) {
  vec2 dir=toLamp/len;
  float center=h/max(.01,h+position.y);
  float t=center+path.y*min(.37,min(center-.015,1.-center));
- float radius=min(1.5,.24+len*.009+path.z*.022);
+ float radius=min(1.57,.22+len*.012+path.z*.019);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=path.xy;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,16.,len)*exp(-len*.005)*smoothstep(.001,.31,h);
@@ -146,9 +146,9 @@ function lanternPaths(city: Fabric) {
  vec2 u=p*vec2(4.,10.)+vec2(.5,-1.)*time;
  vec3 n=texture2D(grain,u/256.).xyz-.5;
  n+=.58*(texture2D(grain,(p*vec2(12.,25.)+vec2(-.51,1.83)*time+n.xy)/256.).xyz-.5);
- float spec=exp(-39.*pow(abs(q.x+n.r*.68),2.)-2.4*q.y*q.y);
- float spark=smoothstep(.04,.41,n.y-.18*q.y);
- gl_FragColor=vec4(1.,.47,.129,bright*spec*(.033+spark*1.22));
+ float spec=exp(-37.*pow(abs(q.x+n.r*.53),2.)-1.82*q.y*q.y);
+ float spark=smoothstep(-.047,.33,n.y-.079*q.y);
+ gl_FragColor=vec4(1.,.47,.129,bright*spec*(.079+spark*1.31));
  }`,
     }),
   );

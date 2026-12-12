@@ -254,3 +254,12 @@ test('the belfry, upper passage and folded papers meet their physical supports',
     assert.ok(paper.length && rope && paper.at(-1).distance >= rope.distance, 'paper reaches the braid');
   }
 });
+test('the lower channel continues through the customs arch and bends behind the far bank', async () => {
+  const { buildSanctuary } = await loadBuilders();
+  const scene = buildModel(buildSanctuary);
+  const ray = new Raycaster(new Vector3(-6, 2, 6), new Vector3(0, 0, 1));
+  const bank = ray.intersectObjects(scene.children)[0];
+  assert.ok(bank.distance > 111 && bank.distance < 162, 'open water under the bridge and no exposed end');
+  const deck = new Raycaster(new Vector3(-6, 2, 83), new Vector3(0, 1, 0)).intersectObjects(scene.children)[0];
+  assert.ok(deck.distance > 4 && deck.distance < 6);
+});
