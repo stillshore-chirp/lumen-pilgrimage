@@ -2,8 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import {
-  HALL, SIDEREAL_DESTINATIONS, SIDEREAL_FOV, SIDEREAL_SPAWN,
-  onTerrace, siderealBlocked, siderealFlightBlocked, siderealFloor,
+  HALL,
+  SIDEREAL_DESTINATIONS,
+  SIDEREAL_FOV,
+  SIDEREAL_SPAWN,
+  onTerrace,
+  siderealBlocked,
+  siderealFlightBlocked,
+  siderealFloor,
 } from '../src/coast/world/sidereal/siderealLayout.ts';
 
 test('all arrival points have stone floors, with the photo view looking through the arch', () => {
@@ -11,7 +17,7 @@ test('all arrival points have stone floors, with the photo view looking through 
     assert.equal(siderealBlocked(p.x, p.z), false);
     assert.equal(siderealFloor(p.x, p.z), p.floorY ?? 0);
   }
-  const cam = new PerspectiveCamera(SIDEREAL_FOV, 2944 / 1648, .08, 4000);
+  const cam = new PerspectiveCamera(SIDEREAL_FOV, 2944 / 1648, 0.08, 4000);
   cam.position.set(SIDEREAL_SPAWN.x, 1.65, 0);
   cam.rotation.x = SIDEREAL_SPAWN.pitch;
   cam.updateMatrixWorld();
@@ -29,14 +35,21 @@ test('stairs connect both galleries without admitting lateral jumps across the r
       for (let i = 0; i <= 100; i++) {
         const x = sign * (23 + i / 10);
         assert.equal(siderealBlocked(x, z), false);
-        assert.ok(Math.abs(siderealFloor(x, z) - .048 * i) < 1e-5);
+        assert.ok(Math.abs(siderealFloor(x, z) - 0.048 * i) < 1e-5);
         assert.equal(siderealBlocked(x, z + 3), true);
       }
     }
     assert.equal(siderealBlocked(sign * 33, 1), true);
-    assert.equal(siderealBlocked(sign * 35, 1), true);
+    assert.equal(siderealBlocked(sign * 35, 2), true);
+    assert.equal(siderealBlocked(sign * 33.3, -52), true);
+    assert.equal(siderealBlocked(sign * 38, -52), false);
   }
-  for (let x = -38; x <= 38; x++) assert.equal(siderealBlocked(x, 29), false);
+  for (let z = 27; z <= 29; z += 0.2) {
+    for (let x = -38; x <= 38; x += 0.1) {
+      assert.equal(siderealBlocked(x, z), false);
+      assert.equal(siderealFloor(x, z), HALL.rise);
+    }
+  }
   assert.equal(siderealBlocked(0, 24), true);
 });
 
@@ -46,13 +59,13 @@ test('terraces control both transitions and the exterior excludes low fog and th
   assert.equal(siderealFloor(0, -70), undefined);
   for (const s of [-1, 1]) {
     assert.ok(onTerrace(s * 23, -70));
-    for (let z = -52; z > -76; z -= .5) assert.equal(siderealBlocked(s * 23, z), false);
+    for (let z = -52; z > -76; z -= 0.5) assert.equal(siderealBlocked(s * 23, z), false);
     for (let z = -70; z >= -259; z--) {
-      assert.equal(siderealFlightBlocked(s * 23, z, 2, .25), false);
-      if (z < -76) assert.equal(siderealFlightBlocked(s * 23, z, 1, .25), true);
+      assert.equal(siderealFlightBlocked(s * 23, z, 2, 0.25), false);
+      if (z < -76) assert.equal(siderealFlightBlocked(s * 23, z, 1, 0.25), true);
     }
-    assert.equal(siderealFlightBlocked(s * 29.5, -64, 44, .25), true);
-    assert.equal(siderealFlightBlocked(s * 139.65, -64.8, 19, .25), false);
-    assert.equal(siderealFlightBlocked(s * 144, -65, 19, .25), true);
+    assert.equal(siderealFlightBlocked(s * 29.5, -64, 44, 0.25), true);
+    assert.equal(siderealFlightBlocked(s * 139.65, -64.8, 19, 0.25), false);
+    assert.equal(siderealFlightBlocked(s * 144, -65, 19, 0.25), true);
   }
 });

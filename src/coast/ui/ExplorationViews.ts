@@ -329,7 +329,7 @@ export class ExplorationViews {
       for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, `${place.label}へ移動`,
         () => { c.travel(world.id, place.id); this.host.close(); }, () => ({
           status: world.id === c.worldId && place.id === c.lastPlace() ? '直近の移動先' : undefined,
-        }), [{ kind: 'travel', worldId: world.id }]);
+        }), [{ kind: 'travel', worldId: world.id }], world.id === 'sidereal' ? [] : undefined);
     }
     const overview: UIRoute[] = [{ kind: 'environment', page: 'overview' }];
     this.nav('nav.environment.sound', '種類別の音量', { kind: 'environment', page: 'sound' }, ['help.sound.channels'], undefined, overview);

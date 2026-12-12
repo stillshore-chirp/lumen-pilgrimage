@@ -22,6 +22,7 @@ import type { ResidenceControlSection } from './ResidenceControlTypes';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
 import type { CinemaControls } from './world/cinema/CinemaControls';
 import { createCinemaSeatTransition } from './world/cinema/cinemaSeatTransition';
+import { SIDEREAL_FOV } from './world/sidereal/siderealLayout';
 import { LAKE_VIEW_FOV, LAKE_VIEW_VERTICAL_OFFSET } from './world/lake/lakeLayout';
 import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
@@ -91,6 +92,7 @@ export async function loadExplorationScene(worldId: ExplorationWorldId, signal?:
     case 'residence': return (await import('./world/residence/ResidenceWorld')).loadResidenceScene();
     case 'cinema': return (await import('./world/cinema/CinemaWorld')).loadCinemaScene();
     case 'atrium': return (await import('./world/atrium/AtriumWorld')).loadAtriumScene();
+    case 'sidereal': return (await import('./world/sidereal/SiderealWorld')).loadSiderealScene();
     case 'lake': return (await import('./world/lake/LakeWorld')).loadLakeScene();
     case 'overlook': return (await import('./world/overlook/OverlookWorld')).loadOverlookScene();
     case 'coast': return { id: 'coast', world: await CoastWorld.create({ signal }), audio: new CoastAudio() };
@@ -197,6 +199,7 @@ export class CoastApp {
     if (cinema) this.seatTransition = createCinemaSeatTransition(this.world.scene);
     this.camera = atrium ? new PerspectiveCamera(42, 1, .08, 92)
       : overlook ? new PerspectiveCamera(54, 1, .20, 43500)
+      : this.worldId === 'sidereal' ? new PerspectiveCamera(SIDEREAL_FOV, 1, .08, 3000)
       : lake ? new PerspectiveCamera(LAKE_VIEW_FOV, 1, .10, 2400)
       : new PerspectiveCamera(60, 1, residence || cinema ? .08 : .12, residence ? 43500 : cinema ? 110 : 2500);
     if (lake) this.camera.setViewOffset(1, 1, 0, LAKE_VIEW_VERTICAL_OFFSET, 1, 1);

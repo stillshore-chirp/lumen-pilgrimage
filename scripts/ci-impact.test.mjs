@@ -70,6 +70,14 @@ test('production PCVR launcher import graph retains only its focused CPU gate', 
 
 // These repository cases exercise the actual production import/readFile graph, including
 // generated audio that is consumed without a JS import. They do not copy the planner roster.
+test('sidereal simulation and the angular sky asset select the new world checks', async () => {
+  for (const path of ['src/coast/world/sidereal/siderealFlow.ts', 'public/sidereal-materials/vortex.png']) {
+    const plan = await planAffected({ root: repository, changedPaths: [path] });
+    assert.ok(selected(plan).includes('sidereal'));
+    assert.deepEqual(browser(plan), ['sidereal-browser']);
+  }
+});
+
 test('offline koto synthesis and production tools do not acquire world or browser suites', async () => {
   for (const path of ['src/coast/world/lake/kotoPhysicalModel.ts', 'scripts/prepare-koto-performance.mjs', 'scripts/koto-analysis.mjs']) {
     const plan = await planAffected({ root: repository, changedPaths: [path] });

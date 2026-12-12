@@ -15,44 +15,50 @@
       {
         "worldId": "atrium",
         "registration": "runtime",
-        "operations": 113,
-        "registeredCommands": 100
+        "operations": 119,
+        "registeredCommands": 106
       },
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 123,
-        "registeredCommands": 110
+        "operations": 129,
+        "registeredCommands": 116
       },
       {
         "worldId": "coast",
         "registration": "runtime",
-        "operations": 114,
-        "registeredCommands": 101
+        "operations": 120,
+        "registeredCommands": 107
       },
       {
         "worldId": "lake",
         "registration": "runtime",
-        "operations": 125,
-        "registeredCommands": 111
+        "operations": 131,
+        "registeredCommands": 117
       },
       {
         "worldId": "overlook",
         "registration": "runtime",
-        "operations": 114,
-        "registeredCommands": 101
+        "operations": 120,
+        "registeredCommands": 107
       },
       {
         "worldId": "residence",
         "registration": "runtime",
-        "operations": 348,
-        "registeredCommands": 275
+        "operations": 354,
+        "registeredCommands": 281
       },
       {
         "worldId": "sender",
         "registration": "runtime",
         "operations": 11,
         "registeredCommands": 10
+      },
+      {
+        "worldId": "sidereal",
+        "registration": "runtime",
+        "operations": 119,
+        "registeredCommands": 106
       }
     ],
     "runtimeRegistrationComplete": true
@@ -64,15 +70,15 @@
     },
     {
       "path": "package.json",
-      "sha256": "07686022e663afc70be78c1f3b5edf0a2d8bacb7dad88915b4111823b12cca50"
+      "sha256": "f437616862f07cec8818749df62e692d520a63a9dba80b7ae1f1703bed64f1aa"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
-      "sha256": "cecbc4ac26c80c7f7a739478e1adf9c4346f304aff7332859d90aa9be8b37145"
+      "sha256": "9c9e953c443d69e04892f64140d5f72293b626d6a4b2b42f03f433706abf9c9d"
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "3f16703730eaaec1a4d3388097f9679a6f4f49b29243b06dff03b142e74589f0"
+      "sha256": "1708f85f0ff65be0fc53e4976744a0d61e54c7520b178cb02674ae1749f359bc"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -80,7 +86,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "8d79620eaacfbb40c7761ee498e7f2dcc1028f1039ac5a8eb7b300f258906695"
+      "sha256": "70c1e3ccb7196ab325a03d4e947718d903dcc258ba34a56d3fe51292f5da1ccc"
     },
     {
       "path": "src/coast/ResidenceControlPlan.ts",
@@ -96,7 +102,7 @@
     },
     {
       "path": "src/coast/coastDestinations.ts",
-      "sha256": "2da34cc3ac5956ba13b7bf0075b75f4b91d92900ad9f0861476bdc5775d0107d"
+      "sha256": "38a4d98b04b7a84f51395b7a58f3e9f794a4ab58fee137791724a782fa6538d1"
     },
     {
       "path": "src/coast/cooperativeBuild.ts",
@@ -136,7 +142,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "18c2a6671063b97b5c605b964a83c0ed1be2594182aca404e53199e98786d01c"
+      "sha256": "6a9b18e63dc52d4fd8381bbb1bc6a05c7fb5fcaed252c70431687b308d550863"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -431,6 +437,10 @@
       "sha256": "c3cc5702b540862fed2939ffbfb4c917fde1e1e74fb5f3aeb222ea530a9edcf9"
     },
     {
+      "path": "src/coast/world/sidereal/siderealLayout.ts",
+      "sha256": "ea47be17b5f195d95b14aae133b73edf4c08078a1f99dd7757708d6da1507cef"
+    },
+    {
       "path": "src/monitor/monitorAudioNegotiation.ts",
       "sha256": "b2646e9108f1704128a4865ef5dc0bc672cd008b2448c2f07b641c19dfd69180"
     },
@@ -474,7 +484,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "3f16703730eaaec1a4d3388097f9679a6f4f49b29243b06dff03b142e74589f0"
+      "sha256": "1708f85f0ff65be0fc53e4976744a0d61e54c7520b178cb02674ae1749f359bc"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -482,7 +492,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "8d79620eaacfbb40c7761ee498e7f2dcc1028f1039ac5a8eb7b300f258906695"
+      "sha256": "70c1e3ccb7196ab325a03d4e947718d903dcc258ba34a56d3fe51292f5da1ccc"
     },
     {
       "path": "src/coast/ResidenceControlTypes.ts",
@@ -490,7 +500,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "18c2a6671063b97b5c605b964a83c0ed1be2594182aca404e53199e98786d01c"
+      "sha256": "6a9b18e63dc52d4fd8381bbb1bc6a05c7fb5fcaed252c70431687b308d550863"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -868,6 +878,12 @@
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
         }
       ]
     },
@@ -917,6 +933,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -991,6 +1013,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1077,6 +1105,17 @@
               "page": "controls"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
         }
       ]
     },
@@ -1127,6 +1166,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1182,6 +1227,12 @@
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
         }
       ]
     },
@@ -1231,6 +1282,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1286,6 +1343,12 @@
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
         }
       ]
     },
@@ -1335,6 +1398,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1430,6 +1499,17 @@
               "page": "controls"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
         }
       ]
     },
@@ -1479,6 +1559,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1534,6 +1620,12 @@
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
         }
       ]
     },
@@ -1583,6 +1675,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1660,6 +1758,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2086,6 +2195,17 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -2192,6 +2312,21 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -2274,6 +2409,17 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -2344,6 +2490,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2453,6 +2610,22 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "connection-code",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2579,6 +2752,22 @@
               "page": "source"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
         }
       ]
     },
@@ -2650,6 +2839,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2740,6 +2940,17 @@
               "page": "session"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
         }
       ]
     },
@@ -2822,6 +3033,17 @@
               "page": "display"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
         }
       ]
     },
@@ -2871,6 +3093,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -2980,6 +3208,21 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            },
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3072,6 +3315,17 @@
               "page": "display"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
         }
       ]
     },
@@ -3146,6 +3400,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3232,6 +3497,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3302,6 +3578,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3388,6 +3675,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3458,6 +3756,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3544,6 +3853,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3614,6 +3934,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3700,6 +4031,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3770,6 +4112,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3856,6 +4209,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -3926,6 +4290,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4012,6 +4387,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -4082,6 +4468,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4168,6 +4565,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -4238,6 +4646,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4324,6 +4743,17 @@
               "page": "placement"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
         }
       ]
     },
@@ -4394,6 +4824,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4690,6 +5131,52 @@
               "page": "source"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "browser-preparation",
+              "task": "connection-code",
+              "resume": "watch"
+            },
+            {
+              "kind": "browser-preparation",
+              "task": "screening-files",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "display"
+            },
+            {
+              "kind": "watch",
+              "page": "placement"
+            },
+            {
+              "kind": "watch",
+              "page": "screening"
+            },
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
         }
       ]
     },
@@ -4803,6 +5290,22 @@
               "page": "source"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
         }
       ]
     },
@@ -4885,6 +5388,17 @@
               "page": "session"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
         }
       ]
     },
@@ -4959,6 +5473,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -6731,6 +7256,16 @@
               "kind": "home"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
         }
       ]
     },
@@ -6801,6 +7336,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -6941,6 +7487,17 @@
               "page": "overview"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
         }
       ]
     },
@@ -7017,6 +7574,16 @@
               "kind": "home"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
         }
       ]
     },
@@ -7082,6 +7649,16 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7215,6 +7792,25 @@
               "page": "xr"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
         }
       ]
     },
@@ -7325,6 +7921,25 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7485,6 +8100,28 @@
               "page": "xr"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            },
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
         }
       ]
     },
@@ -7554,6 +8191,16 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7633,6 +8280,16 @@
               "kind": "travel"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
         }
       ]
     },
@@ -7698,6 +8355,16 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7777,6 +8444,16 @@
               "kind": "travel"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
         }
       ]
     },
@@ -7849,6 +8526,16 @@
               "kind": "travel"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
         }
       ]
     },
@@ -7914,6 +8601,16 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8041,6 +8738,106 @@
               "kind": "travel"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "equipment",
+              "page": "devices"
+            },
+            {
+              "kind": "equipment",
+              "page": "rooms"
+            },
+            {
+              "kind": "travel"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nav.travel.world.sidereal",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
         }
       ]
     },
@@ -8110,6 +8907,16 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8207,6 +9014,21 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8355,6 +9177,21 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16092,6 +16929,17 @@
               "page": "display"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
         }
       ]
     },
@@ -16162,6 +17010,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16252,6 +17111,17 @@
               "page": "lighting"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
         }
       ]
     },
@@ -16334,6 +17204,17 @@
               "page": "lighting"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
         }
       ]
     },
@@ -16408,6 +17289,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16500,6 +17392,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16614,6 +17517,21 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            },
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -16688,6 +17606,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16919,6 +17848,17 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -17060,6 +18000,17 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -17090,6 +18041,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17228,6 +18190,25 @@
               "page": "sound"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            },
+            {
+              "kind": "environment",
+              "page": "sound"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
         }
       ]
     },
@@ -17302,6 +18283,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17394,6 +18386,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17498,6 +18501,17 @@
               "page": "display"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
         }
       ]
     },
@@ -17572,6 +18586,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17662,6 +18687,17 @@
               "worldId": "atrium"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
         }
       ]
     },
@@ -17736,6 +18772,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17826,6 +18873,17 @@
               "worldId": "atrium"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
         }
       ]
     },
@@ -17900,6 +18958,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17990,6 +19059,17 @@
               "worldId": "cinema"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
         }
       ]
     },
@@ -18064,6 +19144,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18154,6 +19245,17 @@
               "worldId": "cinema"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
         }
       ]
     },
@@ -18228,6 +19330,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18318,6 +19431,17 @@
               "worldId": "coast"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
         }
       ]
     },
@@ -18392,6 +19516,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18482,6 +19617,17 @@
               "worldId": "coast"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
         }
       ]
     },
@@ -18564,6 +19710,17 @@
               "worldId": "coast"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
         }
       ]
     },
@@ -18613,6 +19770,12 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -18690,6 +19853,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18780,6 +19954,17 @@
               "worldId": "lake"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
         }
       ]
     },
@@ -18854,6 +20039,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18944,6 +20140,17 @@
               "worldId": "overlook"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
         }
       ]
     },
@@ -19018,6 +20225,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19108,6 +20326,17 @@
               "worldId": "overlook"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
         }
       ]
     },
@@ -19182,6 +20411,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19272,6 +20512,17 @@
               "worldId": "residence"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
         }
       ]
     },
@@ -19346,6 +20597,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19436,6 +20698,17 @@
               "worldId": "residence"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
         }
       ]
     },
@@ -19510,6 +20783,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19600,6 +20884,17 @@
               "worldId": "residence"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
         }
       ]
     },
@@ -19682,6 +20977,462 @@
               "worldId": "residence"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.sidereal.east",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.sidereal.gallery",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.sidereal.nave",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.sidereal.rim",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.sidereal.west",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
         }
       ]
     },
@@ -19752,6 +21503,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19838,6 +21600,17 @@
               "page": "xr"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
         }
       ]
     },
@@ -19908,6 +21681,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20004,6 +21788,17 @@
               "page": "xr"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
         }
       ]
     },
@@ -20084,6 +21879,17 @@
         },
         {
           "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20225,6 +22031,25 @@
               "page": "source"
             }
           ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            },
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
         }
       ]
     }
@@ -20232,8 +22057,8 @@
   "structuralIssues": [],
   "sourceDefinitionClosure": {
     "result": "matched",
-    "expectedOperations": 524,
-    "matchedOperations": 524,
+    "expectedOperations": 575,
+    "matchedOperations": 575,
     "issues": [],
     "evidenceBoundary": "Source-definition identity and static semantic closure only; no reader or operation is executed."
   }

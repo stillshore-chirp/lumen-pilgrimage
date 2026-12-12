@@ -31,7 +31,7 @@ test('monitor sender selection wins across exploration URL combinations', () => 
 });
 
 test('startup accepts exact world IDs and sends unknown or retired scene URLs to coast', () => {
-  for (const worldId of ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake']) {
+  for (const worldId of ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake', 'sidereal']) {
     const address = new URL(`https://example.test/?world=${worldId}&scene=expedition`);
     assert.equal(route.parseStartupRoute(address.search).worldId, worldId);
   }
@@ -81,6 +81,9 @@ test('destination lookup stays scoped to a known world and place ID', () => {
   assert.equal(findDestination('lake', 'west-veranda'), findDestination('lake', 'west-window'));
   assert.equal(findDestination('lake', 'east-veranda'), findDestination('lake', 'east-window'));
   assert.equal(findDestination('lake', 'lake'), undefined);
+  assert.equal(findDestination('sidereal', 'gallery')?.floorY, 4.8);
+  assert.equal(findDestination('sidereal', 'nave')?.x, 8);
+  assert.equal(findDestination('sidereal', 'west')?.z, -70);
   assert.equal(findDestination('residence', 'missing'), undefined);
   assert.equal(findDestination('unknown', 'inlet'), undefined);
 });
