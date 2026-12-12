@@ -137,6 +137,16 @@ export const BANK_LAMPS = [-1, 1].flatMap((side) =>
     .filter((s) => !BANK_TREES.some((tree) => tree.side === side && Math.abs(tree.s - s) < 1.9))
     .map((s) => ({ side, x: bank(side, s) + side * 0.34, s })),
 );
+export const COURTS = [-1, 1].map((side) => ({ x: t.gate.x + 14 * side, s: 216 }));
+export const GARDENS = [
+  ...t.stairs.flatMap((start) =>
+    (start === 178 ? [-28, -11, 12, 28] : [-28, 28]).map((x) => ({ x, s: start + 9, a: 2.35, b: 8, steps: true })),
+  ),
+  { x: 28, s: -2, a: 3.45, b: 11, steps: false },
+  { x: 29.7, s: 29, a: 1.6, b: 6.7, steps: false },
+  { x: -11, s: 234, a: 1.45, b: 6.3, steps: false },
+  { x: 17, s: 234, a: 1.73, b: 5.6, steps: false },
+];
 const margin = 0.42;
 export function townBlocked(x: number, z: number) {
   const s = -z;
@@ -151,6 +161,8 @@ export function townBlocked(x: number, z: number) {
     return true;
   if (BANK_TREES.some((tree) => Math.abs(tree.s - s) < 1 && Math.hypot(x - tree.x, s - tree.s) < 0.99)) return true;
   if (BANK_LAMPS.some((lamp) => Math.abs(lamp.s - s) < 1 && Math.hypot(x - lamp.x, s - lamp.s) < 0.86)) return true;
+  if (GARDENS.some((p) => Math.abs(p.x - x) < p.a + margin && Math.abs(p.s - s) < p.b + margin)) return true;
+  if (COURTS.some((p) => Math.abs(p.x - x) < 1.44 && Math.abs(p.s - s) < 1.94)) return true;
   if (gatePillars.some((px) => Math.hypot(x - px, s - t.gate.s) < 2.22)) return true;
   for (const h of HOUSES) {
     const u = Math.abs(h.side ? s - h.s : x - h.x),
@@ -165,6 +177,7 @@ export function townBlocked(x: number, z: number) {
 
 function ceilingHeight(x: number, z: number) {
   const s = -z;
+  if (Math.abs(x) > t.halfWidth - 1.55) return street(s) + 2.09;
   for (const h of HOUSES) {
     const u = Math.abs(h.side ? s - h.s : x - h.x),
       v = h.side ? h.side * (x - h.x) : s - h.s;

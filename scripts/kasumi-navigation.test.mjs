@@ -5,6 +5,8 @@ import {
   TOWN as t,
   HOUSES,
   BANK_LAMPS,
+  COURTS,
+  GARDENS,
   BANK_TREES,
   KASUMI_DESTINATIONS,
   KASUMI_FOV,
@@ -81,7 +83,7 @@ test('return via the opposite bank with no gaps at three crossings and all stair
   ]);
   assert.equal(street(t.north), 20.3);
   assert.ok(!nav.allowFlight);
-  for (const { x, s } of [...BANK_LAMPS, ...BANK_TREES])
+  for (const { x, s } of [...BANK_LAMPS, ...BANK_TREES, ...COURTS, ...GARDENS])
     for (const offset of [-0.24, 0, 0.24]) assert.ok(nav.blocksWalking(x + offset, -s));
   for (const x of gatePillars) assert.ok(nav.blocksWalking(x, -t.gate.s));
 });
