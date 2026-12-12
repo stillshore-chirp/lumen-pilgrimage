@@ -152,6 +152,10 @@ Lumen Pilgrimageでは、写真から得た寸法・視線・配置をワール�
 
 店舗開口の検図では、配置を決めるのに使った17点を再投影し、画像上の水平差を照合した。差の中央値は2.6 px、最大は14.0 pxだった。この差が表すのは、基準点と採用したカメラ・平面の整合である。店の奥行きや別視点の重なりを判断する段階では、共用通路から入口・什器・奥壁を見通し、遮蔽と視差を別途確認する。2枚目の現地写真があるときは、配置の調整に使わなかった対応点でも測る。 [配置の読み取り](../atrium/tenant-interior-design.md#写真と設計寸法の照合) · [開口端の再投影検査](../../scripts/check-atrium-tenant-interiors.py) · [吹抜けの実装事例](atrium-case.md#写真で読む手掛かりを歩く空間へ移す)
 
+### 厚みのある開口の投影
+
+大きなアーチや門を室内から見上げると、内側と外側の輪郭は同じ半径でも画面上でずれます。眼から遠い側の縁が背景を遮る範囲を決め、近い側の縁が天井や柱の見付け幅を決める場合があります。上端、迫元、柱脚の各点を両面に置き、[透視カメラ](https://threejs.org/docs/pages/PerspectiveCamera.html)で投影して、どの縁が実際に見えるかを奥行き順に確かめます。繰形が張り出す位置では、仕上げ面を含めて開口を測り直します。[大広間の断面と撮影点](../sidereal/hall.md)も参照してください。
+
 ## 参考文献
 
 1. Antonio Criminisi, Ian D. Reid, Andrew Zisserman, “Single View Metrology,” *International Journal of Computer Vision* 40(2), 123–148, 2000. Oxford Visual Geometry Groupの[論文ページとPDF](https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/)。単一視点の消失線・消失点、平面間距離、アフィン尺度、誤差伝播を参照した。

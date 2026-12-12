@@ -59,8 +59,8 @@ function setup(kind = 'projection') {
     createFramebuffer: () => object('framebuffer'), createShader: () => object('shader'),
     deleteProgram: release, deleteVertexArray: release, deleteTexture: release, deleteFramebuffer: release, deleteShader: release,
     shaderSource() {}, compileShader() {}, attachShader() {}, linkProgram() {}, uniform1i() {}, texParameteri() {},
-    uniform4i: (_location, ...rectangle) => calls.push({ operation: 'crop', rectangle }),
-    getShaderParameter: () => true, getProgramParameter: () => true, getUniformLocation: () => ({}),
+    uniform4i: (location, ...rectangle) => calls.push({ operation: location.name, rectangle }),
+    getShaderParameter: () => true, getProgramParameter: () => true, getUniformLocation: (_program, name) => ({ name }),
     texStorage2D: (_target, _levels, _format, width, height) => calls.push({ operation: 'allocate', width, height }),
     framebufferTexture2D(target, _attachment, _textureType, texture) {
       const framebuffer = target === gl.READ_FRAMEBUFFER ? read : draw;
@@ -116,7 +116,8 @@ for (const kind of ['base', 'projection']) test(`${kind} uses current LEFT sourc
   assert.equal(f.calls.find(call => call.operation === 'draw').draw, null);
   assert.deepEqual(f.calls.find(call => call.operation === 'blit').rectangle.slice(0, 8), [23, 31, 823, 1031, 23, 31, 823, 1031]);
   assert.deepEqual(f.calls.find(call => call.operation === 'allocate'), { operation: 'allocate', width: 823, height: 1031 });
-  assert.deepEqual(f.calls.find(call => call.operation === 'crop').rectangle, [23, 31, 800, 1000]);
+  assert.deepEqual(f.calls.find(call => call.operation === 'eyeRectangle').rectangle, [23, 31, 800, 1000]);
+  assert.deepEqual(f.calls.find(call => call.operation === 'displayRectangle').rectangle, [440, 0, 720, 1000]);
   if (kind === 'projection') {
     assert.equal(f.calls.find(call => call.operation === 'blit').sourceTexture, f.frame.texture);
     f.frame.texture = { id: 'current-eye-2' }; mirror.copy(f.frame);

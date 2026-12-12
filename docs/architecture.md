@@ -103,7 +103,7 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 
 左眼のviewportを `(x, y, width, height)` とし、`(x + width) × (y + height)` の単一サンプルRGBA8画像を確保します。GPUの複写・resolveでは取得元と取得先の座標境界を一致させ、GLSLの全画面三角形では同じ左眼領域だけを切り出して通常画面へ描きます。MSAAの取得元では寸法だけの一致では不十分です。[座標境界の条件](learning/vr-evaluation.md#実眼画像を複写して観測する)
 
-出力済みの符号値へtone mappingや色変換を重ねません。表示はcanvasのCSS寸法と内部描画寸法の差を考慮して縦横比を保ち、余白を黒で埋めます。raw GLで変更したFBO、read/draw buffer、program、VAO、texture・sampler、viewport、mask、clear色、enable状態は `finally` で復元します。読取り元のframebuffer完全性を同じXR callback内で検査し、不完全なら通常画面をクリア・更新せずミラーを利用不能にします。opaque framebufferのattachment検査やGL errorの反復読取りは行いません。
+複写先の矩形と `gl_FragCoord` から表示画素の中心を求め、左眼のテクセルを1つ選びます。全画面三角形が描画領域で分割されても、同じ表示画素の各サンプルに異なる色を割り当てないためです。出力済みの符号値へtone mappingや色変換を重ねません。表示はcanvasのCSS寸法と内部描画寸法の差を考慮して縦横比を保ち、余白を黒で埋めます。raw GLで変更したFBO、read/draw buffer、program、VAO、texture・sampler、viewport、mask、clear色、enable状態は `finally` で復元します。読取り元のframebuffer完全性を同じXR callback内で検査し、不完全なら通常画面をクリア・更新せずミラーを利用不能にします。opaque framebufferのattachment検査やGL errorの反復読取りは行いません。
 
 画像は必要時に確保し、viewportの原点まで含む実際の確保領域を16,777,216画素（RGBA8で64 MiB）以下に制限します。各辺もGLの最大texture寸法以下とします。上限超過や複数texture array layerなどの非対応条件ではミラーを停止し、セッションごとに一度だけ固定の警告を出します。XR終了、context喪失・復元、ワールド交換、App終了時に所有資源を解放し、次のセッションで再生成します。CPU・ブラウザーの確認範囲と実機の限界は[検証手順](verification.md#pcvrミラーの直接検証)を参照してください。
 

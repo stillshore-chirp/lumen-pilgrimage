@@ -1098,6 +1098,28 @@ test('ending flight above deep water settles into swimming at the same horizonta
   }
 });
 
+test('both flight transitions need a landing site, including XR input', () => {
+  const browser = createBrowser();
+  const camera = new PerspectiveCamera();
+  const controls = createControls(browser, camera, {}, {
+    spawn: { x: 0, z: 0, yaw: 0, pitch: 0 }, groundHeight: () => 0,
+    flightUnavailable: x => x < 10 ? 'landing site required' : undefined,
+  });
+  try {
+    controls.toggleFlight();
+    assert.equal(controls.currentMovement, 'walk');
+    camera.position.x = 11;
+    controls.toggleFlight();
+    assert.equal(controls.currentMovement, 'flight');
+    camera.position.x = 8;
+    controls.updateXR(0, { flight: true }, { yaw: 0 });
+    assert.equal(controls.currentMovement, 'flight');
+    camera.position.x = 11;
+    controls.updateXR(0, { flight: true }, { yaw: 0 });
+    assert.equal(controls.currentMovement, 'walk');
+  } finally { controls.dispose(); browser.cleanup(); }
+});
+
 test('dry land, open water and free flight use the faster travel speeds', () => {
   const browser = createBrowser();
   const camera = new PerspectiveCamera();

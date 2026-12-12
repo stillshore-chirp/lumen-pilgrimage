@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import {
+  closeWorkspace,
+  exitXR,
+  openView,
+  setQuality,
+  setTime,
+  setWorldLighting,
+  startXR,
+  toggleSound,
+  travelTo,
+  uiControl,
+} from './exploration-ui-helpers.mjs';
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
+
+function observe() {
+  const probe = (window.hallView = {});
+  const gl = WebGL2RenderingContext.prototype,
+    matrices = new WeakSet(),
+    clocks = new WeakSet();
+  const get = gl.getUniformLocation,
+    upload = gl.uniformMatrix4fv,
+    scalar = gl.uniform1f,
+    bind = gl.bindFramebuffer;
+  let main = true;
+  gl.getUniformLocation = function (program, name) {
+    const location = get.call(this, program, name);
+    if (name === 'viewMatrix' && location) matrices.add(location);
+    if (name === 'clockTime' && location) clocks.add(location);
+    return location;
+  };
+  gl.uniform1f = function (location, value) {
+    if (main && clocks.has(location)) probe.time = value;
+    return scalar.call(this, location, value);
+  };
+  gl.bindFramebuffer = function (target, framebuffer) {
+    if (target !== this.READ_FRAMEBUFFER) main = !framebuffer;
+    return bind.call(this, target, framebuffer);
+  };
+  gl.uniformMatrix4fv = function (location, transpose, mat, ...rest) {
+    if (main && matrices.has(location)) {
+      const coordinate = (i) => -(mat[i] * mat[12] + mat[i + 1] * mat[13] + mat[i + 2] * mat[14]);
+      probe.position = { x: coordinate(0), y: coordinate(4), z: coordinate(8), up: -mat[6] };
+    }
+    return upload.call(this, location, transpose, mat, ...rest);
+  };
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (destination, ...rest) {
+    if (destination === this.context.destination) {
+      probe.ctx = this.context;
+      probe.meter = this.context.createAnalyser();
+      connect.call(this, probe.meter);
+    }
+    return connect.call(this, destination, ...rest);
+  };
+  probe.peak = () => {
+    if (!probe.meter) return 0;
+    const samples = new Float32Array(probe.meter.fftSize);
+    probe.meter.getFloatTimeDomainData(samples);
+    return Math.max(...samples.map(Math.abs));
+  };
+}
+
+async function frame(page, id) {
+  const directory = process.env.SIDEREAL_SCREENSHOTS;
+  if (directory) await mkdir(directory, { recursive: true });
+  const image = await page.screenshot({
+    path: directory ? join(directory, id + '.png') : undefined,
+    style: '.coast-ui {visibility:hidden!important}',
+  });
+  return page.evaluate(
+    async ({ bytes, id }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]));
+      const canvas = document.createElement('canvas');
+      canvas.width = 184;
+      canvas.height = 103;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, 184, 103);
+      bitmap.close();
+      const mean = (x, y, w, h) => {
+        const data = ctx.getImageData(x, y, w, h).data;
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+        return sum / (w * h);
+      };
+      // Crop out the fast crests, the floor and the HUD. A few animated sparkles
+      // on a fixed photograph should fail even though the frame checksum changes.
+      const movement = { rim: [], arm: [], stone: [] };
+      if (id === 'nave' || id === 'infall') {
+        const data = ctx.getImageData(0, 0, 184, 103).data;
+        for (let y = 13; y < 86; y++) {
+          for (let x = 5; x < 135; x++) {
+            const u = x - 86.85,
+              v = 52.2 - y;
+            const radius = Math.hypot(0.73 * u - 0.684 * v, 1.57 * (0.684 * u + 0.73 * v));
+            const i = (184 * y + x) * 4;
+            const value = data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+            if (radius > 10 && radius < 16) movement.rim.push(value);
+            if (radius > 18 && radius < 32) movement.arm.push(value);
+            if (x < 12) movement.stone.push(value);
+          }
+        }
+      }
+      return {
+        movement,
+        core: mean(85, 51, 4, 3),
+        arc: mean(81, 54, 7, 5),
+        west: mean(12, 41, 16, 43),
+        east: mean(139, 38, 14, 28),
+        sky: mean(46, 25, 76, 45),
+        floor: mean(55, 95, 66, 7),
+      };
+    },
+    { bytes: image.toString('base64'), id },
+  );
+}
+
+test('sidereal photo, locomotion, spatial audio, simulated eyes and return travel', { timeout: 260000 }, async (t) => {
+  const server = await preview({ logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
+  t.after(() => server.close());
+  const browser = await chromium.launch({
+    channel: process.env.COAST_CHROME_CHANNEL || 'chromium',
+    args: ['--enable-unsafe-swiftshader'],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1104, height: 618 } });
+  page.setDefaultTimeout(45000);
+  const errors = [];
+  page.on('pageerror', () => errors.push('page error'));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push('console error');
+  });
+  await page.addInitScript(observe);
+  await page.addInitScript(installSimulatedXR);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/?world=sidereal');
+  await page.getByLabel('星渦の大広間の探索画面').waitFor({ state: 'attached' });
+  await page.waitForFunction(() => window.hallView.position?.z > -0.02);
+  const start = await page.evaluate(() => window.hallView.position);
+  assert.ok(Math.hypot(start.x - 8, start.y - 1.65, start.z) < 0.04 && Math.abs(start.up - 0.3075) < 0.01);
+  const day = await frame(page, 'nave');
+  assert.ok(day.west > day.east * 1.3 && day.arc > day.core && day.floor > 45, 'daylight, shadow and central opening');
+  const clock = await page.evaluate(() => window.hallView.time);
+  await page.waitForFunction((t) => window.hallView.time > t + 1.25, clock);
+  const later = await frame(page, 'infall');
+  const change = (key) => {
+    const a = day.movement[key],
+      b = later.movement[key];
+    return a.filter((v, i) => Math.abs(v - b[i]) > 16).length / a.length;
+  };
+  const drift = { rim: change('rim'), arm: change('arm'), stone: change('stone') };
+  t.diagnostic(JSON.stringify(drift));
+  assert.ok(drift.rim > 0.18 && drift.arm > 0.12 && drift.stone < 0.02, 'visible inflow against steady masonry');
+  const display = await openView(page, 'preferences.display');
+  assert.equal(await uiControl(display, 'settings.fov').inputValue(), '48');
+  await closeWorkspace(page);
+  await setQuality(page, 'high');
+  await frame(page, 'nave-high');
+  await setQuality(page, 'light');
+  await setTime(page, 'night');
+  const night = await frame(page, 'night');
+  assert.ok(night.sky < day.sky * 0.81);
+  await setWorldLighting(page, 'off');
+  await frame(page, 'unlit');
+  await setWorldLighting(page, 'on');
+  await toggleSound(page);
+  await page.waitForFunction(() => window.hallView.peak() > 0.0001);
+  await toggleSound(page);
+  await page.waitForFunction(() => window.hallView.peak() < 0.00002);
+  await travelTo(page, { world: 'sidereal', place: 'gallery', time: 'night' });
+  await page.waitForFunction(() => Math.abs(window.hallView.position.y - 6.45) < 0.05);
+  await setTime(page, 'day');
+  for (const place of ['west', 'east']) {
+    await travelTo(page, { world: 'sidereal', place, time: 'day' });
+    await page.waitForFunction(() => Math.abs(window.hallView.position.z + 70) < 0.15);
+    await page.locator('canvas.coast-view').focus();
+    await page.keyboard.press('f');
+    await page.keyboard.down('w');
+    try {
+      await page.waitForFunction(() => window.hallView.position.z < -78);
+    } finally {
+      await page.keyboard.up('w');
+    }
+    await page.keyboard.press('f');
+    await page.keyboard.down('Space');
+    try {
+      await page.waitForFunction(() => window.hallView.position.y > 7);
+    } finally {
+      await page.keyboard.up('Space');
+    }
+    await frame(page, place + '-flight');
+  }
+  await travelTo(page, { world: 'sidereal', place: 'rim', time: 'day' });
+  await startXR(page);
+  await page.waitForFunction(() => window.xrFixture.eyePoses[0] && window.xrFixture.eyePoses[320]);
+  const eyes = await page.evaluate(() => [window.xrFixture.eyePoses[0], window.xrFixture.eyePoses[320]]);
+  assert.ok(eyes.every((p) => Math.abs(p.z + 57) < 0.1 && Math.abs(p.y - 1.65) < 0.1));
+  await prepareSimulatedXRMenu(page);
+  await exitXR(page);
+  await page.waitForFunction(() => window.xrFixture.ends === 1);
+  await travelTo(page, { world: 'overlook', place: 'main-deck', time: 'day' });
+  await travelTo(page, { world: 'sidereal', place: 'nave', time: 'day' });
+  await page.waitForFunction(() => Math.abs(window.hallView.position.x - 8) < 0.05);
+  assert.deepEqual(errors, []);
+});

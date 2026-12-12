@@ -1,6 +1,6 @@
 # Lumen Pilgrimage
 
-Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごすブラウザー向けの景観探索プロトタイプです。自然の散策路、街を望む展望台や住戸、映画館、商業アトリウム、湖畔の広間を巡ります。
+Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごすブラウザー向けの景観探索プロトタイプです。自然の散策路、街を望む展望台や住戸、映画館、商業アトリウム、湖畔の広間、星渦の大広間を巡ります。
 
 [![入り江の浜から海と対岸の岩壁を望む昼景](docs/gallery/images/coast-inlet-day.webp)](docs/gallery/coast.md)
 
@@ -15,6 +15,12 @@ Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごす
 | [![入り江と山道](docs/gallery/images/coast-inlet-day-thumb.webp)](docs/gallery/coast.md)<br>**[入り江と山道](docs/gallery/coast.md)**<br>浜から密林、山中の湖、朱の参道、稜線へ続く散策路。 | [![清掃照明で見る映画館の客席と通路](docs/gallery/images/cinema-rear-service-thumb.webp)](docs/gallery/cinema.md)<br>**[映画館シアター](docs/gallery/cinema.md)**<br>大型スクリーンの前に座り、館内を歩いて席を選ぶ。 |
 | [![丘陵展望台](docs/gallery/images/overlook-main-night-thumb.webp)](docs/gallery/overlook.md)<br>**[丘陵展望台](docs/gallery/overlook.md)**<br>高さと方角を変えて、街並みと夜の灯りを眺める。 | [![商業アトリウム](docs/gallery/images/atrium-concourse-day-thumb.webp)](docs/gallery/atrium.md)<br>**[商業アトリウム](docs/gallery/atrium.md)**<br>曲階段と回廊を巡り、店先とガラス越しの光庭を眺める。 |
 | [![湖畔の広間](docs/gallery/images/lake-hall-day-thumb.webp)](docs/gallery/lake.md)<br>**[湖畔の広間](docs/gallery/lake.md)**<br>畳の広間から湖と石の環を望み、昼夜の景色の中で過ごす。 | [![都心の70階住戸](docs/gallery/images/residence-living-day-thumb.webp)](docs/gallery/residence.md)<br>**[都心の70階住戸](docs/gallery/residence.md)**<br>窓外の街を眺め、リビング、茶室、書斎を行き来する。 |
+
+### [星渦の大広間](docs/gallery/sidereal.md)
+
+[![大アーチ越しのブラックホールと流体](docs/gallery/images/sidereal-nave-day-thumb.webp)](docs/gallery/sidereal.md)
+
+大アーチを額縁に、白い流れが空へ巻き上がり、ブラックホールの縁で金色に変わる様子を見渡せます。欄干へ歩くと、足音の残響に低い轟きが重なります。
 
 [すべてのスクリーンショットを見る](docs/gallery/README.md)
 
@@ -41,6 +47,8 @@ VRのメニューは開いた時の正面に固定されます。長い本文は
 
 湖畔の広間は `?world=lake` で畳敷きの中央から始まります。広間の左右の窓辺で湖を見下ろし、夜に切り替えると星空を眺められます。 [湖畔の広間の操作](docs/exploration.md#湖畔の広間)
 
+星渦の大広間は `?world=sidereal` で撮影点から始まります。広間の床に映る光をたどってアーチの下まで歩けます。 [撮影条件と散策路](docs/exploration.md#星渦の大広間)
+
 「メニュー」→「画面共有」→「この端末の画面を共有」から配信画面を開き、共有対象を選びます。両画面の確認番号を照合し、配信画面で視聴先を許可すると映像が届きます。「閉じる」で探索に戻っても共有は続き、「メニュー」→「画面共有」から視聴操作へ戻れます。終了は「共有を切断」です。[共有・配置・音声の操作](docs/exploration.md#仮想モニター)
 
 Meta Quest 3 のブラウザーで信頼済みの HTTPS URL を開き、「メニュー」→「VR」→「VRを開始」と進むと、Touch Plus で探索できます。 [Quest 3 の接続と操作](docs/exploration.md#meta-quest-3-で探索する)
@@ -60,6 +68,7 @@ Windows PCで描画してQuest 3で遊ぶ場合は、Meta Horizon Linkで接続�
 | 映画館シアター（大）の客席・光・音の計画 | [基本設計 PDF](docs/cinema/cinema-floor-plan.pdf) · [音響・照明設計 PDF](docs/cinema/cinema-light-sound-design.pdf) |
 | 商業アトリウム1階の店舗内装 | [詳細設計](docs/atrium/tenant-interior-design.md) · [寸法図 PDF](docs/atrium/tenant-interior-drawings.pdf) |
 | 商業アトリウムのソファ正面 | [光庭・専門店・上階コモンズの施設設計](docs/atrium/sofa-facing-facility-design.md) |
+| 星渦の大広間の投影と飛行範囲 | [大開口・渦・外域の設計](docs/sidereal/hall.md) |
 | 湖畔の広間の配置と環境設計 | [湖畔の広間の設計](docs/lake/lake-hall-design.md) |
 | 建築・造形・照明・音響を学ぶ | [専門書「歩ける空間の設計」](docs/learning/README.md) |
 | テストの実行、実機での確認、配布ビルド | [検証と配布ビルド](docs/verification.md) |

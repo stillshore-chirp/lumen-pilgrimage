@@ -128,6 +128,7 @@ test('production catalog preserves the legacy bindings and separates additional 
     for (const destinationWorld of EXPLORATION_WORLDS) for (const place of destinationWorld.places) {
       const id = `travel.${destinationWorld.id}.${place.id}`;
       assert.ok(result.registeredCommandIds.includes(id));
+      if (destinationWorld.id === 'sidereal') assert.deepEqual(byId.get(id).featureBindings, []);
       assert.ok(byId.get(id).routes.some(route => route.kind === 'travel' && route.worldId === destinationWorld.id));
     }
     for (const id of ['nav.preferences.xr', 'nav.travel', 'nav.watch', 'nav.equipment', 'nav.preferences']) assert.ok(byId.get(id).routes.some(route => route.kind === 'home'));

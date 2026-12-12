@@ -7,7 +7,7 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const catalogPath = 'docs/interaction-catalog.json';
 const scriptPath = 'scripts/exploration-catalog.mjs';
-const worlds = ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake'];
+const worlds = ['coast', 'overlook', 'residence', 'cinema', 'atrium', 'lake', 'sidereal'];
 const kinds = new Set(['action', 'toggle', 'choice', 'range', 'color', 'text', 'output', 'scene-input', 'layout', 'navigation', 'startup']);
 const surfaces = new Set(['command', 'scene-input', 'readout', 'sensitive-readout', 'sender', 'layout', 'startup', 'history']);
 const preparationTasks = new Set(['capture', 'screening-files', 'connection-code']);
@@ -176,7 +176,7 @@ export function sanitizeSnapshot(input) {
 }
 
 export function mergeSnapshots(rawSnapshots) {
-  const snapshots = list(rawSnapshots, 7).map(sanitizeSnapshot);
+  const snapshots = list(rawSnapshots, worlds.length + 1).map(sanitizeSnapshot);
   if (new Set(snapshots.map(snapshot => snapshot.worldId)).size !== snapshots.length) fail('DUPLICATE_WORLD_SNAPSHOT');
   const operations = new Map(), issues = [];
   for (const snapshot of snapshots) {
@@ -216,8 +216,8 @@ export function mergeSnapshots(rawSnapshots) {
 /** Check the real builder against source-owned adapter definitions, including
  * composed parts and new operations that have no historical feature binding. */
 export function validateDefinitionClosure(rawRuntime, rawDefinitions) {
-  const runtime = new Map(list(rawRuntime, 7).map(sanitizeSnapshot).map(snapshot => [snapshot.worldId, snapshot]));
-  const definitions = list(rawDefinitions, 7).map(sanitizeSnapshot);
+  const runtime = new Map(list(rawRuntime, worlds.length + 1).map(sanitizeSnapshot).map(snapshot => [snapshot.worldId, snapshot]));
+  const definitions = list(rawDefinitions, worlds.length + 1).map(sanitizeSnapshot);
   const issues = [];
   let expectedOperations = 0, matchedOperations = 0;
   for (const definition of definitions) {

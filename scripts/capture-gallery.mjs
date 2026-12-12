@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { finishPointerLook, resumeExploration, setQuality } from './exploration-ui-helpers.mjs';
 import { installFacilityProbe, aimFacilityView, walkFacilityTo } from './atrium-facility-views.mjs';
 
 // Read-only WebGL observations and ordinary pointer-lock / keyboard input are
@@ -61,7 +62,7 @@ try {
     try {
       const documentResponse = await page.goto(`${origin}${route}`, { waitUntil: 'networkidle', timeout: 120_000 });
       await page.waitForFunction(() => Boolean(window.atriumFacilityProbe?.view), null, { timeout: 120_000 });
-      await page.getByRole('button', { name: '高品質', exact: true }).click();
+      await setQuality(page, 'high');
       actions.push('高品質');
       if (shot.cinemaMode) {
         await page.getByRole('button', { name: '上映設定', exact: true }).click();
@@ -88,6 +89,24 @@ try {
         await walkFacilityTo(page, x, z);
         actions.push(`walk to (${x}, ${z})`);
       }
+      if (shot.flight) {
+        await aimFacilityView(page, 0, 0);
+        await resumeExploration(page);
+        try {
+          await page.waitForFunction(() => document.pointerLockElement?.classList.contains('coast-view'));
+          await page.keyboard.press('f');
+          await page.keyboard.down('Space');
+          await page.waitForFunction(y => window.atriumFacilityProbe.view.position[1] >= y, shot.flight.y);
+          await page.keyboard.up('Space');
+          await page.keyboard.down('w');
+          await page.waitForFunction(z => window.atriumFacilityProbe.view.position[2] <= z, shot.flight.z);
+        } finally {
+          await page.keyboard.up('Space');
+          await page.keyboard.up('w');
+          await finishPointerLook(page);
+        }
+        actions.push(`fly from terrace above y=${shot.flight.y} to z<=${shot.flight.z}`);
+      }
       if (shot.yaw !== undefined) {
         await aimFacilityView(page, shot.yaw, shot.pitch || 0);
         actions.push(`mouse look yaw=${shot.yaw} pitch=${shot.pitch || 0}`);
@@ -106,7 +125,7 @@ try {
         return { ...view, projection, draws, frame,
           raster: { width: canvas.width, height: canvas.height, dpr: devicePixelRatio },
           animationTimeMs: performance.now(),
-          highQuality: document.querySelector('.coast-high')?.getAttribute('aria-pressed') === 'true',
+          highQuality: document.querySelector('.coast-ui')?.dataset.uiAppliedQuality === 'high',
         };
       });
       assert.deepEqual(rendered.raster, { ...plan.viewport, dpr: 1 });

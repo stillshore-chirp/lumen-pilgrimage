@@ -38,6 +38,12 @@
     { "id": "lake-east-day", "world": "lake", "place": "east-window", "time": "day", "subject": "東の窓辺から水際" },
     { "id": "lake-lantern-night", "world": "lake", "place": "hall", "time": "night", "lakeOptions": ["湖の灯籠"], "subject": "湖に浮かぶ灯籠と室内の行灯" },
     { "id": "lake-hall-turnback-day", "world": "lake", "place": "hall", "time": "day", "yaw": 2.85, "pitch": -0.12, "lakeOptions": ["布団"], "subject": "広間を振り返る畳と背面の設え" },
-    { "id": "lake-futon-day", "world": "lake", "place": "hall", "time": "day", "yaw": 0.464, "pitch": -0.35, "lakeOptions": ["布団"], "subject": "湖を眺めて休む布団と畳" }
+    { "id": "lake-futon-day", "world": "lake", "place": "hall", "time": "day", "yaw": 0.464, "pitch": -0.35, "lakeOptions": ["布団"], "subject": "湖を眺めて休む布団と畳" },
+    { "id": "sidereal-nave-day", "world": "sidereal", "place": "nave", "time": "day", "ui": true, "proof": true, "subject": "大アーチから望む降着円盤と反射床" },
+    { "id": "sidereal-gallery-day", "world": "sidereal", "place": "gallery", "time": "day", "yaw": 1.1, "pitch": 0.045, "subject": "東回廊から見下ろす広間と大階段" },
+    { "id": "sidereal-carving-day", "world": "sidereal", "place": "rim", "time": "day", "walk": [[-18,-57]], "yaw": 1.56, "pitch": 0.397, "subject": "内輪を支える柱と西の翼飾り" },
+    { "id": "sidereal-rear-day", "world": "sidereal", "place": "nave", "time": "day", "yaw": 2.94, "pitch": 0.63, "subject": "背面回廊と天球の暦" },
+    { "id": "sidereal-flight-day", "world": "sidereal", "place": "east", "time": "day", "flight": {"y": 22, "z": -164}, "yaw": 2.93, "pitch": 0.049, "subject": "飛行中に振り返る大広間と左右のテラス" },
+    { "id": "sidereal-nave-night", "world": "sidereal", "place": "nave", "time": "night", "subject": "夜の大広間と欄干の灯り" }
   ]
 }
