@@ -105,6 +105,14 @@ export function interiorAt(x: number, s: number) {
 }
 export const gatePillars = [t.gate.x - t.gate.half, t.gate.x + t.gate.half];
 
+export function floorFinish(x: number, z: number) {
+  const s = -z;
+  if (interiorAt(x, s)) return 'wood';
+  if (s >= t.portal || t.stairs.some((start) => s >= start && s < start + t.run)) return 'stone';
+  if (x > bank(-1, s) - 2.7 && x < bank(1, s) + 2.7) return 'wood';
+  return 'stone';
+}
+
 export function townFloor(x: number, z: number) {
   const s = -z;
   if (Math.abs(x) > t.halfWidth || s < t.south || s > t.north) return;

@@ -2,6 +2,7 @@ import { RESIDENCE_LABEL } from './coast/world/residence/residenceFloor';
 import { CINEMA_LABEL } from './coast/world/cinema/cinemaLayout';
 import { ATRIUM_LABEL } from './coast/world/atrium/atriumLayout';
 import { LAKE_LABEL } from './coast/world/lake/lakeLayout';
+import { KASUMI_LABEL } from './coast/world/kasumi/kasumiLayout';
 import { SIDEREAL_LABEL } from './coast/world/sidereal/siderealLayout';
 import { parseStartupRoute } from './coast/explorationRoute';
 
@@ -13,7 +14,8 @@ if (!mount) {
 const route = parseStartupRoute(location.search);
 const name = route.worldId === 'overlook' ? '丘陵展望台' : route.worldId === 'residence' ? RESIDENCE_LABEL :
   route.worldId === 'cinema' ? CINEMA_LABEL : route.worldId === 'atrium' ? ATRIUM_LABEL :
-  route.worldId === 'lake' ? LAKE_LABEL : route.worldId === 'sidereal' ? SIDEREAL_LABEL : null;
+  route.worldId === 'lake' ? LAKE_LABEL : route.worldId === 'sidereal' ? SIDEREAL_LABEL :
+  route.worldId === 'kasumi' ? KASUMI_LABEL : null;
 try {
   if (route.monitorSender) {
     const { mountMonitorSender } = await import('./monitor/monitorSender');

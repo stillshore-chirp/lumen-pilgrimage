@@ -7,9 +7,10 @@ import { ATRIUM_DESTINATIONS, ATRIUM_LABEL } from './world/atrium/atriumLayout';
 import { DECK_LEVEL } from './world/overlook/overlookTerrain';
 import { OVERLOOK_UPPER_DECK_HEIGHT } from './world/overlook/overlookUpperDeck';
 import { LAKE_DESTINATIONS, LAKE_LABEL } from './world/lake/lakeLayout';
+import { KASUMI_DESTINATIONS, KASUMI_LABEL } from './world/kasumi/kasumiLayout';
 import { SIDEREAL_DESTINATIONS, SIDEREAL_LABEL } from './world/sidereal/siderealLayout';
 
-export type ExplorationWorldId = 'coast' | 'overlook' | 'residence' | 'cinema' | 'atrium' | 'lake' | 'sidereal';
+export type ExplorationWorldId = 'coast' | 'overlook' | 'residence' | 'cinema' | 'atrium' | 'lake' | 'sidereal' | 'kasumi';
 
 export interface CoastDestination extends CoastPose {
   readonly id: string;
@@ -56,6 +57,7 @@ export const EXPLORATION_WORLDS = [
   { id: 'atrium', label: ATRIUM_LABEL, places: ATRIUM_DESTINATIONS },
   { id: 'lake', label: LAKE_LABEL, places: LAKE_DESTINATIONS },
   { id: 'sidereal', label: SIDEREAL_LABEL, places: SIDEREAL_DESTINATIONS },
+  { id: 'kasumi', label: KASUMI_LABEL, places: KASUMI_DESTINATIONS },
 ] as const satisfies readonly { id: ExplorationWorldId; label: string; places: readonly CoastDestination[] }[];
 
 export function findDestination(worldId: string, placeId: string | null): CoastDestination | undefined {

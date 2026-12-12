@@ -1,4 +1,7 @@
 import { Scene, type PerspectiveCamera } from 'three';
+import type { ExplorationScene } from '../../CoastApp';
+import { KasumiAudio } from './kasumiAudio';
+import { kasumiNavigation } from './kasumiLayout';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { buildSanctuary } from './sanctuary';
@@ -8,6 +11,10 @@ import { Fabric } from './fabric';
 import { buildMachiya } from './machiya';
 import { buildStreets } from './streets';
 import { addCanal, addHalos, addSky } from './canal';
+
+export function loadKasumiScene(): ExplorationScene {
+  return { id: 'kasumi', navigation: kasumiNavigation, audio: new KasumiAudio(), world: buildTown() };
+}
 
 export function buildTown() {
   const scene = new Scene(),

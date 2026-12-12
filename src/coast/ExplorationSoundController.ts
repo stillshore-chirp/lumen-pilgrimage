@@ -13,6 +13,7 @@ const worldSounds: Record<ExplorationWorldId, readonly ExplorationSound[]> = {
   atrium: ['crowd', 'appliances'],
   lake: ['water', 'birds'],
   sidereal: ['wind', 'water'],
+  kasumi: ['water', 'wind'],
 };
 const soundLabels: Record<ExplorationSound, string> = {
   water: '水音', birds: '鳥の声', insects: '虫の声', wind: '風音', traffic: '交通音',
@@ -21,6 +22,7 @@ const soundLabels: Record<ExplorationSound, string> = {
 
 export function explorationSoundChannels(world: ExplorationWorldId) {
   const labels: Partial<Record<ExplorationSound, string>> = world === 'cinema' ? { wind: '換気音' }
+    : world === 'kasumi' ? { water: '水路の流れ', wind: '樹々と鐘の音' }
     : world === 'sidereal' ? { wind: '渦の響き', water: '流体のうねり' }
     : world === 'atrium' ? { crowd: '店舗の設備音', appliances: '共用部の換気音' } : {};
   return (['footsteps', ...worldSounds[world]] as const).map(kind => ({ kind, label: labels[kind] ?? soundLabels[kind] }));

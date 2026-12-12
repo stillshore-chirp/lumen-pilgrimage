@@ -15,6 +15,7 @@ import {
   street,
   gatePillars,
   interiorAt,
+  floorFinish,
   kasumiNavigation as nav,
 } from '../src/coast/world/kasumi/kasumiLayout.ts';
 
@@ -104,6 +105,23 @@ test('door clearances, back passages, solid walls and uninterrupted support with
     assert.equal(street(h.s - h.span / 2), street(h.s + h.span / 2));
   }
 });
+test('the footsteps follow timber decks, rooms and stone between them', () => {
+  for (const [x, s] of [
+    [0, 0],
+    [1.5, 100],
+    [15, 10],
+    [-16, 86],
+  ])
+    assert.equal(floorFinish(x, -s), 'wood');
+  for (const [x, s] of [
+    [7, 10],
+    [-18, 118],
+    [20, 80],
+    [2.7, 208],
+  ])
+    assert.equal(floorFinish(x, -s), 'stone');
+});
+
 test('no openings at channel edges, bridge corners or the outside of town', () => {
   for (let s = t.south; s < t.portal; s += 0.1) {
     if (Math.abs(s - t.arch.s) < t.arch.half || Math.abs(s - t.landing.s) < t.landing.half) continue;

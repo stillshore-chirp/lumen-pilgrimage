@@ -29,7 +29,7 @@ export function parseStartupRoute(search: string): StartupRoute {
   const requestedWorld = options.get('world');
   const worldId: ExplorationWorldId = requestedWorld === 'overlook' || requestedWorld === 'residence'
     || requestedWorld === 'cinema' || requestedWorld === 'atrium' || requestedWorld === 'lake'
-    || requestedWorld === 'sidereal' ? requestedWorld : 'coast';
+    || requestedWorld === 'sidereal' || requestedWorld === 'kasumi' ? requestedWorld : 'coast';
   return { monitorSender: options.get('monitor') === 'sender', worldId };
 }
 

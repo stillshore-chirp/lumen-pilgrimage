@@ -15,38 +15,44 @@
       {
         "worldId": "atrium",
         "registration": "runtime",
-        "operations": 119,
-        "registeredCommands": 106
+        "operations": 126,
+        "registeredCommands": 113
       },
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 129,
-        "registeredCommands": 116
+        "operations": 136,
+        "registeredCommands": 123
       },
       {
         "worldId": "coast",
         "registration": "runtime",
-        "operations": 120,
-        "registeredCommands": 107
+        "operations": 127,
+        "registeredCommands": 114
+      },
+      {
+        "worldId": "kasumi",
+        "registration": "runtime",
+        "operations": 126,
+        "registeredCommands": 113
       },
       {
         "worldId": "lake",
         "registration": "runtime",
-        "operations": 131,
-        "registeredCommands": 117
+        "operations": 138,
+        "registeredCommands": 124
       },
       {
         "worldId": "overlook",
         "registration": "runtime",
-        "operations": 120,
-        "registeredCommands": 107
+        "operations": 127,
+        "registeredCommands": 114
       },
       {
         "worldId": "residence",
         "registration": "runtime",
-        "operations": 354,
-        "registeredCommands": 281
+        "operations": 361,
+        "registeredCommands": 288
       },
       {
         "worldId": "sender",
@@ -57,8 +63,8 @@
       {
         "worldId": "sidereal",
         "registration": "runtime",
-        "operations": 119,
-        "registeredCommands": 106
+        "operations": 126,
+        "registeredCommands": 113
       }
     ],
     "runtimeRegistrationComplete": true
@@ -70,15 +76,15 @@
     },
     {
       "path": "package.json",
-      "sha256": "f437616862f07cec8818749df62e692d520a63a9dba80b7ae1f1703bed64f1aa"
+      "sha256": "33c91ad251b2bf921b428ca3ba95878f0159e6749184dbf52e8164ddeafb29ee"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
-      "sha256": "9c9e953c443d69e04892f64140d5f72293b626d6a4b2b42f03f433706abf9c9d"
+      "sha256": "dc3b7bb566552a422edc8fa900449a25db50859fc8d5f139d36636c4c4d8f5a5"
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "1708f85f0ff65be0fc53e4976744a0d61e54c7520b178cb02674ae1749f359bc"
+      "sha256": "38e8f246b1afd3f418745e3c7aa00e7f22b6952ee291333c530c2d943f0bc817"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -86,7 +92,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "70c1e3ccb7196ab325a03d4e947718d903dcc258ba34a56d3fe51292f5da1ccc"
+      "sha256": "0073e53739973fceecdbdfd897ba817c2954ebf93e97622891c2d78e6deea35e"
     },
     {
       "path": "src/coast/ResidenceControlPlan.ts",
@@ -102,7 +108,7 @@
     },
     {
       "path": "src/coast/coastDestinations.ts",
-      "sha256": "38a4d98b04b7a84f51395b7a58f3e9f794a4ab58fee137791724a782fa6538d1"
+      "sha256": "85b752e723cc1a80628d8eb4542865ad0aa82e8e8eeaddea784a91ea7689ae0f"
     },
     {
       "path": "src/coast/cooperativeBuild.ts",
@@ -142,7 +148,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "6a9b18e63dc52d4fd8381bbb1bc6a05c7fb5fcaed252c70431687b308d550863"
+      "sha256": "ccfb8fb349ba906ccc5566a6d883d927dae99855717a37ec74d58b2f34ea0038"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -187,6 +193,10 @@
     {
       "path": "src/coast/world/cooperativeNormals.ts",
       "sha256": "70de2a07ab2656704d64ff1356522e2338e2fb07fbed780843b6dbf31e1eb47a"
+    },
+    {
+      "path": "src/coast/world/kasumi/kasumiLayout.ts",
+      "sha256": "99064952d5069fddb649146f5893268d298499a1cde4c7d909ae1f2fb8412d4f"
     },
     {
       "path": "src/coast/world/lake/lakeAndon.ts",
@@ -484,7 +494,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "1708f85f0ff65be0fc53e4976744a0d61e54c7520b178cb02674ae1749f359bc"
+      "sha256": "38e8f246b1afd3f418745e3c7aa00e7f22b6952ee291333c530c2d943f0bc817"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -492,7 +502,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "70c1e3ccb7196ab325a03d4e947718d903dcc258ba34a56d3fe51292f5da1ccc"
+      "sha256": "0073e53739973fceecdbdfd897ba817c2954ebf93e97622891c2d78e6deea35e"
     },
     {
       "path": "src/coast/ResidenceControlTypes.ts",
@@ -500,7 +510,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "6a9b18e63dc52d4fd8381bbb1bc6a05c7fb5fcaed252c70431687b308d550863"
+      "sha256": "ccfb8fb349ba906ccc5566a6d883d927dae99855717a37ec74d58b2f34ea0038"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -862,6 +872,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -915,6 +931,12 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1000,6 +1022,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1064,6 +1092,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -1153,6 +1192,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1206,6 +1251,12 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1269,6 +1320,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1327,6 +1384,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1380,6 +1443,12 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1468,6 +1537,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -1546,6 +1626,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1604,6 +1690,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -1657,6 +1749,12 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
@@ -1725,6 +1823,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2164,6 +2273,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -2255,6 +2375,21 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2378,6 +2513,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -2457,6 +2603,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2562,6 +2719,22 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "connection-code",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -2706,6 +2879,22 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -2816,6 +3005,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -2899,6 +3099,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3002,6 +3213,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -3080,6 +3302,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -3151,6 +3379,21 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            },
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3284,6 +3527,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -3367,6 +3621,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3466,6 +3731,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -3545,6 +3821,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3644,6 +3931,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -3723,6 +4021,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -3822,6 +4131,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -3901,6 +4221,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4000,6 +4331,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -4079,6 +4421,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4178,6 +4531,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -4257,6 +4621,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4356,6 +4731,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -4435,6 +4821,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4534,6 +4931,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -4613,6 +5021,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4712,6 +5131,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -4791,6 +5221,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "placement"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -4950,6 +5391,52 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "browser-preparation",
+              "task": "connection-code",
+              "resume": "watch"
+            },
+            {
+              "kind": "browser-preparation",
+              "task": "screening-files",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "display"
+            },
+            {
+              "kind": "watch",
+              "page": "placement"
+            },
+            {
+              "kind": "watch",
+              "page": "screening"
+            },
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -5244,6 +5731,22 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "browser-preparation",
+              "task": "capture",
+              "resume": "watch"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -5357,6 +5860,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -5440,6 +5954,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7228,6 +7753,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -7303,6 +7838,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7456,6 +8002,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -7546,6 +8103,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -7619,6 +8186,16 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7719,6 +8296,25 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -7864,6 +8460,25 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8036,6 +8651,28 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            },
+            {
+              "kind": "preferences",
+              "page": "controls"
+            },
+            {
+              "kind": "preferences",
+              "page": "display"
+            },
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -8170,6 +8807,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -8243,6 +8890,16 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8334,6 +8991,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -8407,6 +9074,108 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nav.travel.world.kasumi",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8498,6 +9267,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -8571,6 +9350,16 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8669,6 +9458,24 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "equipment",
+              "page": "devices"
+            },
+            {
+              "kind": "equipment",
+              "page": "rooms"
+            },
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8800,6 +9607,16 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -8877,6 +9694,16 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "home"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -8969,6 +9796,21 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -9132,6 +9974,21 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -16898,6 +17755,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -16977,6 +17845,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17080,6 +17959,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -17163,6 +18053,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17266,6 +18167,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "lighting"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -17359,6 +18271,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17474,6 +18397,21 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            },
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -17573,6 +18511,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -17817,6 +18766,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -17991,6 +18951,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -18030,6 +19001,17 @@
       "contexts": [
         {
           "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18117,6 +19099,25 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            },
+            {
+              "kind": "environment",
+              "page": "sound"
+            },
+            {
+              "kind": "watch",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18260,6 +19261,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -18353,6 +19365,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "overview"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18470,6 +19493,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "display"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -18553,6 +19587,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18656,6 +19701,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -18739,6 +19795,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -18842,6 +19909,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "atrium"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -18925,6 +20003,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19028,6 +20117,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -19111,6 +20211,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19214,6 +20325,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "cinema"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -19297,6 +20419,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19400,6 +20533,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -19483,6 +20627,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19586,6 +20741,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -19679,6 +20845,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "coast"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -19757,6 +20934,12 @@
           "routes": []
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": false,
+          "routes": []
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": false,
@@ -19779,6 +20962,606 @@
           "registration": "runtime",
           "commandRegistered": false,
           "routes": []
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.arc",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.bell",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.gate",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.prayer",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.tea",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "travel.kasumi.wharf",
+      "kind": "action",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationViews",
+      "source": "src/coast/ui/ExplorationViews.ts#ExplorationViews",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "kasumi"
+            }
+          ]
         }
       ]
     },
@@ -19820,6 +21603,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -19923,6 +21717,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20006,6 +21811,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "lake"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20109,6 +21925,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20192,6 +22019,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20295,6 +22133,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20378,6 +22227,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "overlook"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20481,6 +22341,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20564,6 +22435,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20667,6 +22549,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20750,6 +22643,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -20853,6 +22757,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -20936,6 +22851,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "residence"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21035,6 +22961,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -21114,6 +23051,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21213,6 +23161,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -21292,6 +23251,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21391,6 +23361,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "travel",
+              "worldId": "sidereal"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -21470,6 +23451,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "watch",
+              "page": "session"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21569,6 +23561,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -21648,6 +23651,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21757,6 +23771,17 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -21846,6 +23871,17 @@
         },
         {
           "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
           "registration": "runtime",
           "commandRegistered": true,
           "routes": [
@@ -21976,6 +24012,25 @@
           ]
         },
         {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "preferences",
+              "page": "xr"
+            },
+            {
+              "kind": "watch",
+              "page": "session"
+            },
+            {
+              "kind": "watch",
+              "page": "source"
+            }
+          ]
+        },
+        {
           "worldId": "lake",
           "registration": "runtime",
           "commandRegistered": true,
@@ -22057,8 +24112,8 @@
   "structuralIssues": [],
   "sourceDefinitionClosure": {
     "result": "matched",
-    "expectedOperations": 575,
-    "matchedOperations": 575,
+    "expectedOperations": 626,
+    "matchedOperations": 626,
     "issues": [],
     "evidenceBoundary": "Source-definition identity and static semantic closure only; no reader or operation is executed."
   }
