@@ -1,0 +1,60 @@
+import { Scene, type PerspectiveCamera } from 'three';
+import { disposeSceneDrawables } from '../../disposeSceneDrawables';
+import type { WorldLightingMode } from '../../WorldLightingControl';
+import { buildSanctuary } from './sanctuary';
+import { buildHarbour, driftingLights } from './harbour';
+import { growGardens } from './grove';
+import { Fabric } from './fabric';
+import { buildMachiya } from './machiya';
+import { buildStreets } from './streets';
+import { addCanal, addHalos, addSky } from './canal';
+
+export function buildTown() {
+  const scene = new Scene(),
+    city = new Fabric(scene);
+  buildStreets(city);
+  buildMachiya(city);
+  buildSanctuary(city);
+  growGardens(city);
+  const float = buildHarbour(city);
+  driftingLights(city);
+  city.finish();
+  addSky(city);
+  addHalos(city);
+  const canal = addCanal(city),
+    u = city.paint.uniforms;
+  let mode: WorldLightingMode = 'auto',
+    disposed = false,
+    high = false;
+  return {
+    scene,
+    get artificialLightingMode() {
+      return mode;
+    },
+    setArtificialLightingMode(value: WorldLightingMode) {
+      mode = value;
+      u.lit.value = mode === 'off' ? 0 : 1;
+      canal.invalidate();
+    },
+    setTimeOfDay(time: string) {
+      u.day.value = time === 'day' ? 1 : 0;
+      canal.invalidate();
+    },
+    setQuality(value: string) {
+      high = value === 'high';
+      canal.quality(high);
+    },
+    update(seconds: number, camera: PerspectiveCamera) {
+      u.time.value = seconds;
+      float(seconds);
+      city.cull(camera.position, high);
+      return [];
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      canal.dispose();
+      disposeSceneDrawables(scene);
+    },
+  };
+}
