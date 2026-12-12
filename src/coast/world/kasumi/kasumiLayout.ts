@@ -27,7 +27,7 @@ export const KASUMI_DESTINATIONS = [
   { id: 'tea', label: '花見茶屋', x: 8, z: -10, yaw: -Math.PI / 2, pitch: -0.055 },
   { id: 'arc', label: '朱の太鼓橋', x: 1.5, z: -100, yaw: Math.PI, pitch: -0.095 },
   { id: 'bell', label: '鐘楼を望む踊り場', x: -18, z: -139, yaw: -1.57, pitch: 0.49 },
-  { id: 'gate', label: '大鳥居の参道', x: t.gate.x, z: -181, yaw: 0, pitch: 0.48 },
+  { id: 'gate', label: '大鳥居の参道', x: t.gate.x, z: -175, yaw: 0, pitch: 0.561 },
   { id: 'prayer', label: '奥の拝所', x: t.gate.x, z: -229, yaw: Math.PI, pitch: 0.05 },
 ] as const;
 
@@ -65,7 +65,7 @@ const lots: readonly Lot[] = [
   ['tea', '桜桟敷', -1, -21, 48, 14, 11, 2, true],
   ['wares', '青磁堂', -1, -23, 64, 10, 10, 2, false],
   ['inn', '月見楼', -1, -21, 80, 15, 12, 4, true],
-  ['books', '舟文庫', -1, -22, 103, 15, 10, 2, true],
+  ['books', '舟文庫', -1, -22, 103, 15, 10, 5, true],
   ['silk', '紫苑', -1, -21, 139, 10, 11, 2, true],
   ['bath', '石の湯', -1, -21, 171, 10, 12, 1, false],
   ['paper', '結び処', -1, -20, 211, 15, 11, 2, true],
@@ -96,6 +96,7 @@ export const HOUSES: readonly House[] = lots.map(([kind, name, side, x, s, span,
 }));
 export const BELL = HOUSES.find((h) => h.kind === 'bell')!;
 export const CHIME = HOUSES.find((h) => h.name === '花見茶屋')!;
+export const CHIME_POSITION = { x: CHIME.x - 0.697, s: CHIME.s - 1.32, height: 2.823 };
 export function interiorAt(x: number, s: number) {
   return HOUSES.find((h) => {
     const u = h.side ? s - h.s : x - h.x,
@@ -125,7 +126,7 @@ export function townFloor(x: number, z: number) {
 // Keep the planting pits and heavy lantern bases out of all body and head paths.
 export const BANK_TREES = [
   [-1, 6, 4, 0],
-  [-1, 39, 6.2, 1],
+  [-1, 39, 5.65, 1],
   [-1, 58, 4.2, 0],
   [-1, 73, 3.5, 0],
   [-1, 94, 3, 1],
@@ -190,7 +191,7 @@ function ceilingHeight(x: number, z: number) {
     const u = Math.abs(h.side ? s - h.s : x - h.x),
       v = h.side ? h.side * (x - h.x) : s - h.s;
     if (u > h.span / 2 + 1.5 || v < -1.5 || v > h.depth + 1.5) continue;
-    const doorway = u < t.door && Math.min(Math.abs(v), Math.abs(v - h.depth)) < 0.46;
+    const doorway = u < t.door && Math.min(Math.abs(v), Math.abs(v - h.depth)) < (h === CHIME ? 0.93 : 0.46);
     if (v < 0 && Math.abs(u - 2.1) < 0.73 && v > -1.15) return street(h.s) + 2.27;
     return street(h.s) + (doorway ? t.lintel - 0.26 : t.ceiling - 0.32);
   }

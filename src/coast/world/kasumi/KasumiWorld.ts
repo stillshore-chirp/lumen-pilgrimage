@@ -7,6 +7,7 @@ import type { WorldLightingMode } from '../../WorldLightingControl';
 import { buildSanctuary } from './sanctuary';
 import { buildHarbour, driftingLights } from './harbour';
 import { growGardens } from './grove';
+import { hangSigns } from './shopSigns';
 import { Fabric } from './fabric';
 import { buildMachiya } from './machiya';
 import { buildStreets } from './streets';
@@ -21,6 +22,7 @@ export function buildTown() {
     city = new Fabric(scene);
   buildStreets(city);
   buildMachiya(city);
+  hangSigns(city);
   buildSanctuary(city);
   const density = growGardens(city);
   const float = buildHarbour(city);

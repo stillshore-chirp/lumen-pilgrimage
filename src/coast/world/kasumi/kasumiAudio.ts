@@ -4,7 +4,7 @@ import type { CoastMovement } from '../../CoastControls';
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
 import { coastRandom } from '../../terrain';
-import { BELL, CHIME, floorFinish, interiorAt, street, townFloor } from './kasumiLayout';
+import { BELL, CHIME, CHIME_POSITION, floorFinish, interiorAt, street, townFloor } from './kasumiLayout';
 
 function lapping(ctx: AudioContext, index: number) {
   const duration = 9 + index * 2;
@@ -115,9 +115,9 @@ function build(ctx: AudioContext) {
     const pan = ctx.createPanner(),
       sample = strike(ctx, i === 0),
       filter = ctx.createBiquadFilter();
-    pan.positionX.value = i === 0 ? h.x + h.depth * 0.5 : h.x - 0.51;
-    pan.positionY.value = street(h.s) + (i === 0 ? 15.5 : 2.7);
-    pan.positionZ.value = -h.s;
+    pan.positionX.value = i === 0 ? h.x + h.depth * 0.5 : CHIME_POSITION.x;
+    pan.positionY.value = street(h.s) + (i === 0 ? 15.5 : CHIME_POSITION.height);
+    pan.positionZ.value = i === 0 ? -h.s : -CHIME_POSITION.s;
     pan.refDistance = i === 0 ? 31 : 6;
     pan.distanceModel = 'inverse';
     filter.Q.value = 0.38;

@@ -290,6 +290,22 @@ export function buildStreets(city: Fabric) {
       f.box(0, y - 0.5, 0, 1.3, 0.085, 0.09, brass, Skin.Brass);
       for (const sign of [-1, 1]) lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
     }
+    if (side > 0 && s === 14) {
+      // Bronze standards with a rain hood stand above the smaller shore lights.
+      f.post(0, 3.68, 0, 0.073, 2.89, ebony, Skin.Brass);
+      for (const h of [2.82, 3.12, 4.26, 4.97]) f.post(0, h, 0, 0.123, 0.12, brass, Skin.Brass);
+      f.box(0, 4.57, 0, 1.69, 0.092, 0.097, brass, Skin.Brass);
+      for (const e of [-1, 1]) {
+        f.beam([0, 4.12, 0], [e * 0.7, 4.58, 0], 0.071, 0.081, wood, Skin.Brass);
+        lantern(f.at(e * 0.71, 4.85, 0), 0.177);
+        f.shape('taper', e * 0.71, 5.146, 0, 0.328, 0.121, 0.328, ebony, Skin.Brass);
+        f.post(e * 0.71, 5.28, 0, 0.046, 0.159, brass, Skin.Brass);
+      }
+      lantern(f.at(0, 5.27, 0), 0.222);
+      f.shape('taper', 0, 5.68, 0, 0.63, 0.212, 0.63, ebony, Skin.Brass);
+      f.shape('round', 0, 5.78, 0, 0.38, 0.136, 0.38, 0x94653b, Skin.Brass);
+      f.post(0, 5.95, 0, 0.063, 0.13, brass, Skin.Brass);
+    }
     if (s === 37 || s === 83) {
       const g = f.at(0, 0, 0, (side * pi) / 2);
       g.post(0, 3.45, 0, 0.119, 6.9, ebony, Skin.Brass);

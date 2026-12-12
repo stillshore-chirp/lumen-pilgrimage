@@ -149,7 +149,7 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
       }
     } else {
       for (const j of [-1, 0, 1]) {
-        const b = 0.25 + 0.93 * rand();
+        const b = 0.054 + 1.11 * rand() ** 1.4;
         f.box(j * W * 0.287, Y + height * 0.54, -D * 0.505, W * 0.18, height * 0.32, 0.152, 0xff9a48, Skin.Shoji, b);
         f.box(
           side * W * 0.505,
@@ -163,6 +163,14 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
           b * 0.9,
         );
       }
+    }
+    if (!fine) {
+      const front = f.at(0, Y, -D * 0.5 - 0.16);
+      for (const sign of [-1, 1]) {
+        front.box(W * 0.47 * sign, height * 0.46, 0, 0.162, height, 0.152, wood);
+        if (i === storeys - 1) front.glow(W * 0.277 * sign, height * 0.55, -0.07, 2.19, 0.32);
+      }
+      front.box(0, height * 0.33, 0, W, 0.19, 0.3, 0x945437);
     }
     if (i === storeys - 1 || fine)
       roof(f.at(0, Y + height, 0), W * 1.24, D * 1.25, height * (i === storeys - 1 ? 0.62 : 0.32), fine ? 1 : 0);

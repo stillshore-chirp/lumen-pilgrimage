@@ -1,4 +1,4 @@
-import { BELL, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
+import { BELL, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
 import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red } from './fabric';
 import { baluster, paperLamp, roof, windowBay } from './carpentry';
 import { furnish } from './workshops';
@@ -67,6 +67,7 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
       near.box(e * t.door, 2.59, v, 0.27, 0.061, 0.31, brass, Skin.Brass);
     }
     const panel = near.at(e * (t.door + 0.4), 2.25, -0.22);
+    panel.box(0, 0.79, 0, 0.78, 0.058, 0.21, ebony);
     panel.box(0, 0, 0, 0.68, 1.58, 0.048, shade, Skin.Cloth);
     for (const sign of [-1, 1]) panel.box(0, sign * 0.726, -0.03, 0.68, 0.04, 0.025, 0xe4be7d, Skin.Cloth);
     for (let i = 0; i < 6; i++)
@@ -80,6 +81,16 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
           0xe5cfad,
           Skin.Cloth,
         );
+  }
+  if (h === CHIME) {
+    // The sound source is on the eave, clear of the opening and its sign.
+    const bell = near.at(h.s - CHIME_POSITION.s, 0, CHIME_POSITION.x - h.x);
+    bell.box(0, 3.51, 0.3, 0.061, 0.058, 0.83, ebony);
+    bell.post(0, 3.1, 0, 0.009, 0.89, brass, Skin.Brass);
+    bell.shape('round', 0, CHIME_POSITION.height, 0, 0.124, 0.12, 0.124, 0x739795, Skin.Ceramic);
+    bell.post(0, 2.76, 0, 0.127, 0.032, brass, Skin.Brass);
+    bell.post(0, 2.689, 0, 0.031, 0.083, brass, Skin.Brass);
+    bell.box(0, 2.558, 0, 0.061, 0.188, 0.011, 0xdbcec4, Skin.Cloth);
   }
   if (!h.through) f.box(0, 1.7, d, 2 * t.door, 3.5, 0.18, 0x7e5037, Skin.Timber);
   for (const v of [0, d]) {
@@ -192,5 +203,18 @@ export function buildMachiya(city: Fabric) {
     shop(shell, fine, h, i);
     furnish(city.parcel(h.name, 53, center).at(h.x, y, h.s, angle), h, i);
   });
+  // An elevated servicing walk from the upper storehouse to the western ridge.
+  const walk = city.parcel('Covered link').at(-37.8, 15.1, 80);
+  walk.box(0, -0.19, 0, 12, 0.38, 2.44, ebony);
+  for (const side of [-1, 1]) {
+    baluster(walk.at(0, 0, side * 1.09), 11.9, 0.95, red, 1.41);
+    for (let i = -2; i <= 2; i++) {
+      const x = i * 2.3;
+      walk.post(x, 1.26, side * 1.09, 0.101, 2.52, wood);
+      walk.post(x, 2.01, side * 1.22, 0.159, 0.44, 0xff9a59, Skin.Paper);
+      walk.glow(x, 2.01, side * 1.32, 1.9, 0.73);
+    }
+  }
+  roof(walk.at(0, 2.42, 0), 12.68, 3.31, 0.96, 1);
   belfry(city.parcel('Pagoda').at(BELL.x + BELL.depth * 0.5, street(BELL.s), BELL.s));
 }

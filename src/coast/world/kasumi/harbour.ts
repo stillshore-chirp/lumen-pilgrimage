@@ -53,11 +53,12 @@ function jetty(f: Frame, width: number, depth: number) {
     if (i % 2 === 0) lantern(f.at(x, 1.48, depth - 0.18), 0.148, 0);
   }
   for (let j = 0; j < 9; j++) {
-    f.box(-width * 0.14, 0.69 + 0.173 * j, (9 - j) * 0.31, width * 0.31, 0.21, 0.351, wood);
+    const step = Math.min(0.31, depth / 9);
+    f.box(-width * 0.14, 0.69 + 0.173 * j, (8.5 - j) * step, width * 0.31, 0.21, step + 0.02, wood);
   }
   for (let j = 0; j < 4; j++) {
     const x = width * 0.27 + (j % 2) * 0.72,
-      z = 0.65 + Math.floor(j / 2) * 0.77;
+      z = depth < 2 ? 0.41 + Math.floor(j / 2) * 0.72 : 0.65 + Math.floor(j / 2) * 0.77;
     f.box(x, 1.18, z, 0.683, 0.72, 0.69, cedar, Skin.Timber);
     f.box(x, 1.4, z, 0.711, 0.05, 0.72, ebony);
   }
@@ -66,10 +67,10 @@ function jetty(f: Frame, width: number, depth: number) {
 export function buildHarbour(city: Fabric) {
   const rand = city.random;
   const boats = [
-    [-9.83, 27.8, 1.15],
-    [6.25, 34, -0.39],
-    [-7.2, 63, 0.94],
-    [10.42, 86, -0.57],
+    [-9.03, 30.4, 0.96],
+    [5.45, 34, -0.34],
+    [-6.91, 63, 0.82],
+    [10.17, 86, -0.41],
     [-7.6, 105, 0.89],
     [6.2, 140, 0.28],
     [10.6, 121, -0.54],
@@ -90,6 +91,7 @@ export function buildHarbour(city: Fabric) {
   const f = city.parcel('Lower berths and piling');
   for (const [side, s, w, d] of [
     [-1, 29, 11.8, 3],
+    [1, 14, 11, 1.65],
     [-1, 65, 13, 4],
     [1, 43, 9.4, 3.8],
     [1, 85, 11, 3.44],
@@ -202,12 +204,12 @@ export function driftingLights(city: Fabric) {
  }
  vec4 m=modelViewMatrix*vec4(q,1.);
  gl_Position=projectionMatrix*m;
- gl_PointSize=clamp(resolution*mix(.63*(1.-life)+.07,.046,petal)/max(-m.z,.01),1.,83.);
+ gl_PointSize=clamp(resolution*mix(.46*(1.-life)+.04,.046,petal)/max(-m.z,.01),1.,83.);
  }`,
       fragmentShader: `varying float life,petal;
  void main(){vec2 q=gl_PointCoord-.5;
  float a=exp(-dot(q,q)*18.)*sin(life*3.14159265);
- gl_FragColor=mix(vec4(1.,.39+.46*(1.-life),.16,a*.84),vec4(1.,.68,.49,a*.72),petal);}
+ gl_FragColor=mix(vec4(1.,.29+.43*(1.-life),.13,a*.77),vec4(1.,.68,.49,a*.72),petal);}
  `,
     }),
   );
@@ -219,8 +221,8 @@ export function driftingLights(city: Fabric) {
   };
   city.scene.add(particles);
   const f = city.parcel('Brazier');
-  f.glow(4, 3, 182, 36, -2.1);
-  f.glow(4, 3, 181, 12, -2.3);
+  f.glow(4, 3, 182, 31, -1.31);
+  f.glow(4, 3, 181, 13, -0.83);
   for (let j = 0; j < 14; j++) {
     const a = (j * 2 * pi) / 14;
     const A: Point = [4 + Math.cos(a), 1, 184 + Math.sin(a)],

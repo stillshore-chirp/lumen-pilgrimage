@@ -146,9 +146,51 @@ function mountains(city: Fabric) {
       }
       f.shape('rock', X, top, S, wide * 1.27, rand() * 5, wide, 0x4a5141, Skin.Rock);
     }
+    for (let k = 0; k < 4; k++) {
+      const y = h * (0.26 + 0.19 * k),
+        shelf = s - 12 + 2 * Math.sin(k * 8 + i);
+      const scale = 3 + 2 * Math.cos(k * 2 + i);
+      f.shape(
+        'rock',
+        x + Math.sin(i + k) * 2,
+        y,
+        shelf,
+        5 + scale,
+        scale * 1.47,
+        4.42,
+        0x574f45,
+        Skin.Rock,
+        0.67 + 0.28 * k,
+        i + k,
+      );
+    }
+    // Warm pockets of light cut into the face of the escarpment.
+    if (i % 3 === 1 || i % 5 === -1) {
+      const ledge = f.at(x, h * (0.51 + 0.18 * Math.cos(i)), s - 15);
+      ledge.box(0, -1.98, 3, 9, 2, 9, 0x5e5541, Skin.Rock);
+      ledge.box(0, 0.42, 4, 8.3, 4.6, 8.5, ebony);
+      for (let k = -2; k <= 2; k++) {
+        ledge.post(k * 1.42, 0.45, -0.43, 0.39, 1.24 + Math.sin(i + k) * 0.61, 0xff9841, Skin.Paper);
+        ledge.glow(k * 1.42, 0.45, -0.91, 13, 1.24);
+      }
+      ledge.shape('rock', 1, -6, 8, 8, 6.8, 10, 0x6c604f, Skin.Rock);
+      roof(ledge.at(0, 2.61, 3.8), 10.42, 11.5, 2.1, 0);
+    }
     if (i % 2 === 0) {
-      const floor = h + Math.max(1, 32 - Math.abs(i) * 2);
-      f.box(x, (floor + h) * 0.5 - 1, s + 32, 22, floor - h + 3, 39, 0x6a6354, Skin.Rock);
+      const floor = h + Math.max(1, 28 - Math.abs(i) * 1.93 + Math.sin(i * 1.6) * 5);
+      f.shape('taper', x, (floor + h) * 0.5 - 1, s + 32, 16, floor - h + 4, 21, 0x716652, Skin.Rock);
+      for (let layer = 0; layer < 4; layer++) {
+        const X = x + 6 * Math.sin(i + layer),
+          z = s + 13 + layer * 2;
+        const top = h + (floor - h) * (0.28 + 0.18 * layer);
+        f.shape('rock', X, h - 1, z, 12 + layer, top - h + 2, 14, 0x716854, Skin.Rock, 0.87 + layer * 0.083, i);
+        f.box(X, top, z - 4, 3, 0.95, 1.2, 0x90432b);
+        for (const edge of [-1, 1]) {
+          f.box(X + edge * 1.5, top + 0.96, z - 4, 0.13, 1.92, 0.13, wood);
+          f.post(X + edge * 1.5, top + 1.98, z - 4, 0.32, 1.15, 0xff934a, Skin.Paper);
+          f.glow(X + edge * 1.5, top + 1.92, z - 4, 6, 0.95);
+        }
+      }
       distantHouse(f.at(x, floor, s + 26, rand() * 0.62 - 0.31), 9 + rand() * 7, 13, 2 + Math.floor(rand() * 3), 3.72);
     }
     distantHouse(f.at(x, h - 0.47, s + 4), 7.9, 8.1, 1 + Math.floor(rand() * 3), 3.07);
@@ -156,8 +198,36 @@ function mountains(city: Fabric) {
       const a = x + rand() * 11,
         b = h + rand() * 12 - 3,
         c = s - 1 + rand() * 12;
+      f.box(a, (h + b) * 0.5 - 1, c, 0.19, Math.abs(b - h) + 2, 0.19, wood);
       f.box(a, b, c, 0.89, 0.83, 1.11, 0xff8946, Skin.Paper, 0.74);
       f.glow(a, b, c, 4.1, 0.74);
+    }
+  }
+  // Finger-like rock spires and lookouts beyond the ring, visible through its centre.
+  for (let j = 0; j < 13; j++) {
+    const x = -122 + j * 20,
+      z = 484 + Math.cos(j * 4) * 27;
+    const H = 120 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 38 : j === 9 ? 42 : 0);
+    const tower = f.at(x, 0, z);
+    tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
+    for (let k = 0; k < 5; k++) {
+      const a = k * pi * 0.4,
+        h = H * (0.58 + 0.38 * Math.abs(Math.sin(j + k)));
+      tower.post(Math.cos(a) * 7, h * 0.49, Math.sin(a) * 7, 3.28, h, 0x776451, Skin.Rock);
+    }
+    distantHouse(tower.at(0, H - 0.8, 0), 12.7, 11, 2 + (j % 3), 4.18);
+    for (let level = 0; level < 4; level++) {
+      const high = H - 2.8 - level * 14;
+      const towerLight = tower.at(3 * Math.sin(j + level), high, -8.5);
+      towerLight.box(0, 0, 0, 5.1, 3.6, 3.9, ebony);
+      for (const dx of [-1.67, 0, 1.67]) {
+        towerLight.box(dx, 0.18, -2, 0.87, 1.4, 0.13, 0xffbe89, Skin.Paper);
+        towerLight.glow(dx, 0.15, -2, 6, 0.88);
+      }
+    }
+    if (j % 3 === 0) {
+      tower.post(0, H + 6, 0, 0.33, 16, brass, Skin.Brass);
+      tower.shape('taper', 0, H + 12, 0, 1.13, 6, 1.13, slate);
     }
   }
   for (let j = 0; j < 88; j++) {
@@ -167,13 +237,15 @@ function mountains(city: Fabric) {
       x = R * Math.cos(a),
       s = 100 + R * Math.sin(a);
     const cliff = city.parcel('Horizon ' + Math.floor(j / 11));
+    // Leave the throat of the stone ring open to the sky and the isolated spires.
+    if (s > 400 && Math.abs(x + 51) < 100) continue;
     cliff.shape('rock', x, -18, s, 105, h + 37, 98, 0x545953, Skin.Rock);
     for (let k = 0; k < 2; k++) {
       const z = s + rand() * 37,
         X = x + rand() * 34;
       cliff.shape('taper', X, h * 0.36, z, 18 + rand() * 19, h, 21, 0x535250, Skin.Rock);
     }
-    if (s > 250 && j % 2 === 0) {
+    if (s > 250 && j % 2 === 0 && Math.abs(x + 31) > 134) {
       const tower = cliff.at(x - 28, 0, s - 97);
       tower.post(0, h * 0.46, 0, 12, h * 1.08, 0x625c58, Skin.Rock);
       distantHouse(tower.at(0, h, 0), 17, 17, 3, 5.1);
