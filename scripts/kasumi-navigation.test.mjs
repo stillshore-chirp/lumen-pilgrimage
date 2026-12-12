@@ -4,6 +4,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import {
   TOWN as t,
   HOUSES,
+  CHIME_POSITION,
   BANK_LAMPS,
   COURTS,
   GARDENS,
@@ -104,6 +105,18 @@ test('door clearances, back passages, solid walls and uninterrupted support with
     assert.equal(nav.blocksWalking(x, -s), !h.through);
     assert.equal(street(h.s - h.span / 2), street(h.s + h.span / 2));
   }
+});
+test('walk beside and through the furniture on both sides without losing support', () => {
+  for (const h of HOUSES) {
+    const v = h.depth * 0.44,
+      u = h.span / 2 - 0.64;
+    const ends = [-u, u].map((q) => (h.side ? [h.x + h.side * v, h.s + q] : [h.x + q, h.s + v]));
+    walk(ends);
+    for (const [x, s] of ends) assert.equal(interiorAt(x, s), h);
+  }
+  const { x, s, height } = CHIME_POSITION;
+  assert.ok(!nav.blocksWalking(x, -s));
+  assert.ok(nav.ceilingHeight(x, -s) < street(s) + height - 0.35);
 });
 test('the footsteps follow timber decks, rooms and stone between them', () => {
   for (const [x, s] of [

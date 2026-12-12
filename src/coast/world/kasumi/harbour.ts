@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial } from 'three';
 import { type Fabric, type Frame, type Point, Skin, pi, ebony, wood, brass, red, slate } from './fabric';
-import { bank, street } from './kasumiLayout';
+import { HOUSES, bank, street, interiorAt } from './kasumiLayout';
 import { lantern, paperLamp, roof } from './carpentry';
 
 function skiff(f: Frame, rich: boolean) {
@@ -175,8 +175,26 @@ export function driftingLights(city: Fabric) {
       kind = i < 680 ? 0 : 1;
     const x = kind ? (r() - 0.5) * 60 : 4 + (r() - 0.5) * 2.8;
     const s = kind ? r() * 268 - 18 : 184 + (r() - 0.5) * 2.8;
+    if (kind && interiorAt(x, s)) continue;
     p.push(x, kind ? street(s) : 1.02, -s);
     ph.push(r(), r(), kind);
+  }
+  // The third family of particles condenses over the bath inlets and kettle.
+  for (const h of HOUSES) {
+    if (h.kind !== 'bath' && h.kind !== 'tea') continue;
+    for (const sign of h.kind === 'tea' ? [-1] : [-1, 1]) {
+      const bath = h.kind === 'bath';
+      const origin = h.x + h.side * (h.depth * 0.44 + (bath ? 1.38 : 0));
+      const s = h.s - h.side * sign * (h.span / 4 + 0.61);
+      for (let k = 0; k < 39; k++) {
+        p.push(
+          origin + (city.random() - 0.5) * (bath ? 0.65 : 0.19),
+          street(s) + (bath ? 0.64 : 1.29),
+          -(s + (city.random() - 0.5) * (bath ? 1.52 : 0.19)),
+        );
+        ph.push(city.random(), city.random(), 2);
+      }
+    }
   }
   g.setAttribute('position', new Float32BufferAttribute(p, 3));
   g.setAttribute('phase', new Float32BufferAttribute(ph, 3));
@@ -191,12 +209,15 @@ export function driftingLights(city: Fabric) {
       vertexShader: `uniform float time,resolution;attribute vec3 phase;varying float life,petal;
  void main(){
  petal=phase.z;
- life=fract(phase.x+time*mix(.26,.036,petal)*(.7+.82*phase.y));
+ life=fract(phase.x+time*(petal>1.5?.29:mix(.26,.036,petal))*(.7+.82*phase.y));
  vec3 q=position;
  if(petal<.5){
  q.xz+=(vec2(4.,-184.)-q.xz)*life;
  q.y+=life*(3.+phase.y*5.);
  q.x+=sin(phase.y*44.+life*14.)*.124+sin(time*3.+q.y*.65)*life*.67;
+ }else if(petal>1.5){
+ q.y+=life*(1.18+.49*phase.y);
+ q.xz+=life*.22*vec2(cos(time*1.7+life*7.+phase.y),sin(time*1.34+life*5.+phase.y*4.));
  }else{
  q.y+=(1.-life)*10.;
  q.x+=1.9*sin(life*12.+phase.y*29.);
@@ -204,12 +225,14 @@ export function driftingLights(city: Fabric) {
  }
  vec4 m=modelViewMatrix*vec4(q,1.);
  gl_Position=projectionMatrix*m;
- gl_PointSize=clamp(resolution*mix(.46*(1.-life)+.04,.046,petal)/max(-m.z,.01),1.,83.);
+ float size=petal>1.5?.32+.86*life:mix(.46*(1.-life)+.04,.046,petal);
+ gl_PointSize=clamp(resolution*size/max(-m.z,.01),1.,petal>1.5?235.:83.);
  }`,
-      fragmentShader: `varying float life,petal;
+      fragmentShader: `uniform float lit,day;varying float life,petal;
  void main(){vec2 q=gl_PointCoord-.5;
  float a=exp(-dot(q,q)*18.)*sin(life*3.14159265);
- gl_FragColor=mix(vec4(1.,.29+.43*(1.-life),.13,a*.77),vec4(1.,.68,.49,a*.72),petal);}
+ if(petal>1.5) gl_FragColor=vec4(.89,.86,.82,a*(.008+.019*lit+.013*day));
+ else gl_FragColor=mix(vec4(1.,.29+.43*(1.-life),.13,a*.77),vec4(1.,.72,.63,a*(.12+.51*day+.09*lit)),petal);}
  `,
     }),
   );
