@@ -2,6 +2,10 @@
 
 通常画面とVRに共通する目的、操作、状態、復帰の設計正本です。利用手順は[探索ガイド](exploration.md)、媒体と通信の寿命は[仮想モニター仕様](monitor.md)、実施した検証と限界は[検証ガイド](verification.md)へ分けます。共通UIは[Issue #305](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/305)、左右の操作役割は[Issue #307](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/307)、直接入口・連続スクロール・固定配置は[Issue #346](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/346)から追跡します。
 
+## 場所による飛行の制限
+
+ワールドが離着陸地点を指定する場合、移動制御は現在の足元の座標で離陸と着陸の両方を判定します。キーボード、ゲームパッド、VRと操作パネルで共用し、パネルは利用可能な場所を理由欄に表示します。空中で解除できない場合も移動先を選んで安全に戻れます。
+
 ## 目的から始める
 
 ホームは対象を示す名称で入口を並べ、先頭の「VR」と「画面共有」を強調します。通常画面の常設表示は上隅の「メニュー Esc」入口に絞り、現在の場所、移動状態、進行中の共有はメニュー内で示します。共有の状態確認と再開はメニュー内で行い、別の常設帯を増やしません。pointer lock中は入口を含む常設表示を隠し、景観の見回しを優先します。

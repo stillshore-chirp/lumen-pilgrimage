@@ -78,6 +78,7 @@ export interface ExplorationViewContext {
   fieldOfView(): number;
   setFieldOfView(value: number | null): void;
   canFly(): boolean;
+  flightUnavailable?(): string | undefined;
   flying(): boolean;
   toggleFlight(): void;
   posture(): Posture;
@@ -406,7 +407,8 @@ export class ExplorationViews {
       try { localStorage.setItem('lumen-pilgrimage:ui-scale', value); } catch { /* This page retains the value. */ }
     }, [displayRoute], () => c.immersive() ? unavailable('display.desktop-ui-scale', 'この倍率は通常画面のUIに適用します。VRの操作パネルには適用されません。') : available, undefined, []);
     this.toggle('exploration.flight', '自由飛行', c.flying, c.toggleFlight, [{ kind: 'preferences', page: 'controls' }],
-      () => c.canFly() ? available : unavailable('movement.flight-unavailable', 'このワールドでは自由飛行を使えません。'), [{ featureId: 'exploration.flight', option: 'workspace' }]);
+      () => c.canFly() ? available : unavailable('movement.flight-unavailable',
+        c.flightUnavailable?.() ?? 'このワールドでは自由飛行を使えません。'), [{ featureId: 'exploration.flight', option: 'workspace' }]);
     const posture: UICommand = { id: 'exploration.posture', activation: 'none',
       get semantics() { return { kind: 'choice' as const, options: [{ value: 'standing', label: '標準の視点', availability: c.postureAvailability('standing') },
         { value: 'crouch', label: '低い視点', availability: c.postureAvailability('crouch') }] }; },

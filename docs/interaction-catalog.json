@@ -72,11 +72,11 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
+      "sha256": "3f16703730eaaec1a4d3388097f9679a6f4f49b29243b06dff03b142e74589f0"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "77c28cce177db25eaecf8ea5dcbecf402be31cc4c63f78851133770110c577b4"
+      "sha256": "8ca969bbd42b88173d9b8b5290b91526a69fc82b0344f2d8464147d7c78c057d"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -136,7 +136,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
+      "sha256": "18c2a6671063b97b5c605b964a83c0ed1be2594182aca404e53199e98786d01c"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -474,11 +474,11 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "1db7272496fbcaef982b3715c5fd0fb4dec51fa83d7950bf796414040a3b60e5"
+      "sha256": "3f16703730eaaec1a4d3388097f9679a6f4f49b29243b06dff03b142e74589f0"
     },
     {
       "path": "src/coast/CoastControls.ts",
-      "sha256": "77c28cce177db25eaecf8ea5dcbecf402be31cc4c63f78851133770110c577b4"
+      "sha256": "8ca969bbd42b88173d9b8b5290b91526a69fc82b0344f2d8464147d7c78c057d"
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
@@ -490,7 +490,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "f85d823ab26f33cdb1f2045bb91042c38d96d1ab7c2b50b076afca4c8102ae7d"
+      "sha256": "18c2a6671063b97b5c605b964a83c0ed1be2594182aca404e53199e98786d01c"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",

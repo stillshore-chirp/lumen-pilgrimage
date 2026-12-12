@@ -193,7 +193,6 @@ export class CoastApp {
     const description = EXPLORATION_WORLDS.find(world => world.id === this.worldId)!;
     const residence = this.worldId === 'residence', cinema = this.worldId === 'cinema';
     const atrium = this.worldId === 'atrium', lake = this.worldId === 'lake', overlook = this.worldId === 'overlook';
-    const allowFlight = loaded.navigation?.allowFlight !== false;
     if (residence && this.renderer.xr.enabled) this.residenceShaders = new ResidenceShaderPreparation(this.renderer, this.world.scene);
     if (cinema) this.seatTransition = createCinemaSeatTransition(this.world.scene);
     this.camera = atrium ? new PerspectiveCamera(42, 1, .08, 92)
@@ -253,7 +252,8 @@ export class CoastApp {
       qualityRequested: () => this.qualityTarget,
       qualityPending: () => this.qualityTarget !== undefined, setQuality: quality => this.requestQuality(quality),
       fieldOfView: () => this.camera.fov, setFieldOfView: value => this.setFieldOfView(value),
-      canFly: () => allowFlight, flying: () => this.controls.currentMovement === 'flight', toggleFlight: () => this.controls.toggleFlight(),
+      canFly: () => !this.controls.flightUnavailable, flightUnavailable: () => this.controls.flightUnavailable,
+      flying: () => this.controls.currentMovement === 'flight', toggleFlight: () => this.controls.toggleFlight(),
       posture: () => this.controls.viewPosture,
       postureAvailability: value => this.renderer.xr.isPresenting ? this.xr.readPostureAvailability(value) : this.controls.readPostureAvailability(value),
       setPosture: value => { if (this.renderer.xr.isPresenting) this.xr.requestPosture(value); else this.controls.requestPosture(value); },

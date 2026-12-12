@@ -59,6 +59,8 @@ export interface CoastNavigation {
   readonly blocksFlight?: (x: number, z: number, eyeY: number, clearance: number) => boolean;
   readonly blocksHead?: (x: number, y: number, z: number, clearance: number) => boolean;
   readonly allowFlight?: boolean;
+  /** A scene may restrict both transitions to a landing surface. */
+  readonly flightUnavailable?: (x: number, z: number) => string | undefined;
   readonly flightCeiling?: number;
   // foot is the candidate body's lower world Y, in metres, not the support below an airborne body.
   readonly ceilingHeight?: (x: number, z: number, foot: number) => number;
@@ -288,8 +290,14 @@ export class CoastControls {
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
 
+  get flightUnavailable(): string | undefined {
+    if (this.navigation.allowFlight === false) return 'このワールドでは自由飛行を使えません。';
+    const { x, z } = this.camera.position;
+    return this.navigation.flightUnavailable?.(x, z);
+  }
+
   toggleFlight(): void {
-    if (this.disposed || this.navigation.allowFlight === false) return;
+    if (this.disposed || this.flightUnavailable) return;
 
     this.cancelPostureView();
     this.flying = !this.flying;
