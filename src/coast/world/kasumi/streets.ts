@@ -160,7 +160,10 @@ function bridges(city: Fabric) {
     }
     for (const i of [-1, 1]) {
       const x = 1.5 + e * 5.25,
-        z = s + i * (half - 0.04);
+        z = s + i * (half + 0.23);
+      // A cantilevered shoe carries each lantern outside the handrail.
+      f.box(x, bridge(x) - 0.034, s + i * half, 0.48, 0.21, 0.86, ebony);
+      f.beam([x, bridge(x) - 0.68, s + i * (half - 0.1)], [x, bridge(x) - 0.1, z], 0.106, 0.123, red);
       f.post(x, bridge(x) + 1.07, z, 0.095, 2.19, ebony);
       lantern(f.at(x, bridge(x) + 2.29, z), 0.206);
       f.post(x, bridge(x) + 2.67, z, 0.4, 0.13, slate);
@@ -255,7 +258,7 @@ function gardens(city: Fabric) {
     for (let j = 0; j < 29; j++) {
       const s = -14 + j * 8.92,
         y = street(s);
-      const g = lane.at(sign * (t.halfWidth - 0.28), y, s, (sign * pi) / 2);
+      const g = lane.at(sign * (t.halfWidth - 0.09), y, s, (sign * pi) / 2);
       g.box(0, 1.71, 0, 0.23, 3.42, 0.25, wood);
       g.box(0, 2.97, 0.24, 0.23, 0.16, 0.96, wood);
       g.post(0, 2.77, 0.59, 0.19, 0.61, 0xffac55, Skin.Paper);
@@ -269,10 +272,9 @@ export function buildStreets(city: Fabric) {
   bridges(city);
   gardens(city);
   tunnel(city.parcel('Vault over the head of the canal'));
-  for (const [j, { x, s, side }] of BANK_LAMPS.entries()) {
+  for (const [j, { x, s, side, roof: stout }] of BANK_LAMPS.entries()) {
     const f = city.parcel('Quayside ' + Math.floor(s / 60)).at(x, street(s), s);
-    const high = j % 4 === 0,
-      stout = s === 8 || s === 14 || s === 20 || s === 25;
+    const high = j % 4 === 0;
     const y = stout ? (s === 8 ? 1.38 : 1.69) : high ? 4.54 : 1.53;
     f.post(0, 0.16, 0, 0.37, 0.32, basalt, Skin.Stone);
     f.post(0, 0.37, 0, 0.28, 0.17, granite, Skin.Stone);

@@ -144,7 +144,11 @@ export const BANK_TREES = [
 export const BANK_LAMPS = [-1, 1].flatMap((side) =>
   [-12, -7, 8, 14, 20, 25, 32, 37, 44, 50, 56, 63, 70, 76, 83, 89, 96, 105, 113, 123, 133, 144, 154, 164, 170]
     .filter((s) => !BANK_TREES.some((tree) => tree.side === side && Math.abs(tree.s - s) < 1.9))
-    .map((s) => ({ side, x: bank(side, s) + side * 0.34, s })),
+    .map((s) => {
+      const roof = [8, 14, 20, 25].includes(s);
+      // For the roofed lanterns include the diagonal to the upturned eaves.
+      return { side, x: bank(side, s) + side * 0.34, s, roof, clearance: roof ? 1.21 : 0.86 };
+    }),
 );
 export const COURTS = [-1, 1].map((side) => ({ x: t.gate.x + 14 * side, s: 216 }));
 export const GARDENS = [
@@ -169,7 +173,12 @@ export function townBlocked(x: number, z: number) {
   )
     return true;
   if (BANK_TREES.some((tree) => Math.abs(tree.s - s) < 1 && Math.hypot(x - tree.x, s - tree.s) < 0.99)) return true;
-  if (BANK_LAMPS.some((lamp) => Math.abs(lamp.s - s) < 1 && Math.hypot(x - lamp.x, s - lamp.s) < 0.86)) return true;
+  if (
+    BANK_LAMPS.some(
+      (lamp) => Math.abs(lamp.s - s) < lamp.clearance && Math.hypot(x - lamp.x, s - lamp.s) < lamp.clearance,
+    )
+  )
+    return true;
   if (GARDENS.some((p) => Math.abs(p.x - x) < p.a + margin && Math.abs(p.s - s) < p.b + margin)) return true;
   if (COURTS.some((p) => Math.abs(p.x - x) < 1.44 && Math.abs(p.s - s) < 1.94)) return true;
   if (gatePillars.some((px) => Math.hypot(x - px, s - t.gate.s) < 2.22)) return true;

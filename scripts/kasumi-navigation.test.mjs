@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { DoubleSide, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
 import {
   TOWN as t,
   HOUSES,
@@ -152,4 +153,63 @@ test('no openings at channel edges, bridge corners or the outside of town', () =
     [10, -18],
   ])
     assert.ok(nav.blocksWalking(x, -s));
+});
+
+let builders;
+async function loadBuilders() {
+  if (builders) return builders;
+  const root = new URL('../src/', import.meta.url).href;
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const local =
+        context.parentURL?.startsWith(root) && specifier.startsWith('.') && !/\.(ts|js|json)$/.test(specifier);
+      return nextResolve(local ? specifier + '.ts' : specifier, context);
+    },
+  });
+  try {
+    builders = {
+      ...(await import('../src/coast/world/kasumi/fabric.ts')),
+      ...(await import('../src/coast/world/kasumi/streets.ts')),
+      ...(await import('../src/coast/world/kasumi/machiya.ts')),
+      ...(await import('../src/coast/world/kasumi/sanctuary.ts')),
+    };
+    return builders;
+  } finally {
+    hooks.deregister();
+  }
+}
+function buildModel(...parts) {
+  const scene = new Scene(),
+    city = new builders.Fabric(scene);
+  for (const build of parts) build(city);
+  city.finish();
+  scene.updateMatrixWorld(true);
+  // Check the inside faces as well, even when they would normally be culled.
+  scene.traverse((o) => {
+    if (o.isMesh) o.material.side = DoubleSide;
+  });
+  return scene;
+}
+test('lamp roofs and supports stay outside the head path during a jump', async () => {
+  const { buildStreets } = await loadBuilders();
+  const scene = buildModel(buildStreets);
+  for (const x of [-3.75, 6.75])
+    for (const sign of [-1, 1]) {
+      const s = t.arch.s + sign * 2.07;
+      assert.ok(!nav.blocksWalking(x, -s));
+      const ray = new Raycaster(new Vector3(x, bridge(x) + 3.15, -s), new Vector3(0, -1, 0), 0, 2.52);
+      assert.equal(ray.intersectObjects(scene.children).length, 0, 'arch lamp over the deck');
+    }
+  assert.ok(nav.blocksWalking(5.03, -8.61), 'diagonal approach under the first lantern roof');
+  for (const lamp of BANK_LAMPS.filter((l) => [8, 14, 20, 25].includes(l.s))) {
+    for (const e of [-1, 1]) {
+      assert.ok(nav.blocksWalking(lamp.x + lamp.side * 0.72, -lamp.s + e * 0.66));
+      assert.ok(!nav.blocksWalking(lamp.x + lamp.side * 1.39, -lamp.s));
+    }
+  }
+  for (const e of [-1, 1]) {
+    const position = new Vector3(e * 38.58, street(-14) + 1.65, 14);
+    const hit = new Raycaster(position, new Vector3(e, 0, 0)).intersectObjects(scene.children)[0];
+    assert.ok(hit.distance > 0.12, 'near plane clears rear posts');
+  }
 });
