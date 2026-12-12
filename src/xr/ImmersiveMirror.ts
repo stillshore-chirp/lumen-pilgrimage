@@ -18,6 +18,7 @@ export function fitImmersiveMirror(eyeWidth: number, eyeHeight: number, bufferWi
 interface MirrorResources {
   readonly program: WebGLProgram;
   readonly eyeRectangle: WebGLUniformLocation | null;
+  readonly displayRectangle: WebGLUniformLocation | null;
   readonly vertexArray: WebGLVertexArrayObject;
   readonly image: WebGLTexture;
   readonly imageFramebuffer: WebGLFramebuffer;
@@ -27,20 +28,22 @@ interface MirrorResources {
 }
 
 const vertexShader = `#version 300 es
-  out vec2 imageUV;
   void main() {
     vec2 corner = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-    imageUV = corner * 0.5 + 0.5;
     gl_Position = vec4(corner, 0.0, 1.0);
   }`;
 const fragmentShader = `#version 300 es
   precision highp float;
   uniform sampler2D eyeImage;
-  uniform ivec4 eyeRectangle;
-  in vec2 imageUV;
+  uniform highp ivec4 eyeRectangle;
+  uniform highp ivec4 displayRectangle;
   out vec4 encodedColor;
   void main() {
-    ivec2 pixel = clamp(ivec2(imageUV * vec2(eyeRectangle.zw)), ivec2(0), eyeRectangle.zw - 1);
+    // Samples across a clipped triangle's internal edge must choose the same
+    // texel, even when the destination pixel lies exactly on a texel boundary.
+    vec2 center = floor(gl_FragCoord.xy) - vec2(displayRectangle.xy) + 0.5;
+    vec2 source = center * vec2(eyeRectangle.zw) / vec2(displayRectangle.zw);
+    highp ivec2 pixel = clamp(ivec2(source), ivec2(0), eyeRectangle.zw - 1);
     encodedColor = texelFetch(eyeImage, eyeRectangle.xy + pixel, 0);
   }`;
 
@@ -151,6 +154,7 @@ export class ImmersiveMirror {
       gl.viewport(...destination);
       gl.useProgram(resources.program);
       gl.uniform4i(resources.eyeRectangle, x, y, width, height);
+      gl.uniform4i(resources.displayRectangle, ...destination);
       gl.bindVertexArray(resources.vertexArray);
       gl.bindTexture(gl.TEXTURE_2D, resources.image);
       gl.bindSampler(0, null);
@@ -212,6 +216,7 @@ export class ImmersiveMirror {
       gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, image, 0);
       if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Mirror framebuffer unavailable');
       this.resources = { program, eyeRectangle: gl.getUniformLocation(program, 'eyeRectangle'), vertexArray,
+        displayRectangle: gl.getUniformLocation(program, 'displayRectangle'),
         image, imageFramebuffer, sourceFramebuffer, width, height };
     } catch (error) {
       gl.deleteProgram(program); gl.deleteVertexArray(vertexArray); gl.deleteTexture(image);
