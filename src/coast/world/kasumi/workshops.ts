@@ -2,6 +2,7 @@ import { coastRandom } from '../../terrain';
 import { foldingScreen, hearth, potteryWheel, writingDesk } from './craft';
 import { lantern, paperLamp } from './carpentry';
 import { Frame, Skin, brass, ebony, pi, red, wood } from './fabric';
+import { confection, mountainInlay, petitions } from './keepsakes';
 import type { House } from './kasumiLayout';
 
 const celadon = 0x8eb5ab,
@@ -33,13 +34,26 @@ function tea(f: Frame, variant: number) {
   for (const sign of [-1, 1]) {
     const c = variant % 2 ? red : indigo;
     f.box(sign * 1.09, 0.12, 0, 0.72, 0.18, 0.77, c, Skin.Cloth);
-    f.box(sign * 1.09, 0.205, 0, 0.61, 0.03, 0.67, c, Skin.Mat, 1.3);
+    f.box(sign * 1.09, 0.205, 0, 0.61, 0.03, 0.67, c, Skin.Brocade, 1.3);
     f.box(sign * 0.44, 0.588, 0.14, 0.39, 0.034, 0.57, 0x4b281c);
     vessel(f.at(sign * 0.43, 0.607, 0.12), 0.089, celadon);
-    vessel(f.at(sign * 0.45, 0.567, -0.48), 0.13, porcelain);
+    confection(f.at(sign * 0.409, 0.56, -0.48, sign * 0.121), sign);
   }
   f.shape('round', 0, 0.738, 0.12, 0.22, 0.18, 0.22, ebony, Skin.Ceramic);
   f.beam([0.096, 0.745, 0.13], [0.31, 0.927, 0.145], 0.053, 0.053, ebony, Skin.Ceramic, 'taper');
+  for (let i = 0; i < 11; i++) {
+    const a = (i * pi) / 11,
+      b = a + pi / 11;
+    f.beam(
+      [0, 0.776 + 0.344 * Math.sin(a), 0.12 + 0.177 * Math.cos(a)],
+      [0, 0.776 + 0.344 * Math.sin(b), 0.12 + 0.177 * Math.cos(b)],
+      0.021,
+      0.023,
+      0xb9814d,
+      Skin.Wood,
+      'spindle',
+    );
+  }
   f.post(0, 0.91, 0.12, 0.106, 0.054, brass, Skin.Brass);
   f.post(0, 0.976, 0.12, 0.046, 0.076, ebony);
   vessel(f.at(-0.05, 0.565, 0.77), 0.104, indigo, true);
@@ -74,8 +88,8 @@ function dyes(f: Frame) {
   for (let i = 0; i < 4; i++) {
     const edge = f.at((i - 1.5) * 0.74, 0, 0);
     const c = [0x9a342b, 0xba8137, 0x354772, 0x33534b][i];
-    edge.box(0, 1.86, 0.24, 0.695, 2.24, 0.06, c, Skin.Cloth);
-    edge.box(0, 0.73, -0.36, 0.69, 0.065, 1.31, c, Skin.Cloth);
+    edge.box(0, 1.86, 0.24, 0.695, 2.24, 0.06, c, Skin.Brocade);
+    edge.box(0, 0.73, -0.36, 0.69, 0.065, 1.31, c, Skin.Brocade);
     for (let j = 0; j < 7; j++) {
       const height = 1 + j * 0.265;
       edge.box(0, height, 0.2, 0.046, 0.046, 0.027, brass, Skin.Brass);
@@ -130,7 +144,8 @@ function spring(f: Frame) {
 }
 function altar(f: Frame, w: number) {
   const n = Math.floor(w / 3);
-  for (let j = -n; j <= n; j++) f.box(j * 1.3, 1.66, 1.65, 1.21, 3.31, 0.11, j % 2 ? 0x955c28 : 0x835325, Skin.Brass);
+  for (let j = -n; j <= n; j++)
+    f.box(j * 1.3, 1.66, 1.65, 1.21, 3.31, 0.11, j % 2 ? 0x955c28 : 0x835325, Skin.Brass);
   table(f.at(0, 0, 0.52), w * 0.8, 1.35, 1.15, red);
   f.box(0, 1.81, 1, 1.92, 1.47, 0.22, ebony);
   for (let i = 0; i < 32; i++) {
@@ -145,6 +160,7 @@ function altar(f: Frame, w: number) {
       Skin.Brass,
     );
   }
+  mountainInlay(f.at(0, 1.86, 0.841));
   f.box(0, 0.38, -1.372, 2.25, 0.75, 0.94, wood);
   f.box(0, 0.761, -1.372, 2.15, 0.021, 0.93, ebony);
   for (let j = 0; j < 7; j++) f.box(0, 0.809, -1 - j * 0.124, 2.17, 0.089, 0.071, cedar);
@@ -166,7 +182,7 @@ function altar(f: Frame, w: number) {
 function sleeping(f: Frame) {
   f.box(0, 0.16, 0, 2.05, 0.31, 3.27, 0xc09e6b, Skin.Mat);
   f.box(0, 0.33, 0, 1.73, 0.16, 2.99, porcelain, Skin.Cloth);
-  f.box(0, 0.44, -0.38, 1.81, 0.21, 2.04, indigo, Skin.Cloth);
+  f.box(0, 0.44, -0.38, 1.81, 0.21, 2.04, indigo, Skin.Brocade);
   f.box(0, 0.56, -0.01, 1.8, 0.04, 0.16, 0xb3874b, Skin.Cloth);
   f.box(0, 0.5, 1, 1.16, 0.21, 0.53, 0xe6cdac, Skin.Cloth);
 }
@@ -196,6 +212,7 @@ export function furnish(f: Frame, h: House, id: number) {
       }
     const s = room.at(0, 0, d * 0.56 - 0.67);
     if (kind === 'shrine') {
+      petitions(room.at(0, 0, 3.83, -side * 0.26), side);
       const rail = room.at(0, 0, 0.32);
       for (let j = -2; j <= 2; j++) {
         rail.box(0, 0.92, j * 0.91, 3.98, 0.14, 0.62, red);
@@ -232,7 +249,7 @@ export function furnish(f: Frame, h: House, id: number) {
       else if (kind === 'books' && side < 0) {
         table(room, 1.78, 3.63, 0.542);
         writingDesk(room.at(0, 0.542, 0));
-        room.box(1.37, 0.121, 0, 0.82, 0.178, 1.13, indigo, Skin.Mat);
+        room.box(1.37, 0.121, 0, 0.82, 0.178, 1.13, indigo, Skin.Brocade);
       } else if (kind === 'books' || kind === 'wares') {
         table(room, 1.78, 3.63, 0.76);
         for (let j = -2; j <= 2; j++)

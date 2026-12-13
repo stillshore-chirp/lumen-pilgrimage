@@ -232,6 +232,25 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
   }
 });
 
+test('a jump below each entrance lamp clears the fitting without a special ceiling', async () => {
+  const { buildMachiya } = await loadBuilders();
+  const scene = buildModel(buildMachiya);
+  const down = new Vector3(0, -1, 0);
+  function clearance(x, s) {
+    assert.equal(nav.blocksWalking(x, -s), false);
+    assert.equal(nav.ceilingHeight(x, -s), street(s) + (t.ceiling - 0.32));
+    const ray = new Raycaster(new Vector3(x, street(s) + 3.02, -s), down, 0, 2.34);
+    assert.equal(ray.intersectObjects(scene.children).length, 0, `lamp at ${x},${s}`);
+  }
+  for (const h of HOUSES) {
+    for (const u of [-2.1, 2.1]) {
+      if (h.side) clearance(h.x - h.side * 0.52, h.s + u);
+      else clearance(h.x + u, h.s - 0.52);
+    }
+  }
+  clearance(CHIME_POSITION.x, CHIME_POSITION.s);
+});
+
 test('the belfry, upper passage and folded papers meet their physical supports', async () => {
   const { buildMachiya, buildSanctuary } = await loadBuilders();
   const scene = buildModel(buildMachiya, buildSanctuary);

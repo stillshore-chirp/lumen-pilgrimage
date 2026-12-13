@@ -1,6 +1,7 @@
 import { BELL, GALLERY, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
 import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red, slate } from './fabric';
 import { baluster, paperLamp, roof, windowBay } from './carpentry';
+import { servicePorch } from './keepsakes';
 import { furnish } from './workshops';
 
 const paints = {
@@ -65,8 +66,9 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
       lowerBay(f.at(x, 0, 0), near.at(x, 0, 0), span, j === 0 || sacred, 0.45 + 0.42 * rng());
       lowerBay(f.at(x, 0, d), near.at(x, 0, d), span, h.through && j === count - 1, 0.18 + 0.31 * rng());
     }
-    f.box(e * 2.1, 3.34, -0.48, 0.086, 0.49, 0.1, ebony);
-    paperLamp(f.at(e * 2.1, 2.8, -0.5), 0.284);
+    // Keep the whole fitting above a jump. It never changes the walkable space.
+    f.box(e * 2.1, 3.57, -0.27, 0.086, 0.091, 0.68, ebony);
+    paperLamp(f.at(e * 2.1, 3.325, -0.417), 0.145);
     for (const v of [0, d]) {
       f.box(e * t.door, 1.74, v, 0.24, 3.49, 0.29, beam);
       f.box(e * t.door, 0.15, v, 0.32, 0.3, 0.37, 0x777069, Skin.Stone);
@@ -74,7 +76,7 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
     }
     const panel = near.at(e * (t.door + 0.4), 2.25, -0.22);
     panel.box(0, 0.79, 0, 0.78, 0.058, 0.21, ebony);
-    panel.box(0, 0, 0, 0.68, 1.58, 0.048, shade, Skin.Cloth);
+    panel.box(0, 0, 0, 0.68, 1.58, 0.048, shade, Skin.Brocade);
     for (const sign of [-1, 1]) panel.box(0, sign * 0.726, -0.03, 0.68, 0.04, 0.025, 0xe4be7d, Skin.Cloth);
     for (let i = 0; i < 6; i++)
       panel
@@ -91,12 +93,13 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
   if (h === CHIME) {
     // The sound source is on the eave, clear of the opening and its sign.
     const bell = near.at(h.s - CHIME_POSITION.s, 0, CHIME_POSITION.x - h.x);
-    bell.box(0, 3.51, 0.3, 0.061, 0.058, 0.83, ebony);
-    bell.post(0, 3.1, 0, 0.009, 0.89, brass, Skin.Brass);
-    bell.shape('round', 0, CHIME_POSITION.height, 0, 0.124, 0.12, 0.124, 0x739795, Skin.Ceramic);
-    bell.post(0, 2.76, 0, 0.127, 0.032, brass, Skin.Brass);
-    bell.post(0, 2.689, 0, 0.031, 0.083, brass, Skin.Brass);
-    bell.box(0, 2.558, 0, 0.061, 0.188, 0.011, 0xdbcec4, Skin.Cloth);
+    const y = CHIME_POSITION.height;
+    bell.box(0, y + 0.197, 0.3, 0.061, 0.058, 0.83, ebony);
+    bell.post(0, y + 0.05, 0, 0.009, 0.33, brass, Skin.Brass);
+    bell.shape('round', 0, y, 0, 0.098, 0.092, 0.098, 0x739795, Skin.Ceramic);
+    bell.post(0, y - 0.048, 0, 0.096, 0.026, brass, Skin.Brass);
+    bell.post(0, y - 0.098, 0, 0.021, 0.074, brass, Skin.Brass);
+    bell.box(0, y - 0.194, 0, 0.051, 0.132, 0.011, 0xdbcec4, Skin.Cloth);
   }
   if (!h.through) f.box(0, 1.7, d, 2 * t.door, 3.5, 0.18, 0x7e5037, Skin.Timber);
   for (const v of [0, d]) {
@@ -250,6 +253,7 @@ export function buildMachiya(city: Fabric) {
     const shell = city.parcel('Street ' + Math.floor(h.s / 45)).at(h.x, y, h.s, angle);
     const fine = city.parcel(h.name + ' joinery', 43, center).at(h.x, y, h.s, angle);
     shop(shell, fine, h, i);
+    if (h.side) servicePorch(fine.at(0, 0, h.depth), i, paints[h.kind]);
     furnish(city.parcel(h.name, 53, center).at(h.x, y, h.s, angle), h, i);
   });
   // The riverside reading room rests on the tie beams of the archive.

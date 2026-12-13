@@ -98,7 +98,7 @@ export const HOUSES: readonly House[] = lots.map(([kind, name, side, x, s, span,
 export const GALLERY = { west: -42.18, east: -22.6, deck: 18.22, s: 94.75 };
 export const BELL = HOUSES.find((h) => h.kind === 'bell')!;
 export const CHIME = HOUSES.find((h) => h.name === '花見茶屋')!;
-export const CHIME_POSITION = { x: CHIME.x - 0.697, s: CHIME.s - 1.32, height: 2.823 };
+export const CHIME_POSITION = { x: CHIME.x - 0.697, s: CHIME.s - 1.32, height: 3.34 };
 export function interiorAt(x: number, s: number) {
   return HOUSES.find((h) => {
     const u = h.side ? s - h.s : x - h.x,

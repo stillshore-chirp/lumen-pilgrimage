@@ -50,6 +50,7 @@ export enum Skin {
   Mat,
   Ceramic,
   Washi,
+  Brocade,
 }
 const axis = new Vector3(0, 1, 0);
 const templates = {

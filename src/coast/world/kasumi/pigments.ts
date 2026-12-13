@@ -278,8 +278,8 @@ void main(){
  }else if(kind==2||kind==15){
  spec=kind==2?.68:.27;
  if(kind==2) {
-    col*=.35+.81*clouds(q*6.11);
-    pattern*=mix(.59,1.,smoothstep(.23,.56,fleck));
+    col*=.64+.55*clouds(q*6.11);
+    pattern*=mix(.74,1.,smoothstep(.23,.56,fleck));
  }
  pattern+=.31*pow(1.-abs(dot(n,view)),3.);
  }else if(kind==3){
@@ -311,6 +311,15 @@ void main(){
  }
  glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?1.18:.49)*lit;
  warmth=bulbs;
+ }else if(kind==17){
+    // Two offset rows of indigo waves. Fade the thread at the sampling limit.
+    vec2 loom=q*vec2(4.7,5.04);
+    vec2 nearFan=fract(loom)-.5,farFan=fract(loom+.5)-.5;
+    float a=length(nearFan),b=length(farFan);
+    float arc=nearFan.y>=0.&&a<.5?a:b;
+    float fibre=smoothstep(.55,.93,cos(arc*50.2655))*(1.-smoothstep(.025,.19,length(fwidth(loom))));
+    col=mix(col,vec3(.94,.827,.57),.5*fibre);
+    pattern=.95+.13*fleck;
  }else if(kind==7||kind==14){
  pattern*=.91+.086*fleck+.055*sin(q.y*263.);
  }else if(kind==10){
@@ -332,7 +341,19 @@ void main(){
  float pooled=lit*land.r*(1.-smoothstep(2.4,6.,h));
  vec3 bounce=vec3(1.,.51,.244)*(pooled*(.19+.087*n.y)+lit*inRoom*.42+lit*.033);
  vec3 light=shade*mix(vec3(.22,.35,.54),vec3(.868,1.02,1.093),day)+bounce;
+ // Cool fill from paper screens on the opposite side of a room.
+ light+=inRoom*vec3(.061,.147,.247)*(.52+.48*day);
  vec3 c=col*pattern*light;
+ if(kind==15){
+   float rim=pow(1.-abs(dot(n,view)),3.);
+   float lacquer=pow(max(0.,dot(n,normalize(vec3(-.5,.61,.21)+view))),24.);
+   c+=vec3(.71,.88,1.)*(.147*rim+.235*lacquer+.09*max(0.,n.y))*(.44+.56*day);
+ }
+ if(kind==11){
+   float crest=noise2(wp.xz*vec2(7.,16.)+time*.7+sin(wp.zx*8.-time)*.57);
+   float strip=cos(wp.x*3.6+wp.z*4.+crest*1.73);
+   c=.72*c+vec3(.08,.204,.245)*(.52+crest)+vec3(.72,.48,.266)*max(0.,strip-.63)*lit;
+ }
  c+=vec3(.024,.047,.051)*day*(1.-shade)*(.81-.58*inRoom);
  c+=spec*(shine*openSky*(.18+.85*day*skylight)+pooled*.21*pow(1.-abs(dot(n,view)),2.))*vec3(1.,.88,.7);
  c+=pooled*.009*vec3(1.,.50,.18);
@@ -348,7 +369,7 @@ void main(){
  if(h<1.15&&h>-.8){
  vec2 cell=(vec2(wp.x,-wp.z)+vec2(64.,44.))/vec2(128.,320.);
  float contact=texture2D(occlusion,clamp(cell,0.,1.)).r;
- c*=1.-contact*(1.-smoothstep(.06,1.15,abs(h)))*(.67+.22*mottled);
+ c*=1.-contact*(1.-smoothstep(.06,1.15,abs(h)))*(.67+.22*mottled)*(1.-inRoom*smoothstep(.05,.27,h)*.97);
  }
  // Air pools in the valley, with the cliff crests emerging above the lower haze.
  float bankMist=clouds(vec2(wp.x*.031+wp.z*.017,wp.y*.087)+time*.0019);

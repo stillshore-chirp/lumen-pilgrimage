@@ -14,11 +14,16 @@ export function hearth(f: Frame) {
     f.box(s * 1.037, 0.36, 0, 0.197, 0.18, 2.04, wood);
     f.box(0, 0.36, s * 0.916, 1.9, 0.18, 0.202, wood);
     f.box(0, 0.12, s * 1.61, 1.18, 0.154, 0.72, 0x47454b, Skin.Cloth);
-    f.box(0, 0.201, s * 1.61, 1, 0.03, 0.6, 0x465466, Skin.Mat);
+    f.box(0, 0.201, s * 1.61, 1, 0.03, 0.6, 0x465466, Skin.Brocade);
   }
   for (let i = 0; i < 7; i++) {
     const a = (i * pi * 2) / 7;
-    const log = f.at(0.26 * Math.cos(a), 0.405 + 0.021 * (i % 3), 0.254 * Math.sin(a), a + 0.39 * Math.cos(i * 2.13));
+    const log = f.at(
+      0.26 * Math.cos(a),
+      0.405 + 0.021 * (i % 3),
+      0.254 * Math.sin(a),
+      a + 0.39 * Math.cos(i * 2.13),
+    );
     log.box(0, 0, 0, 0.63, 0.151, 0.148, 0x291b1a);
     for (let j = 0; j < 4; j++) {
       const color = j % 2 ? 0x963612 : 0x80210c;
@@ -41,7 +46,11 @@ export function hearth(f: Frame) {
   f.post(0, 1.194, 0, 0.436, 0.093, iron, Skin.Brass);
   f.post(0, 1.269, 0, 0.352, 0.078, brass, Skin.Brass);
   f.post(0, 1.345, 0, 0.064, 0.094, wood);
-  const point = (i: number): Point => [0.482 * Math.cos((pi * i) / 14), 1.052 + 0.624 * Math.sin((pi * i) / 14), 0];
+  const point = (i: number): Point => [
+    0.482 * Math.cos((pi * i) / 14),
+    1.052 + 0.624 * Math.sin((pi * i) / 14),
+    0,
+  ];
   for (let i = 0; i < 14; i++) f.beam(point(i), point(i + 1), 0.035, 0.035, iron, Skin.Brass, 'spindle');
   f.post(0, 2.575, 0, 0.028, 1.96, iron, Skin.Brass);
   f.post(0, 2.87, 0, 0.072, 1.36, 0x93804b);
