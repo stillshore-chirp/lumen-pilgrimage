@@ -78,14 +78,14 @@ export function addHalos(city: Fabric) {
  vec4 p=viewMatrix*vec4(position,1.);
  float d=length(p.xyz);
  q=uv;
- power=.57*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.003*d)*(.97+.03*cos(time*2.4+position.z));
- p.xyz-=normalize(p.xyz+vec3(.0001))*min(.45,aura.x*.15);
- p.xy+=uv*(aura.x*.63+d*.0043);gl_Position=projectionMatrix*p;
+ power=(.66+.83*smoothstep(38.,153.,d)+.3*smoothstep(176.,372.,d))*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.00165*d)*(.97+.03*cos(time*2.4+position.z));
+ p.xyz-=normalize(p.xyz+vec3(.0001))*min(.63,aura.x*.27);
+ p.xy+=uv*(aura.x*.843+d*.0074);gl_Position=projectionMatrix*p;
  }`,
     fragmentShader: `varying vec2 q;varying float power;
  void main(){float r=dot(q,q);
- float a=.46*exp(-r*16.)+.155*exp(-r*4.)+1.06*exp(-r*95.);
- gl_FragColor=vec4(1.,.46,.135,power*a);}`,
+ float a=.248*exp(-r*18.)+.071*exp(-r*4.)+.73*exp(-r*137.);
+ gl_FragColor=vec4(1.,.414,.162,power*a);}`,
   });
   const mesh = new Mesh(g, m);
   mesh.renderOrder = 2;
@@ -98,10 +98,12 @@ export function addHalos(city: Fabric) {
 function lanternPaths(city: Fabric) {
   const pos: number[] = [],
     params: number[] = [],
+    bankSide: number[] = [],
     indices: number[] = [];
   for (let j = 0; j < city.halos.length; j += 5) {
     const [x, y, z, r, power] = city.halos.slice(j, j + 5);
-    if (Math.abs(x) > 25 || y > 7 || z > 148) continue;
+    if (Math.abs(x) > 20 || y > 8 || z > 148 || (power > 0 && power < 0.46)) continue;
+    const side = city.bridgePendants.get(j) ?? 0;
     const i = pos.length / 3;
     for (const [u, v] of [
       [-1, -1],
@@ -111,11 +113,13 @@ function lanternPaths(city: Fabric) {
     ]) {
       pos.push(x, y, z);
       params.push(u, v, r, power);
+      bankSide.push(side);
     }
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('bridgeSide', new Float32BufferAttribute(bankSide, 1));
   g.setAttribute('path', new Float32BufferAttribute(params, 4));
   g.setIndex(indices);
   const mesh = new Mesh(
@@ -125,30 +129,42 @@ function lanternPaths(city: Fabric) {
       depthWrite: false,
       blending: AdditiveBlending,
       uniforms: city.paint.uniforms,
-      vertexShader: `attribute vec4 path;
- varying vec2 q,p;varying float bright;uniform float lit;
+      vertexShader: `attribute vec4 path;attribute float bridgeSide;uniform float bridge;
+ varying vec2 q,p;varying float bright,scale;uniform float lit;
  void main(){
  float h=clamp(cameraPosition.y,0.,36.);
  vec2 toLamp=position.xz-cameraPosition.xz;
  float len=max(length(toLamp),.001);
  vec2 dir=toLamp/len;
  float center=h/max(.01,h+position.y);
- float t=center+path.y*min(.37,min(center-.015,1.-center));
- float radius=min(1.57,.22+len*.012+path.z*.019);
+ float reach=.708+.234*sin(position.x*33.+position.z*13.);
+ float t=center+path.y*min(.39,min(center*reach,1.-center));
+ // The width is angular. A fixed width here would put an enormous
+ // triangle across the foreground whenever the nearest end approaches the eye.
+ float radius=t*min(1.86,.141+len*.0124+path.z*.022);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
- q=path.xy;
- bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,16.,len)*exp(-len*.005)*smoothstep(.001,.31,h);
+ q=vec2(path.x*t,path.y);scale=t;
+ bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,11.,len)*exp(-len*.0033)*smoothstep(.001,.31,h);
+ // The deck blocks highlights from the pendants on its far side.
+ // Fade both rows out under the arch when walking across the bridge.
+ if(bridgeSide!=0.)bright*=smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
  gl_Position=projectionMatrix*viewMatrix*vec4(p.x,.012,p.y,1.);
  }`,
       fragmentShader: `uniform sampler2D grain;uniform float time;
- varying vec2 q,p;varying float bright;
+ varying vec2 q,p;varying float bright,scale;
  void main(){
- vec2 u=p*vec2(4.,10.)+vec2(.5,-1.)*time;
- vec3 n=texture2D(grain,u/256.).xyz-.5;
- n+=.58*(texture2D(grain,(p*vec2(12.,25.)+vec2(-.51,1.83)*time+n.xy)/256.).xyz-.5);
- float spec=exp(-37.*pow(abs(q.x+n.r*.53),2.)-1.82*q.y*q.y);
- float spark=smoothstep(-.047,.33,n.y-.079*q.y);
- gl_FragColor=vec4(1.,.47,.129,bright*spec*(.079+spark*1.31));
+ vec2 u=p*vec2(3.,12.)+vec2(.5,-1.)*time;
+ float level=clamp(log2(max(1.,length(fwidth(u))))*.41,0.,1.15);
+ vec3 n=textureLod(grain,u/256.,level).xyz-.5;
+ n+=1.09*(textureLod(grain,(p*vec2(10.,32.)+vec2(-.51,1.83)*time+n.xy)/256.,level+.2).xyz-.5);
+ float v=q.x/max(.001,scale)+n.r*.48;
+ float swash=textureLod(grain,(p*vec2(22.,37.)+vec2(-1.27,1.39)*time)/256.,level+.16).b;
+ v+=.32*(swash-.5);
+ float falloff=exp(-1.78*q.y*q.y);
+ float spec=exp(-48.*v*v);
+ float spark=smoothstep(-.103,.176,n.y-.1*q.y);
+ float glint=(.26+swash*1.57)*falloff*(.047+spark*(1.48+n.b))*(spec+.22*exp(-9.*v*v));
+ gl_FragColor=vec4(1.,.372+.18*spec,.142+.096*spec,bright*glint);
  }`,
     }),
   );
@@ -197,15 +213,18 @@ export function addCanal(city: Fabric) {
  vec2 n=ripple(p+wave*.047,time);
  n.y+=wave*.102;
  vec2 center=reflected.xy/max(.001,reflected.w);
- vec2 bend=n*vec2(.016,.129)*clamp(.52+d*.011,.61,1.4);
+ vec2 bend=n*vec2(.012,.069)*clamp(.52+d*.011,.61,1.4);
  vec2 uv=clamp(center+bend,.002,.998);
  vec3 refl=texture2D(reflection,uv).rgb*.68+textureLod(reflection,mix(center,uv,.71),1.45).rgb*.32;
  float fresnel=pow(1.-max(0.,dot(normalize(vec3(n.x*.13,1.,n.y*.14)),v)),3.);
- vec3 base=vec3(.004,.015,.014)*(.23+day)*(.8+n.x*.33);
- vec3 col=base+valid*refl*(.122+.36*fresnel);
- float hot=max(0.,refl.r-refl.b*.97);
- col+=hot*vec3(1.,.44,.13)*(.36+1.16*smoothstep(.11,.68,hot))*(1.16+n.x);
- col+=pow(max(0.,n.y+.25),5.)*vec3(.08,.11,.116)*day;
+ vec3 base=vec3(.004,.017,.016)*(.16+day)*(.57+n.x*.32);
+ // Reserve the specular peaks for the individual paths instead of
+ // counting the same light in both the planar pass and its glints.
+ float hot=smoothstep(.045,.75,refl.r-refl.b);
+ vec3 sky=refl/(1.+max(refl.r,refl.g)*2.7);
+ vec3 col=base+valid*sky*(.072+.38*fresnel)*(1.-.67*hot);
+ col+=valid*hot*vec3(.085,.032,.012)*(.45+smoothstep(.02,.54,n.y));
+ col+=pow(max(0.,n.y+.25),5.)*vec3(.046,.069,.071)*day;
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

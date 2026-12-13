@@ -6,7 +6,7 @@
 
 [![桜と紅葉の間に見える太鼓橋、大鳥居、山上の石環](images/kasumi-wharf-day.webp)](images/kasumi-wharf-day.webp)
 
-小舟の屋根の向こう、朱の太鼓橋の下に火が見えます。その火の上を通るのが、大鳥居へ登る参道です。出発前に一度、後ろも振り返ってみてください。
+右岸に並ぶ紙灯を奥へたどると、朱の太鼓橋の下に水門の火が見えます。その火の上を通るのが、大鳥居へ登る参道です。出発前に一度、後ろも振り返ってみてください。
 
 [![川下に架かる屋根付きの関所橋と水面に映る灯火](images/kasumi-downstream-day.webp)](images/kasumi-downstream-day.webp)
 
@@ -42,7 +42,9 @@
 
 石段を登るにつれて、額に描かれた輪の向こうに山の石環が隠れます。大鳥居の先には、小さな庭を両側に持つ拝所があります。
 
-[![一対の行灯に照らされた祭壇に掛かる円環](images/kasumi-shrine-day.webp)](images/kasumi-shrine-day.webp)
+[![一対の行灯と、月と楼を背に小さな鳥居が立つ拝所の卓上細工](images/kasumi-shrine-day.webp)](images/kasumi-shrine-day.webp)
+
+拝所の奥で、見晴らし橋から見上げた鳥居を探してみてください。小さな鳥居の柱の間にも、山の色がのぞきます。
 
 ## 夜の帰り道
 

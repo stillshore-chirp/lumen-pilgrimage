@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { DoubleSide, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
+import { CanvasTexture, DoubleSide, Matrix4, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
 import {
   TOWN as t,
+  GALLERY,
+  BRONZE_STANDARD,
   HOUSES,
   CHIME_POSITION,
   BANK_LAMPS,
@@ -86,7 +88,7 @@ test('return via the opposite bank with no gaps at three crossings and all stair
   ]);
   assert.equal(street(t.north), 20.3);
   assert.ok(!nav.allowFlight);
-  for (const { x, s } of [...BANK_LAMPS, ...BANK_TREES, ...COURTS, ...GARDENS])
+  for (const { x, s } of [...BANK_TREES, ...COURTS, ...GARDENS])
     for (const offset of [-0.24, 0, 0.24]) assert.ok(nav.blocksWalking(x + offset, -s));
   for (const x of gatePillars) assert.ok(nav.blocksWalking(x, -t.gate.s));
 });
@@ -101,7 +103,7 @@ test('door clearances, back passages, solid walls and uninterrupted support with
         assert.ok(nav.blocksWalking(x, -s));
     }
     const [ax, as] = at(-0.5, 2.1);
-    assert.ok(nav.ceilingHeight(ax, -as) <= street(h.s) + 2.27);
+    assert.equal(nav.ceilingHeight(ax, -as), street(h.s) + (t.ceiling - 0.32));
     const [x, s] = at(h.depth);
     assert.equal(nav.blocksWalking(x, -s), !h.through);
     assert.equal(street(h.s - h.span / 2), street(h.s + h.span / 2));
@@ -112,12 +114,21 @@ test('walk beside and through the furniture on both sides without losing support
     const v = h.depth * 0.44,
       u = h.span / 2 - 0.64;
     const ends = [-u, u].map((q) => (h.side ? [h.x + h.side * v, h.s + q] : [h.x + q, h.s + v]));
+    // Sweep through the full depth of the shop, including counters, seats and small props.
+    for (let depth = 0.54; depth < h.depth - 0.5; depth += 0.18) {
+      for (let across = -u; across <= u; across += 0.18) {
+        const [x, s] = h.side ? [h.x + h.side * depth, h.s + across] : [h.x + across, h.s + depth];
+        assert.ok(!nav.blocksWalking(x, -s));
+        assert.equal(nav.groundHeight(x, -s), street(h.s));
+        assert.equal(nav.ceilingHeight(x, -s), street(h.s) + (t.ceiling - 0.32));
+      }
+    }
     walk(ends);
     for (const [x, s] of ends) assert.equal(interiorAt(x, s), h);
   }
-  const { x, s, height } = CHIME_POSITION;
+  const { x, s } = CHIME_POSITION;
   assert.ok(!nav.blocksWalking(x, -s));
-  assert.ok(nav.ceilingHeight(x, -s) < street(s) + height - 0.35);
+  assert.equal(nav.ceilingHeight(x, -s), street(s) + (t.ceiling - 0.32));
 });
 test('the footsteps follow timber decks, rooms and stone between them', () => {
   for (const [x, s] of [
@@ -171,6 +182,8 @@ async function loadBuilders() {
       ...(await import('../src/coast/world/kasumi/fabric.ts')),
       ...(await import('../src/coast/world/kasumi/streets.ts')),
       ...(await import('../src/coast/world/kasumi/machiya.ts')),
+      ...(await import('../src/coast/world/kasumi/grove.ts')),
+      ...(await import('../src/coast/world/kasumi/harbour.ts')),
       ...(await import('../src/coast/world/kasumi/sanctuary.ts')),
     };
     return builders;
@@ -200,18 +213,175 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
       const ray = new Raycaster(new Vector3(x, bridge(x) + 3.15, -s), new Vector3(0, -1, 0), 0, 2.52);
       assert.equal(ray.intersectObjects(scene.children).length, 0, 'arch lamp over the deck');
     }
-  assert.ok(nav.blocksWalking(5.03, -8.61), 'diagonal approach under the first lantern roof');
-  for (const lamp of BANK_LAMPS.filter((l) => [8, 14, 20, 25].includes(l.s))) {
-    for (const e of [-1, 1]) {
-      assert.ok(nav.blocksWalking(lamp.x + lamp.side * 0.72, -lamp.s + e * 0.66));
-      assert.ok(!nav.blocksWalking(lamp.x + lamp.side * 1.39, -lamp.s));
-    }
+  // At crouching height the near plane must still clear the right rail caps.
+  for (const s of [3.44, 8.96, 14.48]) {
+    const x = 4.421;
+    assert.ok(!nav.blocksWalking(x, -s));
+    const origin = new Vector3(x, street(s) + 1.15, -s);
+    const west = new Raycaster(origin, new Vector3(-1, 0, 0), 0, 0.125);
+    assert.equal(west.intersectObjects(scene.children).length, 0);
+  }
+  walk([
+    [5.03, 8.61],
+    [4.44, 8.61],
+  ]);
+  assert.ok(!nav.blocksWalking(4.421, -11.905));
+  for (const { x, s, side } of [...BANK_LAMPS, { ...BRONZE_STANDARD, side: 1 }]) {
+    assert.ok((bank(side, s) - x) * side > 0.4);
+    // Bypass the planting beds on the landward side, never a lamp radius.
+    const path =
+      bank(side, s) + side * (BANK_TREES.some((t) => t.side === side && Math.abs(s - t.s) < 1.2) ? 1.86 : 0.46);
+    assert.ok(!nav.blocksWalking(path, -s));
+    const down = new Raycaster(new Vector3(path, street(s) + 3.15, -s), new Vector3(0, -1, 0), 0, 2.52);
+    assert.equal(down.intersectObjects(scene.children).length, 0, `lamp over path at ${x},${s}`);
   }
   for (const e of [-1, 1]) {
+    for (let j = 0; j < 29; j++) {
+      const x = e * (t.halfWidth - 0.68);
+      const s = -14 + j * 8.92;
+      for (const z of [s - 0.19, s, s + 0.19]) {
+        assert.equal(nav.ceilingHeight(x, -z), Infinity);
+        const origin = new Vector3(x, street(z) + 3.02, -z);
+        const ray = new Raycaster(origin, new Vector3(0, -1, 0), 0, 2.34);
+        assert.equal(ray.intersectObjects(scene.children).length, 0, `rear alley at ${x},${z}`);
+      }
+    }
     const position = new Vector3(e * 38.58, street(-14) + 1.65, 14);
     const hit = new Raycaster(position, new Vector3(e, 0, 0)).intersectObjects(scene.children)[0];
     assert.ok(hit.distance > 0.12, 'near plane clears rear posts');
   }
+});
+
+test('bridge reflections distinguish upstream and downstream lamps even at full brightness', async () => {
+  const { buildStreets } = await loadBuilders();
+  buildModel((city) => {
+    buildStreets(city);
+    assert.equal(city.bridgePendants.size, 28);
+    for (const [offset, side] of city.bridgePendants) {
+      assert.equal(side, Math.sign(-city.halos[offset + 2] - t.arch.s));
+      assert.ok(city.halos[offset + 4] > 0);
+    }
+  });
+});
+
+test('the three lanterns on a standard have connected seats above the crossbar', async () => {
+  const { buildStreets } = await loadBuilders();
+  const scene = buildModel(buildStreets);
+  function seat(x, s, height, bar) {
+    const from = new Vector3(x + 0.011, street(s) + height + 0.8, -s + 0.009);
+    const down = new Raycaster(from, new Vector3(0, -1, 0), 0, 4);
+    const spans = new Map();
+    for (const hit of down.intersectObjects(scene.children)) {
+      const key = hit.object.id + ':' + hit.instanceId;
+      const pair = spans.get(key) ?? [Infinity, 0];
+      spans.set(key, [Math.min(pair[0], hit.distance), Math.max(pair[1], hit.distance)]);
+    }
+    // Follow the union of closed spans from the centre of the light to the crossbar.
+    let depth = 0.8;
+    for (const [start, end] of [...spans.values()].sort((a, b) => a[0] - b[0])) {
+      if (start < depth + 0.001) depth = Math.max(depth, end);
+    }
+    assert.ok(depth >= 0.8 + height - bar, `missing seat at ${x},${s}`);
+  }
+  const { x, s } = BRONZE_STANDARD;
+  for (const side of [-1, 1]) {
+    seat(x + side * 0.57, s, 3.512, 3.29);
+    for (const lamp of BANK_LAMPS.filter((p) => (p.side === 1 && p.s === 37) || p.s === 83))
+      seat(lamp.x, lamp.s + side * 1.02, 6.8, 6.36);
+  }
+  seat(x, s, 3.92, 3.29);
+});
+
+test('jump envelope at the riverside forks and the uphill side of the rear gardens', async () => {
+  const { growGardens } = await loadBuilders();
+  const scene = buildModel((city) => growGardens(city, new CanvasTexture()));
+  const up = new Vector3(0, 1, 0);
+  function check(group, x, s) {
+    if (nav.blocksWalking(x, -s)) return;
+    const ray = new Raycaster(new Vector3(x, street(s) + 0.83, -s), up, 0, 2.25);
+    assert.equal(ray.intersectObject(group).length, 0, `low branch at ${x},${s}`);
+  }
+  const gorge = scene.getObjectByName('Water gate planters');
+  const sprays = scene.children.filter((o) => o.name === 'Water gate foliage');
+  assert.equal(sprays.length, 5);
+  for (const mesh of sprays) {
+    const p = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const s = -p.getZ(i);
+      assert.ok(p.getX(i) >= bank(-1, s) && p.getX(i) <= bank(1, s) && s < t.portal);
+    }
+  }
+  check(gorge, 17.43, 165.392);
+  check(gorge, 17.831, 160.55);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j <= 100; j++) {
+      const s = 150 + j * 0.21;
+      check(gorge, bank(side, s) + side * 0.43, s);
+    }
+  }
+  for (const tree of BANK_TREES) {
+    const group = scene.getObjectByName('Riverside branches ' + Math.floor(tree.s / 48));
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      check(group, tree.x + Math.cos(a) * 1.01, tree.s + Math.sin(a) * 1.01);
+    }
+  }
+  for (let k = 0; k < 10; k++) {
+    const group = scene.getObjectByName('Gardens ' + k);
+    for (let j = 0; j < 4; j++) {
+      for (let i = -4; i <= 10; i++) {
+        check(group, (j % 2 ? 1 : -1) * 38.54, -15 + k * 26 + j * 6.54 + i * 0.28);
+      }
+    }
+  }
+});
+
+test('the angled skiff and its oars clear the east bank throughout the swell', async () => {
+  const { buildHarbour } = await loadBuilders();
+  let animate;
+  const scene = buildModel((city) => {
+    animate = buildHarbour(city);
+  });
+  const skiff = scene.getObjectByName('Canal boat 1');
+  const point = new Vector3();
+  const transform = new Matrix4();
+  for (let t = 0; t <= 60; t += 0.5) {
+    animate(t);
+    skiff.updateMatrixWorld(true);
+    let gap = Infinity;
+    for (const mesh of skiff.children) {
+      const positions = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < (mesh.count ?? 1); i++) {
+        if (mesh.isInstancedMesh) mesh.getMatrixAt(i, transform);
+        for (let j = 0; j < positions.count; j++) {
+          point.fromBufferAttribute(positions, j);
+          if (mesh.isInstancedMesh) point.applyMatrix4(transform);
+          point.applyMatrix4(mesh.matrixWorld);
+          gap = Math.min(gap, bank(1, -point.z) - point.x);
+        }
+      }
+    }
+    assert.ok(gap > 0.09, `clearance at ${t} s was ${gap}`);
+  }
+});
+
+test('a jump below each entrance lamp clears the fitting without a special ceiling', async () => {
+  const { buildMachiya } = await loadBuilders();
+  const scene = buildModel(buildMachiya);
+  const down = new Vector3(0, -1, 0);
+  function clearance(x, s) {
+    assert.equal(nav.blocksWalking(x, -s), false);
+    assert.equal(nav.ceilingHeight(x, -s), street(s) + (t.ceiling - 0.32));
+    const ray = new Raycaster(new Vector3(x, street(s) + 3.02, -s), down, 0, 2.34);
+    assert.equal(ray.intersectObjects(scene.children).length, 0, `lamp at ${x},${s}`);
+  }
+  for (const h of HOUSES) {
+    for (const u of [-2.1, 2.1]) {
+      if (h.side) clearance(h.x - h.side * 0.52, h.s + u);
+      else clearance(h.x + u, h.s - 0.52);
+    }
+  }
+  clearance(CHIME_POSITION.x, CHIME_POSITION.s);
 });
 
 test('the belfry, upper passage and folded papers meet their physical supports', async () => {
@@ -237,12 +407,15 @@ test('the belfry, upper passage and folded papers meet their physical supports',
       'a cross beam bears the bell hanger',
     );
   }
-  const fromWalk = new Vector3(-43.78, 15.17, -80);
+  const fromWalk = new Vector3(GALLERY.west + 0.02, GALLERY.deck + 0.07, -GALLERY.s);
   const receiver = new Raycaster(fromWalk, west, 0, 1.14).intersectObjects(scene.children);
   assert.ok(
     receiver.some((hit) => hit.object.name.startsWith('Terraces -1')),
     'a receiving floor at the west end',
   );
+  const porch = new Vector3(GALLERY.east - 2, GALLERY.deck - 0.16, -GALLERY.s);
+  const southWall = new Raycaster(porch, new Vector3(0, 0, -1), 0, 2.5).intersectObjects(scene.children);
+  assert.ok(southWall.some((hit) => hit.object.name.startsWith('Street ')), 'gallery returns into the archive');
   const gate = scene.getObjectByName('Shimenawa and the sanctuary');
   for (let j = -3; j <= 3; j++) {
     const x = t.gate.x + 1.04 + (j * (t.gate.half - 0.4)) / 4;
@@ -252,6 +425,30 @@ test('the belfry, upper passage and folded papers meet their physical supports',
     const paper = hits.filter((hit) => hit.object.name.endsWith('block'));
     const rope = hits.find((hit) => hit.object.name.endsWith('spindle'));
     assert.ok(paper.length && rope && paper.at(-1).distance >= rope.distance, 'paper reaches the braid');
+  }
+});
+
+test('the wharf sees the gallery, the near lantern and the hillside within the ring', async () => {
+  const { buildMachiya, buildSanctuary, buildStreets } = await loadBuilders();
+  const scene = buildModel(buildStreets, buildMachiya, buildSanctuary);
+  const cam = new PerspectiveCamera(KASUMI_FOV, 184 / 103, 0.08, 1800);
+  cam.position.set(nav.spawn.x, t.quay + 1.65, nav.spawn.z);
+  cam.rotation.x = nav.spawn.pitch;
+  cam.updateMatrixWorld();
+  // First solid along an observed image ray. Foliage, lighting and the full
+  // silhouette must still be evaluated on the rendered frames.
+  const ray = new Raycaster();
+  for (const [name, points] of [
+    ['Covered link', [[678, 627], [770, 631], [865, 645]]],
+    ['Quayside', [[2650, 1260]]],
+    ['Terraced basalt', [[1140, 212], [1200, 180], [1270, 211]]],
+    ['Stone ring', [[1000, 175]]],
+  ]) {
+    for (const [x, y] of points) {
+      ray.setFromCamera({ x: x / 1472 - 1, y: 1 - y / 824 }, cam);
+      const hit = ray.intersectObjects(scene.children)[0];
+      assert.ok(hit?.object.name.startsWith(name), `${name} obscured at ${x},${y}`);
+    }
   }
 });
 test('the lower channel continues through the customs arch and bends behind the far bank', async () => {

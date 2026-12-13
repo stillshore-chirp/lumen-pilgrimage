@@ -8,6 +8,8 @@ import { buildSanctuary } from './sanctuary';
 import { buildHarbour, driftingLights } from './harbour';
 import { growGardens } from './grove';
 import { hangSigns } from './shopSigns';
+import { addDiffusion } from './diffusion';
+import { sunlight } from './sunlight';
 import { Fabric } from './fabric';
 import { buildMachiya } from './machiya';
 import { buildStreets } from './streets';
@@ -30,11 +32,17 @@ export function buildTown() {
   city.finish();
   addSky(city);
   addHalos(city);
+  const glass = addDiffusion(scene);
+  const shadows = sunlight(city);
   const canal = addCanal(city),
     u = city.paint.uniforms;
   let mode: WorldLightingMode = 'auto',
     disposed = false,
     high = false;
+  scene.onBeforeRender = (renderer) => {
+    shadows.capture(renderer);
+    glass.visible = high && !renderer.xr.isPresenting && renderer.getRenderTarget() === null;
+  };
   return {
     scene,
     get artificialLightingMode() {
@@ -63,6 +71,8 @@ export function buildTown() {
     dispose() {
       if (disposed) return;
       disposed = true;
+      scene.onBeforeRender = () => {};
+      shadows.dispose();
       canal.dispose();
       disposeSceneDrawables(scene);
     },

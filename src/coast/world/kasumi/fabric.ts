@@ -8,6 +8,8 @@ import {
   Float32BufferAttribute,
   FrontSide,
   IcosahedronGeometry,
+  LatheGeometry,
+  Vector2,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -18,6 +20,7 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { coastRandom } from '../../terrain';
 import { street } from './kasumiLayout';
 import { illumination, masonry, vertex } from './pigments';
@@ -47,14 +50,25 @@ export enum Skin {
   Rock,
   Mat,
   Ceramic,
+  Washi,
+  Brocade,
 }
 const axis = new Vector3(0, 1, 0);
 const templates = {
   block: new BoxGeometry(),
+  // Bamboo hoops follow the shoulders of a collapsible paper lantern.
+  shade: new LatheGeometry(
+    [-1.23, -1.13, -0.91, -0.54, 0, 0.54, 0.91, 1.13, 1.23].map(
+      (y) => new Vector2(Math.pow(1 - Math.pow(Math.abs(y) / 1.29, 3.35), 1 / 3.35), y),
+    ),
+    20,
+  ),
+  // Joined roof ribs have their ends buried in the eaves and ridge.
+  rib: new CylinderGeometry(1, 1, 1, 4, 1, true),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
-  // A branch terminates in a joint or a leaf cluster, so neither cap contributes.
-  branch: new CylinderGeometry(0.59, 1, 1, 5, 1, true),
+  // Inside bends are visible from below the tree canopy.
+  branch: new CylinderGeometry(0.59, 1, 1, 5),
   rock: new IcosahedronGeometry(1),
   round: new IcosahedronGeometry(1, 1),
 };
@@ -71,6 +85,44 @@ function attributes(a: number[], tint: number, skin: Skin, light = 1) {
   );
 }
 
+// Only the mirror sees this reduced set. Sort fine fittings to the end once
+// so neither a second mesh nor per-frame buffer updates are necessary.
+function mirrorSubset(mesh: InstancedMesh, colors: Uint8Array) {
+  const full = mesh.count;
+  if (full < 64) return;
+  const data = mesh.instanceMatrix.array;
+  let keep = full;
+  for (let i = full - 1; i >= 0; i--) {
+    const k = i * 16,
+      skin = colors[i * 4 + 3];
+    if (skin === Skin.Paper || skin === Skin.Shoji || skin === Skin.Washi || skin === Skin.Fire) continue;
+    let thin = 0;
+    for (let j = k; j < k + 12; j += 4) if (data[j] ** 2 + data[j + 1] ** 2 + data[j + 2] ** 2 < 0.16 ** 2) thin++;
+    if (thin < 2) continue;
+    keep--;
+    if (i === keep) continue;
+    for (const [a, stride] of [
+      [data, 16],
+      [colors, 4],
+    ] as const) {
+      for (let j = 0; j < stride; j++) {
+        const l = i * stride + j,
+          r = keep * stride + j;
+        const tmp = a[l];
+        a[l] = a[r];
+        a[r] = tmp;
+      }
+    }
+  }
+  if (keep === full) return;
+  mesh.onBeforeRender = (renderer) => {
+    mesh.count = PlanarReflectionPass.active(renderer) ? keep : full;
+  };
+  mesh.onAfterRender = () => {
+    mesh.count = full;
+  };
+}
+
 class Section {
   readonly group = new Object3D();
   readonly shapes = new Map<Form, { transforms: number[]; surface: number[] }>();
@@ -85,9 +137,11 @@ class Section {
   finish(material: ShaderMaterial, solid: ShaderMaterial) {
     for (const [form, batch] of this.shapes) {
       const geo = templates[form].clone();
-      geo.setAttribute('surface', new InstancedBufferAttribute(new Uint8Array(batch.surface), 4));
+      const colors = new Uint8Array(batch.surface);
+      geo.setAttribute('surface', new InstancedBufferAttribute(colors, 4));
       const mesh = new InstancedMesh(geo, solid, batch.transforms.length / 16);
       mesh.instanceMatrix.array.set(batch.transforms);
+      if (!Number.isFinite(this.range)) mirrorSubset(mesh, colors);
       mesh.computeBoundingSphere();
       mesh.name = this.key + ' ' + form;
       this.group.add(mesh);
@@ -129,6 +183,8 @@ export class Fabric {
     side: DoubleSide,
   });
   readonly halos: number[] = [];
+  // Offset into the halo buffer -> upstream (+1) or downstream (-1) bridge face.
+  readonly bridgePendants = new Map<number, number>();
   private readonly sections = new Map<string, Section>();
   private readonly limited: { group: Object3D; range: number; anchor: Vector3 }[] = [];
   constructor(readonly scene: Scene) {}
@@ -198,6 +254,15 @@ export class Frame {
     batch.transforms.push(...matrix.elements);
     attributes(batch.surface, tint, skin, light);
   }
+  // Flush joinery on opaque walls beyond the quays. The wall itself
+  // supplies the unseen back of the panel, including in the water mirror.
+  panel(u: number, y: number, v: number, w: number, h: number, tint: number, skin: Skin, light = 1) {
+    const a = u - w / 2,
+      b = u + w / 2,
+      c = y - h / 2,
+      d = y + h / 2;
+    this.face([a, c, v], [b, c, v], [b, d, v], [a, d, v], tint, skin, light);
+  }
   shape(
     form: Form,
     u: number,
@@ -250,8 +315,9 @@ export class Frame {
     if (length < 1e-6) return;
     a3.addScaledVector(b3, 0.5);
     turn.setFromUnitVectors(axis, b3.normalize());
-    matrix.compose(a3, turn, size3.set(width, length, depth));
-    this.instance(form, tint, skin, light);
+    matrix.compose(a3, turn, size3.set(width, form === 'branch' ? length + width * 0.85 : length, depth));
+    // Twig ends terminate inside larger limbs or dense sprays.
+    this.instance(form === 'branch' && width <= 0.04 ? 'rib' : form, tint, skin, light);
   }
   face(a: Point, b: Point, c: Point, d: Point, tint: number, skin: Skin, light = 1, width = 1, height = 1) {
     const g = this.cell.geometry,
@@ -267,7 +333,9 @@ export class Frame {
   glow(u: number, y: number, v: number, radius: number, power: number, pool = 0) {
     const [x, h, s] = this.point(u, y, v);
     if (!this.cell.worldLights) return;
+    const offset = this.fabric.halos.length;
     this.fabric.halos.push(x, h, -s, radius, power);
     if (pool > 0) this.fabric.paint.pool(x, s, pool, Math.min(1.5, power));
+    return offset;
   }
 }

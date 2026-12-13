@@ -1,6 +1,56 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three';
+import {
+  Matrix4,
+  type DepthTexture,
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  RedFormat,
+  RepeatWrapping,
+} from 'three';
 import { coastRandom } from '../../terrain';
 import { BANK_TREES, HOUSES, TOWN, street } from './kasumiLayout';
+
+// Brushwork on the bellows, painted in a repeatable local UV panel.
+// Each control point carries the width of the loaded brush.
+function inkBlock() {
+  const n = 192,
+    pixels = new Uint8Array(n * n);
+  const rand = coastRandom(1346);
+  function sweep(...points: [number, number, number][]) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1],
+        b = points[i];
+      for (let k = 0; k < 48; k++) {
+        const t = k / 48,
+          x = a[0] * (1 - t) + b[0] * t,
+          y = a[1] * (1 - t) + b[1] * t;
+        const r = (a[2] * (1 - t) + b[2] * t) * (0.87 + 0.19 * rand());
+        for (let j = Math.floor(y - r); j < y + r; j++)
+          for (let l = Math.floor(x - r); l < x + r; l++) {
+            const d = (l - x) ** 2 + (j - y) ** 2;
+            if (d < r * r)
+              pixels[j * n + l] = Math.max(pixels[j * n + l], (1 - ((0.42 * d) / r ** 2) * rand()) * 255);
+          }
+      }
+    }
+  }
+  // 水, with a trailing hook, two sweeps and a maker's seal.
+  sweep([83, 150, 2], [99, 144, 8], [97, 114, 5], [99, 68, 6], [97, 46, 8], [89, 34, 6], [70, 51, 0.6]);
+  sweep([39, 108, 1], [47, 102, 5], [72, 112, 4], [79, 109, 6], [70, 89, 5], [56, 73, 4], [32, 59, 0.6]);
+  sweep([129, 130, 2], [138, 120, 6], [125, 109, 5], [105, 96, 1]);
+  sweep([97, 110, 1], [107, 93, 3], [131, 69, 8], [143, 63, 8], [160, 62, 0.6]);
+  for (const s of [-1, 1]) {
+    sweep([129 + s * 8, 30, 2], [129 + s * 8, 46, 2]);
+    sweep([121, 38 + s * 8, 2], [137, 38 + s * 8, 2]);
+  }
+  sweep([125, 36, 1], [131, 40, 2]);
+  const block = new DataTexture(pixels, n, n, RedFormat);
+  block.minFilter = LinearMipmapLinearFilter;
+  block.magFilter = LinearFilter;
+  block.generateMipmaps = true;
+  block.needsUpdate = true;
+  return block;
+}
 
 // Lighting on the stepped town is a height-relative field. R is lamp irradiance,
 // G the open sky fraction, B inside coverage and A normalized street elevation.
@@ -46,7 +96,13 @@ export function illumination() {
         data[k + 3] = Math.round(y * 10);
       }
     }
-    function patch(x: number, s: number, dx: number, ds: number, put: (k: number, ax: number, as: number) => void) {
+    function patch(
+      x: number,
+      s: number,
+      dx: number,
+      ds: number,
+      put: (k: number, ax: number, as: number) => void,
+    ) {
       const a = Math.max(0, Math.floor((x + 64 - dx) * scale)),
         b = Math.min(w, (x + 64 + dx) * scale);
       for (let j = Math.max(0, Math.floor((s + 44 - ds) * scale)); j < Math.min(h, (s + 44 + ds) * scale); j++) {
@@ -100,6 +156,9 @@ export function illumination() {
       field: { value: field },
       occlusion: { value: occlusion },
       grain: { value: grain },
+      ink: { value: inkBlock() },
+      sunMap: { value: new Matrix4() },
+      shadow: { value: null as DepthTexture | null },
       day: { value: 1 },
       lit: { value: 1 },
       time: { value: 0 },
@@ -131,15 +190,24 @@ void main(){
 
 export const atmosphere = `
 uniform float day,lit,time;
-uniform sampler2D grain,field;
+uniform sampler2D grain,field,shadow;
+uniform mat4 sunMap;
+float sunlit(vec3 p) {
+ vec3 q=(sunMap*vec4(p,1.)).xyz*.5+.5;
+ if(max(abs(q.x-.5),abs(q.y-.5))>.5 || q.z<0. || q.z>1.)return 1.;
+ vec2 offset=vec2(.0011,.00054);
+ vec4 samples=vec4(texture2D(shadow,q.xy+offset).x,texture2D(shadow,q.xy-offset).x,
+ texture2D(shadow,q.xy+offset*vec2(-1.,1.)).x,texture2D(shadow,q.xy+offset*vec2(1.,-1.)).x);
+ return dot(smoothstep(vec4(q.z-.0034),vec4(q.z-.00016),samples),vec4(.25));
+}
 float noise2(vec2 p){return texture2D(grain,p/256.).r;}
 float clouds(vec2 p){
  return noise2(p)*.45+noise2(p*2.15)*.25+noise2(p*4.3)*.17+noise2(p*9.)*.09+noise2(p*19.)*.04;
 }
 vec3 air(float alt){
- return mix(vec3(.085,.138,.21),vec3(.677,.777,.794),day)+alt*vec3(.048,.04,.03);
+ return mix(vec3(.085,.138,.21),vec3(.726,.819,.856),day)+alt*vec3(.048,.04,.03);
 }
-float veil(float d){return 1.-exp(-d*(.00156+d*.0000019));}
+float veil(float d){return 1.-exp(-d*(.00166+d*.0000024));}
 vec4 townField(vec3 p){
  vec2 at=(vec2(p.x,-p.z)+vec2(64.,44.))/vec2(128.,320.);
  return mix(vec4(0.,1.,0.,.09),texture2D(field,at),
@@ -159,7 +227,7 @@ export const masonry =
 varying vec3 wp,N;
 varying vec4 finish;
 varying vec2 st;
-uniform float bridge;uniform sampler2D occlusion;
+uniform float bridge;uniform sampler2D occlusion,ink;
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);
 }
@@ -174,18 +242,19 @@ void main(){
  float openSky=mix(land.g,1.,smoothstep(0.,7.,h));
  vec3 sun=normalize(vec3(-.32,.78,.55));
  float key=max(0.,dot(n,sun));
+ float skylight=sunlit(wp+n*.11);
  vec2 q=abs(n.y)>.68?wp.xz:vec2(abs(n.x)>.56?wp.z:wp.x,wp.y);
  float shine=pow(max(0.,dot(normalize(sun+view),n)),18.);
  float fleck=noise2(q*68.);
  float mottled=clouds(q*1.68);
- float pattern=.78+.32*mottled+.12*fleck;
+ float pattern=.64+.52*mottled+.18*fleck;
  float spec=0.,warmth=0.,glow=0.;
  vec3 col=finish.rgb;
  int kind=int(finish.a+.5);
  if(kind==0||kind==9){
  vec2 grainAxis=kind==9? q.yx:q;
  grainAxis.y+=.05*noise2(q*2.)+.02*mottled;
- pattern*=.77+.31*noise2(grainAxis*vec2(1.45,83.))+.12*fleck;
+ pattern*=.55+.56*noise2(grainAxis*vec2(1.45,83.))+.21*fleck;
  if(kind==9)pattern*=.67+.33*smoothstep(.0,.045,abs(fract(q.x*5.)-.5)+fwidth(q.x));
  spec=.076;
  }else if(kind==1||kind==6||kind==13){
@@ -197,10 +266,21 @@ void main(){
  float joint=max(bevel.x,bevel.y);
  if(kind==13)joint*=.29;
  pattern*=.52+.39*mottled+.23*fleck+.21*hash(floor(block))-.42*joint;
- if(kind==13)pattern*=.70+.6*clouds(q*vec2(1.8,.32));
+ if(kind==13){
+  vec2 rock=vec2(wp.x+.43*wp.z,wp.y);
+  float fracture=clouds(rock*vec2(.61,.096));
+  float basalt=clouds(rock*vec2(.184,.89)+fracture*.23);
+  float seam=smoothstep(.21,.32,abs(fract(.21*wp.y+.31*fracture)-.5));
+  pattern*=.19+.94*fracture+.87*basalt-.25*seam;
+  col=mix(col,vec3(.182,.24,.205),smoothstep(.46,.87,fracture)*.81);
+ }
  spec=kind==6?.19:.055;
  }else if(kind==2||kind==15){
- spec=kind==2?.68:.34;
+ spec=kind==2?.68:.27;
+ if(kind==2) {
+    col*=.64+.55*clouds(q*6.11);
+    pattern*=mix(.74,1.,smoothstep(.23,.56,fleck));
+ }
  pattern+=.31*pow(1.-abs(dot(n,view)),3.);
  }else if(kind==3){
  float a=st.x*5.65,b=st.y*3.9;
@@ -208,17 +288,38 @@ void main(){
  float band=.77+.16*cos(rib*6.283)-.32*smoothstep(.41,.49,abs(rib))+.26*exp(-pow(abs(15.*(rib+.26)),2.));
  pattern*=mix(band*(.77+.25*fract(b)),.81,smoothstep(.16,1.2,fwidth(a)));
  spec=.23;
+ }else if(kind==16){
+ vec2 panel=vec2(st.x*4.+.34,st.y);
+ float stamp=textureGrad(ink,fract(panel),dFdx(panel),dFdy(panel)).r;
+ float hoop=.048*cos(st.y*201.06)*(1.-smoothstep(.009,.027,fwidth(st.y)));
+ float rim=1.-abs(dot(n,view));
+ float paper=.792+.15*mottled+.06*fleck+1.61*hoop;
+ glow=lit*.80;
+ warmth=paper*(1.-.39*rim*rim-.49*pow(abs(2.*st.y-1.),2.2));
+ col*=mix(vec3(1.,.61,.35),vec3(1.,.83,.74),warmth);
+ col*=1.-.995*stamp;
  }else if(kind==4||kind==5||kind==8){
- float bulbs=.82+.31*mottled+.12*fleck;
+ float bulbs=.68+.41*mottled+.18*fleck;
  if(kind==4)bulbs*=.96+.04*cos(wp.y*145.);
  if(kind==5){
  vec2 bars=abs(fract(st*vec2(9.,5.))-.5);
  vec2 lines=smoothstep(vec2(.425),vec2(.493),bars);
  bulbs*=1.-.67*max(lines.x,lines.y)*(1.-smoothstep(.052,.166,length(fwidth(st))));
- bulbs*=.78+.23*st.y+.14*sin(floor(st.x*4.)*9.);
+ float shadowing=noise2(vec2(wp.x+wp.z,wp.y)*vec2(1.6,.71));
+ bulbs*=.43+.39*st.y+.28*sin(floor(st.x*4.)*9.)+.43*shadowing;
+ bulbs*=smoothstep(.11,.32,shadowing+.17*st.y)*.85+.18;
  }
- glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?1.29:.59)*lit;
+ glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?.949:.48)*lit;
  warmth=bulbs;
+ }else if(kind==17){
+    // Two offset rows of indigo waves. Fade the thread at the sampling limit.
+    vec2 loom=q*vec2(4.7,5.04);
+    vec2 nearFan=fract(loom)-.5,farFan=fract(loom+.5)-.5;
+    float a=length(nearFan),b=length(farFan);
+    float arc=nearFan.y>=0.&&a<.5?a:b;
+    float fibre=smoothstep(.55,.93,cos(arc*50.2655))*(1.-smoothstep(.025,.19,length(fwidth(loom))));
+    col=mix(col,vec3(.94,.827,.57),.5*fibre);
+    pattern=.95+.13*fleck;
  }else if(kind==7||kind==14){
  pattern*=.91+.086*fleck+.055*sin(q.y*263.);
  }else if(kind==10){
@@ -228,7 +329,7 @@ void main(){
     spec=.53;pattern*=.58+.32*ripples;
     glow=.25*ripples*ripples;
  }
- float shade=(.404+.28*n.y+.19*key)*(.46+.54*openSky);
+ float shade=(.37+.31*n.y+.17*key)*(.46+.54*openSky);
  shade=mix(shade,.24+.11*key+.075*n.y,inRoom);
  shade*=.8+.2*smoothstep(-.04,1.,h);
  shade*=.72+.24*clouds(wp.xz*.18);
@@ -236,13 +337,30 @@ void main(){
  float cloudsAbove=clouds(wp.xz*.55+wp.y*.02);
  shade*=mix(.64+.56*cloudsAbove,1.,smoothstep(6.,14.,h));
  if(kind==0||kind==9)shade*=.91;
+ shade*=mix(.514,1.06,skylight);
  float pooled=lit*land.r*(1.-smoothstep(2.4,6.,h));
- vec3 bounce=vec3(1.,.57,.29)*(pooled*(.36+.17*n.y)+lit*inRoom*.32+lit*.048);
- vec3 light=shade*mix(vec3(.22,.35,.54),vec3(.94,1.02,1.08),day)+bounce;
+ vec3 bounce=vec3(1.,.51,.244)*(pooled*(.19+.087*n.y)+lit*inRoom*.42+lit*.033);
+ vec3 light=shade*mix(vec3(.22,.35,.54),vec3(.868,1.02,1.093),day)+bounce;
+ // Cool fill from paper screens on the opposite side of a room.
+ light+=inRoom*vec3(.061,.147,.247)*(.52+.48*day);
  vec3 c=col*pattern*light;
- c+=vec3(.025,.054,.061)*day*(1.-shade)*(.81-.58*inRoom);
- c+=spec*(shine*openSky*(.38+.65*day)+pooled*.21*pow(1.-abs(dot(n,view)),2.))*vec3(1.,.88,.7);
- c+=pooled*.046*vec3(1.,.50,.18);
+ if(kind==15){
+   float rim=pow(1.-abs(dot(n,view)),3.);
+   float lacquer=pow(max(0.,dot(n,normalize(vec3(-.5,.61,.21)+view))),24.);
+   c+=vec3(.71,.88,1.)*(.147*rim+.235*lacquer+.09*max(0.,n.y))*(.44+.56*day);
+ }
+ if(kind==11){
+   float crest=noise2(wp.xz*vec2(7.,16.)+time*.7+sin(wp.zx*8.-time)*.57);
+   float strip=cos(wp.x*3.6+wp.z*4.+crest*1.73);
+   c=.72*c+vec3(.08,.204,.245)*(.52+crest)+vec3(.72,.48,.266)*max(0.,strip-.63)*lit;
+ }
+ c+=vec3(.024,.047,.051)*day*(1.-shade)*(.81-.58*inRoom);
+ c+=spec*(shine*openSky*(.18+.85*day*skylight)+pooled*.21*pow(1.-abs(dot(n,view)),2.))*vec3(1.,.88,.7);
+ c+=pooled*.009*vec3(1.,.50,.18);
+ if(kind==3) {
+   float streak=pow(max(0.,dot(n,normalize(view+vec3(.015,.86,-.6)))),7.);
+   c+=vec3(.047,.101,.118)*streak*pattern*(.18+.82*day)*skylight;
+ }
  if(kind==6){
  float bridgeShadow=1.-smoothstep(2.,5.,abs(wp.z+bridge));
  c*=1.-.16*bridgeShadow;
@@ -251,10 +369,25 @@ void main(){
  if(h<1.15&&h>-.8){
  vec2 cell=(vec2(wp.x,-wp.z)+vec2(64.,44.))/vec2(128.,320.);
  float contact=texture2D(occlusion,clamp(cell,0.,1.)).r;
- c*=1.-contact*(1.-smoothstep(.06,1.15,abs(h)))*(.67+.22*mottled);
+ c*=1.-contact*(1.-smoothstep(.06,1.15,abs(h)))*(.67+.22*mottled)*(1.-inRoom*smoothstep(.05,.27,h)*.97);
  }
- c=mix(c,air(max(0.,-view.y)),veil(d)*.8);
- c+=glow*warmth*col*exp(-d*.0022);
+ // Air pools in the valley, with the cliff crests emerging above the lower haze.
+ float bankMist=clouds(vec2(wp.x*.031+wp.z*.017,wp.y*.087)+time*.0019);
+ float mist=veil(d)*(.622+.316*bankMist);
+ mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.039+.249*bankMist);
+ c=mix(c,air(max(0.,-view.y))*mix(vec3(1.),vec3(.94,.904,.861),day),mist);
+ // In the distance single lamps subtend a fraction of a pixel.
+ float ember=glow*warmth*exp(-d*.00129)*(1.+.38*smoothstep(70.,316.,d));
+ c+=ember*col;
+ if(kind==6||kind==0||kind==9){
+    float wet=mix(.39,.84,noise2(q*1.23));
+    float reflection=wet*pooled*max(0.,n.y)*pow(1.-abs(dot(n,view)),2.);
+    c+=vec3(.22,.118,.051)*reflection;
+ }
+ if(kind==1||kind==13) {
+    vec3 fire=wp-vec3(4.,3.71,-184.);
+    c+=vec3(.394,.198,.099)*exp(-dot(fire,fire)*.0085)*(.92+.08*sin(time*7.87+wp.x));
+ }
  gl_FragColor=vec4(lightGrade(c),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
