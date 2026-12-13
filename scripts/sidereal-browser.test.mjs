@@ -83,11 +83,19 @@ async function frame(page, id) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(bitmap, 0, 0, 184, 103);
       bitmap.close();
-      const mean = (x, y, w, h) => {
+      const region = (x, y, w, h) => {
         const data = ctx.getImageData(x, y, w, h).data;
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
-        return sum / (w * h);
+        let sum = 0,
+          squares = 0,
+          warmth = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const luma = data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+          sum += luma;
+          squares += luma * luma;
+          warmth += data[i] - data[i + 2];
+        }
+        const mean = sum / (w * h);
+        return { mean, contrast: Math.sqrt(Math.max(0, squares / (w * h) - mean ** 2)), warmth: warmth / (w * h) };
       };
       // Measure the outer masses independently. A moving centre and bright
       // spray can hide a frozen outer bank in a whole-frame comparison.
@@ -119,15 +127,17 @@ async function frame(page, id) {
       }
       return {
         movement,
-        core: mean(85, 51, 4, 3),
-        arc: mean(81, 54, 7, 5),
-        west: mean(12, 41, 16, 43),
-        east: mean(139, 38, 14, 28),
-        sky: mean(46, 25, 76, 45),
-        floor: mean(55, 95, 66, 7),
+        core: region(83, 50, 5, 4),
+        ember: region(86, 47, 6, 3),
+        lip: region(81, 54, 7, 5),
+        west: region(12, 41, 16, 43),
+        east: region(139, 38, 14, 28),
+        window: region(162, 22, 19, 20),
+        sky: region(46, 25, 76, 45),
+        floor: region(55, 95, 66, 7),
       };
     },
-    { bytes: image.toString('base64'), id },
+    { bytes: image.toString('base64'), id }
   );
 }
 
@@ -154,7 +164,17 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   const start = await page.evaluate(() => window.hallView.position);
   assert.ok(Math.hypot(start.x - 8, start.y - 1.65, start.z) < 0.04 && Math.abs(start.up - 0.3075) < 0.01);
   const day = await frame(page, 'nave');
-  assert.ok(day.west > day.east * 1.3 && day.arc > day.core && day.floor > 45, 'daylight, shadow and central opening');
+  // The far side is hot and the nearer lip is pale. A flat black centre
+  // surrounded by a uniform orange ring must not pass on motion alone.
+  function checkDepth({ core, ember, lip, west, east, window, floor }) {
+    assert.ok(core.mean > 57 && core.contrast > 3, 'shading extends into the throat');
+    assert.ok(lip.mean > core.mean + 24 && ember.mean > core.mean + 16, 'both edges frame the dark centre');
+    assert.ok(ember.warmth > lip.warmth + 18, 'hot far side behind a cooler foreground');
+    assert.ok(west.mean > east.mean * 1.3 && east.mean > 37 && east.contrast > 6, 'lit west and shaded colonnade');
+    assert.ok(window.mean > east.mean + 15 && window.contrast > 21, 'clerestory clear of the pediment');
+    assert.ok(floor.mean > 45 && floor.contrast > 17, 'broken reflections across the nave');
+  }
+  checkDepth(day);
   async function motion(start, id) {
     const clock = await page.evaluate(() => window.hallView.time);
     await page.waitForFunction((t) => window.hallView.time > t + 1.25, clock);
@@ -174,11 +194,11 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   assert.equal(await uiControl(display, 'settings.fov').inputValue(), '48');
   await closeWorkspace(page);
   await setQuality(page, 'high');
-  await frame(page, 'nave-high');
+  checkDepth(await frame(page, 'nave-high'));
   await setQuality(page, 'light');
   await setTime(page, 'night');
   const night = await frame(page, 'night');
-  assert.ok(night.sky < day.sky * 0.81);
+  assert.ok(night.sky.mean < day.sky.mean * 0.81);
   await setWorldLighting(page, 'off');
   await frame(page, 'unlit');
   await setWorldLighting(page, 'on');
