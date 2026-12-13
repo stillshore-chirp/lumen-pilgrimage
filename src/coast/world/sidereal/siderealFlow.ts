@@ -9,12 +9,13 @@ import {
   Points,
   ShaderMaterial,
   SphereGeometry,
-  SRGBColorSpace,
-  TextureLoader,
   type Scene,
 } from 'three';
 import { coastRandom } from '../../terrain';
 import { accretion } from './siderealAccretion';
+import { stormDensity } from './siderealDensity';
+import { stormFragment, trajectories } from './siderealStorm';
+import { buildUplift } from './siderealUplift';
 import { HALL } from './siderealLayout';
 
 const turbulence = /* glsl */ `
@@ -42,67 +43,19 @@ const turbulence = /* glsl */ `
   }
 `;
 
-// The backdrop is an angular radiance field. Only the middle of the forward hemisphere
-// lies inside the photographic projection. Fade to the same continuous sky around its edges.
-const skyFragment = /* glsl */ `
-  varying vec3 direction;
-  uniform sampler2D plate;
-  uniform float clockTime, day;
-  ${turbulence}
-  void main() {
-    vec3 d = normalize(direction);
-    float forward=.30746*d.y-.95156*d.z;
-    vec2 plane = vec2(d.x, .95156*d.y+.30746*d.z)/max(.01,forward);
-    vec2 q = plane + vec2(.0445,.006);
-    float r=forward>0. ? length(q) : 2.;
-    vec2 cloud = d.xz*3.2 + vec2(d.y, -d.y)*2.7;
-    float haze = billows(cloud + vec2(.001*clockTime,0));
-    vec3 sky = mix(vec3(.014,.025,.032),vec3(.13,.158,.17),haze*haze);
-    float edge = 1.-smoothstep(-.025,.19,d.y);
-    float mist=billows(d.xz*8.+d.y*vec2(5.,-7.)+.006*clockTime);
-    float banks=smoothstep(.24,.76,mist+1.75*haze-1.7*d.y-.58);
-    sky=mix(sky,mix(vec3(.083,.112,.121),vec3(.42,.394,.341),banks),edge);
-    vec2 star = (d.xy+vec2(.32,-.47)*d.z)*690.;
-    sky += step(.995,hash(floor(star)))*(1.-smoothstep(.04,.48,length(fract(star)-.5)))*.68;
-    if (r < 1.15) {
-      // Keep only the peripheral clouds and sky. The funnel crosses the foreground in 3D.
-      vec2 point = q;
-      vec2 crossAxis=vec2(.684,.73);
-      point-=crossAxis*dot(point,crossAxis)*.39*(1.-smoothstep(.083,.255,r));
-      vec2 uv = vec2(.435,.476) + point*vec2(.63,1.12);
-      vec2 fade = smoothstep(vec2(0.),vec2(.095,.10),min(uv,1.-uv));
-      vec3 col = texture2D(plate,clamp(uv,.001,.999)).rgb;
-      col = col*.98+vec3(.038,.041,.039);
-      vec2 orbit=vec2(dot(q,vec2(.73,-.684)),dot(q,crossAxis)*1.57);
-      float radius=length(orbit);
-      vec3 shade=mix(vec3(.031,.033,.029),vec3(.063,.074,.075),smoothstep(.015,.16,radius));
-      shade+=vec3(.18,.065,.022)*smoothstep(.043,.085,radius)*(1.-smoothstep(.09,.14,radius));
-      col=mix(shade,col,smoothstep(.18,.43,radius));
-      vec2 starCell=plane*1630.;
-      col+=smoothstep(.996,1.,hash(floor(starCell)))*(.85-.84*smoothstep(.05,.57,length(fract(starCell)-.5)))*smoothstep(.125,.36,r);
-      sky = mix(sky,col,fade.x*fade.y);
-    }
-    // The lower hemisphere and the far mesh meet in the same optically thick haze.
-    sky=mix(vec3(.20,.207,.194),sky,smoothstep(-.011,.058,d.y));
-    vec3 night = vec3(.134,.206,.33) + vec3(.47,.33,.18)*(1.-smoothstep(.02,.15,r));
-    night=mix(vec3(.18,.285,.43),night,smoothstep(-.011,.058,d.y));
-    gl_FragColor = vec4(sky * mix(night,vec3(1.),day),1.);
-    #include <colorspace_fragment>
-  }
-`;
-
 // Crests travel along sheared streamlines. The angularly displaced distant front
 // rises outside the entire flight volume, leaving a fixed upper bound under visitors.
 const flowFunctions = /* glsl */ `
   ${turbulence}
   uniform float clockTime;
+  ${trajectories}
   vec2 stream(vec2 p) {
     return vec2(p.x+.00071*p.y*p.y, p.y-.00074*p.x*p.x+6.*sin(p.x*.029));
   }
   float surface(vec2 p) {
     vec2 q=stream(p);
     float t=clockTime;
-    float surge=smoothstep(270.,390.,-p.y);
+    float surge=max(smoothstep(270.,390.,-p.y),smoothstep(155.,350.,abs(p.x)));
     // Sub-wavelength structure gives way to a single distant arc as the grid opens out.
     float distant=smoothstep(360.,760.,length(p));
     vec2 advected=q+vec2(-3.8,12.)*t;
@@ -114,11 +67,19 @@ const flowFunctions = /* glsl */ `
     float crest=pow(max(0.,1.-abs(ridge-.72)*2.5),2.);
     // Bound the fast ridges below the observer even when the fields coincide.
     float height=-20.+5.2*ridge+4.3*crest+2.*curl+2.7*tear;
+    // A rolling trough opens a dark gap beneath each breaking front. The
+    // crest still stays below the same overhead clearance along the walk.
+    float bore=noise2(advected*vec2(.023,.032)+.58*bend);
+    float foam=smoothstep(.42,.8,bore+.29*(tear-.5));
+    height+=mix(-6.2,2.45,foam)*(1.-distant);
+    height=min(height,-5.8);
     float bank=smoothstep(70.,280.,abs(p.x));
     float wall=smoothstep(.16,.43,p.x/max(1.,-p.y)+.052*(curl-.5));
     float eddy=noise2(vec2(.009*p.x+.003*p.y,.015*p.y)+vec2(.11,.18)*t);
-    float ramp=6.+11.*bend+21.*eddy*eddy+bank*(18.+19.*eddy)+wall*(29.+21.*bend);
-    return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+5.*crest*(1.-distant));
+    float side=smoothstep(166.,340.,abs(p.x))*smoothstep(.28,.78,abs(p.x)/max(1.,-p.y));
+    float ramp=side*(4.+29.*eddy+24.*bend)+6.+11.*bend+21.*eddy*eddy
+      +bank*(18.+19.*eddy)+wall*(29.+21.*bend);
+    return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+(6.4*crest+5.6*(tear-.5))*(1.-distant));
   }
 `;
 
@@ -168,7 +129,16 @@ const flowFragment = /* glsl */ `
     col+=silver*(rip*.86+.17*smoothstep(.64,.82,fibre)*froth);
     float umbra=smoothstep(.09,.41,world.x/max(1.,-world.z))*smoothstep(310.,425.,-world.z);
     col*=1.-.56*umbra;
+    col*=1.-.43*smoothstep(234.,420.,-world.z)*(1.-smoothstep(430.,625.,-world.z));
+    col*=.37+.63*smoothstep(.1,.49,-world.x/max(1.,-world.z));
     float dist=length(world-cameraPosition);
+    float nearFlow=1.-smoothstep(55.,225.,dist);
+    float cuts=smoothstep(.44,.73,filaments*.65+fibre*.35);
+    float white=smoothstep(.42,.93,froth+.61*(wisps-.5)+.84*(fibre-.52));
+    vec3 foam=silver*white*(.09+.61*light+.27*rim)*(.11+1.21*cuts);
+    col=mix(col,col*(.37+.51*cuts)+foam,nearFlow*.86);
+    float lip=smoothstep(-7.,15.,world.y)*smoothstep(.04,.41,rim);
+    col+=lip*silver*(.016+.43*cuts*cuts)*smoothstep(.19,.79,wisps);
     col=mix(col,vec3(.20,.207,.194),smoothstep(440.,2000.,dist));
     gl_FragColor=vec4(col*mix(vec3(.18,.285,.43),vec3(1.),day),1.);
     #include <tonemapping_fragment>
@@ -180,10 +150,13 @@ const flowFragment = /* glsl */ `
 function streamGrid(count: number) {
   const grid = new PlaneGeometry(2, 2, count, count);
   const pos = grid.getAttribute('position');
+  // Keep enough samples on the breaking front 200–400 m from the
+  // grid centre while reserving the last rows for the distant horizon.
+  const span = (u: number) => u * (226 + 312 * u ** 2 + 9200 * u ** 32);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       z = pos.getY(i);
-    pos.setXYZ(i, x * (220 + 1140 * x ** 4 + 8500 * x ** 52), 0, -158 + z * (192 + 1060 * z ** 4 + 8500 * z ** 52));
+    pos.setXYZ(i, span(x), 0, -158 + span(z));
   }
   grid.computeBoundingSphere();
   return grid;
@@ -202,7 +175,7 @@ const sprayVertex = /* glsl */ `
     float distant=smoothstep(270.,390.,-p.y);
     float strength=smoothstep(-17.,-10.,y-24.*distant);
     particle=vec3(lift*(.34+.66*strength),seed.y,age);
-    float top=min(-5.+distant*145.,y+lift*(2.+6.*seed.z+19.*distant));
+    float top=min(-5.+distant*145.,y+lift*(2.+9.*seed.z+32.*distant));
     vec4 v=viewMatrix*vec4(p.x,top,p.y,1.);
     gl_Position=projectionMatrix*v;
     gl_PointSize=clamp(pixels*(.3+seed.x*seed.x*7.5+11.*distant)*(.55+age)/max(1.,-v.z),1.,94.);
@@ -216,8 +189,9 @@ const sprayFragment = /* glsl */ `
   void main(){
     vec2 uv=gl_PointCoord-.5;
     float cloud=noise2(uv*7.+particle.y*32.+particle.z*2.);
-    float alpha=particle.x*(1.-smoothstep(.0,.43,length(uv)+.24*(cloud-.5)))*(.056+.31*cloud);
-    gl_FragColor=vec4(mix(vec3(.145,.19,.26),vec3(.75,.70,.62),day),alpha);
+    float drop=1.-smoothstep(.012,.094,length(uv));
+    float alpha=particle.x*((1.-smoothstep(.0,.43,length(uv)+.24*(cloud-.5)))*(.036+.49*cloud)+.18*drop);
+    gl_FragColor=vec4(mix(vec3(.145,.19,.26),vec3(1.,.91,.77),day),alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -225,7 +199,7 @@ const sprayFragment = /* glsl */ `
 // Sheets are emitted from the moving layer, advected faster at their thin ends.
 // Their split, rolled edges remain three-dimensional from above and from the side.
 function tornVeils(uniforms: { day: { value: number }; clockTime: { value: number } }) {
-  const count = 560,
+  const count = 700,
     columns = 10,
     rows = 6,
     random = coastRandom(728);
@@ -262,14 +236,14 @@ function tornVeils(uniforms: { day: { value: number }; clockTime: { value: numbe
       float life=4.*t*(1.-t);
       float u=plume.x, v=plume.y, s=plume.w, f=smoothstep(280.,380.,-position.z);
       float angle=u*4.1+t*3.2+plume.z*17.;
-      vec2 root=position.xz+vec2(7.*t*sin(plume.z*32.),-t*29.);
+      vec2 root=position.xz+vec2(t*(5.+7.*sin(plume.z*32.)),-t*30.);
       float base=surface(root);
       vec2 p=root+vec2((v-.5)*(4.+s*9.)+sin(angle)*3.,-u*(7.+t*18.))*(1.+.54*f);
       p+=vec2(3.*sin(angle),7.*cos(angle))*u*(1.+f);
-      float height=base+life*s*(7.+20.*f)*sin(2.82*u)+cos(angle+3.*v)*3.5*u;
+      float height=base+life*s*(9.+27.*f)*sin(2.82*u)+cos(angle+3.*v)*3.5*u;
       float y=min(height,-5.3+f*148.);
       sheet=vec4(u,v,life,plume.z);
-      extent=mix(.72,.53,f)*smoothstep(-17.,-10.,base-17.*f);
+      extent=mix(.72,.36,f)*smoothstep(-17.,-10.,base-17.*f);
       gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
     }`;
   const fragmentShader = /* glsl */ `
@@ -281,11 +255,12 @@ function tornVeils(uniforms: { day: { value: number }; clockTime: { value: numbe
       vec2 p=sheet.xy*vec2(2.1,5.5)+sheet.w*15.;
       float puff=billows(p-vec2(clockTime*1.82,0.));
       float threads=billows(p*vec2(2.,5.)+puff*5.-clockTime*.71);
+      float lace=billows(p*vec2(5.,11.)+threads*4.-clockTime*2.1);
       float ends=max(0.,sin(sheet.x*3.14159)*sin(sheet.y*3.14159));
       float a=smoothstep(.56,1.08,puff*.74+threads*.53+ends*.33-sheet.x*.20);
-      a*=pow(ends,.57)*sheet.z*extent;
+      a*=pow(ends,.43)*sheet.z*extent*smoothstep(.15,.71,lace*.71+threads*.44);
       vec3 cloud=mix(vec3(.098,.155,.192),vec3(.73,.69,.617),day);
-      gl_FragColor=vec4(cloud*(.58+threads*.72),.69*a);
+      gl_FragColor=vec4(cloud*(.42+threads*.72+.9*lace),.98*a);
       #include <colorspace_fragment>
     }`;
   const mesh = new Mesh(
@@ -305,17 +280,17 @@ function tornVeils(uniforms: { day: { value: number }; clockTime: { value: numbe
   return mesh;
 }
 
-export async function createSiderealFlow(scene: Scene) {
-  const plate = await new TextureLoader().loadAsync('/sidereal-materials/vortex.png');
-  plate.colorSpace = SRGBColorSpace;
+export function createSiderealFlow(scene: Scene) {
+  const quality = { value: 0 };
   const day = { value: 1 },
     clockTime = { value: 0 },
     pixels = { value: 760 };
   const uniforms = { day, clockTime };
+  const volume = { ...uniforms, quality, densityVolume: { value: stormDensity() } };
   const sky = new Mesh(
     new SphereGeometry(1900, 48, 24),
     new ShaderMaterial({
-      uniforms: { ...uniforms, plate: { value: plate } },
+      uniforms: volume,
       side: BackSide,
       depthWrite: false,
       toneMapped: false,
@@ -325,13 +300,16 @@ export async function createSiderealFlow(scene: Scene) {
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix)*position, 1.);
         gl_Position.z = gl_Position.w;
       }`,
-      fragmentShader: skyFragment,
+      fragmentShader: flowFunctions + stormFragment,
     }),
   );
+  // Draw at the far plane after the opaque hall and condensate, before the
+  // transparent funnel. Occluded pixels then need no volume integration.
+  sky.renderOrder = 1;
   sky.name = 'Event horizon and surrounding starlight';
   sky.frustumCulled = false;
   const grid = new Mesh(
-    streamGrid(320),
+    streamGrid(368),
     new ShaderMaterial({
       uniforms,
       side: DoubleSide,
@@ -342,7 +320,7 @@ export async function createSiderealFlow(scene: Scene) {
   grid.name = 'Shearing condensate';
   const geometry = new BufferGeometry(),
     random = coastRandom(521);
-  const count = 12500,
+  const count = 18500,
     positions = new Float32Array(count * 3),
     seeds = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
@@ -370,14 +348,16 @@ export async function createSiderealFlow(scene: Scene) {
     pixels.value = viewport * camera.projectionMatrix.elements[5] * 0.48;
   };
   const veils = tornVeils(uniforms);
-  const funnel = accretion(uniforms, flowFunctions);
-  scene.add(sky, grid, spray, veils, funnel);
+  const funnel = accretion(volume, flowFunctions);
+  const uplift = buildUplift(flowFunctions, volume);
+  scene.add(uplift, sky, grid, spray, veils, funnel);
   return {
     setDay(lit: boolean) {
       day.value = lit ? 1 : 0;
     },
     setHigh(high: boolean) {
-      geometry.setDrawRange(0, high ? count : 7400);
+      quality.value = high ? 1 : 0;
+      geometry.setDrawRange(0, high ? count : 9800);
     },
     update(seconds: number) {
       clockTime.value = seconds;

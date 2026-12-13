@@ -2404,8 +2404,8 @@
       "world": "sidereal",
       "place": "nave",
       "time": "day",
-      "capturedAt": "2026-12-12T18:26:56.959Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:12.679Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2441,25 +2441,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=nave&time=day",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2470,12 +2469,175 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=nave&time=day"
+    },
+    {
+      "id": "sidereal-rim-day",
+      "subject": "中央の欄干から見上げる渦と直下の流れ",
+      "world": "sidereal",
+      "place": "rim",
+      "time": "day",
+      "capturedAt": "2026-12-13T07:58:16.846Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (0, -59.35)",
+        "mouse look yaw=0.075 pitch=0.075"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        -1.0713623943559014e-7,
+        1.650000032981609,
+        -59.19999904853053
+      ],
+      "direction": [
+        -0.07452018558979034,
+        0.07492970675230026,
+        -0.9944004416465759
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
+          },
+          {
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
+          },
+          {
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
+          }
+        ],
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=rim&time=day"
+    },
+    {
+      "id": "sidereal-flank-day",
+      "subject": "東の張り出しの向こうに崩れ落ちる流れ",
+      "world": "sidereal",
+      "place": "rim",
+      "time": "day",
+      "capturedAt": "2026-12-13T07:58:20.979Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
+      "browser": "159.0.8154.6",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "quality": "high",
+      "lighting": "world default",
+      "actions": [
+        "高品質",
+        "walk to (0, -59.35)",
+        "mouse look yaw=-1.08 pitch=0.134"
+      ],
+      "animation": "normal requestAnimationFrame; no time override",
+      "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
+      "position": [
+        7.235093377744306e-7,
+        1.6500003474740206,
+        -59.199561306274504
+      ],
+      "direction": [
+        0.8733259439468384,
+        0.13181526958942413,
+        -0.46896329522132874
+      ],
+      "projection": {
+        "verticalFovDeg": 48.000000112694686,
+        "aspect": 1.7777777987458354
+      },
+      "raster": {
+        "width": 1920,
+        "height": 1080,
+        "dpr": 1
+      },
+      "settleMs": 1500,
+      "samplePlaybackSeconds": null,
+      "pageerrors": [],
+      "resourceFailures": [],
+      "publicComponents": {
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
+        "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
+      },
+      "servedBuild": {
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
+        "scripts": [
+          {
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
+          },
+          {
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
+          },
+          {
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
+          },
+          {
+            "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
+            "sha256": "d2a32840421496e872ade591618d2fa5c33797605d1aec04301717e5a90757d0"
+          },
+          {
+            "path": "/assets/monitorCommands-Dh0VvwvV.js",
+            "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
+          },
+          {
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
+          }
+        ],
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=rim&time=day"
     },
     {
       "id": "sidereal-gallery-day",
@@ -2483,8 +2645,8 @@
       "world": "sidereal",
       "place": "gallery",
       "time": "day",
-      "capturedAt": "2026-12-12T18:27:00.272Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:24.250Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2521,25 +2683,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=gallery&time=day",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2550,12 +2711,13 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=gallery&time=day"
     },
     {
       "id": "sidereal-carving-day",
@@ -2563,8 +2725,8 @@
       "world": "sidereal",
       "place": "rim",
       "time": "day",
-      "capturedAt": "2026-12-12T18:27:07.885Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:31.921Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2580,9 +2742,9 @@
       "animation": "normal requestAnimationFrame; no time override",
       "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
       "position": [
-        -17.89255817608555,
-        1.650000781944418,
-        -57.039297213706476
+        -17.89299673737085,
+        1.650000226055572,
+        -57.039297256689494
       ],
       "direction": [
         -0.9224984645843506,
@@ -2602,25 +2764,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=rim&time=day",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2631,12 +2792,13 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=rim&time=day"
     },
     {
       "id": "sidereal-rear-day",
@@ -2644,8 +2806,8 @@
       "world": "sidereal",
       "place": "nave",
       "time": "day",
-      "capturedAt": "2026-12-12T18:27:11.112Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:35.267Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2682,25 +2844,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=nave&time=day",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2711,12 +2872,13 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=nave&time=day"
     },
     {
       "id": "sidereal-flight-day",
@@ -2724,8 +2886,8 @@
       "world": "sidereal",
       "place": "east",
       "time": "day",
-      "capturedAt": "2026-12-12T18:27:20.308Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:44.385Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2741,9 +2903,9 @@
       "animation": "normal requestAnimationFrame; no time override",
       "input": "public URL destination, ordinary pointer-lock mouse / keyboard / visible controls; no scene mutation",
       "position": [
-        23.33026722036496,
-        22.263154447002535,
-        -164.2956850242997
+        23.330266041689242,
+        22.26110391744203,
+        -164.29567953718464
       ],
       "direction": [
         -0.20978140830993652,
@@ -2763,25 +2925,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=east&time=day",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2792,12 +2953,13 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=east&time=day"
     },
     {
       "id": "sidereal-nave-night",
@@ -2805,8 +2967,8 @@
       "world": "sidereal",
       "place": "nave",
       "time": "night",
-      "capturedAt": "2026-12-12T18:27:23.506Z",
-      "sourceRevision": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+      "capturedAt": "2026-12-13T07:58:47.586Z",
+      "sourceRevision": "6568bc710781580b99a621e554973b8f946bcd17",
       "browser": "159.0.8154.6",
       "viewport": {
         "width": 1920,
@@ -2842,25 +3004,24 @@
       "samplePlaybackSeconds": null,
       "pageerrors": [],
       "resourceFailures": [],
-      "route": "/?world=sidereal&place=nave&time=night",
       "publicComponents": {
-        "world": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e",
+        "world": "6568bc710781580b99a621e554973b8f946bcd17",
         "sharedControls": "74fb186c1459932d53720992047a663f032bebde"
       },
       "servedBuild": {
-        "htmlSha256": "a7da996dbf425cae8441902de78a5e233119d9ec71a814c1b3791bc1424a59f1",
+        "htmlSha256": "6a68620fa9cc2ebfdb55704af2c0f6bb06bce6b1cd675189c534f90726d099e4",
         "scripts": [
           {
-            "path": "/assets/CoastApp-mCQgeR_U.js",
-            "sha256": "a3268319034aaa6018091a96f6cceb341a2b9eb5f3e29637941d25fa9e312422"
+            "path": "/assets/CoastApp-DNoVxELB.js",
+            "sha256": "c9cb4a4a81d717f7ea51b422f10ee0c41ca53db541d68b61fe645dcb177b36f6"
           },
           {
-            "path": "/assets/explorationRoute-Bo95vitv.js",
-            "sha256": "3fc751da9972298c238bb575aed6bd40cda4c924dc373f01b629653f81d1c0dd"
+            "path": "/assets/explorationRoute-BKWOlGdf.js",
+            "sha256": "1398126e0eb014cc94426c975a756a3aaf6106458e900154936dd97ead00aad3"
           },
           {
-            "path": "/assets/main-BiRsId7y.js",
-            "sha256": "d7a55ac0b4ee45d8d68d419ba4d68c860cc55e07fc3e27b6a97c033b3e3b6ab9"
+            "path": "/assets/main-BOSoX_me.js",
+            "sha256": "310a81b075f195c44f947c5ef2c52cbc6e0ac2f73b099688e1748f7a9bd4333c"
           },
           {
             "path": "/assets/modulepreload-polyfill-B5Qt9EMX.js",
@@ -2871,12 +3032,13 @@
             "sha256": "34e9b45f46cedcd0668efe7dc7f7e1cc0dd34fb6bd099b349a7aa7f31b16fc41"
           },
           {
-            "path": "/assets/SiderealWorld-SZzKtKDm.js",
-            "sha256": "02870708cffdb2fd7b0ddb617647d9b77b87dff7fb7e8b983fe55d15f8532c3c"
+            "path": "/assets/SiderealWorld-B4p8dcPF.js",
+            "sha256": "99432b7fa1e6d90f112d91cd7b1a97ef0d5a443366964f34447f722e90f78e04"
           }
         ],
-        "sha256": "82db7a27f91a85065d84e08dc569bff3589cdf614d6937b2d09c6be3b1991ec8"
-      }
+        "sha256": "5338ec680d4d33a81abc41b11e90db899cc0f725918413c3eb89d62c5c5ca76a"
+      },
+      "route": "/?world=sidereal&place=nave&time=night"
     },
     {
       "id": "kasumi-wharf-day",
@@ -4212,9 +4374,9 @@
       "file": "images/sidereal-nave-day.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 380968,
-      "sha256": "8585e6c07722242f74524509095fb473b4a787002acbb4f481692119a8fbbce8",
-      "sourcePngSha256": "f32638fd668b728596c0ef6db1860327584b3d92d25bbcb998a27ee2c86c753e",
+      "bytes": 357736,
+      "sha256": "86095b9ea318461cd4eeb7754c9b113ebfabb29d7a58be0f0ead42b4ea07d0f8",
+      "sourcePngSha256": "77e71c59fc0084c6fe86aaf01fdd12eed582ce90babf9b5e533b707a4d2b8369",
       "shotId": "sidereal-nave-day",
       "ui": false,
       "thumbnail": false
@@ -4223,9 +4385,9 @@
       "file": "images/sidereal-nave-day-ui.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 381810,
-      "sha256": "85722caa0537bd01636d40edb4821bbe5f903c6e73005e1078eb650fa605d9a2",
-      "sourcePngSha256": "51b11fff04c7e3719853c7b23b2a75126616f3c7df1fd0622f0077e1b7d0c748",
+      "bytes": 359574,
+      "sha256": "99e8d2f8161eedb0d5d9a509ecb958f8a2c62fe9aff19f63dc67e4376750a07f",
+      "sourcePngSha256": "06262b9e0b1a1c811415581e525773ff77c08458a00980da50564516f7b61bea",
       "shotId": "sidereal-nave-day",
       "ui": true,
       "thumbnail": false
@@ -4234,20 +4396,42 @@
       "file": "images/sidereal-nave-day-thumb.webp",
       "width": 640,
       "height": 360,
-      "bytes": 59816,
-      "sha256": "519d2cd9133ea78820a5cb057be08a68d38316dd8cce3c9af4fad7bbb2826bdf",
-      "sourcePngSha256": "f32638fd668b728596c0ef6db1860327584b3d92d25bbcb998a27ee2c86c753e",
+      "bytes": 51602,
+      "sha256": "c17898a4d319613c13bfe200d60b66ac261e5499a7ba024273c20bcbd135b177",
+      "sourcePngSha256": "77e71c59fc0084c6fe86aaf01fdd12eed582ce90babf9b5e533b707a4d2b8369",
       "shotId": "sidereal-nave-day",
       "ui": false,
       "thumbnail": true
     },
     {
+      "file": "images/sidereal-rim-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 381546,
+      "sha256": "1079a20cc1759e35f6d3a6a87f5e638e368ef88970e693207899861d0331af73",
+      "sourcePngSha256": "0338bf591439baa6948a23eea690cca265fa067b321197d2980f299de948d96c",
+      "shotId": "sidereal-rim-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
+      "file": "images/sidereal-flank-day.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 298210,
+      "sha256": "9927218a84f72c269969429489be1a028c9c9f7f81187088ace8b4dc62944d68",
+      "sourcePngSha256": "7084d90b61a6bda4f5e25ae496ba31c77bc354feb917d4ab1b14b65054051a30",
+      "shotId": "sidereal-flank-day",
+      "ui": false,
+      "thumbnail": false
+    },
+    {
       "file": "images/sidereal-gallery-day.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 291034,
-      "sha256": "1c68142958a43a3d536ed21e4d803acc5184fac70ecf0430e44c0ebf9f594a73",
-      "sourcePngSha256": "ad42050ae275122bb6966fd405ef45b7993cc9885bd29debf8ed25ef30498c07",
+      "bytes": 327212,
+      "sha256": "242de4a836fd14a2f08476b1a554b63ee2dc86f72aaf643a64dca33683e26fca",
+      "sourcePngSha256": "3ddce65e8ee73711384dbefa9f7b83b72b765206d31664e591b513a001091a9f",
       "shotId": "sidereal-gallery-day",
       "ui": false,
       "thumbnail": false
@@ -4256,9 +4440,9 @@
       "file": "images/sidereal-carving-day.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 290224,
-      "sha256": "d4a045867a2b6c9b02dc73e5543ef445dedbf6ed1c9c3e2ff64aaa70f7fa9305",
-      "sourcePngSha256": "c374bbb185d0d532f7e7df81c3a56d76b2d448f47b2976c351627ea3e89b064b",
+      "bytes": 429570,
+      "sha256": "b7e976608bae6e90c3e49543169edd0a70581c62aa2260fbedbda039c5de4161",
+      "sourcePngSha256": "61e6cfc9ba7fddea17f6646c3772b45e6faa66d4e88a6f406c4361d70eb00924",
       "shotId": "sidereal-carving-day",
       "ui": false,
       "thumbnail": false
@@ -4278,9 +4462,9 @@
       "file": "images/sidereal-flight-day.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 304798,
-      "sha256": "6d2b21e966fa1a9f98aadf20c2b55c8ff795cdba3bac9cbfa098f8034604b6cd",
-      "sourcePngSha256": "cfce5ee7d6778b9d174c805d6724376b461b3080328d93ac64210e08b0d75ea8",
+      "bytes": 448960,
+      "sha256": "378a027b6cdf86d70418185e83274589c0cfc45416fb2de8a1db211c43df4559",
+      "sourcePngSha256": "b4e8b848130cc6d9fe0b25b15f85bbd38f3f11111e5f54145ff42e8a65fc986a",
       "shotId": "sidereal-flight-day",
       "ui": false,
       "thumbnail": false
@@ -4289,9 +4473,9 @@
       "file": "images/sidereal-nave-night.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 199032,
-      "sha256": "857bda7babfb4d7325b21283ec961a80dc66966af9665c67e72a323690a6688e",
-      "sourcePngSha256": "262e3e2f415b7e5ee146234ca4ad41905671046a06fc6d932a1bbef705db4f27",
+      "bytes": 179218,
+      "sha256": "bb12f3332a31f2669990842a1fdbde5a74dc25ce6c647803a91933aa5803c0b6",
+      "sourcePngSha256": "fc78837e716478615f09324563e078108c59c813d0166e7a2831fa9a2baa180f",
       "shotId": "sidereal-nave-night",
       "ui": false,
       "thumbnail": false
@@ -4430,11 +4614,11 @@
     }
   ],
   "totals": {
-    "scenes": 52,
+    "scenes": 54,
     "uiScreens": 8,
     "thumbnails": 8,
-    "publishedImages": 68,
-    "bytes": 12715526
+    "publishedImages": 70,
+    "bytes": 13641472
   },
   "captureSources": {
     "8d24d11d37f5e6fa37afad308b8d5621761bc7df": {
@@ -4495,21 +4679,6 @@
         "basis": "Complete captured build and all served HTML/scripts match the frozen validated build; the published descendant retains all334 runtime inputs with fixture-only changes"
       }
     },
-    "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e": {
-      "role": "Production build used for the sidereal hall photographs",
-      "worlds": [
-        "sidereal"
-      ],
-      "publicComponentRevisions": {
-        "sidereal": "5b4d46279dc54e6f201a2688e1c3828a7ef5c09e"
-      },
-      "sharedControlsRevision": "74fb186c1459932d53720992047a663f032bebde",
-      "buildVerification": {
-        "files": 155,
-        "compiledInventorySha256": "f046f73c4109124578e29647e3e5483103e74537bbda6598d1dadcca8a4d2f7f",
-        "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
-      }
-    },
     "eee6cce0d66fb2a1df45e3310a9ac654e4cd3c37": {
       "role": "Production build used for the canal town photographs",
       "worlds": [
@@ -4522,6 +4691,21 @@
       "buildVerification": {
         "files": 156,
         "compiledInventorySha256": "29e4708fd9636955402889d87ea967b88867196c0fd47dee49d2e80d3be68bfb",
+        "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
+      }
+    },
+    "6568bc710781580b99a621e554973b8f946bcd17": {
+      "role": "Production build used for the sidereal hall photographs",
+      "worlds": [
+        "sidereal"
+      ],
+      "publicComponentRevisions": {
+        "sidereal": "6568bc710781580b99a621e554973b8f946bcd17"
+      },
+      "sharedControlsRevision": "74fb186c1459932d53720992047a663f032bebde",
+      "buildVerification": {
+        "files": 155,
+        "compiledInventorySha256": "f3fc20025718978279ce42f793276a366d2c43f6eb2f3e3e8a7e4a6d0f7e2866",
         "basis": "HTML and each served script compared to the production output. Inventory contains sorted relative paths, a space and SHA-256 joined by LF without trailing newline."
       }
     }
