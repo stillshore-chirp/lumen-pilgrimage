@@ -4,6 +4,19 @@ import { column, lamp, rail, vault } from './siderealOrders';
 import { archivolt, guardian } from './siderealReliefs';
 import { masonry, type Masonry } from './siderealStone';
 
+// A separate assembly so clearance can be tested on the carved vertices.
+export function pierColumns(m: Masonry, side: number) {
+  const { box } = m;
+  const { centre, spacing, radius, span } = h.reveal;
+  for (const y of [12.91, 32.39]) {
+    box('stone', side * 29.62, y, centre, 2.96, 0.36, span - 0.1);
+    box('pale', side * 29.62, y + (y < 20 ? 0.21 : -0.21), centre, 3.08, 0.1, span);
+  }
+  for (const at of [centre - spacing, centre, centre + spacing]) {
+    column(m, side * 29.62, 13.16, at, radius, 19.06, true);
+  }
+}
+
 function portal(m: Masonry, side: number) {
   const { box, part } = m;
   const width = h.wall - h.arch,
@@ -61,14 +74,7 @@ function portal(m: Masonry, side: number) {
     part('scroll', 'bronze', side * 29.35, 34.06, at, 0.54, 0.48, 0.74, i % 2 ? -0.45 : 0.45, (-side * Math.PI) / 2);
     part('leaf', 'pale', side * 29.15, 34.02, at, 0.11, 0.14, 0.14);
   }
-  const { centre, spacing, radius, span } = h.reveal;
-  for (const y of [12.91, 32.39]) {
-    box('stone', side * 29.62, y, centre, 2.96, 0.36, span - 0.1);
-    box('pale', side * 29.62, y + (y < 20 ? 0.21 : -0.21), centre, 3.08, 0.1, span);
-  }
-  for (const at of [centre - spacing, centre, centre + spacing]) {
-    column(m, side * 29.62, 13.16, at, radius, 19.06, true);
-  }
+  pierColumns(m, side);
   for (const at of [32.94, 36.74, 40.54, 44.34]) {
     column(m, side * at, 13.16, h.pierBack + 0.77, 1.1, 19.06, true);
     column(m, side * at, 13.16, h.pierFace - 0.77, 1.1, 19.06, true);

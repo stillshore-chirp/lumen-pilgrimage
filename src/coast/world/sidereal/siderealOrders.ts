@@ -64,7 +64,7 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
       const angle = a + Math.PI / 12;
       const u = Math.sin(angle),
         v = Math.cos(angle);
-      part('acanthus', 'bronze', x + r * u, cap - 1.65 * r, z + r * v, 0.21 * r, 1.49 * r, 0.82 * r, 0.18, angle, 0.25);
+      part('acanthus', 'bronze', x + r * u, cap - 1.65 * r, z + r * v, 0.21 * r, 1.49 * r, 0.52 * r, 0.18, angle, 0.25);
       part(
         'leaf',
         'pale',

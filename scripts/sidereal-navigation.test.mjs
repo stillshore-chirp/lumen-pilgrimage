@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
 import {
   HALL,
   SIDEREAL_DESTINATIONS,
@@ -29,14 +30,43 @@ test('all arrival points have stone floors, with the photo view looking through 
   }
 });
 
-test('the reveal and both supporting shelves stay behind the flight boundary', () => {
-  const { centre, radius, spacing, span } = HALL.reveal;
-  const frontColumn = centre - spacing;
-  // Include the rolled leaves and side scrolls, beyond the square abacus.
-  assert.ok(frontColumn - 1.8 * radius > HALL.front);
-  assert.ok(centre - span / 2 > HALL.front);
+test('both carved reveals stay behind the flight boundary, including the leaf tips', async () => {
+  const source = new URL('../src/coast/world/sidereal/', import.meta.url).href;
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const local = context.parentURL?.startsWith(source) && /^\.\/\w+$/.test(specifier);
+      return nextResolve(local ? specifier + '.ts' : specifier, context);
+    },
+  });
+  const scene = new Scene();
+  try {
+    const { pierColumns } = await import('../src/coast/world/sidereal/siderealHall.ts');
+    const { masonry } = await import('../src/coast/world/sidereal/siderealStone.ts');
+    const builder = masonry(scene, new Texture());
+    for (const side of [-1, 1]) pierColumns(builder, side);
+    builder.finish();
+  } finally {
+    hooks.deregister();
+  }
+
+  const { radius, spacing, span } = HALL.reveal;
   assert.ok(span / 2 >= spacing + 1.485 * radius, 'the shelf bears the end capitals');
-  assert.ok(spacing > 2 * radius, 'separate shafts');
+  assert.ok(spacing >= 2.97 * radius, 'the abaci do not intersect');
+  const matrix = new Matrix4();
+  const point = new Vector3();
+  const fronts = [Infinity, Infinity];
+  for (const mesh of scene.children) {
+    const vertices = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      for (let j = 0; j < vertices.count; j++) {
+        point.fromBufferAttribute(vertices, j).applyMatrix4(matrix);
+        const side = point.x < 0 ? 0 : 1;
+        fronts[side] = Math.min(fronts[side], point.z);
+      }
+    }
+  }
+  for (const z of fronts) assert.ok(Number.isFinite(z) && z > HALL.front, 'pier front at z=' + z);
 });
 
 test('stairs connect both galleries without admitting lateral jumps across the rail', () => {
