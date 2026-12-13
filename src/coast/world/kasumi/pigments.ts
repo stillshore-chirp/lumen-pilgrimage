@@ -15,7 +15,8 @@ import { BANK_TREES, HOUSES, TOWN, street } from './kasumiLayout';
 // Each control point carries the width of the loaded brush.
 function inkBlock() {
   const n = 192,
-    pixels = new Uint8Array(n * n);
+    pixels = new Uint8Array(n * n * 2);
+  let offset = 0;
   const rand = coastRandom(1346);
   function sweep(...points: [number, number, number][]) {
     for (let i = 1; i < points.length; i++) {
@@ -30,7 +31,10 @@ function inkBlock() {
           for (let l = Math.floor(x - r); l < x + r; l++) {
             const d = (l - x) ** 2 + (j - y) ** 2;
             if (d < r * r)
-              pixels[j * n + l] = Math.max(pixels[j * n + l], (1 - ((0.42 * d) / r ** 2) * rand()) * 255);
+              pixels[j * n * 2 + l + offset] = Math.max(
+                pixels[j * n * 2 + l + offset],
+                (1 - ((0.42 * d) / r ** 2) * rand()) * 255,
+              );
           }
       }
     }
@@ -45,7 +49,15 @@ function inkBlock() {
     sweep([121, 38 + s * 8, 2], [137, 38 + s * 8, 2]);
   }
   sweep([125, 36, 1], [131, 40, 2]);
-  const block = new DataTexture(pixels, n, n, RedFormat);
+  // The second character, 灯, shares the same brush and paper grain.
+  offset = n - 12;
+  sweep([51, 151, 1], [64, 145, 7], [60, 118, 4], [58, 94, 6], [51, 65, 6], [39, 45, 4], [19, 29, 1]);
+  sweep([26, 117, 1], [35, 107, 6], [33, 87, 7], [29, 82, 1]);
+  sweep([85, 130, 1], [90, 122, 6], [80, 109, 4], [60, 95, 1]);
+  sweep([56, 78, 1], [76, 66, 5], [83, 53, 7], [83, 47, 1]);
+  sweep([94, 128, 1], [104, 124, 5], [153, 132, 5], [169, 131, 7], [178, 127, 1]);
+  sweep([125, 126, 1], [133, 118, 7], [131, 73, 5], [132, 44, 8], [127, 33, 7], [105, 47, 1]);
+  const block = new DataTexture(pixels, n * 2, n, RedFormat);
   block.minFilter = LinearMipmapLinearFilter;
   block.magFilter = LinearFilter;
   block.generateMipmaps = true;
@@ -355,16 +367,17 @@ void main(){
  pattern*=mix(band*(.64+.27*fract(b)+.12*mottled),.705,smoothstep(.16,1.2,fwidth(a)));
  spec=.23;
  }else if(kind==16){
- vec2 panel=vec2(st.x*4.+.355,st.y);
- float stamp=textureGrad(ink,fract(panel),dFdx(panel),dFdy(panel)).r;
- stamp=smoothstep(.035,.81,stamp);
- float hoop=.048*cos(st.y*201.06)*(1.-smoothstep(.009,.027,fwidth(st.y)));
+ vec2 panel=vec2(st.x*3.+.739,(st.y-.521)*1.77+.5);
+ float stamp=textureGrad(ink,vec2(fract(panel.x),clamp(panel.y,0.,1.)),dFdx(panel),dFdy(panel)).r;
+ stamp=smoothstep(.024,.693,stamp);
+ float hoop=.081*cos(st.y*201.06)*(1.-smoothstep(.009,.027,fwidth(st.y)));
  float rim=1.-abs(dot(n,view));
  float paper=.811+.25*mottled+.12*fleck+1.19*hoop;
- glow=lit*.771;
+ glow=lit*.664;
  warmth=paper*(1.-.65*rim*rim-.72*pow(abs(2.*st.y-1.),2.4));
  col*=mix(vec3(.78,.38,.226),vec3(1.,.89,.96),warmth);
  col*=1.-stamp;
+ warmth*=1.-stamp;
  }else if(kind==4||kind==5||kind==8){
  float bulbs=.68+.41*mottled+.18*fleck;
  if(kind==4){
