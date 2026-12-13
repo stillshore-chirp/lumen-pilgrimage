@@ -418,20 +418,23 @@ test('upper galleries, watch houses and ferry roofs leave the head path open', a
   }
 });
 
-test('the angled skiff and its oars clear the east bank throughout the swell', async () => {
-  const { buildHarbour } = await loadBuilders();
+test('the moored skiffs and oars clear the east bank and west breakwater throughout the swell', async () => {
+  const { buildStreets, buildMachiya, buildSanctuary, growGardens, buildHarbour } = await loadBuilders();
   let animate;
-  const scene = buildModel((city) => {
+  // Earlier construction consumes the same seed as the breakwaters.
+  const scene = buildModel(buildStreets, buildMachiya, buildSanctuary, (city) => {
+    growGardens(city, new CanvasTexture());
     animate = buildHarbour(city);
   });
-  const skiff = scene.getObjectByName('Canal boat 1');
+  const east = scene.getObjectByName('Canal boat 1');
+  const west = scene.getObjectByName('Canal boat 0');
+  const rocks = scene.getObjectByName('Breakwater 21');
   const point = new Vector3();
   const transform = new Matrix4();
-  for (let t = 0; t <= 60; t += 0.5) {
-    animate(t);
-    skiff.updateMatrixWorld(true);
+  function nearest(group, clearance) {
+    group.updateMatrixWorld(true);
     let gap = Infinity;
-    for (const mesh of skiff.children) {
+    for (const mesh of group.children) {
       const positions = mesh.geometry.getAttribute('position');
       for (let i = 0; i < (mesh.count ?? 1); i++) {
         if (mesh.isInstancedMesh) mesh.getMatrixAt(i, transform);
@@ -439,11 +442,18 @@ test('the angled skiff and its oars clear the east bank throughout the swell', a
           point.fromBufferAttribute(positions, j);
           if (mesh.isInstancedMesh) point.applyMatrix4(transform);
           point.applyMatrix4(mesh.matrixWorld);
-          gap = Math.min(gap, bank(1, -point.z) - point.x);
+          gap = Math.min(gap, clearance(point));
         }
       }
     }
-    assert.ok(gap > 0.09, `clearance at ${t} s was ${gap}`);
+    return gap;
+  }
+  const edge = -nearest(rocks, (point) => -point.x);
+  for (const t of [...Array.from({ length: 121 }, (_, i) => i * 0.5), 95.375]) {
+    animate(t);
+    const eastGap = nearest(east, (point) => bank(1, -point.z) - point.x);
+    const westGap = nearest(west, (point) => point.x - edge);
+    assert.ok(eastGap > 0.09 && westGap > 0.09, `clearances at ${t} s were ${westGap}, ${eastGap}`);
   }
 });
 

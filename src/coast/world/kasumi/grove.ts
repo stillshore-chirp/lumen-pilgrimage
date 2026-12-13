@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { coastRandom } from '../../terrain';
 import { PlanarReflectionPass } from '../PlanarReflectionPass';
-import { BANK_TREES, GARDENS, bank, street } from './kasumiLayout';
+import { BANK_TREES, GARDENS, TOWN, bank, street } from './kasumiLayout';
 import { type Fabric, type Frame, type Point, Skin, ebony, pi } from './fabric';
 import { atmosphere, daylight } from './pigments';
 
@@ -515,7 +515,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         const u = end[0] + dx * Math.min(1, room * 0.3);
         const h = end[1] + 2.61 * buds() - 1.3;
         const z = end[2] + buds() * 3 - 1.5;
-        const radius = Math.min(0.67 + buds() * 0.89, Math.abs(edge - u));
+        const radius = Math.min(0.67 + buds() * 0.89, Math.abs(edge - u), TOWN.portal - z - 0.03);
         spray(u, h, z, radius, kind, 0.64 + buds() * 0.58);
       }
       if (j % 6 === 0) {

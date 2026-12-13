@@ -276,9 +276,12 @@ export function buildHarbour(city: Fabric) {
           w = (0.29 + rand() * 1.25) * (1.5 - k);
         const x = bank(side, u) - side * k * 4.1,
           H = rise * (1 - k) ** 2 * rand();
+        // The port blade swings back along this stretch of the west
+        // breakwater. Reserve its sweep including the yawed long rock axis.
+        const reach = s === 21 ? Math.min(x, -12.72 - 1.66 * w) : x;
         rock.shape(
           'rock',
-          x,
+          reach,
           H * 0.46 - 0.1,
           u,
           w,
