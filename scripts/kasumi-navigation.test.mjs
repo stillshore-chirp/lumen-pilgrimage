@@ -301,6 +301,24 @@ test('jump envelope at the riverside forks and the uphill side of the rear garde
     const ray = new Raycaster(new Vector3(x, street(s) + 0.83, -s), up, 0, 2.25);
     assert.equal(ray.intersectObject(group).length, 0, `low branch at ${x},${s}`);
   }
+  const gorge = scene.getObjectByName('Water gate planters');
+  const sprays = scene.children.filter((o) => o.name === 'Water gate foliage');
+  assert.equal(sprays.length, 5);
+  for (const mesh of sprays) {
+    const p = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const s = -p.getZ(i);
+      assert.ok(p.getX(i) >= bank(-1, s) && p.getX(i) <= bank(1, s) && s < t.portal);
+    }
+  }
+  check(gorge, 17.43, 165.392);
+  check(gorge, 17.831, 160.55);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j <= 100; j++) {
+      const s = 150 + j * 0.21;
+      check(gorge, bank(side, s) + side * 0.43, s);
+    }
+  }
   for (const tree of BANK_TREES) {
     const group = scene.getObjectByName('Riverside branches ' + Math.floor(tree.s / 48));
     for (let i = 0; i < 16; i++) {

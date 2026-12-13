@@ -133,7 +133,7 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
     indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
   const foliage: { geo: BufferGeometry; count: number; visible: number; reflected: number }[] = [];
-  function flush() {
+  function flush(name = 'Maple, cherry and evergreen sprays') {
     if (!pos.length) return;
     const geo = new BufferGeometry();
 
@@ -175,7 +175,7 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
     mesh.onBeforeRender = (renderer) => {
       geo.setDrawRange(0, 6 * (PlanarReflectionPass.active(renderer) ? range.reflected : range.visible));
     };
-    mesh.name = 'Maple, cherry and evergreen sprays';
+    mesh.name = name;
     city.scene.add(mesh);
     pos.length = uv.length = tint.length = indices.length = 0;
   }
@@ -356,25 +356,29 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     [-6.51, 156, 9.1, 2, 3.6],
   ]) {
     gorge.shape('rock', x, y * 0.47, s, 3.1, y * 0.576, 3.19, 0x49483e, Skin.Rock, 0.86, x);
+    const side = Math.sign(x);
+    const edge = bank(side, s);
+    // The roots sit below the promenade. Shorten outward growth and let
+    // the whole hanging fixture follow its branch, including on the stairs.
+    const reach = Math.min(size, Math.abs(edge - x) - 0.86);
     const fork: Point = [x + 0.47, y + 2.61, s + 0.7];
     gorge.beam([x, y - 0.63, s], fork, 0.341, 0.391, 0x433222, Skin.Wood, 'branch');
     for (let j = 0; j < 26; j++) {
       const a = j * 2.4;
       const end: Point = [
-        x + size * buds() * Math.cos(a),
+        x + (side * Math.cos(a) > 0 ? reach : size) * buds() * Math.cos(a),
         y + 3.48 + buds() * size,
         s + Math.sin(a) * size * 0.57,
       ];
       gorge.beam(fork, end, 0.092, 0.089, 0x513c27, Skin.Wood, 'branch');
       for (let k = 0; k < 25; k++) {
-        spray(
-          end[0] + 3 * buds() - 1.5,
-          end[1] + 2.61 * buds() - 1.3,
-          end[2] + buds() * 3 - 1.5,
-          0.67 + buds() * 0.89,
-          kind,
-          0.64 + buds() * 0.58,
-        );
+        const dx = 3 * buds() - 1.5;
+        const room = Math.abs(edge - end[0]);
+        const u = end[0] + dx * Math.min(1, room * 0.3);
+        const h = end[1] + 2.61 * buds() - 1.3;
+        const z = end[2] + buds() * 3 - 1.5;
+        const radius = Math.min(0.67 + buds() * 0.89, Math.abs(edge - u));
+        spray(u, h, z, radius, kind, 0.64 + buds() * 0.58);
       }
       if (j % 6 === 0) {
         gorge.box(end[0], end[1] - 0.52, end[2], 0.092, 1.22, 0.085, 0x543320);
@@ -382,7 +386,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         gorge.glow(end[0], end[1] - 1.31, end[2], 4.73, 0.86);
       }
     }
-    flush();
+    flush('Water gate foliage');
   }
   // Water-side rootstock below the quay. Light from the berth catches
   // the descending shoots but the canopy leaves the street unobstructed.
