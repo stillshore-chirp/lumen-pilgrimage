@@ -418,6 +418,33 @@ test('upper galleries, watch houses and ferry roofs leave the head path open', a
   }
 });
 
+test('riverside branches clear the tiles of the ferry landings and the water gate houses', async () => {
+  const { buildMachiya, buildHarbour, growGardens } = await loadBuilders();
+  const scene = buildModel(buildMachiya, (city) => growGardens(city, new CanvasTexture()), buildHarbour);
+  const roofs = ['Ferry steps and landings surfaces', 'Riverside watch houses surfaces'].map(
+    (name) => scene.getObjectByName(name),
+  );
+  assert.ok(roofs.every((roof) => roof?.isMesh));
+  const local = new Matrix4(), a = new Vector3(), b = new Vector3();
+  const branches = /^(Riverside branches|Water gate planters|Cherry on the landing|Stone approach cherry).* (branch|rib)$/;
+  let segments = 0;
+  scene.traverse((mesh) => {
+    if (!mesh.isInstancedMesh || !branches.test(mesh.name)) return;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, local);
+      local.premultiply(mesh.matrixWorld);
+      a.set(0, -0.5, 0).applyMatrix4(local);
+      b.set(0, 0.5, 0).applyMatrix4(local);
+      const length = a.distanceTo(b);
+      if (length <= 0.02) continue;
+      const ray = new Raycaster(a, b.sub(a).normalize(), 0.01, length - 0.01);
+      assert.equal(ray.intersectObjects(roofs).length, 0, mesh.name + ' ' + i);
+      segments++;
+    }
+  });
+  assert.ok(segments > 1000);
+});
+
 test('the moored skiffs and oars clear the east bank and west breakwater throughout the swell', async () => {
   const { buildStreets, buildMachiya, buildSanctuary, growGardens, buildHarbour } = await loadBuilders();
   let animate;

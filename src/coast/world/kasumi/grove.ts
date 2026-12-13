@@ -234,6 +234,10 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     const lift = (station: number) => Math.max(0, street(station) - street(s));
     const leader: Point = s === 11 ? [x + 0.71, y + 4.42, s - 0.63] : fork;
     if (s === 11) f.beam(fork, leader, 0.16, 0.164, bark, Skin.Wood, 'branch');
+    // The two watch houses have deep eaves. Let the crown fan along
+    // the lane above the stairs while keeping the trunk at the rail.
+    const train = (u: number) =>
+      s === 156 && u < x ? x + (u - x) * 0.155 : s === 151 && u > x ? x + (u - x) * 0.22 : u;
     const count = kind === 2 ? 10 : 19;
     for (let j = 0; j < count; j++) {
       const sector = j % 5,
@@ -242,7 +246,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         v = 0.28 + 0.72 * Math.sqrt(rng()),
         R = r * v;
       const crotch: Point = [
-        x + lean * (s === 11 ? 0.79 : overhang && x > 0 ? 0.91 : 0.25) + r * 0.21 * Math.cos(angle),
+        train(x + lean * (s === 11 ? 0.79 : overhang && x > 0 ? 0.91 : 0.25) + r * 0.21 * Math.cos(angle)),
         y + (s === 11 ? 4.41 : 3.69) + Math.sin(angle) * 0.28 + lift(s + depth * 0.26 * Math.sin(angle)),
         s + depth * 0.26 * Math.sin(angle),
       ];
@@ -251,11 +255,11 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         bs = depth * v * Math.sin(a) + (overhang ? (x > 0 ? -0.38 : 1.59) : s === 39 ? -3.35 : 0);
       const by = (overhang ? 5.11 : s === 39 ? 2.73 : 3.65) + r * (0.89 - v * 0.74) + rng() * 1.31;
       const elbow: Point = [
-        x + bx * (s === 11 ? 0.83 : 0.59),
+        train(x + bx * (s === 11 ? 0.83 : 0.59)),
         y + 3.43 + (by - 3.4) * 0.31 + rng() * 0.64 + lift(s + bs * 0.71),
         s + bs * 0.71,
       ];
-      const tip: Point = [x + bx, y + by + lift(s + bs), s + bs];
+      const tip: Point = [train(x + bx), y + by + lift(s + bs), s + bs];
       f.beam(crotch, elbow, 0.104, 0.104, bark, Skin.Wood, 'branch');
       f.beam(elbow, tip, 0.069, 0.069, bark, Skin.Wood, 'branch');
       for (let k = 0; k < 5; k++) {
@@ -268,9 +272,9 @@ export function growGardens(city: Fabric, blossom = sprays()) {
           y + by + (rng() - 0.55) * r * 0.59 - cascade,
         );
         const h = s === 39 ? clearLanding(z0, budY) : budY;
-        f.beam(tip, [x0, h, z0], 0.027, 0.027, 0x412c21, Skin.Wood, 'branch');
+        f.beam(tip, [train(x0), h, z0], 0.027, 0.027, 0x412c21, Skin.Wood, 'branch');
         const m = kind === 2 ? 6 : 17;
-        spray(x0, h, z0, 0.119 * r, kind, 0.86);
+        spray(train(x0), h, z0, 0.119 * r, kind, 0.86);
         for (let i = 1; i < m; i++) {
           const dx = (rng() - 0.5) * r * 0.4,
             ds = (rng() - 0.5) * r * 0.38,
@@ -282,13 +286,13 @@ export function growGardens(city: Fabric, blossom = sprays()) {
           const exposure = 0.41 + 0.33 * v + (0.21 * (Y - y - 4)) / r + 0.09 * Math.cos(a) + 0.18 * (i / m);
           const scale = (0.056 + 0.087 * rng()) * r;
           const near = overhang || s === 39 || s === 78 || kind === 2;
-          const u = x0 + dx * (near ? 0.73 : 1);
+          const u = train(x0 + dx * (near ? 0.73 : 1));
           const along = z0 + ds * (near ? 0.73 : 1);
           const nearY = h + (Y - h) * 0.73;
           const top = s === 39 ? clearLanding(along, nearY) : near ? nearY : Y;
           if (kind === 2 || (near && Math.abs(top - h) + Math.abs(dx) + Math.abs(ds) > 0.58))
             f.beam(
-              [x0, h, z0],
+              [train(x0), h, z0],
               [u, top, along],
               kind === 2 ? 0.024 : 0.012,
               kind === 2 ? 0.022 : 0.01,
@@ -397,7 +401,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         const start = source;
         const X =
           b.x +
-          (over ? drift : 0) +
+          (over ? drift : b.s === 156 ? 1.58 : 0) +
           (tail
             ? -1.42 + rand() * 6.19
             : b.s === 11
