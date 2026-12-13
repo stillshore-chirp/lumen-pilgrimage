@@ -8,7 +8,6 @@ const advection = /* glsl */ `
   varying vec3 parcel;
   varying vec3 flowPoint;
   varying float gather;
-  varying vec3 sight;
   float cloudMass(vec3 id) {
     vec2 curl = spin(10.*id.z)*id.xy;
     return billows(curl*vec2(1.87,2.42)+vec2(14.,-9.)*id.z);
@@ -31,10 +30,13 @@ const shape = /* glsl */ `
     float height=(bulge-.49)*(.005+.034*spread);
     float ripple=.52*height*axis.y;
     q+=crossAxis*height + q*ripple;
+    // The leading stream peels towards the east before it steepens at the lip.
+    float turn=smoothstep(.13,.46,r)*smoothstep(-.91,.21,axis.x)*(1.-smoothstep(.06,.85,axis.y));
+    q=spin(.58*turn)*q;
     flowPoint=vec3(axis,r);
     vec3 ray=vec3(0.,.30746,-.95156)+vec3(1.,0.,0.)*(q.x-.0445)
       +vec3(0.,.95156,.30746)*(q.y-.006);
-    float depth=1570.*(1.+.77*axis.y*r);
+    float depth=1570.*(1.+.77*axis.y*r)-137.*(1.-smoothstep(-.38,.62,axis.y));
     vec3 disk=vec3(8.,1.65,0.)+ray*depth;
     // The outer, lower arc is embedded in the exact displaced surface used
     // under the terraces. Pull billows from there into the same narrowing throat.
@@ -48,7 +50,6 @@ const shape = /* glsl */ `
       disk=mix(disk,root,entry);
     }
     gather=foot;
-    sight=disk-cameraPosition;
     return disk;
   }
 `;
@@ -56,7 +57,7 @@ const shape = /* glsl */ `
 const sheetVertex = /* glsl */ `
   void main() {
     float a=position.x*3.14159265;
-    float r=.045+.535*pow(.5+.5*position.y,1.45);
+    float r=.012+.568*pow(.5+.5*position.y,1.45);
     vec3 p=infall(vec2(cos(a),sin(a)),r);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
@@ -95,7 +96,7 @@ const filamentVertex = /* glsl */ `
     float fade=smoothstep(.08,.099,head)*(1.-smoothstep(.463+.14*outer,.564+.225*outer,r));
     fade*=mix(1.,.78*smoothstep(.11,.51,r),outer);
     vec3 shade=mix(vec3(1.,.52,.16),vec3(.906,.866,.757),smoothstep(.124,.28,r));
-    strandLight=vec4(shade,fade*(1.-.94*shelter)*(.18+.33*hash(vec2(seed,6.))));
+    strandLight=vec4(shade,fade*.18*smoothstep(.12,.25,r)*(1.-.94*shelter)*(.18+.33*hash(vec2(seed,6.))));
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
@@ -145,72 +146,102 @@ function makeFilaments(count: number) {
 const radiance = /* glsl */ `
   uniform highp sampler3D densityVolume;
   uniform float day;
+  vec3 origin(vec2 axis, float r, float age){
+    float start=max(.013,r+speed*age);
+    float epoch=floor((clockTime-age)/6.+.5);
+    vec2 drift=spin(pitch*log(start/r))*axis*start;
+    vec2 warped=spin(-1.04*log(.041+start))*drift;
+    return vec3(warped*5.,start*2.7)+epoch*vec3(.183,.37,.41);
+  }
+  vec2 eddies(vec3 p,vec3 q,vec2 weights,float bias){
+    return .5+(texture(densityVolume,p,bias).rg-.5)*weights.x
+             +(texture(densityVolume,q,bias).rg-.5)*weights.y;
+  }
   void main() {
     float r=flowPoint.z;
     vec2 axis=normalize(flowPoint.xy);
     vec3 id=parcel;
-    float z=id.z;
-    vec2 arm=spin(3.15*z)*id.xy;
-    float mass=cloudMass(id);
-    // Intermittent ripples advected with each parcel break the otherwise
-    // smooth transition from the white arm to the incandescent material.
-    float knot=texture(densityVolume,vec3(arm*vec2(1.37,1.09)+z*vec2(-2.35,5.7)+.74*mass,z)).r;
-    vec2 field=arm*vec2(4.4,5.7)+vec2(-31.,13.)*z;
-    float billow=texture(densityVolume,vec3(field*.21+vec2(.57,-.4)*mass,.53*z)).r;
-    vec2 striae=arm*vec2(9.,12.)+z*vec2(71.,-41.)+2.*mass+billow*1.65;
-    float smoke=texture(densityVolume,vec3(striae*.19,.17*z)).r;
-    float grain=texture(densityVolume,vec3(striae*vec2(.68,.99)+vec2(.78,-.36)*smoke,z)).r;
-    float strands=mix(grain,.48,smoothstep(.38,2.4,length(fwidth(striae))));
-    float density=clamp(.37*mass+.29*billow+.16*smoke+.18*strands,0.,1.);
-    float vein=smoothstep(.38,.68,density);
-    float fire=smoothstep(.48,.74,.36*mass+.30*smoke+.34*strands);
-    float wisps=smoothstep(.31,.76,billow*.45+smoke*.3+strands*.25);
+    // The near side curls over the mouth and breaks up on the far side.
+    vec2 uv=axis*r;
+    // Backtrace the tightening curve for a finite interval. Stagger two
+    // reference times so fresh eddies replace stretched ones continuously.
+    float age=mod(clockTime+6.,12.)-6.;
+    float other=age-sign(age)*6.;
+    vec3 p=origin(axis,r,age);
+    vec3 q=origin(axis,r,other);
+    float blend=smoothstep(0.,6.,abs(age));
+    vec2 weights=normalize(vec2(1.-blend,blend));
+    vec2 m=eddies(p,q,weights,-.5);
+    vec3 bend=vec3(.26,-.31,.15)*(m.x-.5);
+    vec2 n=eddies(p*3.2+bend,q*3.2+bend,weights,-.85);
+    vec3 curl=bend+vec3(.36,.26,-.47)*(n.x-.5);
+    vec2 h=eddies(p*9.3+curl,q*9.3+curl,weights,-1.54);
+    vec2 s=eddies(p*29.2+curl+.38*h.r,q*29.2+curl+.38*h.r,weights,-2.);
+    float shape=.41*m.r+.29*n.r+.19*h.r+.11*s.r;
+    float dust=.37*n.g+.32*h.g+.31*s.g;
+    float turbulence=.64*shape+.36*dust;
+    float fall=axis.x;
+    float d=r+.044*(.49-shape)+.015*(.66-dust);
+    float overhang=length((uv-vec2(.003,.019))*vec2(.951,1.093));
+    float rim=overhang+.013*(.5-shape)+.009*(.69-dust);
+    float lower=1.-smoothstep(-.56,.24,axis.y-.11*fall);
+    float upper=1.-lower;
+    float inner=mix(.086,.104,upper);
+    float broken=.176*upper*(.5-shape)+.126*upper*(.66-dust);
+    float open=smoothstep(inner-.004,inner+.0005+upper*.058,rim+broken);
+    float edge=.198+.069*fall+.09*fall*fall-upper*(.173+.066*fall);
+    float plume=1.-smoothstep(edge-.046,edge+.065,d+broken);
+    float ash=smoothstep(.211,.89,turbulence+.21*(h.r-.5)+.12*(s.g-.69));
+    float trench=smoothstep(.164,.295,d-.049*fall-.061*fall*fall);
+    float w=1.-smoothstep(.32,.52,d-.05*fall);
+    vec3 salt=mix(vec3(.071,.101,.097),vec3(.842,.774,.681),ash);
+    salt+=vec3(.22,.21,.18)*exp(-max(0.,rim-inner)*13.)*(.36+.67*ash);
+    salt+=vec3(.34,.16,.036)*upper*pow(ash,4.);
+    // Forward scattering is confined to the curled, broken leading rim.
+    float litLip=exp(-max(0.,rim-inner)*223.)*lower;
+    salt+=vec3(.79,.68,.49)*litLip;
+    vec3 col=mix(salt,vec3(.027,.043,.045)+vec3(.072,.08,.076)*ash*ash,trench);
+    float a=open*mix(w,plume,upper);
+    a*=1.-upper*(.82-.43*ash);
+    a=max(a,.45*upper*smoothstep(.071,.106,d)*(1.-smoothstep(.083,.139,d+broken*.7)));
+    col=mix(col,vec3(.23,.195,.15)+ash*.46,upper*.37);
+    a*=1.-smoothstep(.27,.459,r)*gather;
+    a*=1.-smoothstep(.45,.572,r);
+    float stream=texture(densityVolume,vec3(id.xy*1.8+id.z*17.,id.z*8.)).r;
+    // Frost rides the inner face along parcel labels. Break its edge with
+    // dark stretched seams and fine debris swept out on the same trajectory.
+    vec2 groove=texture(densityVolume,vec3(id.xy*3.8+id.z*vec2(32.,-23.),id.z*10.7),-1.4).rg;
+    float furrow=smoothstep(.29,.77,groove.x+.61*(groove.g-.64)+.25*(s.r-.53));
+    float stria=smoothstep(.099,.24,r)*lower;
+    col*=.71+.42*stream+stria*(.28*furrow-.153);
+    col+=vec3(.34,.29,.25)*stria*pow(furrow,5.)*.31;
+    float tear=smoothstep(.42,.78,n.g*.25+s.g*.32+s.r*.43);
+    col+=vec3(.32,.27,.19)*tear*tear*(.65-.44*ash);
+    float spray=smoothstep(.12,.26,r)*smoothstep(-.73,.12,axis.y);
+    a*=1.-spray*(.76-.86*tear)*smoothstep(.09,.18,r);
+    col*=1.-.26*spray*(1.-tear);
+    float bendLight=smoothstep(.116,.29,r)*(1.-smoothstep(-.23,.64,axis.x));
+    col*=1.-.44*bendLight;
+    float backwash=smoothstep(.22,.36,r)*(1.-smoothstep(.33,.48,r))*(1.-smoothstep(-.82,.26,axis.x));
+    float shadow=backwash*(1.-smoothstep(.03,.59,axis.y));
+    a=max(a,.74*shadow);
+    col=mix(col,vec3(.025,.041,.041)+.036*ash,shadow*.69);
 
-    float inner=r+.012*(.5-billow)+.007*(.5-smoke)+.018*(.5-knot);
-    float rim=exp(-max(0.,inner-.077)*69.);
-    float hot=1.-smoothstep(.081,.159,inner+.064*(.51-density)+.025*max(0.,-axis.y));
-    float opening=smoothstep(.042,.094,inner+.019*max(0.,-axis.y)+.027*(mass-.5));
-    float lee=smoothstep(-.74,.75,axis.y);
-    float under=1.-lee;
-    float light=.11+.89*under;
-    float front=smoothstep(.252,.54,r);
-    vec3 core=mix(vec3(.19,.059,.016),vec3(1.16,.482,.138),vein);
-    vec3 ash=mix(vec3(.031,.054,.064),vec3(.87,.812,.715),.41*wisps+.59*vein);
-    ash*=.34+.82*density+.53*fire;
-    vec3 gold=core*(.29+.57*vein+fire*.54)+vec3(1.,.71,.44)*rim*(.011+under*.29);
-    vec3 col=mix(ash,gold,hot)*(.32+.74*light);
-    col+=vec3(1.,.63,.31)*hot*max(0.,axis.y-.02)*(.13+.88*fire+.42*density+.71*knot*knot);
-    col+=vec3(1.,.91,.76)*(.14*under*under+fire*.12)*(1.-front)*(1.-hot);
-    col+=vec3(1.,.74,.5)*fire*fire*(.27+.33*hot);
-    vec3 cool=mix(vec3(.009,.035,.041),vec3(.69,.663,.606),pow(vein*.6+wisps*.4,1.85));
-    col=mix(col,cool*(.39+smoke+.36*fire),front);
-    float armWidth=.215+.036*axis.x+.025*(mass-.5);
-    float arc=under*(1.-smoothstep(armWidth,armWidth+.075,r));
-    col=mix(col,vec3(.984,.91,.775)*(.5+.72*density+.45*fire),arc*.49*(1.-smoothstep(.25,.88,hot)));
-    float wake=1.-smoothstep(.035,.126,abs(r-.325-.091*axis.x-.121*axis.x*axis.x+.025*(mass-.5)));
-    wake*=1.-smoothstep(-.48,.34,axis.x+.55*axis.y);
-    col=mix(col,vec3(.011,.026,.034)+.046*wisps*wisps,wake*.987);
-    col*=.69+.47*knot+.26*smoke;
-    float coverage=1.-smoothstep(.123,.448,r+.18*(.48-density)+.14*lee);
-    coverage=mix(coverage,1.,gather*smoothstep(.19,.38,r));
-    float a=opening*coverage*mix(.29,1.,smoothstep(.32,.63,density));
-    a=max(a,opening*(1.-smoothstep(.115,.19,r)));
-    a=max(a,max(wake*.95,arc*(1.-hot)*.92));
-    a*=1.-smoothstep(.467,.575,r+.053*(.51-smoke));
-    // The upper, receding arc thins into the stellar field. Retain the
-    // illuminated edge even where the material behind it is faint.
-    float receding=smoothstep(-.11,.671,axis.y+.065*axis.x);
-    a*=1.-.966*receding*smoothstep(.104,.216,r+.107*(.5-billow)+.08*(.5-knot));
-    // Where the sheet overturns, its two faces can overlap in projection.
-    // Let the far lip fray into the underlying surface before the fold.
-    float overlap=gather*smoothstep(.26,.447,r);
-    float fringe=smoothstep(.31,.69,.51*knot+.29*strands+.20*smoke);
-    a*=1.-overlap*(1.-.19*fringe);
-    a*=smoothstep(.045,.068,r);
-    float gradient=fwidth(r)/max(.00001,length(fwidth(normalize(sight))));
-    a*=1.-.86*smoothstep(1.6,5.5,gradient)*smoothstep(.131,.25,r);
-    vec3 night=vec3(.14,.21,.34)+vec3(.49,.33,.16)*hot;
-    gl_FragColor=vec4(col*mix(night,vec3(1.),day),a);
+    // Thin sheets peel off the western turn before curling back above the
+    // glowing wall. Irregular holes reveal the long shadow behind them.
+    float angle=axis.y+.158*(stream-.5)+.13*(m.r-.5);
+    float shoulder=(1.-smoothstep(-.83,-.41,axis.x))*smoothstep(-.58,-.12,angle)
+      *(1.-smoothstep(.095,.714,angle));
+    float strand=texture(densityVolume,vec3(id.xy*.84+vec2(23.,19.)*id.z,id.z*5.1)).r;
+    float width=.235+.037*angle+.112*(strand-.51)+.091*(furrow-.53);
+    float shred=smoothstep(.09,.162,r+.04*(n.r-.48))*(1.-smoothstep(width-.073,width+.09,r));
+    float escape=smoothstep(.39,.891,.54*strand+.46*furrow+.67*(groove.g-.68));
+    float peel=shred*shoulder;
+    col=mix(col,vec3(.059,.067,.066)+salt*furrow*(.21+.54*escape),.89*peel);
+    col+=vec3(.33,.18,.08)*peel*escape*escape*(.24+.8*tear);
+    a=max(a,peel*(.17+.51*escape));
+    a=min(1.,a);
+    gl_FragColor=vec4(col*mix(vec3(.17,.24,.36),vec3(1.),day),a);
     #include <colorspace_fragment>
   }
 `;

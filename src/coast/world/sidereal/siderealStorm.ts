@@ -9,6 +9,43 @@ export const trajectories = /* glsl */ `
   }
 `;
 
+// The hot rear wall lies behind the tipped, optically thick sheet. Project
+// a world-space hit rather than centring the glow on the view direction.
+const throat = /* glsl */ `
+  vec3 ember(vec3 sky, vec3 eye, vec3 d){
+    vec3 front=vec3(0.,.30746,-.95156);
+    float facing=dot(front,d);
+    if(facing<.89)return sky;
+    vec3 hit=eye+d*((1800.-dot(front,eye))/facing);
+    vec2 q=vec2(hit.x,dot(hit,vec3(0.,.95156,.30746)))/1800.+vec2(.0445,.006);
+    vec2 uv=vec2(dot(q,vec2(.73,-.684)),1.57*dot(q,vec2(.684,.73)));
+    float r=length(uv);
+    if(r>.28)return sky;
+    vec2 axis=uv/max(.001,r);
+    float t=clockTime;
+    vec2 v=spin(-2.4*log(.053+r)+.106*t)*uv;
+    vec3 p=vec3(v*4.7,r*2.+.042*t);
+    vec2 a=texture(densityVolume,p).rg;
+    vec2 b=texture(densityVolume,p*3.74+.23*a.r).rg;
+    vec2 c=texture(densityVolume,p*12.6+.26*a.r+.19*b.r,-1.45).rg;
+    vec2 e=texture(densityVolume,p*38.1+.28*b.r+.37*c.r,-2.25).rg;
+    float knot=.41*a.r+.29*b.r+.18*c.r+.12*e.r;
+    float fire=smoothstep(.32,.8,knot+.18*(b.g-c.g)+.14*(e.g-.68));
+    float u=length((uv+vec2(.003,.029))*vec2(1.,.845));
+    u+=.024*(knot-.5)+.011*(b.g-.62);
+    float facingWall=smoothstep(.008,.111,u);
+    float crest=exp(-pow(abs(u-.102)*27.,2.));
+    float sparks=pow(fire,3.)*smoothstep(.022,.08,u);
+    vec3 ember=vec3(.067,.077,.071)+vec3(.398,.166,.055)*facingWall*(.44+.61*fire);
+    ember+=vec3(1.,.58,.256)*(sparks*.96+crest*(.304+.37*fire-.055*axis.x));
+    ember+=vec3(1.,.89,.72)*pow(crest,3.)*pow(1.-.5*(axis.x+1.),2.)*.56;
+    float veins=smoothstep(.36,.83,c.r+.45*(b.g-.65)+.23*(e.r-.52));
+    ember+=vec3(.168,.064,.018)*veins*veins*smoothstep(.024,.082,u);
+    float lip=r+.058*(.49-knot)+.013*(.61-c.g)+.012*(.55-e.r);
+    return mix(sky,ember,1.-smoothstep(.068,.12,lip));
+  }
+`;
+
 export const stormFragment = /* glsl */ `
   varying vec3 direction;
   uniform highp sampler3D densityVolume;
@@ -20,6 +57,7 @@ export const stormFragment = /* glsl */ `
     return (offset+ray*sqrt(radius*radius-dot(offset,offset)))/radius;
   }
 
+  ${throat}
   struct Shell {
     vec3 a;
     vec3 b;
@@ -46,17 +84,17 @@ export const stormFragment = /* glsl */ `
     vec3 polar=orbit(d);
     vec2 axis=polar.xy;
     float r=polar.z;
-    float west=-d.x-.34*max(0.,d.y-.43)+.072*(1.-smoothstep(.18,.41,d.y));
+    float west=-d.x-.11*max(0.,d.y-.43)+.072*(1.-smoothstep(.18,.41,d.y));
     float bank=1.-smoothstep(.085,.24,d.y);
-    float wall=smoothstep(.276,.483,west);
+    float wall=smoothstep(.268,.55,west);
     float twist=axis.x*sin(2.52*log(.42+r))+axis.y*cos(2.52*log(.42+r));
-    float curl=smoothstep(.394,.746,abs(d.x)+.10*d.z+.084*twist);
+    float curl=smoothstep(.362,.724,abs(d.x)+.10*d.z+.084*twist);
     float vault=smoothstep(.54,.93,d.y-.25*d.x+.14*d.z);
     float cover=max(max(wall,bank),max(curl,vault));
     cover*=1.-.58*smoothstep(-.39,.06,d.x)*(1.-smoothstep(.21,.56,d.x))*smoothstep(.14,.44,d.y)*(1.-smoothstep(.62,.87,d.y));
     float mask=smoothstep(.19,.48,r)*smoothstep(-.96,-.65,-d.z);
-    float threshold=.979-.567*cover+.18*pow(abs(2.*depth-1.),3.)+.74*(1.-mask);
-    threshold-=.085*smoothstep(.3,.54,r)*(1.-smoothstep(.47,.63,r))*smoothstep(.1,.32,west);
+    float threshold=.985-.557*cover+.18*pow(abs(2.*depth-1.),3.)+.74*(1.-mask);
+    threshold-=.042*smoothstep(.3,.54,r)*(1.-smoothstep(.47,.63,r))*smoothstep(.1,.32,west);
     threshold+=.083*smoothstep(.02,.32,d.x)*(1.-smoothstep(.3,.68,d.x));
     return Shell(traceBack(axis,r,age.x,depth),traceBack(axis,r,age.y,depth),threshold);
   }
@@ -74,7 +112,11 @@ export const stormFragment = /* glsl */ `
     float f=.30746*d.y-.95156*d.z;
     vec2 off=vec2(d.x,.95156*d.y+.30746*d.z)+vec2(.0445,.006)*f;
     float r=length(off)/max(.01,f);
-    bg=mix(vec3(.018,.023,.021),bg,smoothstep(.06,.235,r));
+    bg*=.63;
+    vec3 grain=d*3350.;
+    float grainLight=hash(floor(grain.xy)+floor(grain.z)*.319);
+    float stars=smoothstep(.967,1.,grainLight)*(.47+.53*high);
+    bg+=vec3(.093,.062,.036)*stars*stars+.009*(grainLight-.5);
     // Two staggered origin times bound the shear. Reset a field only
     // where its contribution vanishes. Preserve variance between origins.
     float clock=mod(clockTime+18.,36.)-18.;
@@ -90,7 +132,12 @@ export const stormFragment = /* glsl */ `
     vec3 spiral=orbit(dir);
     float radius=spiral.z;
     vec3 trace=label(spiral.xy,radius);
-    vec2 path=spin(1.73*trace.z)*trace.xy;
+    // Break long strands into curls on the flanks, retaining the radial
+    // motion through the arch. The distortion is carried by the same flow.
+    float outside=smoothstep(.62,1.35,radius);
+    vec2 tear=texture(densityVolume,vec3(trace.xy*.52,trace.z*.97)).rg;
+    vec2 path=spin(1.73*trace.z+(tear.r-.5)*(.077+.42*outside))*trace.xy;
+    path+=outside*(tear.rg-vec2(.5,.68))*.38;
     float rope=billows(path*vec2(2.2,3.4)+vec2(12.,-9.)*trace.z);
     float thread=billows(path*15.+vec2(95.,23.)*trace.z+rope*3.2);
     float pull=smoothstep(.18,.44,radius)*(1.-smoothstep(.55,1.45,radius))*(1.-smoothstep(.21,.57,dir.y+dir.x*.78));
@@ -99,7 +146,7 @@ export const stormFragment = /* glsl */ `
     bg+=.32*smoothstep(.937,1.,hash(floor(dust.xy)+floor(dust.z)*.368))*(1.-smoothstep(.0,.49,length(fract(dust)-.5)))*smoothstep(.127,.33,r);
     vec3 cell=d*403.;
     bg+=.73*smoothstep(.986,1.,hash(floor(cell.xy)+floor(cell.z)*.17))*(1.-smoothstep(.06,.43,length(fract(cell)-.5)))*smoothstep(.16,.35,r);
-    bg+=vec3(.096,.097,.095)*pull*fold*fold;
+    bg+=vec3(.034,.034,.033)*pull*fold*fold;
     vec3 lit=vec3(0.);
     float transmission=1.;
     float count=mix(16.,32.,quality);
@@ -107,10 +154,11 @@ export const stormFragment = /* glsl */ `
     float weight=1.-smoothstep(.797,.9,envelope);
     count*=step(.00001,weight);
     float flank=smoothstep(-.45,.46,-d.x+.1*d.y);
-    float scatter=.19+.77*flank;
+    float scatter=.19+.715*flank;
     vec2 drift=vec2(rope-.5,thread-.5);
-    float shear=pull*smoothstep(.00,.46,dir.y)*(1.-smoothstep(.43,.68,radius));
-    float jitter=.5+.61*(hash(floor(gl_FragCoord.xy))-.5);
+    float shear=.071*pull*smoothstep(.00,.46,dir.y)*(1.-smoothstep(.43,.68,radius));
+    float jitter=.5+.46*(hash(floor(gl_FragCoord.xy))-.5);
+    float lod=log2(max(.001,64.*max(length(fwidth(middle.a)),length(fwidth(middle.b)))));
     for(float i=0.;i<count;i+=1.){
       float h=(i+jitter)/count;
       vec3 w=vec3(max(1.-2.*h,0.),1.-abs(2.*h-1.),max(2.*h-1.,0.));
@@ -119,32 +167,73 @@ export const stormFragment = /* glsl */ `
       float threshold=dot(vec3(nearPoint.threshold,middle.threshold,farPoint.threshold),w)-.115*sin(h*3.14159);
       p.xy+=drift*shear*.045;
       q.xy+=drift*shear*.045;
-      vec2 raw=(texture(densityVolume,p).rg-.5)*weights.x+(texture(densityVolume,q).rg-.5)*weights.y;
+      vec2 raw=(textureLod(densityVolume,p,max(0.,lod)).rg-.5)*weights.x+(textureLod(densityVolume,q,max(0.,lod)).rg-.5)*weights.y;
       float mass=raw.x+.5-threshold;
       if(mass<-.12)continue;
-      vec2 ripple=(texture(densityVolume,p*3.63).rg-.5)*weights.x+(texture(densityVolume,q*3.63).rg-.5)*weights.y;
+      vec2 ripple=(textureLod(densityVolume,p*3.63,max(0.,lod+1.32)).rg-.5)*weights.x+(textureLod(densityVolume,q*3.63,max(0.,lod+1.32)).rg-.5)*weights.y;
       float seams=.36*(raw.y-.18)+.27*(ripple.y-.18)+.39*ripple.x;
       mass+=seams;
       if(mass>-.04){
-        float grain=dot(vec2(texture(densityVolume,p*13.).r,texture(densityVolume,q*13.).r)-.5,weights);
-        mass+=.34*grain;
+        float grain=dot(vec2(textureLod(densityVolume,p*13.,max(0.,lod+2.87)).r,textureLod(densityVolume,q*13.,max(0.,lod+2.87)).r)-.5,weights);
+        mass+=.24*grain;
         if(mass<=0.)continue;
         vec3 delta=vec3(.019,.039,.016);
-        vec2 shadow=(texture(densityVolume,p+delta).rg-.5)*weights.x+(texture(densityVolume,q+delta).rg-.5)*weights.y;
+        vec2 shadow=(textureLod(densityVolume,p+delta,max(0.,lod)).rg-.5)*weights.x+(textureLod(densityVolume,q+delta,max(0.,lod)).rg-.5)*weights.y;
         float slope=raw.x-shadow.x+.17*(raw.y-shadow.y);
         float occlusion=smoothstep(.035,.31,shadow.x+.49-threshold);
-        float light=clamp(.192+2.59*slope+.615*h+.56*ripple.x+.83*grain-.31*occlusion,0.,1.);
+        float light=clamp(.192+2.59*slope+.615*h+.56*ripple.x+.59*grain-.31*occlusion,0.,1.);
         float rim=exp(-mass*13.)*smoothstep(.135,.48,h)*(1.-occlusion);
         vec3 color=mix(vec3(.017,.036,.042),vec3(1.31,1.15,.967),light*light);
-        color=(color+rim*vec3(.62,.54,.45)+.079*h)*scatter;
-        float alpha=1.-exp(-mass*157./count);
+        color=(color+rim*vec3(.35,.31,.26)+.079*h)*scatter;
+        float alpha=1.-exp(-mass*121./count);
         lit+=color*alpha*transmission;
         transmission*=1.-alpha;
         if(transmission<.012) break;
       }
     }
     vec3 sky=mix(bg,lit+bg*transmission,weight);
-    sky+=vec3(.187,.173,.146)*pull*fold*thread;
+    sky+=vec3(.035,.033,.03)*pull*fold*thread;
+    float foldLight=smoothstep(.09,.55,-dir.x+.16*dir.y);
+    float bankLight=smoothstep(.28,.58,-dir.x+.16*dir.y);
+    float driftMass=billows(path*7.9+vec2(14.,-72.)*trace.z+thread);
+    float sweep=texture(densityVolume,vec3(path*1.2+rope*.29,trace.z*8.)).g;
+    float seam=smoothstep(.52,.92,thread*.45+driftMass*.26+sweep*.29);
+    vec3 ribbons=vec3(.26,.23,.18)*(.053*rope+.26*driftMass*driftMass+1.25*seam*seam)*foldLight;
+    float filament=texture(densityVolume,vec3(path*2.7+.49*driftMass,trace.z*18.),-1.7).g;
+    sky+=ribbons*(.16+1.1*bankLight+.56*fold)*smoothstep(.32,.73,radius)*(.31+1.2*filament*filament)*(1.-.69*outside);
+    // Sparse fragments shear away above the western arm and across the starfield.
+    float fracture=smoothstep(.56,.91,.26*rope+.36*filament+.38*sweep);
+    float dustLane=smoothstep(.13,.54,radius)*(1.-smoothstep(.51,1.3,radius));
+    float streak=exp(-abs(dir.y-.46-dir.x*.47+.045*(rope-.5))*26.);
+    sky+=vec3(.19,.16,.119)*dustLane*fracture*fracture*(.096*foldLight+.34*streak);
+    float eddy=texture(densityVolume,dir*3.4+rope*.19+trace.z*.055).r;
+    vec2 cloud=texture(densityVolume,vec3(path*.47+eddy*.27,trace.z*3.1)).rg;
+    float veil=smoothstep(.4,.82,.43*eddy+.36*cloud.x+.21*filament);
+    float arch=smoothstep(.15,.68,dir.y)*smoothstep(.22,.71,-dir.x+.25*dir.y);
+    sky+=vec3(.64,.56,.455)*arch*veil*veil*(.29+.65*cloud.g)*(1.-.38*outside);
+    float westArc=smoothstep(.14,.39,-dir.x)*(1.-smoothstep(.36,.57,-dir.x))*
+      smoothstep(.24,.78,dir.y);
+    float cavity=smoothstep(.19,.405,-dir.x+.057*dir.y);
+    // The inside of the rising plume is in shadow; light escapes through
+    // gaps in the steep outer edge and illuminates the dust beside it.
+    float flankEdge=-dir.x+.034*(rope-.5)+.061*(dir.y-.43)*(dir.y-.43);
+    float riseBand=smoothstep(.226,.44,flankEdge)*(1.-smoothstep(.48,.73,flankEdge));
+    sky*=1.-.79*cavity*(1.-outside)*(.48+.52*fold);
+    float wallCloud=texture(densityVolume,vec3(trace.xy*.87+thread*.059,trace.z*4.7)).r;
+    float rimDust=smoothstep(.25,.79,.47*wallCloud+.23*driftMass+.17*cloud.g+.13*filament);
+    float plumeLight=smoothstep(.16,.39,dir.y)*(1.-smoothstep(.58,.82,dir.y));
+    sky+=vec3(.473,.414,.33)*riseBand*plumeLight*(.082+.51*rimDust*rimDust);
+    sky+=vec3(.291,.262,.221)*westArc*smoothstep(.42,.97,eddy*.27+cloud.r*.38+thread*.35);
+    // The star field shows through a torn seam on the upper return.
+    float eddyLight=smoothstep(.38,.83,cloud.r*.46+filament*.37+thread*.17);
+    float swirl=texture(densityVolume,dir*1.64+vec3(.032,.024,.01)*clockTime).r;
+    float foldTop=dir.y-.518-.526*dir.x+.059*(swirl-.5)+.041*(rope-.5);
+    float cirrus=exp(-abs(foldTop)*34.)*smoothstep(.21,.51,dir.y)*
+      (1.-smoothstep(.62,.84,dir.y))*(1.-smoothstep(.035,.21,abs(dir.x)));
+    sky+=vec3(.23,.184,.134)*cirrus*(.06+.58*eddyLight)*smoothstep(.29,.63,swirl);
+    float glints=pow(smoothstep(.72,.921,.42*filament+.29*sweep+.29*thread),3.);
+    sky+=vec3(.51,.354,.218)*glints*dustLane*foldLight;
+    sky=ember(sky,eye,d);
     sky=mix(vec3(.20,.207,.194),sky,smoothstep(-.04,.024,d.y));
     gl_FragColor=vec4(sky*mix(vec3(.15,.22,.35),vec3(1.),day),1.);
     #include <colorspace_fragment>
