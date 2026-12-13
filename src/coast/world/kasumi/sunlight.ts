@@ -38,8 +38,17 @@ export function sunlight(city: Fabric) {
         !group.userData.moving,
     ),
   );
+  let canvas: HTMLCanvasElement | undefined;
+  const invalidate = () => {
+    paint.uniforms.shadow.value = null;
+  };
   function capture(renderer: WebGLRenderer) {
-    if (paint.uniforms.shadow.value) return;
+    if (!canvas) {
+      canvas = renderer.domElement;
+      canvas.addEventListener('webglcontextlost', invalidate);
+      canvas.addEventListener('webglcontextrestored', invalidate);
+    }
+    if (paint.uniforms.shadow.value || renderer.getContext().isContextLost()) return;
     const state = saveRendererCaptureState(renderer);
     const hidden = scene.children.filter((o) => o.visible && !casters.has(o));
     const original = scene.overrideMaterial;
@@ -65,7 +74,9 @@ export function sunlight(city: Fabric) {
   return {
     capture,
     dispose() {
-      paint.uniforms.shadow.value = null;
+      canvas?.removeEventListener('webglcontextlost', invalidate);
+      canvas?.removeEventListener('webglcontextrestored', invalidate);
+      invalidate();
       depth.dispose();
       target.dispose();
       casters.clear();
