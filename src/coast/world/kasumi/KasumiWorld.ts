@@ -8,6 +8,7 @@ import { buildSanctuary } from './sanctuary';
 import { buildHarbour, driftingLights } from './harbour';
 import { growGardens } from './grove';
 import { hangSigns } from './shopSigns';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { addDiffusion } from './diffusion';
 import { sunlight } from './sunlight';
 import { Fabric } from './fabric';
@@ -39,9 +40,15 @@ export function buildTown() {
   let mode: WorldLightingMode = 'auto',
     disposed = false,
     high = false;
+  let hasAlpha: boolean | undefined;
   scene.onBeforeRender = (renderer) => {
     shadows.capture(renderer);
-    glass.visible = high && !renderer.xr.isPresenting && renderer.getRenderTarget() === null;
+    const capture = PlanarReflectionPass.active(renderer);
+    glass.visible = high && !renderer.xr.isPresenting && !capture && renderer.getRenderTarget() === null;
+    if (!capture) {
+      if (glass.visible) hasAlpha ??= renderer.getContext().getContextAttributes()?.alpha === true;
+      u.lens.value = Number(glass.visible && hasAlpha);
+    }
   };
   return {
     scene,
@@ -64,6 +71,7 @@ export function buildTown() {
     update(seconds: number, camera: PerspectiveCamera) {
       u.time.value = seconds;
       float(seconds);
+      canal.update();
       city.cull(camera.position, high);
       density(camera.position, high);
       return [];

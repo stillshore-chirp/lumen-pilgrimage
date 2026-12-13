@@ -141,10 +141,11 @@ function bridges(city: Fabric) {
       span(-0.24, 0.51, 0.35, wood);
       span(-0.84, 0.28, 0.42, ebony, 1.03);
       span(-1.15, 0.32, 0.37, 0x6d4833, 1.15);
-      span(0.98, 0.152, 0.17, 0xcc4322);
+      span(0.98, 0.162, 0.186, 0xdd4d2b);
       span(0.06, 0.16, 0.18, 0xae3820);
       span(-1.37, 0.091, 0.42, 0xaf7041, 1.1);
-      span(0.44, 0.11, 0.095, red);
+      span(0.44, 0.126, 0.11, 0xbc4028);
+      span(-0.45, 0.152, 0.433, 0x512e21, 0.37);
       if (i % 2 === 0) {
         f.box(x, y + 0.5, z, 0.12, 1, 0.12, red);
         const h = 0.93 + ((2 * x - east - west) / length) ** 2;
@@ -153,7 +154,7 @@ function bridges(city: Fabric) {
           f.box(x, y - 0.24, s, 0.24, 0.26, 5.63, ebony);
           f.box(x, y + 1.01, z, 0.21, 0.19, 0.22, brass, Skin.Brass);
           f.post(x, y - 0.47, z + side * 0.22, 0.113, 0.213, 0xffa857, Skin.Paper);
-          const pendant = f.glow(x, y - 0.48, z + side * 0.29, 1.32, 0.73);
+          const pendant = f.glow(x, y - 0.48, z + side * 0.29, 1.49, 1.21);
           if (pendant !== undefined) city.bridgePendants.set(pendant, side);
         }
       }
@@ -171,10 +172,11 @@ function bridges(city: Fabric) {
       // A cantilevered shoe carries each lantern outside the handrail.
       f.box(x, bridge(x) - 0.034, s + i * half, 0.48, 0.21, 0.86, ebony);
       f.beam([x, bridge(x) - 0.68, s + i * (half - 0.1)], [x, bridge(x) - 0.1, z], 0.106, 0.123, red);
-      f.post(x, bridge(x) + 1.07, z, 0.095, 2.19, ebony);
-      lantern(f.at(x, bridge(x) + 2.29, z), 0.206);
-      f.post(x, bridge(x) + 2.67, z, 0.4, 0.13, slate);
-      const top = f.at(x, bridge(x), z);
+      f.post(x, bridge(x) + 1.58, z, 0.095, 3.25, ebony);
+      const standard = bridge(x) + 1.04;
+      lantern(f.at(x, standard + 2.29, z), 0.206);
+      f.post(x, standard + 2.67, z, 0.4, 0.156, slate);
+      const top = f.at(x, standard, z);
       top.post(0, 2.84, 0, 0.084, 0.29, brass, Skin.Brass);
       top.box(0, 1.82, 0, 1.59, 0.087, 0.122, ebony);
       for (const dir of [-1, 1]) {
@@ -357,7 +359,10 @@ export function buildStreets(city: Fabric) {
     }
     if (high && !stout) {
       f.box(0, y - 0.5, 0, 1.3, 0.085, 0.09, brass, Skin.Brass);
-      for (const sign of [-1, 1]) lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
+      for (const sign of [-1, 1]) {
+        f.post(0.5 * sign, y - 0.446, 0, 0.133, 0.054, brass, Skin.Brass);
+        lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
+      }
     }
     if (near) {
       // Natural revetment under the projecting lantern plinths.
@@ -365,13 +370,13 @@ export function buildStreets(city: Fabric) {
         const z = 6.73 + j * 0.29;
         const scale = 0.38 + 0.18 * Math.cos(j * 4.11);
         const w = city.parcel('Quayside 0').at(3.45 + 0.11 * Math.sin(j), 0, z);
-        w.shape('rock', 0, 1.33, 0, scale, 1.74, scale * 1.5, 0x776e59, Skin.Rock, 0.9 + 0.098 * Math.cos(j), j);
+        w.shape('rock', 0, 0.91, 0, scale, 1.32, scale * 1.5, 0x776e59, Skin.Rock, 0.9 + 0.098 * Math.cos(j), j);
         w.shape(
           'rock',
           -0.034,
-          2.63,
+          1.92,
           0,
-          scale * 0.94,
+          scale * 0.82,
           0.47 + 0.24 * Math.sin(j * 2),
           scale,
           0x676556,
@@ -381,24 +386,25 @@ export function buildStreets(city: Fabric) {
         );
       }
       // A higher shrine lantern between the low mooring lamps and the standard.
-      const ledge = city.parcel('Quayside 0').at(3.373, t.quay, 9.57);
+      const ledge = city.parcel('Quayside 0').at(3.265, t.quay, 8.85);
       ledge.box(0.29, -0.11, 0, 1.47, 0.27, 0.93, basalt, Skin.Stone);
-      ledge.post(0, 0.44, 0, 0.22, 0.9, granite, Skin.Stone);
-      for (const h of [0.144, 0.286, 0.818, 0.94])
-        ledge.post(0, h, 0, h === 0.94 ? 0.393 : 0.31, 0.15, basalt, Skin.Stone);
-      lantern(ledge.at(0, 1.34, 0), 0.243);
-      roof(ledge.at(0, 1.75, 0), 1.4, 1.33, 0.49, 2);
+      ledge.post(0, 0.37, 0, 0.19, 0.75, granite, Skin.Stone);
+      for (const h of [0.144, 0.286, 0.538, 0.66])
+        ledge.post(0, h, 0, h === 0.66 ? 0.393 : 0.31, 0.15, basalt, Skin.Stone);
+      lantern(ledge.at(0, 1.06, 0), 0.243);
+      roof(ledge.at(0, 1.47, 0), 1.4, 1.33, 0.49, 2);
       for (const side of [-1, 1]) {
-        const hook = ledge.at(0.469 * side, 1.32, -0.37);
+        const hook = ledge.at(0.469 * side, 1.04, -0.37);
         hook.post(0, 0.337, 0, 0.017, 0.2, ebony);
         paperLamp(hook, 0.17);
       }
     }
     if (side > 0 && s === 14) {
-      const f = city.parcel('Quayside 0').at(BRONZE_STANDARD.x, street(BRONZE_STANDARD.s), BRONZE_STANDARD.s);
+      const foot = city.parcel('Quayside 0').at(BRONZE_STANDARD.x, street(BRONZE_STANDARD.s), BRONZE_STANDARD.s);
       // Bronze standards with a rain hood stand above the smaller shore lights.
-      f.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
-      f.post(0, 0.5, 0, 0.23, 1.13, basalt, Skin.Stone);
+      foot.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
+      foot.post(0, 0.32, 0, 0.194, 0.71, basalt, Skin.Stone);
+      const f = foot.at(0, BRONZE_STANDARD.collar, 0);
       f.post(0, 2.23, 0, 0.063, 2.58, ebony, Skin.Brass);
       f.post(0, 3.61, 0, 0.108, 0.209, brass, Skin.Brass);
       for (const h of [1.07, 1.15, 1.32, 2.26, 2.34, 2.67, 3.18, 3.29, 3.52])
@@ -412,22 +418,54 @@ export function buildStreets(city: Fabric) {
       for (const e of [-1, 1]) {
         f.beam([0, 2.92, 0], [e * 0.57, 3.29, 0], 0.035, 0.038, wood, Skin.Brass);
         f.post(e * 0.57, 3.324, 0, 0.13, 0.056, brass, Skin.Brass);
-        lantern(f.at(e * 0.57, 3.512, 0), 0.124);
-        f.shape('taper', e * 0.57, 3.741, 0, 0.223, 0.093, 0.223, ebony, Skin.Brass);
-        f.post(e * 0.57, 3.86, 0, 0.046, 0.159, brass, Skin.Brass);
+        lantern(f.at(e * 0.57, 3.512, 0), 0.108);
+        f.shape('taper', e * 0.57, 3.71, 0, 0.184, 0.093, 0.184, ebony, Skin.Brass);
+        f.post(e * 0.57, 3.83, 0, 0.032, 0.159, brass, Skin.Brass);
       }
-      lantern(f.at(0, 3.92, 0), 0.174);
-      f.shape('taper', 0, 4.22, 0, 0.52, 0.15, 0.52, ebony, Skin.Brass);
-      f.shape('round', 0, 4.31, 0, 0.38, 0.136, 0.38, 0x94653b, Skin.Brass);
-      f.post(0, 4.47, 0, 0.063, 0.13, brass, Skin.Brass);
+      lantern(f.at(0, 3.92, 0), 0.155);
+      f.shape('taper', 0, 4.22, 0, 0.429, 0.15, 0.429, 0x322e2a, Skin.Brass);
+      f.shape('round', 0, 4.31, 0, 0.338, 0.106, 0.338, 0x654834, Skin.Brass);
+      f.post(0, 4.45, 0, 0.041, 0.143, brass, Skin.Brass);
+      f.post(0, 4.154, 0, 0.438, 0.02, 0xcf8248, Skin.Brass);
+      f.post(0, 4.128, 0, 0.406, 0.034, 0x231d1c, Skin.Brass);
+      f.post(0, 4.108, 0, 0.351, 0.023, 0xef9852, Skin.Brass);
+      f.post(0, 4.078, 0, 0.264, 0.048, ebony, Skin.Brass);
+      for (let i = 0; i < 5; i++) {
+        const y = 2.75 + i * 0.118;
+        f.post(0, y, 0, 0.128 - i * 0.009, 0.057, 0x95613b, Skin.Brass);
+      }
+      for (const side of [-1, 1]) {
+        const arm = f.at(0.57 * side, 3.29, 0);
+        arm.post(0, 0.386, 0, 0.191, 0.022, 0xcb7c37, Skin.Brass);
+        for (const a of [-1, 1])
+          for (const b of [-1, 1]) {
+            arm.beam(
+              [a * 0.099, 0.072, b * 0.099],
+              [a * 0.132, 0.391, b * 0.132],
+              0.014,
+              0.015,
+              brass,
+              Skin.Brass,
+            );
+          }
+        arm.shape('round', 0, 0.556, 0, 0.038, 0.057, 0.038, brass, Skin.Brass);
+      }
     }
     if ((s === 37 && side > 0) || s === 83) {
-      const g = f.at(0, 0, 0, (side * pi) / 2);
-      g.post(0, 3.45, 0, 0.119, 6.9, ebony, Skin.Brass);
+      const drop = s === 37 ? 1.88 : 0;
+      const g = f.at(0, -drop, 0, s === 37 ? 0 : (side * pi) / 2);
+      g.post(0, 3.45 + drop * 0.5, 0, 0.085, 6.9 - drop, ebony, Skin.Brass);
       g.post(0, 7.23, 0, 0.78, 0.13, ebony, Skin.Brass);
+      g.shape('taper', 0, 7.37, 0, 0.751, 0.17, 0.751, brass, Skin.Brass);
+      g.post(0, 7.55, 0, 0.088, 0.22, brass, Skin.Brass);
       g.box(0, 6.36, 0, 2.44, 0.113, 0.19, brass, Skin.Brass);
       for (const e of [-1, 0, 1]) {
-        if (e) g.post(e * 1.02, 6.44, 0, 0.192, 0.117, ebony, Skin.Brass);
+        if (e) {
+          g.post(e * 1.02, 6.44, 0, 0.192, 0.117, ebony, Skin.Brass);
+          g.beam([0, 5.66, 0], [e * 1.02, 6.33, 0], 0.073, 0.073, brass, Skin.Brass);
+          g.shape('taper', e * 1.02, 7.2, 0, 0.362, 0.137, 0.362, ebony, Skin.Brass);
+          g.post(e * 1.02, 7.31, 0, 0.064, 0.19, brass, Skin.Brass);
+        }
         lantern(g.at(e * 1.02, e ? 6.8 : 6.88, 0), 0.233);
       }
     }

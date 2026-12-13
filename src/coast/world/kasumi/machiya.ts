@@ -1,6 +1,7 @@
 import { BELL, GALLERY, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
-import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red, slate } from './fabric';
+import { type Fabric, type Point, Frame, Skin, pi, wood, ebony, brass, red, slate } from './fabric';
 import { baluster, paperLamp, roof, windowBay } from './carpentry';
+import { pavilions } from './pavilions';
 import { servicePorch } from './keepsakes';
 import { furnish } from './workshops';
 
@@ -126,6 +127,9 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
     const a = w - level * 0.4,
       b = upperDepth - level * 0.46;
     const mid = f.at(0, Y, upperDepth / 2);
+    // Inns have a taller storey. Close the interstitial space between
+    // the ground-floor ceiling and the sill below the first balcony.
+    if (level === 1 && h.kind === 'inn') mid.box(0, -0.276, 0, w, 0.586, d, wood, Skin.Timber);
     mid.box(0, pitch * 0.48, 0, a, pitch, b, 0x77533c, Skin.Timber);
     for (let k = 0; k < 4; k++) {
       const length = k % 2 ? b : a,
@@ -138,6 +142,7 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
         upper.box(x + length / (2 * n), pitch / 2, -0.06, 0.21, pitch, 0.29, ebony);
         if (k === 0 && (j + id) % 2 === 0) {
           upper.box(x, 3.53, -0.34, 0.07, 0.11, 0.82, ebony);
+          upper.post(x, 3.454, -0.65, 0.035, 0.112, ebony);
           upper.post(x, 3.09, -0.65, 0.149, 0.67, 0xffac5a, Skin.Paper);
           upper.glow(x, 3, -0.65, 2.47, 0.91);
         }
@@ -161,9 +166,9 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
   const top = h.levels * pitch;
   roof(
     f.at(0, top - 0.08, upperDepth / 2),
-    w + 2.94,
-    upperDepth + 2.88,
-    sacred ? 5.68 : h.side < 0 && h.s === 80 ? 1.75 : h.levels > 2 ? 4 : 3.27,
+    archive ? w - 1.08 : w + 2.94,
+    upperDepth + (archive ? 0.46 : 2.88),
+    archive ? 0.75 : sacred ? 5.68 : h.side < 0 && h.s === 80 ? 1.75 : h.levels > 2 ? 4 : 3.27,
     2,
   );
   f.box(0, top - 0.34, upperDepth * 0.5, w + 0.62, 0.41, upperDepth + 0.56, ebony);
@@ -206,7 +211,7 @@ function belfry(f: Frame) {
       for (let u = -4; u <= 4; u++) {
         const X = ((half + 0.41) * u) / 4;
         side.box(X, 8.89, -0.45, 0.176, 0.29, 1.49, wood);
-        side.box(X, 9.23, -0.98, 0.46, 0.32, 0.33, vermilion);
+        side.box(X, 9.23, -0.98, 0.46, 0.418, 0.33, vermilion);
         side.box(X, 9.57, -1.199, 0.21, 0.33, 1.49, wood);
         if (Math.abs(u) <= 3) side.box(X, 5.53, -0.09, 0.113, 4.13, 0.126, 0x8f391e);
       }
@@ -215,20 +220,26 @@ function belfry(f: Frame) {
       side.box(0, 7.71, 0, half * 2 + 1, 0.43, 0.62, wood);
       side.box(0, 2.55, 0, half * 2, 0.31, 0.48, vermilion);
       side.box(0, 8.65, 0, half * 2 + 2.7, 0.62, 0.78, red);
-      baluster(side.at(0, 2.66, -0.87), half * 2 + 1.7, 1.22, red, 0.81);
+      baluster(side.at(0, 2.635, -0.87), half * 2 + 1.7, 1.22, red, 0.81);
       for (const e of [-1, 1]) {
         side.beam([e * half, 7.3, 0], [e * (half - 1.6), 8.7, 0], 0.32, 0.41, vermilion);
-        side.post(half * e * 0.81, 6.88, 0, 0.27, 1.28, 0xffb661, Skin.Paper);
+        side.post(half * e * 0.81, 6.88, 0, 0.18, 1.28, 0xff984a, Skin.Paper, 0.54);
         side.post(half * e * 0.81, 7.52, 0, 0.041, 0.4, ebony);
-        side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.63);
+        side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.37);
+        side.box(e * half * 0.65, 4.98, -0.17, 0.17, 4.86, 0.17, vermilion);
+        side.box(e * half * 0.56, 6.81, -0.29, half * 0.85, 0.12, 0.42, red);
+        side.box(e * half * 0.74, 3.11, -0.68, 0.16, 0.97, 0.22, brass, Skin.Brass);
+        side.box(e * half * 0.74, 3.48, -0.78, 0.187, 0.36, 0.29, 0xff984b, Skin.Paper, 0.81);
+        side.glow(e * half * 0.74, 3.46, -0.96, 3.6, 0.87);
+        side.beam([e * half, 2.33, -0.39], [e * half, 1.31, 0.31], 0.247, 0.22, red);
       }
     }
     f.box(0, start + 2.41, 0, half * 2 + 2, 0.45, half * 2 + 2, wood);
     roof(
       f.at(0, start + 9.78, 0),
-      half * 2 + (j === 2 ? 6.87 : 4.83),
-      half * 2 + (j === 2 ? 6.87 : 4.83),
-      j === 2 ? 4 : 2.28,
+      half * 2 + (j === 2 ? 6.87 : 1.1),
+      half * 2 + (j === 2 ? 6.87 : 1.1),
+      j === 2 ? 4.85 : 0.86,
       2,
     );
     f.shape('taper', 0, start + 5.49, 0, 1.21, 3.28, 1.21, 0x71502c, Skin.Brass);
@@ -257,18 +268,38 @@ export function buildMachiya(city: Fabric) {
     furnish(city.parcel(h.name, 53, center).at(h.x, y, h.s, angle), h, i);
   });
   // The riverside reading room rests on the tie beams of the archive.
-  const reading = city.parcel('Covered link').at(-19.96, 0, 102);
+  pavilions(city);
+  const reading = city.parcel('Covered link').at(-19.12, 0.96, 102);
   for (const z of [-4, 0, 4]) {
-    reading.box(-1.6, 9.93, z, 8.62, 0.62, 0.49, wood);
-    reading.beam([-2.58, 5.93, z], [2.12, 9.81, z], 0.44, 0.49, ebony);
+    reading.box(-2.3, 9.93, z, 9.84, 0.62, 0.49, wood);
+    reading.beam([-3.47, 5.23, z], [2.12, 9.81, z], 0.44, 0.49, ebony);
   }
-  reading.box(0, 14.55, 0, 5.4, 8.88, 9.3, wood);
-  for (const y of [12.3, 16.65]) {
-    windowBay(reading.at(0, y, -4.71), 5.16, 2.28, 0.88);
-    for (const z of [-3, 0, 3]) windowBay(reading.at(2.78, y, z, -pi / 2), 2.69, 2.28, 0.69);
+  reading.box(0, 15.79, 0, 6.28, 11.76, 9.3, wood);
+  for (const y of [11.96, 15.65, 19.5]) {
+    windowBay(reading.at(0, y, -4.71), 6.13, 2.55, 0.63);
+    for (const z of [-3, 0, 3]) windowBay(reading.at(3.19, y, z, -pi / 2), 2.69, 2.28, 0.69);
+  }
+  // The binding room and the reading gallery share an outside stair.
+  for (let level = 0; level < 2; level++) {
+    const dir = level === 0 ? 1 : -1;
+    const base = reading.at(0, 10.23 + level * 3.78, -7.19);
+    for (let i = 0; i < 19; i++) {
+      const u = (i - 9) * 0.307 * dir;
+      const y = ((i + 1) * 3.78) / 19;
+      base.box(u, y - 0.074, 0, 0.317, 0.143, 1.36, wood);
+      if (i % 3 === 0) base.box(u, y + 0.41, -0.621, 0.079, 0.93, 0.083, red);
+    }
+    for (const z of [-0.61, 0.61]) base.beam([-dir * 2.92, -0.114, z], [dir * 2.92, 3.67, z], 0.162, 0.211, ebony);
+    base.beam([-dir * 2.92, 0.993, -0.61], [dir * 2.92, 4.773, -0.61], 0.091, 0.126, red);
+    for (const k of [-1, 1]) {
+      if (level === 1 && k < 0) continue;
+      const deck = base.at(k * dir * 3.17, k < 0 ? 0 : 3.78, 0);
+      deck.box(0, -0.074, 0.66, 0.72, 0.177, 2.78, wood);
+      deck.beam([0, -0.087, -0.56], [0, -1.21, 1.27], 0.128, 0.146, ebony);
+    }
   }
   // Deep eaves, a triangular bargeboard and an open verandah over the bindery.
-  for (const y of [10.23, 14.8]) {
+  for (const y of [10.23, 14.01, 17.79]) {
     const sill = reading.at(0, y, -5.23);
     sill.box(0, 0, 0.13, 7.9, 0.33, 1.53, ebony);
     sill.box(0, 3.78, 0, 7.13, 0.22, 1.93, wood);
@@ -286,7 +317,7 @@ export function buildMachiya(city: Fabric) {
       }
     }
     for (const dir of [-1, 1]) {
-      const flank = reading.at(dir * 3.14, y, 0, -dir * pi * 0.5);
+      const flank = reading.at(dir * 3.29, y, 0, -dir * pi * 0.5);
       flank.box(0, 0, 0, 10.74, 0.29, 1.68, wood);
       baluster(flank.at(0, 0.12, 0.68), 10.54, 0.86, red, 0.72);
       for (let i = -2; i <= 2; i++) {
@@ -295,14 +326,21 @@ export function buildMachiya(city: Fabric) {
         flank.beam([u, -1, -0.75], [u, 0, 0.53], 0.22, 0.21, wood);
       }
     }
-    roof(reading.at(0, y + 3.98, 0), 9.28, 12.68, 1.07, 1);
+    if (y < 17) roof(reading.at(0, y + 3.78, 0), 9.28, 12.68, 1.07, 1);
   }
-  roof(reading.at(-0.37, 18.96, 0), 10.33, 12.71, 3.82, 2);
-  const pediment = reading.at(-0.37, 19.38, -6.07);
+  roof(reading.at(-0.37, 21.63, 0), 12.09, 13.06, 4.15, 2);
+  const pediment = reading.at(-0.37, 21.89, -5.28);
   for (const side of [-1, 1]) {
     pediment.face([0, 0, 0], [side * 3.75, 0, 0], [0, 3.26, 0], [0, 3.26, 0], wood, Skin.Timber);
-    for (const y of [-0.14, 0.11, 0.38])
-      pediment.beam([0, 3.31 + y, -0.16], [side * 3.8, y, -0.16], 0.19, 0.31, y > 0 ? slate : brass);
+    for (const y of [-0.14, 0.11, 0.38]) {
+      let start: Point = [0, 3.31 + y, -0.16];
+      for (let j = 1; j <= 7; j++) {
+        const v = j / 7;
+        const end: Point = [side * 4.35 * v, y + 3.31 * (1 - v) ** 1.45, -0.16];
+        pediment.beam(start, end, 0.23, 0.31, y < 0 ? ebony : slate);
+        start = end;
+      }
+    }
     for (let j = 1; j <= 5; j++) {
       const h = 3.21 - 0.531 * j;
       pediment.box(j * side * 0.622, h * 0.5, -0.11, 0.145, h, 0.176, ebony);
@@ -323,6 +361,7 @@ export function buildMachiya(city: Fabric) {
     pediment.beam([sign * 3.77, 0, 0], [sign * 3.77, 0, 2.82], 0.223, 0.21, wood);
   }
   pediment.beam([0, 3.31, 0], [0, 3.31, 6.07], 0.31, 0.37, slate);
+  roof(reading.at(-0.37, 21.46, -5.24), 11.16, 3.51, 1.31, 2, slate, 0.27);
   pediment.post(0, 1.62, -0.13, 0.173, 3.61, red);
   pediment.box(0, 0.02, 0, 8.49, 0.29, 0.98, ebony);
   const { west, east, deck, s } = GALLERY;

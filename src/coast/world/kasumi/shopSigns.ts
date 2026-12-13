@@ -64,7 +64,7 @@ export function hangSigns(city: Fabric) {
       `varying float d;varying vec2 coord;uniform sampler2D atlas;
  void main(){
  vec3 color=texture2D(atlas,coord).rgb*(.1+.32*day+.49*lit);
- gl_FragColor=vec4(lightGrade(mix(color,air(0.),veil(d))),1.);
+ gl_FragColor=vec4(lightGrade(mix(color,air(0.),veil(d))),focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,

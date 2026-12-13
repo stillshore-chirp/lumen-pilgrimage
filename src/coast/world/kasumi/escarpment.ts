@@ -51,6 +51,36 @@ function lookout(f: Frame, width: number, depth: number, levels: number, rand: (
 }
 export function escarpment(f: Frame) {
   const rand = coastRandom(486113);
+  // Eroded fans at the bottom of the cliff, seen through the sanctuary gate.
+  const foothill = coastRandom(3917);
+  for (let j = -12; j <= 12; j++) {
+    const x = j * 7.08,
+      z = 266 + 5 * Math.sin(j * 0.76);
+    const peak = 33 + 32 * Math.exp(-((x - 15) ** 2) / 1570) + Math.sin(1.91 * j) * 6;
+    const front = f.at(x, 0, z);
+    for (let i = 0; i < 8; i++) {
+      const deep = i * 6.22;
+      const h = 16 + ((peak - 16) * i) / 7;
+      front.shape(
+        'rock',
+        2 * foothill() - 1,
+        h * 0.44,
+        deep,
+        7.8 + foothill() * 4,
+        h * 0.6,
+        11.76,
+        0xa18b6d,
+        Skin.Rock,
+        1.5 + foothill() * 0.74,
+        foothill(),
+      );
+    }
+    if (j % 3 !== 0) {
+      const landing = front.at(-2, 19 + peak * 0.19, 8.95);
+      landing.box(0, -4, 1.8, 7.62, 8.7, 11.57, 0x8b7556, Skin.Rock);
+      lookout(landing.at(0, 0.1, 0, foothill() - 0.5), 6.5, 6.97, 1 + Math.abs(j % 2), foothill);
+    }
+  }
   // Each buttress has a continuous core, offset bedding planes, narrow
   // vertical joints, and a sheltered lip underneath the mountain road.
   for (let i = -21; i <= 21; i++) {
@@ -157,13 +187,22 @@ export function escarpment(f: Frame) {
       }
     }
     if (i % 9 === -3 || i === 4 || i === 13) {
-      const shrine = block.at(0, crown - 15 - rand() * 9, -4.41);
+      const drop = rand() * 9;
+      // Keep the eastern wall in shadow, with a single shrine above the pass.
+      if (i === 4) continue;
+      const shrine = block.at(0, crown - 11.8 - drop, -4.41);
+      shrine.box(0, 3.03, 1.39, 6.63, 0.5, 5.47, 0x293337, Skin.Tile);
+      for (let k = -2; k <= 2; k++) {
+        const x = k * 1.03;
+        shrine.box(x, 1.61, -0.58, 0.68, 1.12, 0.17, 0xf2a053, Skin.Shoji);
+        shrine.box(x, 1.61, -0.7, 0.054, 1.21, 0.1, ebony);
+      }
       shrine.box(0, -0.27, 2.2, 6.2, 0.76, 6.47, 0x514937, Skin.Rock);
       shrine.box(0, 1.46, 1.9, 5.64, 3.11, 4.79, 0x2b2420);
       for (const sign of [-1, 1]) {
         shrine.beam([sign * 2.44, -0.36, -0.39], [sign * 2.44, -5.38, 4.51], 0.46, 0.71, 0x443224);
         shrine.box(sign * 1.83, 1.27, -0.64, 0.51, 2.11, 0.33, 0xff964a, Skin.Paper);
-        shrine.glow(sign * 1.83, 1.21, -0.75, 4.42, 1.31);
+        shrine.glow(sign * 1.83, 1.21, -0.81, 3.21, sign > 0 ? 0.91 : 0.51);
       }
     }
   }

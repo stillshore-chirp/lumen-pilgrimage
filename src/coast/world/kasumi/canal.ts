@@ -1,5 +1,11 @@
 import {
-  AdditiveBlending,
+  InstancedMesh,
+  Vector3,
+  OneMinusSrcAlphaFactor,
+  CustomBlending,
+  OneFactor,
+  ZeroFactor,
+  SrcAlphaFactor,
   BackSide,
   BufferGeometry,
   Float32BufferAttribute,
@@ -12,8 +18,18 @@ import {
   type Texture,
 } from 'three';
 import { PlanarReflectionPass } from '../PlanarReflectionPass';
+import type { Object3D } from 'three';
 import type { Fabric } from './fabric';
 import { atmosphere } from './pigments';
+
+// The desktop lens reads depth from destination alpha. Only add light to RGB.
+export const lightBlend = {
+  blending: CustomBlending,
+  blendSrc: SrcAlphaFactor,
+  blendDst: OneFactor,
+  blendSrcAlpha: ZeroFactor,
+  blendDstAlpha: OneFactor,
+} as const;
 
 export function addSky(city: Fabric) {
   const sky = new Mesh(
@@ -71,7 +87,7 @@ export function addHalos(city: Fabric) {
   const m = new ShaderMaterial({
     uniforms: city.paint.uniforms,
     transparent: true,
-    blending: AdditiveBlending,
+    ...lightBlend,
     depthWrite: false,
     vertexShader: `attribute vec2 aura;varying vec2 q;varying float power;uniform float time,lit;
  void main(){
@@ -79,13 +95,17 @@ export function addHalos(city: Fabric) {
  float d=length(p.xyz);
  q=uv;
  power=(.66+.83*smoothstep(38.,153.,d)+.3*smoothstep(176.,372.,d))*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.00165*d)*(.97+.03*cos(time*2.4+position.z));
- p.xyz-=normalize(p.xyz+vec3(.0001))*min(.63,aura.x*.27);
+ // At arm's length the light comes from the actual paper. Pulling
+ // the sprite through its opaque base projects a disc onto the metal.
+ float farLamp=smoothstep(2.7,12.,d);
+ power*=farLamp;
+ p.xyz-=normalize(p.xyz+vec3(.0001))*min(.44,aura.x*(.061+.095*farLamp));
  p.xy+=uv*(aura.x*.843+d*.0074);gl_Position=projectionMatrix*p;
  }`,
     fragmentShader: `varying vec2 q;varying float power;
  void main(){float r=dot(q,q);
- float a=.248*exp(-r*18.)+.071*exp(-r*4.)+.73*exp(-r*137.);
- gl_FragColor=vec4(1.,.414,.162,power*a);}`,
+ float a=.209*exp(-r*24.)+.058*exp(-r*4.)+1.18*exp(-r*198.);
+ gl_FragColor=vec4(1.,.367,.125,power*a);}`,
   });
   const mesh = new Mesh(g, m);
   mesh.renderOrder = 2;
@@ -127,7 +147,7 @@ function lanternPaths(city: Fabric) {
     new ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: AdditiveBlending,
+      ...lightBlend,
       uniforms: city.paint.uniforms,
       vertexShader: `attribute vec4 path;attribute float bridgeSide;uniform float bridge;
  varying vec2 q,p;varying float bright,scale;uniform float lit;
@@ -137,34 +157,41 @@ function lanternPaths(city: Fabric) {
  float len=max(length(toLamp),.001);
  vec2 dir=toLamp/len;
  float center=h/max(.01,h+position.y);
- float reach=.708+.234*sin(position.x*33.+position.z*13.);
- float t=center+path.y*min(.39,min(center*reach,1.-center));
+ float seed=sin(position.x*33.+position.z*13.);
+ float reach=.69+.25*seed;
+ // Spread changes with range and the physical size of the emitting aperture.
+ float t=center+path.y*min(.48,min(center*reach,1.-center));
  // The width is angular. A fixed width here would put an enormous
  // triangle across the foreground whenever the nearest end approaches the eye.
- float radius=t*min(1.86,.141+len*.0124+path.z*.022);
+ float radius=t*min(2.08,.109+len*.0094+path.z*.017)*(.94-.31*seed);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=vec2(path.x*t,path.y);scale=t;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,11.,len)*exp(-len*.0033)*smoothstep(.001,.31,h);
+ bright*=.735+.235*cos(18.16*position.z+2.3*position.x);
  // The deck blocks highlights from the pendants on its far side.
  // Fade both rows out under the arch when walking across the bridge.
- if(bridgeSide!=0.)bright*=smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
+ if(bridgeSide!=0.){
+   float sheltered=.26+.59*pow(.5+.5*sin(position.x*1.41),2.);
+   bright*=sheltered*smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
+ }
  gl_Position=projectionMatrix*viewMatrix*vec4(p.x,.012,p.y,1.);
  }`,
       fragmentShader: `uniform sampler2D grain;uniform float time;
  varying vec2 q,p;varying float bright,scale;
  void main(){
- vec2 u=p*vec2(3.,12.)+vec2(.5,-1.)*time;
+ vec3 swell=texture2D(grain,(p*vec2(.63,1.36)+vec2(.16,-.41)*time)/256.).rgb-.5;
+ vec2 u=p*vec2(2.49,11.41)+vec2(.5,-1.)*time+swell.zy*1.1;
  float level=clamp(log2(max(1.,length(fwidth(u))))*.41,0.,1.15);
  vec3 n=textureLod(grain,u/256.,level).xyz-.5;
- n+=1.09*(textureLod(grain,(p*vec2(10.,32.)+vec2(-.51,1.83)*time+n.xy)/256.,level+.2).xyz-.5);
- float v=q.x/max(.001,scale)+n.r*.48;
+ n+=1.09*(textureLod(grain,(p*vec2(7.31,27.09)+vec2(-.51,1.83)*time+n.xy)/256.,level+.2).xyz-.5);
+ float v=q.x/max(.001,scale)+n.r*.419+swell.x*.195;
  float swash=textureLod(grain,(p*vec2(22.,37.)+vec2(-1.27,1.39)*time)/256.,level+.16).b;
- v+=.32*(swash-.5);
- float falloff=exp(-1.78*q.y*q.y);
- float spec=exp(-48.*v*v);
- float spark=smoothstep(-.103,.176,n.y-.1*q.y);
- float glint=(.26+swash*1.57)*falloff*(.047+spark*(1.48+n.b))*(spec+.22*exp(-9.*v*v));
- gl_FragColor=vec4(1.,.372+.18*spec,.142+.096*spec,bright*glint);
+ v+=.15*(swash-.5);
+ float falloff=(.292+smoothstep(-.23,.21,swell.y))*exp(-1.46*q.y*q.y);
+ float spec=exp(-28.*v*v);
+ float spark=smoothstep(-.016,.17,n.y-.089*q.y+.14*swell.b);
+ float glint=(.21+swash*1.62)*falloff*(.035+spark*(2.16+n.b))*(spec+.13*exp(-7.*v*v));
+ gl_FragColor=vec4(1.,.314+.194*spec,.109+.123*spec,bright*glint);
  }`,
     }),
   );
@@ -173,6 +200,50 @@ function lanternPaths(city: Fabric) {
   mesh.renderOrder = 1;
   city.scene.add(mesh);
   return mesh;
+}
+// Each contact patch follows the moored hull, without following its pitch
+// and roll. The moving edge is evaluated in boat space on the water plane.
+function hullShadows(city: Fabric) {
+  const boats: Object3D[] = [];
+  for (const child of city.scene.children) if (child.userData.moving) boats.push(child);
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    ...lightBlend,
+    blendDst: OneMinusSrcAlphaFactor,
+    uniforms: city.paint.uniforms,
+    vertexShader: `varying vec2 q;
+   void main(){
+     q=position.xy;
+     gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(q.x,0.,q.y,1.);
+   }`,
+    fragmentShader: `varying vec2 q;uniform sampler2D grain;uniform float time;
+   void main(){
+     float n=texture2D(grain,(q*vec2(7.,3.)+time*vec2(1.,-.66))/256.).g;
+     float r=length(q*vec2(.83,.269))+.13*n;
+     float shade=1.-smoothstep(.65,1.87,r);
+     float wave=cos(r*27.-3.*time+1.67*n);
+     vec3 ripple=vec3(.122,.172,.162)*(.2+.8*smoothstep(.61,1.,wave));
+     gl_FragColor=vec4(ripple,.73*shade);
+   }`,
+  });
+  const marks = new InstancedMesh(new PlaneGeometry(4.8, 14.4), material, boats.length);
+  marks.name = 'Contact at the waterline';
+  marks.geometry.scale(1, -1, 1);
+  marks.frustumCulled = false;
+  marks.renderOrder = 1.5;
+  const matrix = new Matrix4(),
+    size = new Vector3();
+  const update = () => {
+    for (const [i, b] of boats.entries()) {
+      matrix.makeRotationY(b.rotation.y).scale(size.setScalar(b.scale.x));
+      matrix.setPosition(b.position.x, 0.018, b.position.z);
+      marks.setMatrixAt(i, matrix);
+    }
+    marks.instanceMatrix.needsUpdate = true;
+  };
+  city.scene.add(marks);
+  return { marks, update };
 }
 export function addCanal(city: Fabric) {
   const paths = lanternPaths(city);
@@ -210,22 +281,25 @@ export function addCanal(city: Fabric) {
  float d=length(v);v/=d;
  vec2 p=world.xz;
  float wave=sin(dot(p,vec2(.59,2.71))-time*1.6)+.52*sin(dot(p,vec2(-.8,4.8))-time*2.19);
- vec2 n=ripple(p+wave*.047,time);
- n.y+=wave*.102;
+ vec3 channel=texture2D(grain,(p*vec2(.32,.64)+vec2(.04,-.18)*time)/256.).rgb;
+ vec2 n=ripple(p+wave*.065+.17*channel.xy,time)*(.56+.924*channel.z);
+ n.y+=wave*.127+.086*(channel.y-.5);
  vec2 center=reflected.xy/max(.001,reflected.w);
- vec2 bend=n*vec2(.012,.069)*clamp(.52+d*.011,.61,1.4);
+ vec2 bend=n*vec2(.016,.061)*clamp(.52+d*.011,.61,1.4);
  vec2 uv=clamp(center+bend,.002,.998);
  vec3 refl=texture2D(reflection,uv).rgb*.68+textureLod(reflection,mix(center,uv,.71),1.45).rgb*.32;
  float fresnel=pow(1.-max(0.,dot(normalize(vec3(n.x*.13,1.,n.y*.14)),v)),3.);
- vec3 base=vec3(.004,.017,.016)*(.16+day)*(.57+n.x*.32);
+ vec3 base=vec3(.0041,.0182,.0189)*(.16+day)*(.46+n.x*.36+.33*channel.b);
  // Reserve the specular peaks for the individual paths instead of
  // counting the same light in both the planar pass and its glints.
  float hot=smoothstep(.045,.75,refl.r-refl.b);
- vec3 sky=refl/(1.+max(refl.r,refl.g)*2.7);
- vec3 col=base+valid*sky*(.072+.38*fresnel)*(1.-.67*hot);
- col+=valid*hot*vec3(.085,.032,.012)*(.45+smoothstep(.02,.54,n.y));
- col+=pow(max(0.,n.y+.25),5.)*vec3(.046,.069,.071)*day;
- gl_FragColor=vec4(col,1.);
+ vec3 sky=refl/(1.+max(refl.r,refl.g)*2.25);
+ vec3 col=base+valid*sky*(.092+.454*fresnel)*(1.-.68*hot);
+ col+=valid*hot*vec3(.076,.031,.011)*(.13+1.25*smoothstep(.02,.54,n.y));
+ col+=pow(max(0.,n.y+.24),4.)*vec3(.039,.049,.051)*day;
+ col+=vec3(.034,.042,.046)*day*smoothstep(.35,.78,n.x)*channel.r;
+ col+=vec3(.53,.179,.059)*smoothstep(58.,157.,-p.y)*exp(-abs(p.x-4.+n.x)*.84)*(.49+1.65*abs(n.y));
+ gl_FragColor=vec4(col,focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,
@@ -240,7 +314,8 @@ export function addCanal(city: Fabric) {
     high = false;
   const last = new WeakMap<PerspectiveCamera, number>();
   // Small fittings behind shop windows cover less than a reflection texel.
-  const hidden = [paths, ...city.interiorDetails()];
+  const shadows = hullShadows(city);
+  const hidden = [paths, shadows.marks, ...city.interiorDetails()];
   sheet.onBeforeRender = (renderer, scene, eye) => {
     if (!(eye instanceof PerspectiveCamera) || PlanarReflectionPass.active(renderer)) return;
     const now = U.time.value,
@@ -263,6 +338,7 @@ export function addCanal(city: Fabric) {
     material.uniformsNeedUpdate = true;
   };
   return {
+    update: shadows.update,
     invalidate() {
       revision++;
     },
