@@ -10,6 +10,8 @@ export const HALL = {
   front: -60,
   pierBack: -53,
   pierFace: -61,
+  // The inner order and its projecting shelves stay behind the flight plane.
+  reveal: { centre: -56.02, spacing: 2.44, radius: 0.815, span: 7.62 },
   wall: 46,
   rear: 34,
   rearTrim: 33.24,

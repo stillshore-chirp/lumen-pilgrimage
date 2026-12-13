@@ -4,7 +4,20 @@ import { column, lamp, rail, vault } from './siderealOrders';
 import { archivolt, guardian } from './siderealReliefs';
 import { masonry, type Masonry } from './siderealStone';
 
-function portal(m: Masonry, side: number) {
+// A separate assembly so clearance can be tested on the carved vertices.
+export function pierColumns(m: Masonry, side: number) {
+  const { box } = m;
+  const { centre, spacing, radius, span } = h.reveal;
+  for (const y of [12.91, 32.39]) {
+    box('stone', side * 29.62, y, centre, 2.96, 0.36, span - 0.1);
+    box('pale', side * 29.62, y + (y < 20 ? 0.21 : -0.21), centre, 3.08, 0.1, span);
+  }
+  for (const at of [centre - spacing, centre, centre + spacing]) {
+    column(m, side * 29.62, 13.16, at, radius, 19.06, true);
+  }
+}
+
+export function portal(m: Masonry, side: number) {
   const { box, part } = m;
   const width = h.wall - h.arch,
     depth = h.pierBack - h.pierFace;
@@ -18,6 +31,17 @@ function portal(m: Masonry, side: number) {
       box('stone', x + (i - 2.5) * w, 0.286 + row * 0.574, z, w - 0.025, 0.548, depth + 0.16);
     }
     box('stone', side * 30, 0.286 + row * 0.574, z, 0.22, 0.548, depth + 0.18);
+  }
+  // Stop the projecting blocks inside the recessed bay. At either end
+  // a walker can approach the original corner much more closely.
+  for (let row = 0; row < 16; row++) {
+    for (let j = -3; j <= 3; j++) {
+      const centre = j * 0.94 + ((row % 2) - 0.5) * 0.38;
+      if (row > 3 && Math.abs(centre) < 2.57) continue;
+      const start = Math.max(-2.95, centre - 0.4515);
+      const end = Math.min(2.95, centre + 0.4515);
+      box(row % 3 === 2 ? 'pale' : 'stone', side * 29.83, 0.29 + row * 0.574, z + (start + end) / 2, 0.25, 0.545, end - start);
+    }
   }
   for (const [y, t, b, f] of [
     [0.32, 0.64, 0.42, 'warm'],
@@ -37,7 +61,14 @@ function portal(m: Masonry, side: number) {
     [35.36, 0.56, 1.12, 'warm'],
     [35.85, 0.43, 1.27, 'pale'],
   ] as const) {
-    box(f, x, y, z, width + b * 2, t, depth + b * 2);
+    if (y < 3) {
+      // Carry the bottom mouldings around the exposed relief only. A jump
+      // brings the eye level with the second one at the open corner.
+      box(f, x, y, z, width + 0.28, t, depth + 0.28);
+      box(f, side * h.arch, y, z, b * 2, t + 0.004, 5.9);
+    } else {
+      box(f, x, y, z, width + b * 2, t, depth + b * 2);
+    }
   }
   // The raking light at the spring picks out the two rows of undercut ornament.
   for (let i = 0; i < 31; i++) {
@@ -52,8 +83,8 @@ function portal(m: Masonry, side: number) {
     part('scroll', 'bronze', side * 29.35, 34.06, at, 0.54, 0.48, 0.74, i % 2 ? -0.45 : 0.45, (-side * Math.PI) / 2);
     part('leaf', 'pale', side * 29.15, 34.02, at, 0.11, 0.14, 0.14);
   }
-  for (const at of [-59.65, -56.99, -54.33]) column(m, side * 30.86, 13.16, at, 1.03, 19.06, true);
-  for (const at of [34.12, 38.16, 42.2]) {
+  pierColumns(m, side);
+  for (const at of [32.94, 36.74, 40.54, 44.34]) {
     column(m, side * at, 13.16, h.pierBack + 0.77, 1.1, 19.06, true);
     column(m, side * at, 13.16, h.pierFace - 0.77, 1.1, 19.06, true);
   }
@@ -82,7 +113,7 @@ function portal(m: Masonry, side: number) {
         0.88,
         0.23,
         0.36,
-        a,
+        a
       );
     }
     part('hoop', 'gold', centre, 6.12, face + s * 0.52, 1.05, 1.05, 2.5);
@@ -121,6 +152,14 @@ function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
   }
   for (let i = 0; i < 25; i++) {
     const a = ((i + 0.5) * Math.PI) / 25;
+    // A deep panelled archivolt is visible edge-on from the nave.
+    const segment = (radius: number, back: number, w: number, h: number, d: number, f: 'warm' | 'pale' | 'dark') =>
+      box(f, x - s * back, top + radius * Math.sin(a), z + radius * Math.cos(a), w, h, d, a, -Math.PI / 2);
+    segment(4.39, 1.76, 0.71, 0.59, 2.24, 'warm');
+    segment(4.03, 1.84, 0.16, 0.48, 1.73, 'pale');
+    segment(3.95, 1.84, 0.07, 0.34, 1.49, 'dark');
+    segment(3.91, 1.84, 0.05, 0.28, 1.32, 'warm');
+    segment(4.46, 2.94, 1.29, 0.67, 0.28, 'pale');
     for (const [rad, w, b, f] of [
       [4.31, 0.82, 1.18, 'warm'],
       [4.04, 0.25, 1.32, 'pale'],
@@ -135,7 +174,7 @@ function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
         (rad + w / 2) * 0.127,
         b,
         a,
-        -Math.PI / 2,
+        -Math.PI / 2
       );
     }
   }
@@ -145,6 +184,8 @@ function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
     box('bronze', x - s * 0.31, y, z, 0.17, i === 10 ? 0.42 : 0.062, width);
   }
   for (const dir of [-1, 1]) {
+    box('warm', x - s * 1.72, 21.95, z + dir * 4.44, 2.66, 11.7, 0.91);
+    box('pale', x - s * 1.73, 27.61, z + dir * 4.44, 3.22, 0.45, 1.27);
     box('stone', x - s * 0.45, 21.95, z + dir * 4.53, 1.2, 11.7, 1.12);
     box('gold', x - s * 1.04, 21.95, z + dir * 4.08, 0.13, 11.7, 0.2);
   }
@@ -166,6 +207,12 @@ function sideVault(m: Masonry, s: number) {
         box('stone', u, 34.78, v, 4.64, 0.31, 3.68);
         box('bronze', u, 34.61, v, 4.28, 0.13, 3.3);
         box('dark', u, 34.51, v, 4.07, 0.13, 3.1);
+        for (const sign of [-1, 1]) {
+          box('warm', u + sign * 1.77, 34.37, v, 0.19, 0.27, 2.85);
+          box('pale', u + sign * 1.61, 34.41, v, 0.087, 0.14, 2.54);
+          box('warm', u, 34.37, v + sign * 1.36, 3.56, 0.27, 0.16);
+          box('pale', u, 34.41, v + sign * 1.22, 3.23, 0.14, 0.087);
+        }
         for (let l = 0; l < 8; l++) {
           const a = (l * Math.PI) / 4;
           part('leaf', 'warm', u + 0.48 * Math.cos(a), 34.46, v + 0.48 * Math.sin(a), 0.48, 0.21, 0.24, 0, -a);
@@ -190,7 +237,72 @@ function sideVault(m: Masonry, s: number) {
     box('pale', s * 33.49, 13.27, z, 0.31, 0.36, 0.47);
     part('leaf', 'warm', s * 33.26, 14.14, z, 0.2, 0.25, 0.32, 0.49);
     box('bronze', s * 33.18, 14.44, z, 0.21, 0.088, 1.02);
+    for (let tooth = 0; tooth < 4; tooth++) {
+      box('stone', s * 33.23, 13.52, z - 0.375 + tooth * 0.25, 0.44, 0.22, 0.145);
+    }
+    for (const direction of [-1, 1]) {
+      part(
+        'leaf',
+        'bronze',
+        s * 33.27,
+        14.14,
+        z + direction * 0.28,
+        0.16,
+        0.12,
+        0.24,
+        -0.72 * direction,
+        (-s * Math.PI) / 2
+      );
+    }
   }
+}
+
+// The raised loggia stands on the upper gallery slab. Its front is set
+// behind the parapet. The shallow tympanum shields the middle of the bay.
+function loggia(m: Masonry, s: number, z: number) {
+  const { box, part } = m;
+  const face = s * 34.84;
+  const yaw = -Math.PI / 2;
+  for (const sign of [-1, 1]) {
+    const jamb = z + sign * 3.84;
+    box('warm', s * 36.48, 18.73, jamb, 4.5, 8.46, 1.93);
+    column(m, face, 14.5, jamb, 0.74, 8.46, true);
+    box('pale', face, 22.98, jamb, 2.61, 0.23, 2.51);
+    part('scroll', 'bronze', s * 33.81, 22.15, jamb, 0.73, 0.85, 0.87, 0.29, s * yaw);
+  }
+  for (let i = -18; i <= 18; i++) {
+    const a = (Math.PI * (i + 18.5)) / 37;
+    const u = Math.cos(a),
+      v = Math.sin(a);
+    const base = 19.73 + Math.sqrt(Math.max(0, 2.78 ** 2 - (i * 0.157) ** 2));
+    box('warm', s * 36.35, (base + 23.08) / 2, z + i * 0.157, 4.13, 23.12 - base, 0.163);
+    for (const [r, w, depth, x, f] of [
+      [2.95, 0.63, 1.32, 34.68, 'warm'],
+      [2.71, 0.15, 1.67, 34.62, 'pale'],
+      [3.24, 0.13, 1.87, 34.61, 'bronze'],
+    ] as const) {
+      box(f, x * s, 19.73 + r * v, z + r * u, w, 0.295, depth, a, yaw);
+    }
+    box('stone', face, 23.56 + (0.98 - Math.abs(i) / 18) * 0.98, z + i * 0.289, 2.61, 2.04 - Math.abs(i) * 0.105, 0.3);
+    box('pale', s * 33.33, 23.36, z + i * 0.306, 0.36, 0.31, 0.18);
+  }
+  for (const [y, h, w, f] of [
+    [23.13, 0.28, 3, 'stone'],
+    [23.48, 0.16, 3.26, 'warm'],
+    [23.62, 0.13, 3.53, 'pale'],
+  ] as const)
+    box(f, face, y, z, w, h, 11.64);
+  for (const sign of [-1, 1]) {
+    for (const [y, h, w, f] of [
+      [24.52, 0.46, 3, 'warm'],
+      [24.79, 0.13, 3.36, 'bronze'],
+      [24.97, 0.24, 3.71, 'pale'],
+    ] as const)
+      box(f, face, y, z + 2.93 * sign, 6.37, h, w, -0.349 * sign, yaw);
+    part('scroll', 'pale', s * 33.43, 24.18, z + sign * 0.94, 0.76, 0.46, 0.92, -0.23 * sign, s * yaw);
+  }
+  part('hoop', 'gold', 33.4 * s, 24.41, z, 0.59, 0.59, 2.4, 0, s * yaw);
+  part('bead', 'bronze', s * 33.43, 24.41, z, 0.26, 0.48, 0.48);
 }
 
 function gallery(m: Masonry, s: number) {
@@ -202,8 +314,11 @@ function gallery(m: Masonry, s: number) {
   box('stone', s * (h.wall + 1), 5, mid, 2, 62, run);
   box('warm', s * 38, 35.7, mid, 16.5, 1.6, run);
   sideVault(m, s);
+  for (const z of [-26.36, 6]) loggia(m, s, z);
   for (const z of h.sidePillars) {
-    column(m, s * h.pillarX, h.rise, z, 0.53, 8.33, false);
+    column(m, s * h.pillarX, h.rise, z, 0.53, 8.33, true);
+    box('warm', s * h.pillarX, 13.17, z, 2.01, 0.24, 1.98);
+    box('pale', s * h.pillarX, 13.05, z, 1.85, 0.1, 1.82);
   }
   for (const [y, thick, span, f] of [
     [0.27, 0.54, 0.9, 'stone'],
@@ -245,6 +360,28 @@ function gallery(m: Masonry, s: number) {
     }
   }
   rail(m, s * 33.66, 14.65, h.pierBack, s * 33.66, 14.65, h.rear);
+  // Recessed arcade above the parapet. Each hood projects from the slab
+  // and returns into a jamb at the edge of the tall window.
+  for (const z of [-46, -10, 26]) {
+    box('stone', s * 39.86, 16.94, z, 11.83, 0.32, 11.94);
+    for (const dir of [-1, 1]) {
+      box('warm', s * 44.9, 15.64, z + 4.52 * dir, 2.21, 2.28, 1.28);
+      box('bronze', s * 44.9, 16.68, z + 4.52 * dir, 2.33, 0.2, 1.48);
+    }
+    box('warm', s * 34.08, 17.21, z, 1.15, 0.25, 12);
+    box('pale', s * 34.08, 17.38, z, 1.39, 0.12, 12);
+    for (let j = -2; j <= 2; j++) {
+      const u = z + j * 2.86;
+      const x = s * 34.27;
+      box('pale', x, 14.78, u, 0.72, 0.56, 0.64);
+      m.part('drum', 'stone', x, 15.79, u, 0.244, 1.55, 0.244);
+      m.ring('bronze', x, 16.39, u, 0.286, 0.077);
+      m.ring('warm', x, 16.53, u, 0.344, 0.23);
+      box('pale', x, 16.7, u, 0.92, 0.16, 0.89);
+      if (j < 2) box('bronze', s * 33.49, 17.21, u + 1.43, 0.15, 0.17, 1.11);
+      m.part('leaf', 'gold', s * 33.54, 17.21, u, 0.11, 0.19, 0.26, 0.54, (-s * Math.PI) / 2);
+    }
+  }
   for (let i = 0; i < 29; i++) {
     const z = h.pierBack + 1.5 + i * 3;
     box('stone', s * 33, 2.19, z, 0.12, 2.82, 2.956);
@@ -450,10 +587,15 @@ export function buildSiderealHall(scene: Scene, texture: Texture) {
   rear(m);
   rail(m, -h.inner, 0, h.front, h.inner, 0, h.front);
   // A thin suspended instrument between the observer and the accretion disk.
-  m.ring('shadow', -15, 75, -360, 0.17, 23);
-  for (let i = 0; i < 4; i++) {
-    m.ring('bronze', -15, 68 + i * 2.1, -360, 1.38 - i * 0.27, 1.58);
+  m.ring('dark', -17, 69, -360, 0.108, 22);
+  for (const sign of [-1, 1]) {
+    m.ring('lapis', -17 + sign * 0.51, 73, -360, 0.094, 13.9);
+    m.box('bronze', -17 + sign * 1.56, 60, -360, 0.47, 4.46, 0.51, sign * 0.57);
+    m.box('lapis', -17 + sign * 2.12, 61.36, -360, 1.71, 0.73, 1.03);
   }
-  m.part('hoop', 'dark', -15, 70, -360, 3.12, 1.24, 5.2);
+  for (let i = 0; i < 4; i++) {
+    m.ring('bronze', -17, 61 + i * 2.1, -360, 1.03 - i * 0.2, 1.58);
+  }
+  m.part('hoop', 'warm', -17, 62, -360, 2.67, 1.05, 3.8);
   return m.finish();
 }

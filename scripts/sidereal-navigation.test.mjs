@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Raycaster, Scene, Texture, Vector3 } from 'three';
 import {
   HALL,
   SIDEREAL_DESTINATIONS,
@@ -26,6 +27,70 @@ test('all arrival points have stone floors, with the photo view looking through 
   for (const sign of [-1, 1]) {
     const spring = new Vector3(sign * HALL.arch, HALL.spring, HALL.front).project(cam);
     assert.ok(Math.abs(824 * (1 - spring.y) - 435) < 5);
+  }
+});
+
+async function assemblePiers(name) {
+  const source = new URL('../src/coast/world/sidereal/', import.meta.url).href;
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const local = context.parentURL?.startsWith(source) && /^\.\/\w+$/.test(specifier);
+      return nextResolve(local ? specifier + '.ts' : specifier, context);
+    },
+  });
+  const scene = new Scene();
+  try {
+    const assemblies = await import('../src/coast/world/sidereal/siderealHall.ts');
+    const { masonry } = await import('../src/coast/world/sidereal/siderealStone.ts');
+    const builder = masonry(scene, new Texture());
+    for (const side of [-1, 1]) assemblies[name](builder, side);
+    builder.finish();
+  } finally {
+    hooks.deregister();
+  }
+
+  return scene;
+}
+
+test('both carved reveals stay behind the flight boundary, including the leaf tips', async () => {
+  const scene = await assemblePiers('pierColumns');
+  const { radius, spacing, span } = HALL.reveal;
+  assert.ok(span / 2 >= spacing + 1.485 * radius, 'the shelf bears the end capitals');
+  assert.ok(spacing >= 2.97 * radius, 'the abaci do not intersect');
+  const matrix = new Matrix4();
+  const point = new Vector3();
+  const fronts = [Infinity, Infinity];
+  for (const mesh of scene.children) {
+    const vertices = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      for (let j = 0; j < vertices.count; j++) {
+        point.fromBufferAttribute(vertices, j).applyMatrix4(matrix);
+        const side = point.x < 0 ? 0 : 1;
+        fronts[side] = Math.min(fronts[side], point.z);
+      }
+    }
+  }
+  for (const z of fronts) assert.ok(Number.isFinite(z) && z > HALL.front, 'pier front at z=' + z);
+});
+
+test('both plinth corners clear the near plane along the walking edge', async () => {
+  const scene = await assemblePiers('portal');
+  for (const side of [-1, 1]) {
+    for (const u of [29.645, HALL.arch - 0.32]) {
+      for (const z of [-53.79, -53.64, -53.33, -53.1]) {
+        const x = side * u;
+        assert.equal(siderealBlocked(x, z), false);
+        assert.equal(siderealFloor(x, z), 0);
+        for (const y of [1.1, 1.65, 1.87, 2.55]) {
+          // Start outside the masonry even when a regression would put
+          // the eye inside a projecting course and hide its front face.
+          const ray = new Raycaster(new Vector3(x - 0.5 * side, y, z), new Vector3(side, 0, 0));
+          const hit = ray.intersectObjects(scene.children)[0];
+          assert.ok(hit && hit.distance - 0.5 > 0.08, `pier at (${x},${y},${z}) too close to the eye`);
+        }
+      }
+    }
   }
 });
 

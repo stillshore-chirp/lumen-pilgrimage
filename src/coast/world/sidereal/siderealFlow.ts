@@ -55,7 +55,7 @@ const flowFunctions = /* glsl */ `
   float surface(vec2 p) {
     vec2 q=stream(p);
     float t=clockTime;
-    float surge=max(smoothstep(270.,390.,-p.y),smoothstep(155.,350.,abs(p.x)));
+    float surge=max(smoothstep(262.,364.,-p.y),smoothstep(155.,350.,abs(p.x)));
     // Sub-wavelength structure gives way to a single distant arc as the grid opens out.
     float distant=smoothstep(360.,760.,length(p));
     vec2 advected=q+vec2(-3.8,12.)*t;
@@ -73,13 +73,23 @@ const flowFunctions = /* glsl */ `
     float foam=smoothstep(.42,.8,bore+.29*(tear-.5));
     height+=mix(-6.2,2.45,foam)*(1.-distant);
     height=min(height,-5.8);
+    if(surge==0.)return height;
     float bank=smoothstep(70.,280.,abs(p.x));
     float wall=smoothstep(.16,.43,p.x/max(1.,-p.y)+.052*(curl-.5));
     float eddy=noise2(vec2(.009*p.x+.003*p.y,.015*p.y)+vec2(.11,.18)*t);
     float side=smoothstep(166.,340.,abs(p.x))*smoothstep(.28,.78,abs(p.x)/max(1.,-p.y));
-    float ramp=side*(4.+29.*eddy+24.*bend)+6.+11.*bend+21.*eddy*eddy
-      +bank*(18.+19.*eddy)+wall*(29.+21.*bend);
-    return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+(6.4*crest+5.6*(tear-.5))*(1.-distant));
+    float ramp=9.+side*(4.+29.*eddy+24.*bend)+6.+11.*bend+21.*eddy*eddy
+      +bank*(16.+18.*eddy)+wall*(13.+12.*bend);
+    // Give the far slope a descending cross-current. Wide undulations
+    // carry finer breaking ridges, with no displacement inside the walk.
+    float outer=1.-smoothstep(510.,880.,length(p));
+    vec2 fold=vec2(advected.x*.021,advected.y*.034+.014*advected.x);
+    fold+=vec2(1.2,.77)*(eddy-.5)+vec2(.5,.43)*(curl-.5);
+    float seam=noise2(fold+.85*bend);
+    float lip=noise2(fold*2.71+.52*seam);
+    float hook=noise2(fold*5.32+vec2(seam,lip)*.81)-.5;
+    float overturn=13.*(seam-.5)+6.4*(lip-.5)+7.*(ridge-.5)+3.*(tear-.5)+4.1*hook;
+    return mix(height,-14.,distant)+surge*outer*(ramp+overturn*(1.-distant));
   }
 `;
 
@@ -104,41 +114,88 @@ const flowVertex = /* glsl */ `
 const flowFragment = /* glsl */ `
   ${turbulence}
   uniform float clockTime, day;
+  uniform highp sampler3D densityVolume;
   varying vec3 world;
   varying vec2 trace;
   varying float froth;
   varying vec3 flowNormal;
+  uniform float quality;
+  // A low sheet of mist shears past the larger crests. Integrate only the
+  // segment between the displaced surface and y=-5.1. Using detached volume
+  // proxies here would expose straight cuts looking down from the rail.
+  vec3 spindrift(vec3 col,vec3 view,float dist){
+    float reach=min(min(32.,dist),(-5.1-world.y)/max(.01,view.y));
+    if(reach<=0. || dist>315.)return col;
+    float steps=mix(5.,8.,quality);
+    float stride=reach/steps;
+    float haze=0.;
+    float phase=.5+.17*(hash(floor(gl_FragCoord.xy))-.5);
+    vec3 drift=vec3(-6.4,.6,19.5)*clockTime;
+    for(float i=0.;i<steps;i+=1.){
+      vec3 hit=world+view*((i+phase)*stride);
+      vec3 local=hit+drift;
+      local.y+=1.56*sin(.19*hit.x+.23*local.z);
+      vec3 v=local*vec3(.034,.092,.022);
+      vec2 tuft=textureLod(densityVolume,v,0.).rg;
+      float mass=tuft.r+.48*(tuft.g-.69);
+      if(mass<.42) continue;
+      float fibre=textureLod(densityVolume,v*vec3(4.3,3.5,1.4)+tuft.r*.32,0.).r;
+      float veil=smoothstep(.49,.94,mass+.59*(fibre-.5));
+      float air=smoothstep(-18.,-10.,hit.y)*(1.-smoothstep(-8.,-5.1,hit.y));
+      haze+=air*veil*stride;
+    }
+    float tr=exp(-.068*haze*(1.-smoothstep(162.,315.,dist)));
+    return mix(vec3(.76,.71,.626),col,tr);
+  }
   void main(){
-    vec2 p=trace*vec2(.255,.20)+clockTime*vec2(-.97,2.4);
-    p+=2.37*vec2(billows(p*.53),noise2(p*.68+1.4));
-    float wisps=billows(p*.24);
-    float fibre=billows(p*vec2(.83,1.23)+wisps*3.1);
-    float frothMask=smoothstep(.64,1.08,froth*.57+fibre*.59+wisps*.25);
-    float filaments=billows(p*vec2(6.1,3.1)+fibre*4.7);
-    vec3 n=normalize(flowNormal+vec3(.68*(filaments-.48),.10,.49*(fibre-.5)));
-    vec3 eye=normalize(cameraPosition-world);
-    vec3 sun=normalize(vec3(.68,.5,-.58));
-    float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-    float light=max(0.,dot(n,sun));
-    float rip=pow(max(0.,dot(reflect(-eye,n),sun)+.10*(fibre-.6)),13.);
-    vec3 deep=mix(vec3(.006,.017,.022),vec3(.04,.086,.079),wisps);
-    vec3 silver=vec3(.89,.82,.70);
-    vec3 col=mix(deep,silver,.01+light*.063+rim*.13+frothMask*(.156+light*.66));
-    col*=.25+.78*fibre+.64*wisps+.46*filaments;
-    col+=silver*smoothstep(.55,.84,filaments)*pow(fibre,2.)*(.24+.86*froth);
-    col+=silver*(rip*.86+.17*smoothstep(.64,.82,fibre)*froth);
-    float umbra=smoothstep(.09,.41,world.x/max(1.,-world.z))*smoothstep(310.,425.,-world.z);
-    col*=1.-.56*umbra;
-    col*=1.-.43*smoothstep(234.,420.,-world.z)*(1.-smoothstep(430.,625.,-world.z));
-    col*=.37+.63*smoothstep(.1,.49,-world.x/max(1.,-world.z));
+    // Measure detail in metres along the deformed front, including its
+    // vertical face. Using xz alone stretches the foam into vertical streaks.
+    vec3 view=normalize(cameraPosition-world);
+    vec3 p=vec3(trace.x-clockTime*3.8,world.y,trace.y+clockTime*12.);
+    p.y+=.23*p.z-.124*p.x;
+    p*=vec3(.012,.048,.025);
+    vec2 body=texture(densityVolume,p).rg;
+    p+=vec3(.12,.074,.15)*(body.r-.5);
+    vec2 eddy=texture(densityVolume,p*3.4,-.55).rg;
+    vec3 f=p*10.7+vec3(.062,.097,.054)*eddy.r;
+    vec2 ripple=texture(densityVolume,f,-1.25).rg;
+    vec2 mist=texture(densityVolume,3.6*f+.085*ripple.r,-2.15).rg;
+    float grain=texture(densityVolume,f*13.+.81*mist.r).r;
+    float speck=mix(grain,.5,smoothstep(.015,.16,length(fwidth(f))));
+    float fleck=.42*ripple.x+.25*mist.x+.33*speck;
+    vec3 n=normalize(flowNormal+vec3(.9*(eddy.r-.5),.94*(fleck-.43),.87*(ripple.g-.63)));
+    vec3 key=normalize(vec3(.63,.49,-.69));
+    float light=dot(n,key);
+    float loft=1.-abs(dot(n,view));
+    float sheen=pow(max(0.,dot(reflect(-view,n),key)),18.);
+    float farField=smoothstep(196.,385.,-world.z);
+    float flank=1.-smoothstep(-.47,.27,world.x/max(25.,-world.z));
+    float w=clamp(.78*flank+.52*light+.56*loft+.23*farField,0.,1.);
+    float peak=smoothstep(-.53,.65,light+.47*loft+.53*(body.r-.6));
+    float fluid=.19*body.r+.29*eddy.r+.28*fleck+.24*mist.g;
+    float sheet=smoothstep(.46,.711,fluid+.155*(froth-.99)+.12*(ripple.g-.65)+.27*(body.r-.52));
+    float crack=smoothstep(.61,.79,.64*mist.g+.36*speck+.26*(fleck-.48));
+    vec3 silver=vec3(1.,.888,.716);
+    vec3 deep=mix(vec3(.003,.012,.016),vec3(.042,.081,.069),body.x*body.x);
+    float lobe=sheet*(.14+.86*peak)*(.21+1.35*fleck)+.36*crack*sheet;
+    float lee=.23+.77*smoothstep(-.26,.75,light+.13)+.34*loft;
+    vec3 col=deep*(.52+.75*w)+silver*(.007*lee+.73*sheen+.014*loft*loft);
+    col+=silver*(.051+.59*w)*lobe*(.26+.68*loft);
+    col+=silver*farField*(.026+.34*flank*flank)*(.12+peak*lee)*(.04+fluid*.81);
+    col*=1.-.63*smoothstep(.07,.39,world.x/max(1.,-world.z))*farField;
     float dist=length(world-cameraPosition);
-    float nearFlow=1.-smoothstep(55.,225.,dist);
-    float cuts=smoothstep(.44,.73,filaments*.65+fibre*.35);
-    float white=smoothstep(.42,.93,froth+.61*(wisps-.5)+.84*(fibre-.52));
-    vec3 foam=silver*white*(.09+.61*light+.27*rim)*(.11+1.21*cuts);
-    col=mix(col,col*(.37+.51*cuts)+foam,nearFlow*.86);
-    float lip=smoothstep(-7.,15.,world.y)*smoothstep(.04,.41,rim);
-    col+=lip*silver*(.016+.43*cuts*cuts)*smoothstep(.19,.79,wisps);
+    float shreds=texture(densityVolume,vec3(p.x*.72,p.y*3.2,p.z*2.1)+eddy.r*.083,-.7).r;
+    float broken=smoothstep(.35,.76,.41*shreds+.33*ripple.g+.26*mist.g);
+    col*=.26+.82*broken;
+    col+=silver*(.42*peak+.58*loft)*pow(broken,5.)*(.08+.13*w);
+    // Across each rolling lip the low sun catches narrow, sheared facets.
+    vec3 streak=vec3(p.x*.82,p.y*1.25,p.z*3.7)+vec3(.2,.04,.25)*eddy.g;
+    float film=texture(densityVolume,streak,-1.1).r;
+    float crest=smoothstep(.47,.79,.64*film+.36*ripple.g+.34*(fleck-.51));
+    float bevel=pow(max(0.,loft),3.);
+    col*=.76+.46*film;
+    col+=silver*(.12+.88*bevel)*(.08+1.58*peak)*crest*crest*(.21+.92*flank);
+    col=spindrift(col,view,dist);
     col=mix(col,vec3(.20,.207,.194),smoothstep(440.,2000.,dist));
     gl_FragColor=vec4(col*mix(vec3(.18,.285,.43),vec3(1.),day),1.);
     #include <tonemapping_fragment>
@@ -178,7 +235,7 @@ const sprayVertex = /* glsl */ `
     float top=min(-5.+distant*145.,y+lift*(2.+9.*seed.z+32.*distant));
     vec4 v=viewMatrix*vec4(p.x,top,p.y,1.);
     gl_Position=projectionMatrix*v;
-    gl_PointSize=clamp(pixels*(.3+seed.x*seed.x*7.5+11.*distant)*(.55+age)/max(1.,-v.z),1.,94.);
+    gl_PointSize=clamp(pixels*(.3+seed.x*seed.x*7.5+6.*distant)*(.55+age)/max(1.,-v.z),1.,94.);
   }
 `;
 
@@ -190,7 +247,8 @@ const sprayFragment = /* glsl */ `
     vec2 uv=gl_PointCoord-.5;
     float cloud=noise2(uv*7.+particle.y*32.+particle.z*2.);
     float drop=1.-smoothstep(.012,.094,length(uv));
-    float alpha=particle.x*((1.-smoothstep(.0,.43,length(uv)+.24*(cloud-.5)))*(.036+.49*cloud)+.18*drop);
+    float filament=noise2(uv*vec2(9.,21.)+cloud*3.8-particle.z*7.);
+    float alpha=smoothstep(.24,.79,filament)*particle.x*((1.-smoothstep(.0,.46,length(uv)+.35*(cloud-.5)))*(.037+.33*cloud)+.047*drop);
     gl_FragColor=vec4(mix(vec3(.145,.19,.26),vec3(1.,.91,.77),day),alpha);
     #include <colorspace_fragment>
   }
@@ -311,9 +369,10 @@ export function createSiderealFlow(scene: Scene) {
   const grid = new Mesh(
     streamGrid(368),
     new ShaderMaterial({
-      uniforms,
+      uniforms: volume,
       side: DoubleSide,
       vertexShader: flowVertex,
+      toneMapped: false,
       fragmentShader: flowFragment,
     }),
   );

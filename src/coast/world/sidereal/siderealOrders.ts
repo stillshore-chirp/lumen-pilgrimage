@@ -8,23 +8,17 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
   ring('warm', x, bottom + 0.39 * r, z, 1.21 * r, 0.2 * r);
   ring('pale', x, bottom + 0.55 * r, z, 1.12 * r, 0.15 * r);
   ring('bronze', x, bottom + 0.66 * r, z, 1.04 * r, 0.09 * r);
-  part('drum', 'stone', x, bottom + 0.7 * r + length / 2, z, r, length, r);
+  part(fluted ? 'fluted' : 'drum', 'stone', x, bottom + 0.7 * r + length / 2, z, r, length, r);
   if (fluted) {
-    for (let i = 0; i < 24; i++) {
-      const a = (i * Math.PI) / 12;
-      part(
-        'round',
-        'warm',
-        x + 0.975 * r * Math.cos(a),
-        bottom + 0.69 * r + length * 0.18,
-        z + 0.975 * r * Math.sin(a),
-        0.036 * r,
-        0.36 * length,
-        0.036 * r,
-      );
-    }
     for (let i = 1; i < 11; i++)
-      ring('warm', x, bottom + 0.7 * r + (length * i) / 11, z, r * (1.005 - (0.08 * i) / 11), 0.018);
+      ring(
+        'warm',
+        x,
+        bottom + 0.7 * r + (length * i) / 11,
+        z,
+        r * (1.003 - (0.08 * i) / 11 + 0.012 * Math.sin((Math.PI * i) / 11)),
+        0.024
+      );
     ring('gold', x, bottom + 0.7 * r + length * 0.36, z, 1.016 * r, 0.074 * r);
     ring('pale', x, bottom + 0.8 * r + length * 0.36, z, 1.04 * r, 0.13 * r);
   }
@@ -49,7 +43,7 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
         r * 0.54,
         0,
         phi,
-        0.073,
+        0.073
       );
       part(
         'leaf',
@@ -62,7 +56,27 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
         r * 0.1,
         0,
         phi,
-        0.34,
+        0.34
+      );
+    }
+    if (fluted) {
+      // Smaller curled leaves erupt between the two main tiers.
+      const angle = a + Math.PI / 12;
+      const u = Math.sin(angle),
+        v = Math.cos(angle);
+      part('acanthus', 'bronze', x + r * u, cap - 1.65 * r, z + r * v, 0.21 * r, 1.49 * r, 0.52 * r, 0.18, angle, 0.25);
+      part(
+        'leaf',
+        'pale',
+        x + 1.31 * r * u,
+        cap - 0.67 * r,
+        z + 1.31 * r * v,
+        0.059 * r,
+        0.49 * r,
+        0.075 * r,
+        0.27,
+        angle,
+        0.48
       );
     }
     if (i % 3 === 0) {
@@ -77,7 +91,7 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
         0.43 * r,
         0.88 * r,
         0.26,
-        phi,
+        phi
       );
     }
   }
@@ -94,8 +108,17 @@ export function column(m: Masonry, x: number, bottom: number, z: number, r: numb
         0.38 * r,
         0.73 * r,
         0.75 * side,
-        facing,
+        facing
       );
+    }
+  }
+  if (fluted) {
+    for (const [delta, radius, h] of [
+      [2.16, 1.01, 0.057],
+      [2.09, 1.07, 0.062],
+      [1.79, 1.1, 0.066],
+    ]) {
+      ring('pale', x, cap - delta * r, z, radius * r, h * r);
     }
   }
   ring('bronze', x, cap - 0.29 * r, z, 1.41 * r, 0.19 * r);
@@ -166,7 +189,7 @@ export function vault(m: Masonry, spring: number, radius: number, face: number, 
       2.8,
       (radius + 3) * length + 0.05,
       run,
-      a,
+      a
     );
   }
   // Travertine courses run across the vault, recessed fields sit between them.
@@ -191,7 +214,27 @@ export function vault(m: Masonry, spring: number, radius: number, face: number, 
         course('bronze', 29.746, p, 2.29, 2.45, 0.08);
         course('dark', 29.702, p, 2.16, 2.3, 0.031);
         course('warm', 29.675, p, 1.91, 2.05, 0.058);
-        part('bead', 'gold', 29.61 * Math.cos(a), spring + 29.61 * Math.sin(a), p, 0.16, 0.32, 0.32, a);
+        // Recess the boss, and carve the rosette into the bays by the opening.
+        course('dark', 29.612, p, 1.26, 1.34, 0.094);
+        course('bronze', 29.559, p, 1.04, 1.13, 0.047);
+        part('bead', 'warm', 29.51 * Math.cos(a), spring + 29.51 * Math.sin(a), p, 0.102, 0.16, 0.16, a);
+        if (j === 0 || j === bays - 1) {
+          for (let petal = 0; petal < 8; petal++) {
+            const theta = (petal * Math.PI) / 4;
+            const offset = 0.276 * Math.cos(theta);
+            part(
+              'leaf',
+              'gold',
+              29.47 * Math.cos(a) - offset * Math.sin(a),
+              spring + 29.47 * Math.sin(a) + offset * Math.cos(a),
+              p + 0.276 * Math.sin(theta),
+              0.099,
+              0.117,
+              0.126,
+              a
+            );
+          }
+        }
       }
     }
   }

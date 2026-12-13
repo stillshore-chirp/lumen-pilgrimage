@@ -1,4 +1,4 @@
-import { Data3DTexture, LinearFilter, RGFormat, RepeatWrapping } from 'three';
+import { Data3DTexture, LinearFilter, LinearMipmapNearestFilter, RGFormat, RepeatWrapping } from 'three';
 import { coastRandom } from '../../terrain';
 
 export type VolumeUniforms = {
@@ -69,7 +69,9 @@ export function stormDensity() {
   const density = new Data3DTexture(bytes, size, size, size);
   density.format = RGFormat;
   density.wrapR = density.wrapT = density.wrapS = RepeatWrapping;
-  density.magFilter = density.minFilter = LinearFilter;
+  density.generateMipmaps = true;
+  density.magFilter = LinearFilter;
+  density.minFilter = LinearMipmapNearestFilter;
   density.needsUpdate = true;
   return density;
 }
