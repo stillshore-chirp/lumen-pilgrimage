@@ -19,6 +19,9 @@ const throat = /* glsl */ `
     vec3 hit=eye+d*((1800.-dot(front,eye))/facing);
     vec2 q=vec2(hit.x,dot(hit,vec3(0.,.95156,.30746)))/1800.+vec2(.0445,.006);
     vec2 uv=vec2(dot(q,vec2(.73,-.684)),1.57*dot(q,vec2(.684,.73)));
+    // Open the back of the throat across its shorter axis. The near
+    // sheet retains its own tilt and cuts across the lower part.
+    uv*=vec2(.969,.911);
     float r=length(uv);
     if(r>.28)return sky;
     vec2 axis=uv/max(.001,r);
@@ -31,18 +34,39 @@ const throat = /* glsl */ `
     vec2 e=texture(densityVolume,p*38.1+.28*b.r+.37*c.r,-2.25).rg;
     float knot=.41*a.r+.29*b.r+.18*c.r+.12*e.r;
     float fire=smoothstep(.32,.8,knot+.18*(b.g-c.g)+.14*(e.g-.68));
-    float u=length((uv+vec2(.003,.029))*vec2(1.,.845));
+    // A deep umbra under the raised rim. Compressed threads appear
+    // near the inner turn and fade as they pass behind the crest.
+    float u=length((uv+vec2(.003,.026))*vec2(1.,.866));
     u+=.024*(knot-.5)+.011*(b.g-.62);
-    float facingWall=smoothstep(.008,.111,u);
-    float crest=exp(-pow(abs(u-.102)*27.,2.));
+    float facingWall=smoothstep(.017,.096,u);
+    float crest=exp(-pow(abs(u-.093)*29.,2.));
     float sparks=pow(fire,3.)*smoothstep(.022,.08,u);
     vec3 ember=vec3(.067,.077,.071)+vec3(.398,.166,.055)*facingWall*(.44+.61*fire);
-    ember+=vec3(1.,.58,.256)*(sparks*.96+crest*(.304+.37*fire-.055*axis.x));
+    ember+=vec3(1.,.58,.256)*(sparks*.96+crest*(.346+.47*fire-.048*axis.x));
     ember+=vec3(1.,.89,.72)*pow(crest,3.)*pow(1.-.5*(axis.x+1.),2.)*.56;
     float veins=smoothstep(.36,.83,c.r+.45*(b.g-.65)+.23*(e.r-.52));
     ember+=vec3(.168,.064,.018)*veins*veins*smoothstep(.024,.082,u);
+    float umbra=1.-smoothstep(.026,.082,u);
+    float tongues=smoothstep(.41,.82,.54*b.r+.23*c.r+.23*e.g+.16*(a.g-.63));
+    vec3 shade=vec3(.022,.04,.045)+vec3(.115,.061,.035)*knot;
+    ember=mix(ember,shade,umbra*(.86-.47*tongues));
+    float caustic=exp(-abs(u-.062-.018*(a.g-.59)-.012*(c.r-.5))*107.);
+    ember+=vec3(.83,.356,.099)*caustic*(.16+1.28*tongues*tongues)*(.42+.42*axis.y);
+    float glowing=pow(smoothstep(.54,.88,.21*b.r+.4*c.g+.39*e.r),3.);
+    ember+=vec3(.57,.26,.11)*glowing*smoothstep(.018,.054,u);
+    float ash=smoothstep(.084,.123,r+.051*(.52-knot)+.026*(.62-c.g));
+    ember*=1.-.79*ash*(1.-.52*fire);
+    // The flow winds past a softer hot wall. The brightest lines
+    // follow the crease, rather than encircling a uniformly black disk.
+    float wall=smoothstep(.0,.86,axis.y)*smoothstep(.016,.057,u);
+    float streak=abs(u-.068-.014*(a.g-.59)-.009*(c.r-.49));
+    float glimmer=exp(-streak*139.)*smoothstep(.36,.81,.5*e.g+.28*c.g+.22*b.r);
+    ember+=vec3(.24,.14,.065)*crest*crest*wall;
+    ember+=vec3(.8,.393,.186)*wall*(glimmer+.26*tongues*veins);
+    ember*=vec3(1.,.932,.903);
+    ember+=vec3(.032,.026,.018)*umbra*(.45+.81*fire);
     float lip=r+.058*(.49-knot)+.013*(.61-c.g)+.012*(.55-e.r);
-    return mix(sky,ember,1.-smoothstep(.068,.12,lip));
+    return mix(sky,ember,1.-smoothstep(.078,.133,lip));
   }
 `;
 
@@ -58,6 +82,58 @@ export const stormFragment = /* glsl */ `
   }
 
   ${throat}
+
+  // Use the direction at the 810 m shell. Trace material back along
+  // the curved wake, preserving parallax when approaching the rail.
+  vec3 easternFlow(vec3 dir) {
+    float facing=dot(dir,vec3(0.,.30746,-.95156));
+    vec2 east=vec2(dir.x,.95156*dir.y+.30746*dir.z)+vec2(.0445,.006)*facing;
+    float x=east.x;
+    float y=east.y+x*(.95-2.01*x);
+    vec3 path=vec3(1.8, -.57, 0.)*(x+speed*clockTime)+vec3(2.7*y,6.4*y,.035*clockTime);
+    // Compute derivatives before culling. The far sky and the western
+    // plume do not need the extra volume samples.
+    float lod=log2(max(.001,96.*max(length(dFdx(path)),length(dFdy(path)))));
+    float trail=smoothstep(.03,.143,x)*(1.-smoothstep(.30,.539,x))*smoothstep(.68,.9,facing);
+    trail*=1.-smoothstep(.118,.236,abs(y));
+    if (trail<=.0001) return vec3(0.);
+    vec2 fold=textureLod(densityVolume,path,lod).rg;
+    vec3 whorl=path+vec3(.067,.123,-.18)*(fold.r-.5);
+    vec2 edge=textureLod(densityVolume,whorl*vec3(3.37,3.93,1.3)+vec3(0.,.19,.12)*fold.g,lod+1.6).rg;
+    vec3 spray=whorl+vec3(-.052,.089,.094)*(edge.r-.48);
+    vec2 knots=textureLod(densityVolume,spray*vec3(10.76,10.9,1.84)+edge.g*.34,lod+2.5).rg;
+    vec2 wisps=textureLod(densityVolume,spray*vec3(27.,33.,3.)+knots.r*.43,lod+3.3).rg;
+    float grain=dot(vec4(fold.r,edge.r,knots.r,wisps.r),vec4(.21,.262,.26,.268));
+    float slope=y+.11*(.5-grain)+.047*(.69-edge.g)+.034*(.66-fold.g);
+    slope+=.026*(.5-fold.r)+.014*(.66-wisps.g);
+    float width=.076+.021*(fold.g-.54)+.03*edge.r;
+    float band=1.-smoothstep(.002,width,abs(slope));
+    float flecks=smoothstep(.534,.82,.71*grain+.17*knots.g+.12*edge.g+.31*(wisps.r-.5));
+    float broken=smoothstep(.29,.76,grain+.28*(knots.g-.61));
+    float filaments=exp(-abs(slope-.067-.028*(fold.r-.5))*66.);
+    float skim=filaments*(.012+.14*flecks)+.038*exp(-abs(y)*11.)*(.34+knots.g);
+    float bright=band*(.104+.73*broken)+flecks*(.07+.59*band)*exp(-13.*abs(slope));
+    bright*=1.-.35*smoothstep(.032,.095,y);
+    // Finer, warm edged knots catch the light at the boundary of the wake.
+    float fleck=smoothstep(.68,.915,.31*knots.g+.38*wisps.g+.31*edge.g);
+    bright*=.67+.52*wisps.g;
+    bright+=fleck*fleck*band*.62;
+    // The inside edge separates into a dark trough and a curled,
+    // sunward crest. Pull a thinner breadth of vapour out above it.
+    float reach=smoothstep(.13,.246,x);
+    float edgeY=y+.012+.025*(fold.r-.48)+.016*(edge.r-.5)+.012*(knots.r-.54)+.009*(wisps.g-.64);
+    float curl=exp(-abs(edgeY+.008)*185.);
+    float ledge=exp(-abs(edgeY+.026)*66.);
+    float breakUp=smoothstep(.425,.78,.41*knots.r+.36*wisps.g+.23*edge.g);
+    bright*=1.-reach*(.22+.68*ledge);
+    bright+=reach*curl*(.11+1.65*breakUp);
+    float liftY=edgeY-.053-(x-.25)*max(.0,x-.25)*3.9;
+    float lift=exp(-78.*abs(liftY-.021*(edge.r-.5)));
+    skim+=lift*reach*(.012+.31*breakUp);
+    float accent=exp(-61.*abs(slope+.014+.02*(fold.r-.69)));
+    return trail*(vec3(.434,.413,.385)*bright+vec3(.52,.51,.484)*skim+
+      vec3(.43,.325,.231)*accent*(.036+.27*flecks));
+  }
   struct Shell {
     vec3 a;
     vec3 b;
@@ -233,6 +309,16 @@ export const stormFragment = /* glsl */ `
     sky+=vec3(.23,.184,.134)*cirrus*(.06+.58*eddyLight)*smoothstep(.29,.63,swirl);
     float glints=pow(smoothstep(.72,.921,.42*filament+.29*sweep+.29*thread),3.);
     sky+=vec3(.51,.354,.218)*glints*dustLane*foldLight;
+    // A few narrow stellar highlights show through the upper gap.
+    // Their directions stay fixed on the sky as the veil crosses them.
+    float gap=smoothstep(.008,.14,off.x)*(1.-smoothstep(.36,.57,off.x))*smoothstep(.8,.92,f);
+    float pin=smoothstep(.96,.9998,hash(floor(cell.xy)+floor(cell.z)*.755));
+    float star=max(0.,1.-length(fract(cell)-.5)*2.25);
+    sky+=vec3(.86,.634,.428)*gap*pin*star*star*(.43+.57*transmission);
+    vec2 point=off-vec2(.009,.137)*f;
+    float spike=exp(-abs(point.x)*1790.-abs(point.y)*63.);
+    sky+=vec3(.62,.505,.38)*spike*smoothstep(.89,.99,f)*(.38+.62*transmission);
+    sky+=easternFlow(dir);
     sky=ember(sky,eye,d);
     sky=mix(vec3(.20,.207,.194),sky,smoothstep(-.04,.024,d.y));
     gl_FragColor=vec4(sky*mix(vec3(.15,.22,.35),vec3(1.),day),1.);

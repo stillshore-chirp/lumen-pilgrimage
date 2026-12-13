@@ -186,7 +186,7 @@ const radiance = /* glsl */ `
     float rim=overhang+.013*(.5-shape)+.009*(.69-dust);
     float lower=1.-smoothstep(-.56,.24,axis.y-.11*fall);
     float upper=1.-lower;
-    float inner=mix(.086,.104,upper);
+    float inner=mix(.090,.108,upper);
     float broken=.176*upper*(.5-shape)+.126*upper*(.66-dust);
     float open=smoothstep(inner-.004,inner+.0005+upper*.058,rim+broken);
     float edge=.198+.069*fall+.09*fall*fall-upper*(.173+.066*fall);
@@ -200,6 +200,9 @@ const radiance = /* glsl */ `
     // Forward scattering is confined to the curled, broken leading rim.
     float litLip=exp(-max(0.,rim-inner)*223.)*lower;
     salt+=vec3(.79,.68,.49)*litLip;
+    float shoulderLight=smoothstep(.25,.95,axis.x)*(1.-smoothstep(.12,.23,r));
+    float sprayEdge=exp(-max(0.,rim-inner)*65.)*(1.-smoothstep(-.61,.19,axis.y));
+    salt+=vec3(.68,.58,.44)*shoulderLight*sprayEdge*(.38+.96*ash);
     vec3 col=mix(salt,vec3(.027,.043,.045)+vec3(.072,.08,.076)*ash*ash,trench);
     float a=open*mix(w,plume,upper);
     a*=1.-upper*(.82-.43*ash);
@@ -240,6 +243,19 @@ const radiance = /* glsl */ `
     col=mix(col,vec3(.059,.067,.066)+salt*furrow*(.21+.54*escape),.89*peel);
     col+=vec3(.33,.18,.08)*peel*escape*escape*(.24+.8*tear);
     a=max(a,peel*(.17+.51*escape));
+    // Clumps tear away from the forward edge and scatter over the
+    // base of the receding arm. Leave the upper mouth in shadow.
+    float apron=smoothstep(.092,.155,r)*(1.-smoothstep(.153,.257,r));
+    float flock=smoothstep(.44,.86,.39*furrow+.32*tear+.29*h.g);
+    float crumble=smoothstep(.62,.94,fall)*(1.-smoothstep(.31,.71,axis.y));
+    float fragments=apron*crumble*(.18+.81*flock);
+    col=mix(col,vec3(.074,.095,.098)+.76*salt*ash,fragments);
+    a=max(a,fragments);
+    // A partially transparent, ragged crust along the receding side.
+    float ledge=exp(-abs(r-.129-.034*(shape-.5)-.013*(h.g-.67))*82.);
+    float crust=ledge*smoothstep(-.12,.4,axis.y)*smoothstep(-.8,.21,axis.x);
+    col=mix(col,vec3(.071,.086,.089)+.54*salt*furrow,crust);
+    a=max(a,crust*(.43+.49*tear));
     a=min(1.,a);
     gl_FragColor=vec4(col*mix(vec3(.17,.24,.36),vec3(1.),day),a);
     #include <colorspace_fragment>
