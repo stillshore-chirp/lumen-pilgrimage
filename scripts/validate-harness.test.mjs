@@ -8,9 +8,13 @@ import { validateWorldWorkflow } from './validate-harness.mjs';
 
 const validatorSource = readFileSync(new URL('./validate-harness.mjs', import.meta.url), 'utf8');
 const captureTableLink = '[Record](verification.md#撮影と照合の記入表)';
+const defectCheckLink = '[Defects](verification.md#欠陥を検出できるかの確認)';
+const makerLink = '[Review](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#制作担当による比較と是正)';
 const worldGuide = [
   '[Verification](verification.md)',
   '### ワールドの初回提示の品質基準',
+  '#### 制作担当による比較と是正',
+  defectCheckLink,
   '#### 原画像とプレイ画面の照合',
   captureTableLink,
   '#### 参考画像の段階的解析',
@@ -19,6 +23,7 @@ const worldGuide = [
   '#### 制作候補と最終版の全方向検証'
 ].join('\n');
 const worldLinks = [
+  makerLink,
   '[Capture](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#原画像とプレイ画面の照合)',
   '[Analysis](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#参考画像の段階的解析)',
   '[Design](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#ワールド全域の先行設計)',
@@ -28,9 +33,9 @@ const worldLinks = [
 
 function worldDocuments() {
   return new Map(Object.entries({
-    'AGENTS.md': '[Quality](docs/agent-harness.md#ワールドの初回提示の品質基準) [Capture](docs/agent-harness.md#原画像とプレイ画面の照合) [Design](docs/agent-harness.md#ワールド全域の先行設計)',
+    'AGENTS.md': `[Quality](docs/agent-harness.md#ワールドの初回提示の品質基準) ${makerLink} [Capture](docs/agent-harness.md#原画像とプレイ画面の照合) [Design](docs/agent-harness.md#ワールド全域の先行設計)`,
     'docs/agent-harness.md': worldGuide,
-    'docs/verification.md': '## ワールド制作の検証記録\n### 撮影と照合の記入表\n### ハーネスの机上適用検証\n',
+    'docs/verification.md': '## ワールド制作の検証記録\n### 撮影と照合の記入表\n### 欠陥を検出できるかの確認\n### ハーネスの机上適用検証\n',
     '.github/ISSUE_TEMPLATE/change.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     '.github/pull_request_template.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     'plans/TEMPLATE.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`
@@ -172,12 +177,30 @@ test('accepts world workflow wiring with repository-relative and encoded links',
   assert.deepEqual(validateWorldWorkflow(documents), []);
 });
 
-test('requires the entry point to link directly to quality, capture and advance design', () => {
+test('requires the entry point to link directly to quality, maker review, capture and advance design', () => {
   const documents = worldDocuments();
   documents.set('AGENTS.md', '[Harness](docs/agent-harness.md)');
   const failures = validateWorldWorkflow(documents);
-  assert.equal(failures.length, 3);
+  assert.equal(failures.length, 4);
   assert.ok(failures.every(failure => failure.startsWith('AGENTS.md: missing world workflow link')));
+});
+
+test('requires maker review from the entry point and every workflow template', () => {
+  for (const doc of ['AGENTS.md', '.github/ISSUE_TEMPLATE/change.md', '.github/pull_request_template.md', 'plans/TEMPLATE.md']) {
+    const documents = worldDocuments();
+    documents.set(doc, documents.get(doc).replace(makerLink, ''));
+    assert.deepEqual(validateWorldWorkflow(documents), [
+      `${doc}: missing world workflow link to docs/agent-harness.md#制作担当による比較と是正`
+    ]);
+  }
+});
+
+test('requires the defect check link within maker review even if it appears in the capture procedure', () => {
+  const documents = worldDocuments();
+  documents.set('docs/agent-harness.md', worldGuide.replace(defectCheckLink, '').replace(captureTableLink, `${captureTableLink}\n${defectCheckLink}`));
+  assert.deepEqual(validateWorldWorkflow(documents), [
+    'docs/agent-harness.md: missing world workflow link to docs/verification.md#欠陥を検出できるかの確認'
+  ]);
 });
 
 test('requires the capture procedure to lead directly to the comparison record', () => {
@@ -242,7 +265,8 @@ test('does not accept example, image, external, escaped or wrong-anchor wiring',
   for (const wrap of [source => `<!--\n${source}\n-->`, source => `\`\`\`md\n${source}\n\`\`\``]) {
     const documents = worldDocuments();
     documents.set('docs/agent-harness.md', wrap(worldGuide));
-    assert.equal(validateWorldWorkflow(documents).filter(failure => failure.startsWith('docs/agent-harness.md:')).length, 6);
+    const missing = validateWorldWorkflow(documents).filter(failure => failure.startsWith('docs/agent-harness.md:'));
+    assert.equal(missing.length, 1 + worldLinks.split('\n').length);
   }
 });
 
@@ -299,7 +323,7 @@ test('ignores broken links in indented code and still validates list content lin
 });
 
 test('requires comparison and desk verification within the world verification record', () => {
-  for (const heading of ['撮影と照合の記入表', 'ハーネスの机上適用検証']) {
+  for (const heading of ['撮影と照合の記入表', '欠陥を検出できるかの確認', 'ハーネスの机上適用検証']) {
     const documents = worldDocuments();
     const record = documents.get('docs/verification.md').replace(`### ${heading}`, '');
     documents.set('docs/verification.md', `${record}\n## Other\n### ${heading}`);

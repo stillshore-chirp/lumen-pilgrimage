@@ -15,10 +15,13 @@ const workflowTemplates = [
   'plans/TEMPLATE.md'
 ];
 const worldQualityHeading = 'ワールドの初回提示の品質基準';
+const makerReviewHeading = '制作担当による比較と是正';
+const defectCheckHeading = '欠陥を検出できるかの確認';
 const captureHeading = '原画像とプレイ画面の照合';
 const captureTableHeading = '撮影と照合の記入表';
 const worldDesignHeading = 'ワールド全域の先行設計';
 const worldWorkflowHeadings = [
+  makerReviewHeading,
   captureHeading,
   '参考画像の段階的解析',
   worldDesignHeading,
@@ -284,11 +287,16 @@ export function validateWorldWorkflow(documents) {
       failures.push(`${harnessGuide}: missing world workflow subsection ${heading}`);
     }
   }
-  const capture = markdownSection(quality ?? '', captureHeading, 4);
-  if (capture !== undefined && !hasSectionLink(harnessGuide, capture, 'docs/verification.md', captureTableHeading)) {
-    failures.push(`${harnessGuide}: missing world workflow link to docs/verification.md#${anchor(captureTableHeading)}`);
+  for (const [heading, target] of [
+    [makerReviewHeading, defectCheckHeading],
+    [captureHeading, captureTableHeading]
+  ]) {
+    const section = markdownSection(quality ?? '', heading, 4);
+    if (section !== undefined && !hasSectionLink(harnessGuide, section, 'docs/verification.md', target)) {
+      failures.push(`${harnessGuide}: missing world workflow link to docs/verification.md#${anchor(target)}`);
+    }
   }
-  for (const heading of [worldQualityHeading, captureHeading, worldDesignHeading]) {
+  for (const heading of [worldQualityHeading, makerReviewHeading, captureHeading, worldDesignHeading]) {
     if (!hasSectionLink('AGENTS.md', documents.get('AGENTS.md') ?? '', harnessGuide, heading)) {
       failures.push(`AGENTS.md: missing world workflow link to ${harnessGuide}#${anchor(heading)}`);
     }
@@ -304,7 +312,7 @@ export function validateWorldWorkflow(documents) {
   }
   const verification = markdownSection(documents.get('docs/verification.md') ?? '', 'ワールド制作の検証記録', 2);
   if (verification === undefined) failures.push('docs/verification.md: missing world workflow heading ワールド制作の検証記録');
-  for (const heading of [captureTableHeading, 'ハーネスの机上適用検証']) {
+  for (const heading of [captureTableHeading, defectCheckHeading, 'ハーネスの机上適用検証']) {
     if (markdownSection(verification ?? '', heading, 3) === undefined) {
       failures.push(`docs/verification.md: missing world workflow subsection ${heading}`);
     }
