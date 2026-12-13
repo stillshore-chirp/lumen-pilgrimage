@@ -17,7 +17,7 @@ const throat = /* glsl */ `
     float facing=dot(front,d);
     if(facing<.89)return sky;
     vec3 hit=eye+d*((1800.-dot(front,eye))/facing);
-    vec2 q=vec2(hit.x,dot(hit,vec3(0.,.95156,.30746)))/1800.+vec2(.0445,.006);
+    vec2 q=vec2(hit.x,dot(hit,vec3(0.,.95156,.30746)))/1800.+vec2(.0445,.017);
     vec2 uv=vec2(dot(q,vec2(.73,-.684)),1.57*dot(q,vec2(.684,.73)));
     // Open the back of the throat across its shorter axis. The near
     // sheet retains its own tilt and cuts across the lower part.
@@ -36,37 +36,57 @@ const throat = /* glsl */ `
     float fire=smoothstep(.32,.8,knot+.18*(b.g-c.g)+.14*(e.g-.68));
     // A deep umbra under the raised rim. Compressed threads appear
     // near the inner turn and fade as they pass behind the crest.
-    float u=length((uv+vec2(.003,.026))*vec2(1.,.866));
+    float u=length((uv+vec2(.001,.026))*vec2(1.,.866));
     u+=.024*(knot-.5)+.011*(b.g-.62);
     float facingWall=smoothstep(.017,.096,u);
-    float crest=exp(-pow(abs(u-.093)*29.,2.));
+    // A short sunward caustic at the bend. On the receding wall the
+    // same material is seen through a longer column of cooler dust.
+    float bend=1.-smoothstep(-.83,-.21,axis.x+.23*(a.r-.5));
+    float crest=exp(-pow(abs(u-.091+.006*bend)*36.,2.));
     float sparks=pow(fire,3.)*smoothstep(.022,.08,u);
-    vec3 ember=vec3(.067,.077,.071)+vec3(.398,.166,.055)*facingWall*(.44+.61*fire);
-    ember+=vec3(1.,.58,.256)*(sparks*.96+crest*(.346+.47*fire-.048*axis.x));
-    ember+=vec3(1.,.89,.72)*pow(crest,3.)*pow(1.-.5*(axis.x+1.),2.)*.56;
+    vec3 ember=vec3(.072,.088,.088)+vec3(.317,.143,.055)*facingWall*(.46+.5*fire);
+    float heat=.36*fire+.34*crest+.19*sparks;
+    ember+=vec3(.77,.45,.227)*(heat+.094*bend)*smoothstep(.019,.074,u);
+    ember+=vec3(.92,.78,.544)*crest*crest*bend*(.322+.284*fire);
     float veins=smoothstep(.36,.83,c.r+.45*(b.g-.65)+.23*(e.r-.52));
     ember+=vec3(.168,.064,.018)*veins*veins*smoothstep(.024,.082,u);
     float umbra=1.-smoothstep(.026,.082,u);
     float tongues=smoothstep(.41,.82,.54*b.r+.23*c.r+.23*e.g+.16*(a.g-.63));
     vec3 shade=vec3(.022,.04,.045)+vec3(.115,.061,.035)*knot;
-    ember=mix(ember,shade,umbra*(.86-.47*tongues));
+    ember=mix(ember,shade,umbra*(.77-.41*tongues));
     float caustic=exp(-abs(u-.062-.018*(a.g-.59)-.012*(c.r-.5))*107.);
     ember+=vec3(.83,.356,.099)*caustic*(.16+1.28*tongues*tongues)*(.42+.42*axis.y);
     float glowing=pow(smoothstep(.54,.88,.21*b.r+.4*c.g+.39*e.r),3.);
     ember+=vec3(.57,.26,.11)*glowing*smoothstep(.018,.054,u);
-    float ash=smoothstep(.084,.123,r+.051*(.52-knot)+.026*(.62-c.g));
+    // Bands of cooler dust cross the hotter streaks instead of
+    // blending the entire crest towards the same pale yellow.
+    float density=smoothstep(.31,.87,.37*b.g+.35*c.g+.28*e.r+.28*(b.r-.49));
+    float soot=smoothstep(.061,.093,r)*density;
+    ember*=1.-.43*soot;
+    float ash=smoothstep(.074,.115,r+.051*(.52-knot)+.026*(.62-c.g));
     ember*=1.-.79*ash*(1.-.52*fire);
     // The flow winds past a softer hot wall. The brightest lines
     // follow the crease, rather than encircling a uniformly black disk.
-    float wall=smoothstep(.0,.86,axis.y)*smoothstep(.016,.057,u);
+    float wall=smoothstep(.0,.86,axis.y)*smoothstep(.016,.063,u);
     float streak=abs(u-.068-.014*(a.g-.59)-.009*(c.r-.49));
     float glimmer=exp(-streak*139.)*smoothstep(.36,.81,.5*e.g+.28*c.g+.22*b.r);
-    ember+=vec3(.24,.14,.065)*crest*crest*wall;
-    ember+=vec3(.8,.393,.186)*wall*(glimmer+.26*tongues*veins);
-    ember*=vec3(1.,.932,.903);
-    ember+=vec3(.032,.026,.018)*umbra*(.45+.81*fire);
+    float veil=smoothstep(.65,.98,axis.y)*(1.-.47*veins);
+    // When the flow turns downward a narrow reflection runs along its foot.
+    ember+=vec3(.577,.42,.21)*smoothstep(.52,.91,axis.x)*crest*(.53+.69*veins);
+    ember*=1.-.38*veil;
+    ember+=vec3(.048,.037,.025)*wall;
+    ember+=vec3(.59,.32,.17)*wall*(glimmer+.26*tongues*veins);
+    ember*=vec3(1.,.959,1.024);
+    ember*=1.-.33*umbra;
+    ember+=vec3(.062,.049,.024)*umbra*(.51+.76*fire);
+    float turn=smoothstep(.53,.83,axis.x)*(1.-smoothstep(.11,.57,axis.y));
+    ember+=vec3(.697,.427,.143)*turn*crest*crest*(.52+.48*tongues);
+    // Long, narrow filaments glint inside the shadow of the upper fold.
+    float sparksInside=smoothstep(.514,.823,.42*e.g+.35*c.r+.23*b.r);
+    ember+=vec3(.73,.371,.122)*sparksInside*sparksInside
+      *exp(-77.*abs(u-.043+.016*(a.r-.54)))*smoothstep(.06,.57,axis.y);
     float lip=r+.058*(.49-knot)+.013*(.61-c.g)+.012*(.55-e.r);
-    return mix(sky,ember,1.-smoothstep(.078,.133,lip));
+    return mix(sky,ember,1.-smoothstep(.066,.121,lip));
   }
 `;
 
@@ -83,8 +103,8 @@ export const stormFragment = /* glsl */ `
 
   ${throat}
 
-  // Use the direction at the 810 m shell. Trace material back along
-  // the curved wake, preserving parallax when approaching the rail.
+  // The translucent infall sheet lies in front of this luminous wake.
+  // Sample it behind both the sheet and the incandescent rear wall.
   vec3 easternFlow(vec3 dir) {
     float facing=dot(dir,vec3(0.,.30746,-.95156));
     vec2 east=vec2(dir.x,.95156*dir.y+.30746*dir.z)+vec2(.0445,.006)*facing;
@@ -98,7 +118,7 @@ export const stormFragment = /* glsl */ `
     trail*=1.-smoothstep(.118,.236,abs(y));
     if (trail<=.0001) return vec3(0.);
     vec2 fold=textureLod(densityVolume,path,lod).rg;
-    vec3 whorl=path+vec3(.067,.123,-.18)*(fold.r-.5);
+    vec3 whorl=path+vec3(.085,.158,-.18)*(fold.r-.5);
     vec2 edge=textureLod(densityVolume,whorl*vec3(3.37,3.93,1.3)+vec3(0.,.19,.12)*fold.g,lod+1.6).rg;
     vec3 spray=whorl+vec3(-.052,.089,.094)*(edge.r-.48);
     vec2 knots=textureLod(densityVolume,spray*vec3(10.76,10.9,1.84)+edge.g*.34,lod+2.5).rg;
@@ -106,13 +126,18 @@ export const stormFragment = /* glsl */ `
     float grain=dot(vec4(fold.r,edge.r,knots.r,wisps.r),vec4(.21,.262,.26,.268));
     float slope=y+.11*(.5-grain)+.047*(.69-edge.g)+.034*(.66-fold.g);
     slope+=.026*(.5-fold.r)+.014*(.66-wisps.g);
-    float width=.076+.021*(fold.g-.54)+.03*edge.r;
+    // Condensations in the advected volume pinch off the outer arm.
+    // Keep a thin strand through the gaps between the larger eddies.
+    float body=smoothstep(.31,.72,fold.r+.44*(edge.g-.65)+.29*(edge.r-.51));
+    float taper=smoothstep(.153,.238,x);
+    // Keep the outer edge strictly beyond the .002 core at minimum density.
+    float width=max(.003,mix(.118,.005+.043*body,taper)+.014*(edge.r-.5));
     float band=1.-smoothstep(.002,width,abs(slope));
     float flecks=smoothstep(.534,.82,.71*grain+.17*knots.g+.12*edge.g+.31*(wisps.r-.5));
     float broken=smoothstep(.29,.76,grain+.28*(knots.g-.61));
     float filaments=exp(-abs(slope-.067-.028*(fold.r-.5))*66.);
     float skim=filaments*(.012+.14*flecks)+.038*exp(-abs(y)*11.)*(.34+knots.g);
-    float bright=band*(.104+.73*broken)+flecks*(.07+.59*band)*exp(-13.*abs(slope));
+    float bright=band*(.115+.75*broken)+flecks*(.07+.59*band)*exp(-13.*abs(slope));
     bright*=1.-.35*smoothstep(.032,.095,y);
     // Finer, warm edged knots catch the light at the boundary of the wake.
     float fleck=smoothstep(.68,.915,.31*knots.g+.38*wisps.g+.31*edge.g);
@@ -121,18 +146,36 @@ export const stormFragment = /* glsl */ `
     // The inside edge separates into a dark trough and a curled,
     // sunward crest. Pull a thinner breadth of vapour out above it.
     float reach=smoothstep(.13,.246,x);
-    float edgeY=y+.012+.025*(fold.r-.48)+.016*(edge.r-.5)+.012*(knots.r-.54)+.009*(wisps.g-.64);
+    float edgeY=y+.012+.055*(fold.r-.48)+.038*(edge.r-.5)+.024*(knots.r-.54)+.015*(wisps.g-.64);
     float curl=exp(-abs(edgeY+.008)*185.);
     float ledge=exp(-abs(edgeY+.026)*66.);
     float breakUp=smoothstep(.425,.78,.41*knots.r+.36*wisps.g+.23*edge.g);
     bright*=1.-reach*(.22+.68*ledge);
-    bright+=reach*curl*(.11+1.65*breakUp);
+    bright+=reach*curl*(.038+2.32*breakUp*breakUp)*(.29+body);
+    // Shade the underside of the curl with a second density sample
+    // offset along the light. A backlit shelf can break away in pieces.
+    float under=textureLod(densityVolume,whorl*vec3(3.37,3.93,1.3)
+      +vec3(0.,.19,.12)*fold.g+vec3(.014,.056,-.021),lod+1.6).r;
+    float relief=clamp(.86+2.4*(edge.r-under),.21,1.83);
+    bright*=mix(1.,.143+.663*body,taper)*mix(1.,relief,smoothstep(.055,.187,x));
+    float crestY=y+.007+.102*(fold.r-.54)+.071*(edge.r-.51)+.029*(knots.g-.67)+.024*(wisps.r-.57);
+    float foam=1.-smoothstep(.0,.049,abs(crestY));
+    bright+=foam*(.22+2.38*breakUp)*smoothstep(.39,.69,edge.r+.31*(knots.r-.55))
+      *smoothstep(.085,.15,x)*(1.-smoothstep(.164,.302,x));
     float liftY=edgeY-.053-(x-.25)*max(.0,x-.25)*3.9;
     float lift=exp(-78.*abs(liftY-.021*(edge.r-.5)));
-    skim+=lift*reach*(.012+.31*breakUp);
+    skim+=lift*reach*(.006+.22*breakUp)*(.33+body);
+    // At the bend a second crest picks up the light, separated
+    // from the first by the darker underside of the sloping arm.
+    float outer=y+.036+.27*(x-.31)+.033*(fold.r-.5)+.014*(knots.r-.5);
+    float ridge=exp(-abs(outer+.016*(edge.r-.5))*105.);
+    float roll=smoothstep(.21,.75,body+.48*(knots.g-.68)+.42*(wisps.g-.65));
+    float surge=smoothstep(.282,.366,x)*(1.-smoothstep(.392,.447,x));
+    bright+=surge*ridge*(.16+5.04*breakUp*breakUp)*(.26+.92*roll);
+    bright+=surge*exp(-27.*abs(outer-.022))*(.027+.29*roll)*relief;
     float accent=exp(-61.*abs(slope+.014+.02*(fold.r-.69)));
     return trail*(vec3(.434,.413,.385)*bright+vec3(.52,.51,.484)*skim+
-      vec3(.43,.325,.231)*accent*(.036+.27*flecks));
+      vec3(.43,.325,.231)*accent*(.027+.21*flecks));
   }
   struct Shell {
     vec3 a;
@@ -318,7 +361,15 @@ export const stormFragment = /* glsl */ `
     vec2 point=off-vec2(.009,.137)*f;
     float spike=exp(-abs(point.x)*1790.-abs(point.y)*63.);
     sky+=vec3(.62,.505,.38)*spike*smoothstep(.89,.99,f)*(.38+.62*transmission);
-    sky+=easternFlow(dir);
+    // A shadowed channel between the rising bank and the inner flow.
+    // The channel bends with the column at 810 m and opens above the turn.
+    float forward=dot(dir,vec3(0.,.30746,-.95156));
+    float rise=dot(dir,vec3(0.,.95156,.30746));
+    float pocket=-dir.x-.337*forward+.49*rise*rise+.064*(rope-.48)+.031*(thread-.51);
+    float hollow=(1.-smoothstep(.022,.168,abs(pocket)))*smoothstep(.69,.94,forward)
+      *smoothstep(-.157,.13,rise);
+    sky=mix(sky,vec3(.019,.03,.03)+vec3(.024,.028,.026)*eddyLight,.9*hollow);
+    sky+=easternFlow(sphereHit(eye,d,2210.));
     sky=ember(sky,eye,d);
     sky=mix(vec3(.20,.207,.194),sky,smoothstep(-.04,.024,d.y));
     gl_FragColor=vec4(sky*mix(vec3(.15,.22,.35),vec3(1.),day),1.);

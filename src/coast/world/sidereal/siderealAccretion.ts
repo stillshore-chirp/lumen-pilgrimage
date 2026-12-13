@@ -33,6 +33,10 @@ const shape = /* glsl */ `
     // The leading stream peels towards the east before it steepens at the lip.
     float turn=smoothstep(.13,.46,r)*smoothstep(-.91,.21,axis.x)*(1.-smoothstep(.06,.85,axis.y));
     q=spin(.58*turn)*q;
+    // In the east the rolling edge rises in separated ridges. Use the
+    // material coordinates of the sheet also for the detached filaments.
+    float roll=smoothstep(.081,.19,q.x)*(1.-smoothstep(.31,.47,r));
+    q.y+=roll*(.043*(bulge-.5)+.008*(folds-.5));
     flowPoint=vec3(axis,r);
     vec3 ray=vec3(0.,.30746,-.95156)+vec3(1.,0.,0.)*(q.x-.0445)
       +vec3(0.,.95156,.30746)*(q.y-.006);
@@ -183,28 +187,42 @@ const radiance = /* glsl */ `
     float fall=axis.x;
     float d=r+.044*(.49-shape)+.015*(.66-dust);
     float overhang=length((uv-vec2(.003,.019))*vec2(.951,1.093));
-    float rim=overhang+.013*(.5-shape)+.009*(.69-dust);
-    float lower=1.-smoothstep(-.56,.24,axis.y-.11*fall);
+    // A tongue of bright foreground material curls over the far wall
+    // only on the lower, sunward shoulder. Keep the aperture open above.
+    float hook=smoothstep(.21,.87,axis.x)*(1.-smoothstep(.015,.47,axis.y));
+    float rim=overhang+.013*(.5-shape)+.009*(.69-dust)
+      +hook*(.017+.024*(shape-.53)+.012*(h.g-.64));
+    float lower=1.-smoothstep(-.56,.24,axis.y-.11*fall-.32*hook);
     float upper=1.-lower;
     float inner=mix(.090,.108,upper);
     float broken=.176*upper*(.5-shape)+.126*upper*(.66-dust);
-    float open=smoothstep(inner-.004,inner+.0005+upper*.058,rim+broken);
+    // Soften the subpixel cuts in the foreground without blurring
+    // the wider, translucent region on the opposite side.
+    float blur=min(.005,.44*fwidth(rim))+.0015*hook;
+    float open=smoothstep(inner-.004-blur,inner+.0005+upper*.058+blur,rim+broken);
     float edge=.198+.069*fall+.09*fall*fall-upper*(.173+.066*fall);
     float plume=1.-smoothstep(edge-.046,edge+.065,d+broken);
     float ash=smoothstep(.211,.89,turbulence+.21*(h.r-.5)+.12*(s.g-.69));
-    float trench=smoothstep(.164,.295,d-.049*fall-.061*fall*fall);
+    // Shear stretches the lifted sheet into tongues. Let thin fingers
+    // transmit the darker sky and reveal the second stream behind it.
+    float east=smoothstep(.075,.226,uv.x)*(1.-smoothstep(.13,.29,uv.y));
+    float fold=smoothstep(.29,.72,.58*m.r+.42*n.r+.31*(h.g-.64));
+    float coast=d+east*(.296-.227*fold-.19*(s.r-.51));
+    float trench=smoothstep(.164,.295,coast-.049*fall-.061*fall*fall);
     float w=1.-smoothstep(.32,.52,d-.05*fall);
     vec3 salt=mix(vec3(.071,.101,.097),vec3(.842,.774,.681),ash);
     salt+=vec3(.22,.21,.18)*exp(-max(0.,rim-inner)*13.)*(.36+.67*ash);
     salt+=vec3(.34,.16,.036)*upper*pow(ash,4.);
     // Forward scattering is confined to the curled, broken leading rim.
-    float litLip=exp(-max(0.,rim-inner)*223.)*lower;
-    salt+=vec3(.79,.68,.49)*litLip;
+    float litLip=exp(-max(0.,rim-inner)*168.)*lower;
+    salt+=vec3(.69,.58,.44)*litLip;
     float shoulderLight=smoothstep(.25,.95,axis.x)*(1.-smoothstep(.12,.23,r));
     float sprayEdge=exp(-max(0.,rim-inner)*65.)*(1.-smoothstep(-.61,.19,axis.y));
-    salt+=vec3(.68,.58,.44)*shoulderLight*sprayEdge*(.38+.96*ash);
+    salt+=vec3(.61,.53,.411)*shoulderLight*sprayEdge*(.38+.96*ash);
     vec3 col=mix(salt,vec3(.027,.043,.045)+vec3(.072,.08,.076)*ash*ash,trench);
     float a=open*mix(w,plume,upper);
+    a*=1.-east*smoothstep(.216,.33,coast)*(.83-.42*ash);
+    col*=1.-east*(1.-fold)*(.31-.33*ash);
     a*=1.-upper*(.82-.43*ash);
     a=max(a,.45*upper*smoothstep(.071,.106,d)*(1.-smoothstep(.083,.139,d+broken*.7)));
     col=mix(col,vec3(.23,.195,.15)+ash*.46,upper*.37);
@@ -225,10 +243,10 @@ const radiance = /* glsl */ `
     col*=1.-.26*spray*(1.-tear);
     float bendLight=smoothstep(.116,.29,r)*(1.-smoothstep(-.23,.64,axis.x));
     col*=1.-.44*bendLight;
-    float backwash=smoothstep(.22,.36,r)*(1.-smoothstep(.33,.48,r))*(1.-smoothstep(-.82,.26,axis.x));
-    float shadow=backwash*(1.-smoothstep(.03,.59,axis.y));
+    float backwash=smoothstep(.208,.336,r)*(1.-smoothstep(.35,.52,r))*(1.-smoothstep(-.82,.26,axis.x));
+    float shadow=backwash*(1.-smoothstep(.08,.78,axis.y));
     a=max(a,.74*shadow);
-    col=mix(col,vec3(.025,.041,.041)+.036*ash,shadow*.69);
+    col=mix(col,vec3(.025,.041,.041)+.022*ash,shadow*.94);
 
     // Thin sheets peel off the western turn before curling back above the
     // glowing wall. Irregular holes reveal the long shadow behind them.
@@ -249,13 +267,50 @@ const radiance = /* glsl */ `
     float flock=smoothstep(.44,.86,.39*furrow+.32*tear+.29*h.g);
     float crumble=smoothstep(.62,.94,fall)*(1.-smoothstep(.31,.71,axis.y));
     float fragments=apron*crumble*(.18+.81*flock);
+    // Compressed white flakes wrap around the copper wall on the far bank.
+    float curlEdge=smoothstep(.35,.82,fall)*(1.-smoothstep(.078,.129,abs(r-.131)));
+    float ridge=exp(-abs(r-.121-.043*(shape-.49)-.026*(h.r-.53))*58.);
+    float ice=curlEdge*ridge*smoothstep(.24,.81,tear+.42*(s.g-.61));
+    col+=vec3(.56,.55,.49)*ice;
+    // A rolled shoulder joins the narrow churning edge to the smoother
+    // sliding plane below it. Preserve small shaded cavities within the foam.
+    float delta=r-.158-.111*(shape-.51)-.052*(furrow-.55)-.064*(h.r-.5);
+    float lip=exp(-abs(delta)*31.)*smoothstep(.27,.79,fall)*(1.-smoothstep(.19,.52,axis.y));
+    float shade=smoothstep(.37,.74,.48*h.r+.29*groove.r+.23*s.g);
+    col=mix(col,vec3(.054,.069,.068)+vec3(.93,.854,.76)*shade*shade,lip*.84);
+    a=max(a,lip*(.56+.39*shade));
+    a=max(a,.83*ice);
     col=mix(col,vec3(.074,.095,.098)+.76*salt*ash,fragments);
     a=max(a,fragments);
     // A partially transparent, ragged crust along the receding side.
     float ledge=exp(-abs(r-.129-.034*(shape-.5)-.013*(h.g-.67))*82.);
     float crust=ledge*smoothstep(-.12,.4,axis.y)*smoothstep(-.8,.21,axis.x);
+    // Broken fragments in front of the hot, far edge cast brief
+    // dark lines on the leading face. Their tips scatter the light.
+    float chips=smoothstep(.342,.66,.47*flock+.23*s.g+.3*h.g);
+    float curlBack=exp(-abs(r-.122+.046*(shape-.46)+.012*(h.g-.59))*74.);
+    float crustEdge=smoothstep(.19,.67,axis.x)*smoothstep(-.13,.32,axis.y)*curlBack;
+    col=mix(col,vec3(.046,.062,.059)+vec3(.93,.84,.72)*chips*chips,crustEdge);
+    a=max(a,crustEdge*(.46+.45*tear));
     col=mix(col,vec3(.071,.086,.089)+.54*salt*furrow,crust);
     a=max(a,crust*(.43+.49*tear));
+    // Serrated hollows between the rough crest and the flatter, fast
+    // underside cut across the strands without severing the arm.
+    float front=smoothstep(.12,.26,r)*smoothstep(.02,.51,-axis.y)*(1.-smoothstep(.28,.39,r));
+    float silt=smoothstep(.31,.66,groove.g+.29*(h.g-.68)+.14*(s.g-.66));
+    float flaked=smoothstep(.42,.84,.58*furrow+.42*tear+.25*(n.r-.5));
+    col=mix(col,vec3(.032,.045,.045),front*(1.-silt)*(.23+.54*east));
+    col+=vec3(.22,.21,.18)*front*flaked*flaked*fold*(1.-trench);
+    float slide=smoothstep(.15,.24,r)*(1.-smoothstep(.243,.36,r))*smoothstep(.45,.88,-axis.y);
+    float pits=1.-smoothstep(.17,.43,groove.g+.22*(h.g-.65));
+    col=mix(col,vec3(.672,.64,.581)*(.61+.45*ash-.42*pits),.51*slide);
+    // A narrow cool valley separates the climbing material from the
+    // overhanging lip. Only the crests of the folds catch light there.
+    float channel=smoothstep(.159,.345,r+.033*(.58-furrow))
+      *(1.-smoothstep(.331,.51,r))*smoothstep(.07,.57,-fall);
+    float glints=smoothstep(.72,.95,.48*furrow+.22*groove.g+.19*tear+.11*s.r);
+    col=mix(col, vec3(.027,.041,.041)+vec3(.059,.061,.055)*glints*glints,.75*channel);
+    a=max(a,channel*.79);
     a=min(1.,a);
     gl_FragColor=vec4(col*mix(vec3(.17,.24,.36),vec3(1.),day),a);
     #include <colorspace_fragment>
