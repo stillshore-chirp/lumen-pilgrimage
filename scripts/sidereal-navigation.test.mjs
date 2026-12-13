@@ -90,9 +90,9 @@ test('the first transverse beam uses the rear order without any intersecting sha
         const z = e[14];
         if (x < HALL.arch || z < HALL.pierBack || z > HALL.pierBack + 2) continue;
         if (mesh.name.includes('fluted') && e[5] > 14) shafts.push({ x, z, radius: e[0] });
-        if (mesh.geometry.type === 'BoxGeometry' && e[13] > 32 && e[13] < 34) {
-          blocks.push({ x, z, w: e[0], d: e[10], bottom: e[13] - e[5] / 2, top: e[13] + e[5] / 2 });
-        }
+        // A dentil can overlap the joint in projection but cannot bear the rib.
+        if (mesh.geometry.type !== 'BoxGeometry' || e[0] < 1 || e[10] < 1 || e[13] < 32 || e[13] >= 34) continue;
+        blocks.push({ x, z, w: e[0], d: e[10], bottom: e[13] - e[5] / 2, top: e[13] + e[5] / 2 });
       }
     }
     assert.equal(shafts.length, 4);
@@ -103,10 +103,18 @@ test('the first transverse beam uses the rear order without any intersecting sha
       assert.ok(Math.hypot(b.x - a.x, b.z - a.z) >= a.radius + b.radius);
     }
     const bearing = side > 0 ? shafts[2] : shafts[3];
-    let top = 32.22;
+    const stack = blocks
+      .filter((b) => Math.abs(b.x - bearing.x) < 0.001 && Math.abs(b.z - bearing.z) < 0.001)
+      .sort((a, b) => a.bottom - b.bottom);
+    assert.ok(stack.length > 1, 'abacus and bearing stones');
+    let top = stack[0].top;
+    for (const b of stack.slice(1)) {
+      assert.ok(Math.abs(b.bottom - top) < 0.001, 'mortar joint above the capital');
+      top = b.top;
+    }
     for (const b of blocks.sort((a, b) => a.bottom - b.bottom)) {
-      if (Math.abs(b.x - bearing.x) > b.w / 2 || Math.abs(b.z - bearing.z) > b.d / 2) continue;
-      if (b.bottom <= top + 0.001) top = Math.max(b.top, top);
+      if (b.w < HALL.wall - HALL.arch || Math.abs(b.z - bearing.z) > b.d / 2) continue;
+      if (Math.abs(b.x - bearing.x) <= b.w / 2 && b.bottom <= top + 0.001) top = Math.max(b.top, top);
     }
     assert.ok(top >= 34, 'continuous support from the abacus to the beam');
   }
