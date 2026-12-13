@@ -15,9 +15,13 @@ const workflowTemplates = [
   'plans/TEMPLATE.md'
 ];
 const worldQualityHeading = 'ワールドの初回提示の品質基準';
+const captureHeading = '原画像とプレイ画面の照合';
+const captureTableHeading = '撮影と照合の記入表';
+const worldDesignHeading = 'ワールド全域の先行設計';
 const worldWorkflowHeadings = [
+  captureHeading,
   '参考画像の段階的解析',
-  'ワールド全域の先行設計',
+  worldDesignHeading,
   '粗い3Dモデルと独立設計レビュー',
   '制作候補と最終版の全方向検証'
 ];
@@ -280,7 +284,11 @@ export function validateWorldWorkflow(documents) {
       failures.push(`${harnessGuide}: missing world workflow subsection ${heading}`);
     }
   }
-  for (const heading of [worldQualityHeading, worldWorkflowHeadings[1]]) {
+  const capture = markdownSection(quality ?? '', captureHeading, 4);
+  if (capture !== undefined && !hasSectionLink(harnessGuide, capture, 'docs/verification.md', captureTableHeading)) {
+    failures.push(`${harnessGuide}: missing world workflow link to docs/verification.md#${anchor(captureTableHeading)}`);
+  }
+  for (const heading of [worldQualityHeading, captureHeading, worldDesignHeading]) {
     if (!hasSectionLink('AGENTS.md', documents.get('AGENTS.md') ?? '', harnessGuide, heading)) {
       failures.push(`AGENTS.md: missing world workflow link to ${harnessGuide}#${anchor(heading)}`);
     }
@@ -296,8 +304,10 @@ export function validateWorldWorkflow(documents) {
   }
   const verification = markdownSection(documents.get('docs/verification.md') ?? '', 'ワールド制作の検証記録', 2);
   if (verification === undefined) failures.push('docs/verification.md: missing world workflow heading ワールド制作の検証記録');
-  if (markdownSection(verification ?? '', 'ハーネスの机上適用検証', 3) === undefined) {
-    failures.push('docs/verification.md: missing world workflow subsection ハーネスの机上適用検証');
+  for (const heading of [captureTableHeading, 'ハーネスの机上適用検証']) {
+    if (markdownSection(verification ?? '', heading, 3) === undefined) {
+      failures.push(`docs/verification.md: missing world workflow subsection ${heading}`);
+    }
   }
   return failures;
 }
