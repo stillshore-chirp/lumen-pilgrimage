@@ -301,7 +301,10 @@ function mountains(city: Fabric) {
     const x = -122 + j * 20 + (j === 9 ? -10 : j === 8 ? -3 : j === 10 ? -12 : 0),
       z = 484 + Math.cos(j * 4) * 27;
     const H =
-      140 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 21 : j === 9 ? 54 : j === 8 ? 4 : 0);
+      140 +
+      Math.cos(j * 1.63) * 19 +
+      Math.sin(j * 7.3) * 12 +
+      (j === 4 ? 21 : j === 9 ? 54 : j === 8 ? 4 : j === 10 ? 46 : 0);
     const tower = f.at(x, 0, z);
     tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
     for (let k = 0; k < 5; k++) {

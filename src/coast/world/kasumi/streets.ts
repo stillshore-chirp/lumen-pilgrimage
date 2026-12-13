@@ -154,7 +154,7 @@ function bridges(city: Fabric) {
           f.box(x, y - 0.24, s, 0.24, 0.26, 5.63, ebony);
           f.box(x, y + 1.01, z, 0.21, 0.19, 0.22, brass, Skin.Brass);
           f.post(x, y - 0.47, z + side * 0.22, 0.113, 0.213, 0xffa857, Skin.Paper);
-          const pendant = f.glow(x, y - 0.48, z + side * 0.29, 1.32, 0.73);
+          const pendant = f.glow(x, y - 0.48, z + side * 0.29, 1.49, 1.21);
           if (pendant !== undefined) city.bridgePendants.set(pendant, side);
         }
       }

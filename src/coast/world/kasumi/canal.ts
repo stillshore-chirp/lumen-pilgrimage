@@ -100,8 +100,8 @@ export function addHalos(city: Fabric) {
  }`,
     fragmentShader: `varying vec2 q;varying float power;
  void main(){float r=dot(q,q);
- float a=.248*exp(-r*18.)+.071*exp(-r*4.)+.73*exp(-r*137.);
- gl_FragColor=vec4(1.,.414,.162,power*a);}`,
+ float a=.209*exp(-r*24.)+.058*exp(-r*4.)+1.18*exp(-r*198.);
+ gl_FragColor=vec4(1.,.367,.125,power*a);}`,
   });
   const mesh = new Mesh(g, m);
   mesh.renderOrder = 2;
@@ -154,19 +154,22 @@ function lanternPaths(city: Fabric) {
  vec2 dir=toLamp/len;
  float center=h/max(.01,h+position.y);
  float seed=sin(position.x*33.+position.z*13.);
- float reach=.707+.235*seed;
+ float reach=.69+.25*seed;
  // Spread changes with range and the physical size of the emitting aperture.
- float t=center+path.y*min(.39,min(center*reach,1.-center));
+ float t=center+path.y*min(.48,min(center*reach,1.-center));
  // The width is angular. A fixed width here would put an enormous
  // triangle across the foreground whenever the nearest end approaches the eye.
- float radius=t*min(2.08,.154+len*.0128+path.z*.022)*(1.09-.43*seed);
+ float radius=t*min(2.08,.109+len*.0094+path.z*.017)*(.94-.31*seed);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=vec2(path.x*t,path.y);scale=t;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,11.,len)*exp(-len*.0033)*smoothstep(.001,.31,h);
  bright*=.735+.235*cos(18.16*position.z+2.3*position.x);
  // The deck blocks highlights from the pendants on its far side.
  // Fade both rows out under the arch when walking across the bridge.
- if(bridgeSide!=0.)bright*=smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
+ if(bridgeSide!=0.){
+   float sheltered=.26+.59*pow(.5+.5*sin(position.x*1.41),2.);
+   bright*=sheltered*smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
+ }
  gl_Position=projectionMatrix*viewMatrix*vec4(p.x,.012,p.y,1.);
  }`,
       fragmentShader: `uniform sampler2D grain;uniform float time;
@@ -177,14 +180,14 @@ function lanternPaths(city: Fabric) {
  float level=clamp(log2(max(1.,length(fwidth(u))))*.41,0.,1.15);
  vec3 n=textureLod(grain,u/256.,level).xyz-.5;
  n+=1.09*(textureLod(grain,(p*vec2(7.31,27.09)+vec2(-.51,1.83)*time+n.xy)/256.,level+.2).xyz-.5);
- float v=q.x/max(.001,scale)+n.r*.588+swell.x*.357;
+ float v=q.x/max(.001,scale)+n.r*.419+swell.x*.195;
  float swash=textureLod(grain,(p*vec2(22.,37.)+vec2(-1.27,1.39)*time)/256.,level+.16).b;
- v+=.32*(swash-.5);
- float falloff=(.42+smoothstep(-.23,.21,swell.y))*exp(-2.34*q.y*q.y);
- float spec=exp(-43.*v*v);
- float spark=smoothstep(-.035,.197,n.y-.134*q.y+.2*swell.b);
- float glint=(.41+swash*1.48)*falloff*(.035+spark*(1.78+n.b))*(spec+.19*exp(-7.*v*v));
- gl_FragColor=vec4(1.,.355+.187*spec,.142+.119*spec,bright*glint);
+ v+=.15*(swash-.5);
+ float falloff=(.292+smoothstep(-.23,.21,swell.y))*exp(-1.46*q.y*q.y);
+ float spec=exp(-28.*v*v);
+ float spark=smoothstep(-.016,.17,n.y-.089*q.y+.14*swell.b);
+ float glint=(.21+swash*1.62)*falloff*(.035+spark*(2.16+n.b))*(spec+.13*exp(-7.*v*v));
+ gl_FragColor=vec4(1.,.314+.194*spec,.109+.123*spec,bright*glint);
  }`,
     }),
   );
@@ -282,16 +285,16 @@ export function addCanal(city: Fabric) {
  vec2 uv=clamp(center+bend,.002,.998);
  vec3 refl=texture2D(reflection,uv).rgb*.68+textureLod(reflection,mix(center,uv,.71),1.45).rgb*.32;
  float fresnel=pow(1.-max(0.,dot(normalize(vec3(n.x*.13,1.,n.y*.14)),v)),3.);
- vec3 base=vec3(.0048,.0178,.0161)*(.16+day)*(.46+n.x*.36+.33*channel.b);
+ vec3 base=vec3(.0041,.0182,.0189)*(.16+day)*(.46+n.x*.36+.33*channel.b);
  // Reserve the specular peaks for the individual paths instead of
  // counting the same light in both the planar pass and its glints.
  float hot=smoothstep(.045,.75,refl.r-refl.b);
  vec3 sky=refl/(1.+max(refl.r,refl.g)*2.25);
  vec3 col=base+valid*sky*(.092+.454*fresnel)*(1.-.68*hot);
- col+=valid*hot*vec3(.119,.047,.019)*(.13+1.25*smoothstep(.02,.54,n.y));
+ col+=valid*hot*vec3(.076,.031,.011)*(.13+1.25*smoothstep(.02,.54,n.y));
  col+=pow(max(0.,n.y+.24),4.)*vec3(.039,.049,.051)*day;
  col+=vec3(.034,.042,.046)*day*smoothstep(.35,.78,n.x)*channel.r;
- col+=vec3(.126,.038,.009)*smoothstep(87.,179.,-p.y)*exp(-abs(p.x-4.)*.75)*(.41+.94*abs(n.y));
+ col+=vec3(.232,.086,.032)*smoothstep(67.,165.,-p.y)*exp(-abs(p.x-4.+n.x)*.72)*(.39+1.36*abs(n.y));
  gl_FragColor=vec4(col,focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

@@ -178,7 +178,33 @@ export function buildHarbour(city: Fabric) {
       0.92,
       i,
     );
-    f.shape('rock', x - 0.06, 0.45, s, 0.52, 0.26, 0.43, 0x38432b, Skin.Leaf, 0.93, i);
+    const tuft = f.at(x, 0.28 + 0.24 * Math.sin(i), s);
+    tuft.shape('rock', -0.06, 0.04, 0, 0.41, 0.208, 0.394, 0x343b28, Skin.Rock, 0.82, i);
+    for (let k = 0; k < 17; k++) {
+      const a = k * 2.41 + i,
+        u = 0.31 * Math.sin(a),
+        v = 0.31 * Math.cos(a);
+      const h = 0.15 + 0.157 * Math.cos(i + k * 1.73);
+      const tip: Point = [u * 1.4, h + 0.09, v * 1.4];
+      const middle: Point = [u, h + 0.137, v];
+      const leaf = k % 2 ? 0x384234 : 0x617242;
+      tuft.face(
+        [u * 0.2, 0, v * 0.2],
+        [u + 0.033, h + 0.112, v + 0.023],
+        middle,
+        [u - 0.033, h + 0.112, v - 0.023],
+        leaf,
+        Skin.Leaf,
+      );
+      tuft.face(
+        [u - 0.033, h + 0.112, v - 0.023],
+        middle,
+        [u + 0.033, h + 0.112, v + 0.023],
+        tip,
+        leaf,
+        Skin.Leaf,
+      );
+    }
   }
   // Cut stone water steps at the upper end of the cherry berth.
   // The top landing meets the quay behind its continuous safety rail.
@@ -380,7 +406,7 @@ export function driftingLights(city: Fabric) {
   city.scene.add(particles);
   const f = city.parcel('Brazier');
   f.glow(4, 4.6, 179, 12, -0.26);
-  f.glow(4, 3, 182, 17, -0.47);
+  f.glow(4, 3, 182, 21, -0.69);
   f.glow(4, 3, 181, 7, -0.29);
   for (let j = 0; j < 14; j++) {
     const a = (j * 2 * pi) / 14;

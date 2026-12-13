@@ -467,8 +467,8 @@ void main(){
    float cliff=smoothstep(262.,302.,-wp.z)*smoothstep(34.,70.,wp.y)*(1.-smoothstep(99.,115.,wp.y));
    float stratum=noise2(wp.xy*vec2(.134,.039)+wp.z*.261);
    float split=noise2(vec2(floor(wp.x*.439+.27*mottled),wp.y*.071));
-   c+=vec3(.054,.055,.051)*day*cliff*(-.22+1.4*stratum+1.17*split)*(.17+.83*skylight);
-   mist*=1.-.184*cliff;
+   c+=vec3(.074,.076,.072)*day*cliff*(-.44+1.68*stratum+1.31*split)*(.21+.79*skylight);
+   mist*=1.-.245*cliff;
  }
  c=mix(c,air(max(0.,-view.y))*mix(vec3(1.),vec3(.94,.904,.861),day),mist);
  // In the distance single lamps subtend a fraction of a pixel.

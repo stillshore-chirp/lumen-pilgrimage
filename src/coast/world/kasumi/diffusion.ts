@@ -40,10 +40,10 @@ export function addDiffusion(scene: Scene) {
     void main(){
       vec2 unit=vec2(max(.87,size.y/916.))/size;
       vec4 here=texture2D(frame,tex);
-      float defocus=farFocus*(1.-smoothstep(.146,.432,here.a));
+      float defocus=farFocus*(1.-smoothstep(.172,.514,here.a));
       vec3 soft=vec3(0.),halo=vec3(0.);
       float total=0.;
-      float radius=1.29+defocus*3.74;
+      float radius=1.19+defocus*4.47;
       for(int i=0;i<16;i++){
         if(i>=8 && defocus<.03) break;
         float a=float(i)*2.39996;
@@ -57,10 +57,10 @@ export function addDiffusion(scene: Scene) {
           halo+=max(scatter-vec3(.54,.465,.35),vec3(0.))*max(0.,scatter.r-scatter.b);
         }
       }
-      vec3 film=mix(here.rgb,soft/total,.50+.49*defocus)+halo*vec3(.129,.105,.083);
+      vec3 film=mix(here.rgb,soft/total,.39+.61*defocus)+halo*vec3(.144,.127,.092);
       float luma=dot(film,vec3(.28,.6,.12));
       film=mix(vec3(luma),film,.86);
-      film=film*vec3(1.023,1.002,.963)+vec3(.023,.034,.035)*(1.-film);
+      film=film*vec3(1.012,1.005,.981)+vec3(.023,.034,.035)*(1.-film);
       float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
       film+=grain*.019;
       gl_FragColor=vec4(film,1.);

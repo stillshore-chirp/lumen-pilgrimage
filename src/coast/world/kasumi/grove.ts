@@ -12,7 +12,7 @@ import {
 import { coastRandom } from '../../terrain';
 import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { BANK_TREES, GARDENS, bank, street } from './kasumiLayout';
-import { type Fabric, type Frame, type Point, Skin, pi } from './fabric';
+import { type Fabric, type Frame, type Point, Skin, ebony, pi } from './fabric';
 import { atmosphere, daylight } from './pigments';
 
 // Four clusters per species. Alpha cutouts carry the little lobes and petals,
@@ -85,7 +85,7 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
  vec3 p=position;
  float bend=.045*sin(p.z*.76+p.x*.34+time*1.35)+.021*cos(time*2.3+p.y*4.3+p.x);
  p+=vec3(1.,.58,.23)*bend;
- vec3 petal=tint*1.5;
+ vec3 petal=tint*1.31;
  tex=uv;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  vec4 fieldAt=townField(p);
@@ -348,6 +348,37 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         }
       }
     }
+    if (b.s === 78) {
+      // Train a low bough over the water, with the paper lights tied on
+      // the underside where the blossoms can catch their light.
+      const grow = coastRandom(71637);
+      const fork: Point = [b.x - 3.11, 8.36, 78.7];
+      f.beam(source, fork, 0.17, 0.14, 0x463329, Skin.Timber, 'branch');
+      for (let i = 0; i < 21; i++) {
+        const x = b.x - 3.65 - grow() * 4.26;
+        const h = 6.48 + grow() * 4.97;
+        const s = 75.41 + grow() * 7.26;
+        const tip: Point = [x, h, s];
+        f.beam(fork, tip, 0.058, 0.049, 0x563829, Skin.Wood, 'branch');
+        for (let k = 0; k < 23; k++) {
+          const a = k * 2.4,
+            r = grow() * 1.27;
+          const bud: Point = [x + r * Math.sin(a), h + 0.35 * grow() - 0.49 * r, s + Math.cos(a) * r];
+          if (k % 3 === 0) f.beam(tip, bud, 0.016, 0.014, 0x58352b, Skin.Wood, 'rib');
+          spray(...bud, 0.73 + grow() * 0.59, 1, 0.97 + grow() * 0.44, grow);
+        }
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = b.x - 2.72 - i * 1.02,
+          h = 5.31 + 0.24 * Math.cos(i * 1.65),
+          s = 76.16 + 0.61 * i;
+        f.beam(fork, [x, h + 0.96, s], 0.049, 0.041, 0x453127, Skin.Wood, 'branch');
+        f.post(x, h + 0.59, s, 0.018, 0.8, ebony);
+        f.post(x, h, s, 0.19, 0.53, 0xffb970, Skin.Paper);
+        for (const sign of [-1, 1]) f.post(x, h + sign * 0.26, s, 0.187, 0.059, 0x613625);
+        f.glow(x, h, s, 2.84, 1.12, 4.27);
+      }
+    }
     if (b.flower || b.s === 11 || over) {
       const rand = coastRandom(b.s * 471 + b.side);
       const tail = b.s === 39;
@@ -551,12 +582,22 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         );
       }
     }
-    for (const s of [27.3, 29.74, 32.3]) {
-      const end: Point = [-13.78, 4.2, s];
-      cherry.beam(fork, end, 0.056, 0.064, 0x49332a, Skin.Wood, 'branch');
-      cherry.post(-13.78, 3.94, s, 0.014, 0.58, 0x795441);
-      cherry.post(-13.78, 3.51, s, 0.127, 0.392, 0xffbc78, Skin.Paper);
-      cherry.glow(-13.78, 3.54, s, 1.82, 0.71, 4.72);
+    // A row of silk lights follows the low shoreward branches, below
+    // the blossom canopy. Vary the ties to clear the sloping twigs.
+    for (const [x, s, h] of [
+      [-13.78, 27.3, 2.44],
+      [-13.65, 29.74, 2.19],
+      [-13.78, 32.3, 1.94],
+      [-12.32, 30.7, 2.17],
+      [-11.61, 30.3, 2.07],
+      [-10.69, 29.24, 2.23],
+    ]) {
+      const end: Point = [x, 3.77, s];
+      cherry.beam(fork, end, 0.05, 0.062, 0x49332a, Skin.Wood, 'branch');
+      cherry.post(x, (3.77 + h) / 2, s, 0.014, 3.77 - h, 0x795441);
+      cherry.post(x, h, s, 0.134, 0.411, 0xffbf78, Skin.Paper);
+      for (const sign of [-1, 1]) cherry.post(x, h + sign * 0.203, s, 0.139, 0.043, 0x46231c);
+      cherry.glow(x, h, s, 1.67, 0.98, 3.48);
     }
     flush();
   }
