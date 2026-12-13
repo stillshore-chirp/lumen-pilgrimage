@@ -368,7 +368,11 @@ export const stormFragment = /* glsl */ `
     float pocket=-dir.x-.337*forward+.49*rise*rise+.064*(rope-.48)+.031*(thread-.51);
     float hollow=(1.-smoothstep(.022,.168,abs(pocket)))*smoothstep(.69,.94,forward)
       *smoothstep(-.157,.13,rise);
-    sky=mix(sky,vec3(.019,.03,.03)+vec3(.024,.028,.026)*eddyLight,.9*hollow);
+    // Strands climbing through the shadow remain visible against the
+    // dark floor of the channel. The same advected ridges catch light.
+    float ridge=smoothstep(.407,.789,.31*rope+.39*thread+.30*driftMass+.35*(sweep-.64));
+    vec3 trough=vec3(.014,.025,.025)+vec3(.267,.249,.225)*ridge*ridge;
+    sky=mix(sky,trough,.81*hollow);
     sky+=easternFlow(sphereHit(eye,d,2210.));
     sky=ember(sky,eye,d);
     sky=mix(vec3(.20,.207,.194),sky,smoothstep(-.04,.024,d.y));
