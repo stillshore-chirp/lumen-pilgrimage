@@ -4,6 +4,20 @@ export const SIDEREAL_LABEL = '星渦の大広間';
 export const SIDEREAL_FOV = 48;
 export const SIDEREAL_SPAWN = { x: 8, z: 0, yaw: 0, pitch: 0.31252603 } as const;
 
+// Shared by the side-vault frames and their projected light on the nave.
+export const CLERESTORY = {
+  first: -46,
+  pitch: 12,
+  count: 7,
+  recess: 42.42,
+  sill: 16.1,
+  spring: 27.8,
+  radius: 4.08,
+  pane: 0.71,
+  course: 0.92,
+  lead: 0.34,
+} as const;
+
 export const HALL = {
   arch: 30,
   spring: 36,
