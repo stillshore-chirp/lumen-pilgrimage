@@ -448,7 +448,7 @@
     },
     {
       "path": "src/coast/world/sidereal/siderealLayout.ts",
-      "sha256": "da12f304ae98ef9e67c695e7fbebca9bb50261f9903bb808dcadf33b3a36778f"
+      "sha256": "f787f757cfe5435471b4c8777a9bcfbd085aa480270ab90148d381c7defaf120"
     },
     {
       "path": "src/monitor/monitorAudioNegotiation.ts",
