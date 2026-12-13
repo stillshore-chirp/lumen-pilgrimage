@@ -95,7 +95,11 @@ export function addHalos(city: Fabric) {
  float d=length(p.xyz);
  q=uv;
  power=(.66+.83*smoothstep(38.,153.,d)+.3*smoothstep(176.,372.,d))*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.00165*d)*(.97+.03*cos(time*2.4+position.z));
- p.xyz-=normalize(p.xyz+vec3(.0001))*min(.63,aura.x*.27);
+ // At arm's length the light comes from the actual paper. Pulling
+ // the sprite through its opaque base projects a disc onto the metal.
+ float farLamp=smoothstep(2.7,12.,d);
+ power*=farLamp;
+ p.xyz-=normalize(p.xyz+vec3(.0001))*min(.44,aura.x*(.061+.095*farLamp));
  p.xy+=uv*(aura.x*.843+d*.0074);gl_Position=projectionMatrix*p;
  }`,
     fragmentShader: `varying vec2 q;varying float power;
@@ -294,7 +298,7 @@ export function addCanal(city: Fabric) {
  col+=valid*hot*vec3(.076,.031,.011)*(.13+1.25*smoothstep(.02,.54,n.y));
  col+=pow(max(0.,n.y+.24),4.)*vec3(.039,.049,.051)*day;
  col+=vec3(.034,.042,.046)*day*smoothstep(.35,.78,n.x)*channel.r;
- col+=vec3(.232,.086,.032)*smoothstep(67.,165.,-p.y)*exp(-abs(p.x-4.+n.x)*.72)*(.39+1.36*abs(n.y));
+ col+=vec3(.53,.179,.059)*smoothstep(58.,157.,-p.y)*exp(-abs(p.x-4.+n.x)*.84)*(.49+1.65*abs(n.y));
  gl_FragColor=vec4(col,focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

@@ -56,7 +56,7 @@ export function escarpment(f: Frame) {
   for (let j = -12; j <= 12; j++) {
     const x = j * 7.08,
       z = 266 + 5 * Math.sin(j * 0.76);
-    const peak = 31 + 27 * Math.exp(-((x - 15) ** 2) / 1150) + Math.sin(1.91 * j) * 6;
+    const peak = 33 + 32 * Math.exp(-((x - 15) ** 2) / 1570) + Math.sin(1.91 * j) * 6;
     const front = f.at(x, 0, z);
     for (let i = 0; i < 8; i++) {
       const deep = i * 6.22;

@@ -433,6 +433,14 @@ void main(){
  // Cool fill from paper screens on the opposite side of a room.
  light+=inRoom*vec3(.061,.147,.247)*(.52+.48*day);
  float scatter=lamps.w*.105+direct*1.21;
+ // Continue the paired pools up the inclined posts beyond the voxel
+ // field. The crosspiece catches the softer return from the two sides.
+ float fromGate=abs(wp.z+${TOWN.gate.s.toFixed(1)});
+ if(h>3.7&&fromGate<3.){
+   vec2 delta=vec2(abs(wp.x-${TOWN.gate.x.toFixed(1)})-${(TOWN.gate.half - 0.6).toFixed(1)},fromGate-1.74);
+   float lift=smoothstep(3.7,8.7,h)*exp(-.068*(h-5.7));
+   scatter+=lit*(1.-.59*day)*lift*(.36+.82*exp(-.224*dot(delta,delta)))*(1.-smoothstep(1.8,3.,fromGate));
+ }
  light+=vec3(1.,.578,.283)*scatter;
  vec3 c=col*pattern*light;
  c+=spec*vec3(1.,.736,.43)*(direct*.86+lamps.w*.137)*pow(halfAngle,kind==2?42.:15.);
@@ -476,7 +484,7 @@ void main(){
  // Warm low cloud lit through the opening at the foot of the cliff.
  float talus=smoothstep(236.,285.,-wp.z)*(1.-smoothstep(300.,355.,-wp.z))*(1.-smoothstep(48.,74.,wp.y));
  if(kind==13){
-   c+=vec3(.495,.442,.374)*talus*day*(.19+1.04*mottled);
+   c+=vec3(.408,.357,.306)*talus*day*(.161+1.04*mottled);
    float cliff=smoothstep(262.,302.,-wp.z)*smoothstep(34.,70.,wp.y)*(1.-smoothstep(99.,115.,wp.y));
    float stratum=noise2(wp.xy*vec2(.134,.039)+wp.z*.261);
    float split=noise2(vec2(floor(wp.x*.439+.27*mottled),wp.y*.071));
@@ -494,7 +502,7 @@ void main(){
  }
  if(kind==1||kind==13) {
     vec3 fire=wp-vec3(4.,3.71,-184.);
-    c+=vec3(.394,.198,.099)*exp(-dot(fire,fire)*.0085)*(.92+.08*sin(time*7.87+wp.x));
+    c+=vec3(.465,.219,.109)*exp(-dot(fire,fire)*.0076)*(.92+.08*sin(time*7.87+wp.x));
  }
  gl_FragColor=vec4(lightGrade(c),focalDepth());
  #include <tonemapping_fragment>

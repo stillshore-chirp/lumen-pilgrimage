@@ -107,6 +107,26 @@ function gateVillage(city: Fabric) {
     climb.beam([x, -2.17, 4.96], [x, -0.51, 0], 0.28, 0.27, red);
   }
   climb.box(9.17, -1.71, 1.91, 5.09, 1.61, 5.24, 0x514538, Skin.Rock);
+  // Corbelled masonry under the jutting landing. Leave the upper
+  // braces legible against the dark lining of the vault.
+  for (let i = 0; i < 8; i++) {
+    const y = -0.76 + i * 0.448;
+    climb.box(
+      10.29,
+      y,
+      0.83,
+      2.86 + i * 0.065,
+      0.45,
+      3.04 + 0.09 * Math.cos(i),
+      i % 2 ? 0x614f3d : 0x796857,
+      Skin.Stone,
+    );
+  }
+  for (const x of [9.51, 11.19]) {
+    climb.box(x, 3.83, -0.82, 0.17, 0.84, 0.17, red);
+    climb.box(x, 3.25, -0.82, 0.238, 0.416, 0.23, 0xff9e56, Skin.Paper);
+    climb.glow(x, 3.26, -1.07, 2.07, 0.83);
+  }
   climb.beam([8.81, -1, 4.91], [10.25, 4.07, 0.17], 0.38, 0.48, ebony);
   const altar = climb.at(10.35, 4.52, 0);
   for (const e of [-1, 1])

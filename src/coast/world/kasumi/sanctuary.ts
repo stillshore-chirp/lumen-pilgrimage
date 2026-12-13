@@ -24,6 +24,14 @@ function gateway(f: Frame) {
         Skin.Brass,
       );
     }
+    // Paired gilded fittings light the posts on both approaches.
+    for (const side of [-1, 1]) {
+      const lamp = f.at(X + dir * 0.17, h + 5, s + side * 1.74);
+      lamp.box(0, 0, -side * 0.32, 0.158, 0.14, 0.93, brass, Skin.Brass);
+      lamp.post(0, -0.175, 0, 0.04, 0.34, ebony);
+      lantern(lamp.at(0, -0.674, 0), 0.226);
+      lamp.shape('taper', 0, -0.313, 0, 0.39, 0.116, 0.39, ebony, Skin.Brass);
+    }
     f.box(X + dir, h + top - 3.33, s, 3.33, 0.72, 3.11, 0x472920);
     f.box(X + dir, h + top - 2.91, s, 3.57, 0.21, 3.34, brass, Skin.Brass);
     f.box(X - dir * 0.62, h + 18.92, s, 1.9, 0.59, 1.82, 0x8f4d2b);

@@ -393,7 +393,7 @@ export function driftingLights(city: Fabric) {
  void main(){vec2 q=gl_PointCoord-.5;
  float a=exp(-dot(q,q)*18.)*sin(life*3.14159265);
  if(petal>1.5) gl_FragColor=vec4(.89,.86,.82,a*(.008+.019*lit+.013*day));
- else gl_FragColor=mix(vec4(1.,.29+.43*(1.-life),.13,a*.77),vec4(1.,.72,.63,a*(.12+.51*day+.09*lit)),petal);}
+ else gl_FragColor=mix(vec4(1.,.29+.43*(1.-life),.13,a*.53),vec4(1.,.72,.63,a*(.12+.51*day+.09*lit)),petal);}
  `,
     }),
   );
@@ -405,9 +405,9 @@ export function driftingLights(city: Fabric) {
   };
   city.scene.add(particles);
   const f = city.parcel('Brazier');
-  f.glow(4, 4.6, 179, 12, -0.26);
-  f.glow(4, 3, 182, 21, -0.69);
-  f.glow(4, 3, 181, 7, -0.29);
+  f.glow(4, 4.6, 179, 12, -0.17);
+  f.glow(4, 3, 182, 23, -0.47);
+  f.glow(4, 3, 181, 7, -0.22);
   for (let j = 0; j < 14; j++) {
     const a = (j * 2 * pi) / 14;
     const A: Point = [4 + Math.cos(a), 1, 184 + Math.sin(a)],
