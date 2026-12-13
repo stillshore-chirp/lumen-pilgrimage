@@ -8,6 +8,8 @@ import {
   Float32BufferAttribute,
   FrontSide,
   IcosahedronGeometry,
+  LatheGeometry,
+  Vector2,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -47,10 +49,18 @@ export enum Skin {
   Rock,
   Mat,
   Ceramic,
+  Washi,
 }
 const axis = new Vector3(0, 1, 0);
 const templates = {
   block: new BoxGeometry(),
+  // Bamboo hoops follow the shoulders of a collapsible paper lantern.
+  shade: new LatheGeometry(
+    [-1.23, -1.13, -0.91, -0.54, 0, 0.54, 0.91, 1.13, 1.23].map(
+      (y) => new Vector2(Math.pow(1 - Math.pow(Math.abs(y) / 1.29, 3.35), 1 / 3.35), y),
+    ),
+    20,
+  ),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
   // Inside bends are visible from below the tree canopy.

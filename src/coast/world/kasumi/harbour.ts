@@ -33,6 +33,19 @@ function skiff(f: Frame, rich: boolean) {
     f.beam([sign * 0.64, 0.92, 1.23], [sign * 1.51, 0.2, 3.13], 0.048, 0.055, 0xa86738, Skin.Wood, 'spindle');
     f.beam([sign * 1.51, 0.2, 3.13], [sign * 1.78, -0.08, 3.77], 0.112, 0.073, cedar);
   }
+  for (const side of [-1, 1]) {
+    for (let j = -4; j <= 4; j++) {
+      const v = 0.37 * j;
+      f.box(0.83 * side, 0.801, v, 0.125, 0.39, 0.051, 0xbb844a);
+      f.box(0.88 * side, 1.9, v, 0.58, 0.066, 0.075, 0x9f6330);
+      if (j % 2 === 0) f.box(0.86 * side, 1.29, v, 0.073, 0.63, 0.035, ebony);
+    }
+    f.box(0.856 * side, 1.789, 0, 0.047, 0.31, 3.33, rich ? 0x9a5537 : 0x535f55, Skin.Cloth);
+    f.box(0.83 * side, 1.231, 0, 0.041, 0.63, 0.654, 0xffac5c, Skin.Shoji, 1.13);
+    f.box(0.853 * side, 1.53, 0, 0.043, 0.087, 0.794, brass, Skin.Brass);
+    f.box(0.812 * side, 1.123, 1.37, 0.05, 0.36, 0.47, 0xffaa5a, Skin.Shoji, 0.87);
+    f.post(0.81 * side, 1.62, -1.73, 0.043, 0.737, ebony);
+  }
   roof(f.at(0, 2, 0, pi / 2), 4.35, 2.44, rich ? 0.64 : 0.34, 1, rich ? slate : 0x69462b);
   f.box(0, 1.97, 0, 1.94, 0.11, 3.54, wood);
   f.box(0, 0.821, 0, 1.72, 0.21, 3.36, 0x997142);
@@ -44,20 +57,21 @@ function skiff(f: Frame, rich: boolean) {
   lantern(f.at(0, 1.694, 0), 0.174);
 }
 const cedar = 0x96603a;
-function jetty(f: Frame, width: number, depth: number) {
+function jetty(f: Frame, width: number, depth: number, cherry: boolean) {
   f.box(0, 0.69, depth * 0.5, width, 0.22, depth, 0x76503b, Skin.Timber);
   for (let i = 0; i <= Math.ceil(width / 2.7); i++) {
     const x = width * (i / Math.ceil(width / 2.7) - 0.5);
     f.post(x, 0.54, depth - 0.18, 0.145, 1.49, ebony);
     f.post(x, 1.23, depth - 0.18, 0.16, 0.085, brass, Skin.Brass);
-    if (i % 2 === 0) lantern(f.at(x, 1.48, depth - 0.18), 0.148, 0);
+    if (depth > 2.1 && i % 2 === 0) lantern(f.at(x, 1.48, depth - 0.18), 0.148, 0);
   }
+  if (cherry) return;
   for (let j = 0; j < 9; j++) {
     const step = Math.min(0.31, depth / 9);
     const top = 0.8 + (1.5 * j) / 8;
     f.box(-width * 0.14, (top + 0.64) / 2, (8.5 - j) * step, width * 0.31, top - 0.64, step + 0.02, wood);
   }
-  if (depth < 1.55) return;
+  if (depth < 2.1) return;
   for (let j = 0; j < 4; j++) {
     const x = width * 0.27 + (j % 2) * 0.72,
       z = depth < 2 ? 0.41 + Math.floor(j / 2) * 0.72 : 0.65 + Math.floor(j / 2) * 0.77;
@@ -69,30 +83,92 @@ function jetty(f: Frame, width: number, depth: number) {
 export function buildHarbour(city: Fabric) {
   const rand = city.random;
   const boats = [
-    [-10.23, 29.3, 1.16],
-    [4.94, 34.5, -0.29],
+    [-10.14, 29.86, 1.16],
+    [3.41, 23.54, -0.481],
     [-6.91, 63, 0.82],
     [10.17, 86, -0.41],
     [-7.6, 105, 0.89],
     [6.2, 140, 0.28],
     [10.6, 121, -0.54],
+    [5.27, 128, 0.11],
+    [1.21, 145, -0.19],
     [-8, -31, 0.33],
     [1, -68, 0.84],
   ].map(([x, s, angle], i) => {
     const f = city.parcel('Canal boat ' + i);
     const group = f.cell.group;
     f.cell.worldLights = false;
+    group.userData.moving = true;
     skiff(f, i % 3 !== 1);
+    group.scale.setScalar(i === 1 ? 0.635 : i === 0 ? 0.75 : 0.88);
     group.position.set(x, 0, -s);
     group.rotation.y = angle;
     // Only world-anchored lights use the baked street field.
 
-    city.halos.push(x, 1.44, -s, 3.13, 0.68);
+    city.halos.push(x, 1.44 * group.scale.x, -s, 2.48, 0.86);
     return { group, x, s, angle };
   });
   const f = city.parcel('Lower berths and piling');
+  // Small covered berth at the cherry landing. The boats sit clear of its piles.
+  const shed = f.at(-14.46, 0.8, 24.62, -pi / 2);
+  for (const e of [-1, 1]) {
+    for (const u of [-2.12, 0, 2.12]) {
+      shed.post(u, 1.64, 0.42 * e, 0.079, 3.47, wood);
+      shed.post(u, 0.19, 0.42 * e, 0.102, 0.38, brass, Skin.Brass);
+      if (e === 1) {
+        shed.beam([u, 2.66, 0.42], [u, 3.36, 1.11], 0.074, 0.09, wood);
+        shed.box(u, 3.36, 0.71, 0.12, 0.13, 1.02, ebony);
+        shed.post(u, 3.08, 1.08, 0.019, 0.57, ebony);
+        paperLamp(shed.at(u, 2.71, 1.08), 0.186);
+      }
+    }
+    shed.box(0, 3.33, 0.42 * e, 5.1, 0.21, 0.223, wood);
+    shed.box(0, 0.64, 0.42 * e, 4.4, 0.09, 0.12, wood);
+  }
+  roof(shed.at(0, 3.52, 0), 6.07, 3.31, 1.39, 2);
+  {
+    const post = shed.at(0, 0, 0.74);
+    for (let j = -4; j <= 4; j++) post.box(j * 0.52, 0.34, 0, 0.044, 0.667, 0.06, ebony);
+    post.box(0, 0.35, 0, 4.23, 0.067, 0.075, wood);
+    post.box(0, 0.705, 0, 4.3, 0.08, 0.08, wood);
+  }
+  // Posts and stringers below the cherry landing, beyond the circulation deck.
+  for (let j = 0; j < 8; j++) {
+    const h = 0.61 + j * 0.2;
+    f.box(-14.1 - j * 0.216, h, 32.37, 0.29, 0.15, 2.733, 0xa07a5a);
+    for (const s of [31.09, 33.66]) f.box(-14.1 - j * 0.216, h - 0.075, s, 0.31, 0.27, 0.125, ebony);
+  }
+  for (let i = 0; i < 17; i++) {
+    const s = 22.04 + 0.44 * i;
+    const x = -13.94 - 0.47 * Math.sin(i * 2.66);
+    f.shape(
+      'rock',
+      x,
+      0.195,
+      s,
+      0.499 + 0.29 * Math.cos(i),
+      0.36 + 0.28 * Math.sin(i),
+      0.55,
+      0x565548,
+      Skin.Rock,
+      0.92,
+      i,
+    );
+    f.shape('rock', x - 0.06, 0.45, s, 0.52, 0.26, 0.43, 0x38432b, Skin.Leaf, 0.93, i);
+  }
+  const pier = f.at(-14.95, 0.8, 29, -pi / 2);
+  for (let i = -2; i <= 2; i++) {
+    const v = i * 1.06;
+    pier.post(v, 0.43, 0.67, 0.063, 0.92, ebony);
+    pier.post(v, 0.935, 0.67, 0.089, 0.11, brass, Skin.Brass);
+    if (i % 2 === 0) lantern(pier.at(v, 1.18, 0.67), 0.141);
+    if (i < 2) {
+      pier.box(v + 0.53, 0.53, 0.67, 1.07, 0.077, 0.087, wood);
+      pier.box(v + 0.53, 0.25, 0.67, 1.07, 0.049, 0.047, red);
+    }
+  }
   for (const [side, s, w, d] of [
-    [-1, 29, 11.8, 1.32],
+    [-1, 28.22, 13.38, 2.05],
     [1, 13, 8, 1.27],
     [-1, 65, 13, 4],
     [1, 43, 9.4, 3.8],
@@ -100,11 +176,28 @@ export function buildHarbour(city: Fabric) {
     [1, 119, 10, 2.15],
     [-1, -30, 22, 4],
   ]) {
-    jetty(f.at(bank(side, s), 0, s, (side * pi) / 2), w, d);
+    jetty(f.at(bank(side, s), 0, s, (side * pi) / 2), w, d, side < 0 && s === 28.22);
+  }
+  for (const side of [-1, 1]) {
+    const x = bank(side, side === 1 ? 12 : 29);
+    const stations = side === 1 ? [9.11, 12.16, 15.9] : [23.24, 26.32, 32.97, 34.78];
+    for (const s of stations) {
+      const fixture = f.at(x - side * 0.96, 0.8, s);
+      const stone = 0x807663;
+      fixture.post(0, 0.09, 0, 0.308, 0.18, stone, Skin.Stone);
+      fixture.post(0, 0.445, 0, 0.148, 0.59, stone, Skin.Stone);
+      for (const h of [0.235, 0.675, 0.755])
+        fixture.post(0, h, 0, h > 0.7 ? 0.306 : 0.19, 0.095, stone, Skin.Stone);
+      lantern(fixture.at(0, 1.03, 0), 0.194);
+      fixture.shape('taper', 0, 1.38, 0, 0.429, 0.19, 0.429, slate, Skin.Tile);
+      fixture.shape('taper', 0, 1.54, 0, 0.228, 0.18, 0.228, slate, Skin.Tile);
+      fixture.shape('round', 0, 1.67, 0, 0.086, 0.122, 0.086, brass, Skin.Brass);
+    }
   }
   for (const side of [-1, 1]) {
     for (const [s, len, rise] of [
       [-42, 15, 4],
+      [side < 0 ? 21 : 36, 6.12, 1.41],
       [side < 0 ? 44 : 52, 10, 2.3],
       [side < 0 ? 80 : 68, 9, 1.91],
       [115, 7, 2],
@@ -114,7 +207,7 @@ export function buildHarbour(city: Fabric) {
       for (let j = 0; j < 87; j++) {
         const u = s + len * (rand() - 0.5),
           k = rand(),
-          w = (0.29 + rand() * 1.43) * (1.5 - k);
+          w = (0.29 + rand() * 1.25) * (1.5 - k);
         const x = bank(side, u) - side * k * 4.1,
           H = rise * (1 - k) ** 2 * rand();
         rock.shape(
@@ -246,6 +339,7 @@ export function driftingLights(city: Fabric) {
   };
   city.scene.add(particles);
   const f = city.parcel('Brazier');
+  f.glow(4, 4.6, 179, 19, -0.52);
   f.glow(4, 3, 182, 31, -1.31);
   f.glow(4, 3, 181, 13, -0.83);
   for (let j = 0; j < 14; j++) {

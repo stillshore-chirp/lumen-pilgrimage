@@ -12,7 +12,13 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
     const a = w * 0.5 * (1 - v) + ridge * v,
       b = d * 0.5 * (1 - v);
     const y = rise * (0.4 * v + 0.6 * v * v) + curl * (1 - v) ** 1.6 * Math.abs(u) ** 3;
-    return side === 0 ? [a * u, y, -b] : side === 1 ? [a, y, b * u] : side === 2 ? [-a * u, y, b] : [-a, y, -b * u];
+    return side === 0
+      ? [a * u, y, -b]
+      : side === 1
+        ? [a, y, b * u]
+        : side === 2
+          ? [-a * u, y, b]
+          : [-a, y, -b * u];
   }
   for (let k = 0; k < 4; k++) {
     const width = k % 2 === 0 ? w : d;
@@ -27,6 +33,14 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
           C = point(k, v, hi),
           D = point(k, u, hi);
         base.face(A, B, C, D, tint, Skin.Tile, 1.15, width / segments, (d * 0.57) / strips);
+        if (detail > 1 && w < 2.1) {
+          const radius = 0.018;
+          base.beam(A, D, radius, radius, 0x475556, Skin.Ceramic, 'spindle');
+          if (!j) {
+            base.shape('round', A[0], A[1] - 0.006, A[2], 0.029, 0.026, 0.029, 0x485655, Skin.Ceramic);
+            base.shape('rock', A[0] * 1.022, A[1] - 0.007, A[2] * 1.022, 0.013, 0.012, 0.013, brass, Skin.Brass);
+          }
+        }
         if (i === 0 && detail > 0) base.beam(A, D, lip * 1.45, lip * 1.45, 0x46504d, Skin.Wood);
         if (j === 0) {
           const low = (p: Point): Point => [p[0], p[1] - lip, p[2]];
@@ -34,7 +48,7 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
           if (detail > 0) base.beam(low(A), low(B), lip * 0.47, lip * 0.47, 0x966038);
           if (detail > 1) {
             const r = point(k, u, 0.23);
-            base.beam(low(A), [r[0], -0.34, r[2]], lip * 0.63, lip * 0.63, wood);
+            base.beam(low(A), [r[0], -Math.min(0.34, lip * 3.1), r[2]], lip * 0.63, lip * 0.63, wood);
             base.box(A[0], A[1] - lip * 0.72, A[2], lip * 0.62, lip * 0.36, lip * 0.63, brass, Skin.Brass);
           }
         }
@@ -48,28 +62,21 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
   }
   base.box(0, rise, 0, 2 * ridge + lip * 3, lip * 1.8, lip * 2.45, 0x364349);
   if (detail > 0) {
-    for (const sign of [-1, 1]) base.box(sign * (ridge + lip), rise + lip * 0.77, 0, lip, lip * 2, lip * 2, 0x454744);
+    for (const sign of [-1, 1])
+      base.box(sign * (ridge + lip), rise + lip * 0.77, 0, lip, lip * 2, lip * 2, 0x454744);
     base.box(0, -lip * 0.91, 0, w * 0.85, 0.12, d * 0.85, 0x352220);
   }
 }
 
 export function paperLamp(f: Frame, r = 0.24, seal = true) {
   const col = 0xffab54;
-  f.post(0, 0, 0, r, r * 2.44, col, Skin.Paper);
+  f.shape('shade', 0, 0, 0, r, r, r, col, seal ? Skin.Washi : Skin.Paper);
   for (const sign of [-1, 1]) {
-    f.post(0, sign * r * 1.29, 0, 0.79 * r, 0.21 * r, ebony);
+    f.post(0, sign * r * 1.29, 0, 0.68 * r, 0.21 * r, ebony);
     f.post(0, sign * r * 1.43, 0, 0.6 * r, 0.12 * r, brass, Skin.Brass);
   }
   f.post(0, 1.78 * r, 0, r * 0.056, 0.76 * r, ebony);
-  if (seal) {
-    for (let i = 0; i < 4; i++) {
-      const side = f.at(0, 0, 0, pi * (0.25 + 0.5 * i));
-      side.box(0, 0, -r * 0.966, r * 0.17, 0.99 * r, 0.04 * r, 0x371914);
-      for (let j = -1; j <= 1; j++)
-        side.box(0, r * 0.35 * j, -r * 0.977, r * (j === 0 ? 0.75 : 0.53), 0.09 * r, 0.048 * r, 0x381712);
-    }
-  }
-  f.glow(0, 0, 0, r * 9, 1, 4);
+  f.glow(0, 0, 0, r * 9, 0.72, 4.4);
 }
 export function lantern(f: Frame, r: number, quality = 1) {
   f.box(0, 0, 0, 2 * r, 2.35 * r, 2 * r, 0xffbd67, Skin.Paper);
@@ -150,7 +157,17 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
     } else {
       for (const j of [-1, 0, 1]) {
         const b = 0.054 + 1.11 * rand() ** 1.4;
-        f.box(j * W * 0.287, Y + height * 0.54, -D * 0.505, W * 0.18, height * 0.32, 0.152, 0xff9a48, Skin.Shoji, b);
+        f.box(
+          j * W * 0.287,
+          Y + height * 0.54,
+          -D * 0.505,
+          W * 0.18,
+          height * 0.32,
+          0.152,
+          0xff9a48,
+          Skin.Shoji,
+          b,
+        );
         f.box(
           side * W * 0.505,
           Y + height * 0.54,
