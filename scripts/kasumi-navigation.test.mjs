@@ -180,6 +180,7 @@ async function loadBuilders() {
   try {
     builders = {
       ...(await import('../src/coast/world/kasumi/fabric.ts')),
+      ...(await import('../src/coast/world/kasumi/lampField.ts')),
       ...(await import('../src/coast/world/kasumi/streets.ts')),
       ...(await import('../src/coast/world/kasumi/machiya.ts')),
       ...(await import('../src/coast/world/kasumi/grove.ts')),
@@ -203,6 +204,27 @@ function buildModel(...parts) {
   });
   return scene;
 }
+test('the lantern volume distinguishes height, side, screen transmission and distant fire', async () => {
+  const { bakeLamps } = await loadBuilders();
+  const lamp = [9.375, 4.5, -10.5, 3, 1];
+  const volume = bakeLamps([...lamp, 4.125, 4.5, -184.5, 9, -0.7]);
+  const { width, height, depth, data } = volume.image;
+  assert.ok(Math.max(width, height, depth) <= 256);
+  const at = (x, y, s) => {
+    const index = 4 * ((y * height + s + 16) * width + Math.floor((x + 48) / 0.75));
+    const level = data[index + 3];
+    return { level, dx: 2 * data[index] - level, dy: 2 * data[index + 1] - level };
+  };
+  const west = at(8.625, 4, 10);
+  const inside = at(10.125, 4, 10);
+  assert.ok(west.dx > 0 && inside.dx < 0);
+  assert.ok(inside.level > 0 && inside.level < west.level * 0.32);
+  assert.ok(at(9.375, 3, 10).dy > 0 && at(9.375, 5, 10).dy < 0);
+  assert.equal(at(9.375, 12, 10).level, 0);
+  assert.equal(at(4.125, 4, 184).level, 0);
+  volume.dispose();
+});
+
 test('lamp roofs and supports stay outside the head path during a jump', async () => {
   const { buildStreets } = await loadBuilders();
   const scene = buildModel(buildStreets);

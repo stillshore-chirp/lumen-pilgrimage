@@ -27,10 +27,10 @@ function sprays() {
     for (let cell = 0; cell < 4; cell++) {
       g.save();
       g.translate(cell * 256 + 128, species * 256 + 128);
-      const count = species === 1 ? 355 : 145;
+      const count = species === 1 ? 241 : species === 0 ? 113 : 145;
       for (let i = 0; i < count; i++) {
         const a = i * 2.39996 + rand() * 0.34,
-          R = 95 * Math.sqrt(rand());
+          R = 105 * Math.pow(rand(), species === 1 ? 0.66 : 0.52);
         const x = R * Math.cos(a),
           y = R * Math.sin(a) * (0.69 + 0.31 * rand());
         const k = Math.round(100 + rand() * 152);
@@ -38,7 +38,7 @@ function sprays() {
         g.translate(x, y);
         g.rotate(a + rand() * 1.4);
         g.fillStyle = 'rgb(' + k + ',' + k + ',' + k + ')';
-        const r = species === 1 ? 3.4 + rand() * 6.9 : 5.6 + rand() * 9.8;
+        const r = species === 1 ? 3.8 + rand() * 6.8 : 5.4 + rand() * 9.2;
         g.beginPath();
         if (species === 1) {
           for (let j = 0; j < 5; j++) {
@@ -93,12 +93,21 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
  float up=1.-smoothstep(1.3,7.5,p.y-fieldAt.a*25.5);
  float sky=sunlit(p);
  float scatter=clouds(p.xz*vec2(.63,.49)+p.y*.61);
- vec3 c=petal*(.165+.55*stamp.r)*mix(vec3(.19,.31,.43),vec3(.81,.936,1.),day)*(.38+.62*sky);
- c+=lit*(.12+ .81*fieldAt.r)*up*up*(.38+.82*stamp.r)*vec3(1.,.502,.209)*petal;
- c*=.404+1.07*scatter;
+ vec4 l=incident(p);
+ vec3 c=petal*(.141+.57*stamp.r)*mix(vec3(.19,.31,.43),vec3(.81,.936,1.),day)*(.38+.62*sky);
+ c+=lit*(.073+ .43*fieldAt.r)*up*up*(.38+.82*stamp.r)*vec3(1.,.502,.209)*petal;
+ c*=.29+1.27*scatter;
+ float leaf=.16+.86*stamp.r;
+ float maple=step(petal.g*2.,petal.r);
+ float edge=smoothstep(.35,.85,stamp.a);
+ c+=petal*vec3(1.,.514,.224)*leaf*(.48*l.w+.48*max(0.,-l.y));
+ c+=petal*vec3(.491,.19,.046)*lit*up*scatter;
+ c*=.73+.27*edge;
+ c*=mix(vec3(1.),vec3(.68,.784,.72),maple);
+ c+=vec3(.022,.026,.019)*day;
  c+=day*.029*vec3(.89,1.,.96);
  c=mix(c,air(.2),veil(d));
- gl_FragColor=vec4(lightGrade(c),1.);
+ gl_FragColor=vec4(lightGrade(c),focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`,
@@ -283,7 +292,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         ? b.s === 39
           ? -0.99
           : -b.side * 1.53
-        : b.side * (b.s === 11 ? 1.54 : b.s === 73 ? 6.29 : b.s === 58 ? 3.38 : b.s === 53 ? 3.62 : 0.17);
+        : b.side * (b.s === 11 ? 2.24 : b.s === 73 ? 6.29 : b.s === 58 ? 3.38 : b.s === 53 ? 3.62 : 0.17);
     tree(f, b.x, y, b.s, b.s === 73 ? 2.08 : b.s === 58 ? 3.33 : b.size, b.flower, drift, over);
     // The lower twigs trail into the light. Use an independent seed, so a
     // change to the foreground doesn't redistribute the rest of the garden.
@@ -304,7 +313,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
           (tail
             ? -1.42 + rand() * 6.19
             : b.s === 11
-              ? 0.08 + rand() * 2.51
+              ? 0.31 + rand() * 2.71
               : (rand() - 0.5) * b.size * (over && b.x > 0 ? 0.72 : 1.25));
         const drop = tail ? 2.01 + rand() * 2.91 : over ? 4.77 + rand() * 2.71 : 3.9 + rand() * 1.84;
         const S =
@@ -331,7 +340,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       }
     }
     if (b.s === 11 || b.s === 39 || b.s === 78) {
-      const v = b.s === 11 ? 0.54 : b.s === 78 ? -1 : 1;
+      const v = b.s === 11 ? 0.69 : b.s === 78 ? -1 : 1;
       const gen = coastRandom(b.s * 19);
       for (let j = 0; j < 23; j++) {
         const start = source;
@@ -415,24 +424,24 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     for (let i = 0; i < 13; i++) {
       const x = -13.1 + buds() * 2.64,
         s = 28.5 + 3.72 * buds(),
-        y = 4.54 + 2.25 * buds();
+        y = 3.89 + 2.27 * buds();
       cherry.beam(fork, [x, y, s], 0.092, 0.094, 0x594839, Skin.Wood, 'branch');
       for (let k = 0; k < 7; k++) {
         const station = s + buds() * 2.4 - 1;
         const u = x + buds() * 2.49 - 1.44,
-          v = y - 1.12 + buds() * 1.26;
+          v = y - 1.28 + buds() * 1.24;
         cherry.beam([x, y, s], [u, v, station], 0.028, 0.028, 0x593625, Skin.Wood, 'branch');
         for (let j = 0; j < 14; j++)
           spray(
             u + buds() - 0.5,
             v + buds() - 0.61,
             station + buds() - 0.5,
-            0.28 + 0.43 * buds(),
+            0.27 + 0.39 * buds(),
             1,
             0.73 + 0.32 * buds(),
           );
         if (k === 0 && i % 5 === 1) {
-          const h = Math.min(3.92, v - 0.52);
+          const h = Math.min(3.14, v - 0.52);
           cherry.post(u, (v + h) / 2, station, 0.015, v - h, 0x5a3123);
           cherry.post(u, h, station, 0.116, 0.359, 0xffbd78, Skin.Paper);
           cherry.glow(u, h, station, 1.68, 0.58, 3.63);

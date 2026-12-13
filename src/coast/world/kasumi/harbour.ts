@@ -1,4 +1,5 @@
-import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial } from 'three';
+import { lightBlend } from './canal';
+import { BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial } from 'three';
 import { type Fabric, type Frame, type Point, Skin, pi, ebony, wood, brass, red, slate } from './fabric';
 import { HOUSES, bank, street, interiorAt } from './kasumiLayout';
 import { lantern, paperLamp, roof } from './carpentry';
@@ -128,7 +129,7 @@ export function buildHarbour(city: Fabric) {
   roof(shed.at(0, 2.78, 0), 5.85, 2.69, 0.96, 2);
   {
     const post = shed.at(0, 0, 0.69);
-    for (let j = -4; j <= 4; j++) post.box(j * 0.52, 0.34, 0, 0.044, 0.667, 0.06, ebony);
+    for (let j = -4; j <= 4; j++) post.box(j * 0.52, 0.34, 0, 0.044, 0.69, 0.06, ebony);
     post.box(0, 0.35, 0, 4.23, 0.067, 0.075, wood);
     post.box(0, 0.705, 0, 4.3, 0.08, 0.08, wood);
   }
@@ -315,7 +316,7 @@ export function driftingLights(city: Fabric) {
     new ShaderMaterial({
       uniforms: { ...city.paint.uniforms, resolution },
       transparent: true,
-      blending: AdditiveBlending,
+      ...lightBlend,
       depthWrite: false,
       vertexShader: `uniform float time,resolution;attribute vec3 phase;varying float life,petal;
  void main(){

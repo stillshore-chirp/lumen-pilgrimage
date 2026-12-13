@@ -24,6 +24,7 @@ import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { coastRandom } from '../../terrain';
 import { street } from './kasumiLayout';
 import { illumination, masonry, vertex } from './pigments';
+import { bakeLamps } from './lampField';
 
 // All construction, including the rotated frames inside shops, uses (east, height, upstream).
 export type Point = readonly [number, number, number];
@@ -209,6 +210,7 @@ export class Fabric {
     for (const section of this.sections.values()) section.finish(this.material, solid);
     this.sections.clear();
     this.paint.bake();
+    this.paint.uniforms.lanterns.value = bakeLamps(this.halos);
   }
   interiorDetails() {
     return this.limited.map((entry) => entry.group);
