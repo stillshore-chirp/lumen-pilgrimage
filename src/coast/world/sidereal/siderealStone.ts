@@ -321,8 +321,8 @@ function limestone(marble: Texture, lamps: { value: number }, day: { value: numb
         float galleryDepth=smoothstep(35.6,40.,p.x)*(1.-smoothstep(11.,14.,p.y));
         float backWall=1.-smoothstep(-52.7,-47.,p.z);
         outgoingLight*=1.-.65*galleryDepth*backWall*smoothstep(4.6,5.9,p.y);
-        float lintelShade=smoothstep(32.,35.,p.x)*(1.-smoothstep(3.9,6.7,abs(p.z+31.42)));
-        outgoingLight*=1.-.52*lintelShade*smoothstep(16.,19.,p.y)*(1.-smoothstep(22.9,23.6,p.y));
+        float lintelShade=smoothstep(32.,35.,p.x)*(1.-smoothstep(3.9,6.7,abs(p.z+30.32)));
+        outgoingLight*=1.-.52*lintelShade*smoothstep(14.1,15.,p.y)*(1.-smoothstep(18.2,18.9,p.y));
         float dentil=exp(-1.3*abs(p.y-34.19))*aisle;
         outgoingLight*=1.-.35*dentil;
         outgoingLight+=sunlit*(.029+.38*columnLight*columnLight)*capShadow*fill;

@@ -287,19 +287,24 @@ function sideVault(m: Masonry, s: number) {
 // behind the parapet. The shallow tympanum shields the middle of the bay.
 function loggia(m: Masonry, s: number, z: number) {
   const { box, part } = m;
+  const short = s > 0 && z < 0;
+  // The low east arch springs just above the parapet to uncover the clerestory.
+  const drop = short ? 4.68 : 0;
+  const height = 8.46 - drop;
+  const spring = 19.73 - drop;
   const face = s * 34.84;
   const yaw = -Math.PI / 2;
   for (const sign of [-1, 1]) {
     const jamb = z + sign * 3.84;
-    box('warm', s * 36.48, 18.73, jamb, 4.5, 8.46, 1.93);
-    column(m, face, 14.5, jamb, 0.74, 8.46, true);
-    box('pale', face, 22.98, jamb, 2.61, 0.23, 2.51);
-    part('scroll', 'bronze', s * 33.81, 22.15, jamb, 0.73, 0.85, 0.87, 0.29, s * yaw);
-    if (s > 0 && z < 0) {
-      box('stone', 33.87, 22.87, jamb, 0.98, 0.31, 1.76);
-      part('scroll', 'warm', 33.61, 22.22, jamb, 0.66, 0.78, 0.93, -0.42, yaw);
+    box('warm', s * 36.48, 14.5 + height / 2, jamb, 4.5, height, 1.93);
+    column(m, face, 14.5, jamb, short ? 0.49 : 0.74, height, true);
+    box('pale', face, 22.98 - drop, jamb, 2.61, 0.23, 2.51);
+    part('scroll', 'bronze', s * 33.81, 22.15 - drop, jamb, 0.73, 0.85, 0.87, 0.29, s * yaw);
+    if (short) {
+      box('stone', 33.87, 22.87 - drop, jamb, 0.98, 0.31, 1.76);
+      part('scroll', 'warm', 33.61, 22.22 - drop, jamb, 0.66, 0.78, 0.93, -0.42, yaw);
       for (let i = -2; i <= 2; i++) {
-        part('leaf', 'pale', 33.41, 22.42, jamb + i * 0.23, 0.21, 0.63, 0.175, i * 0.24, yaw);
+        part('leaf', 'pale', 33.41, 22.42 - drop, jamb + i * 0.23, 0.21, 0.63, 0.175, i * 0.24, yaw);
       }
     }
   }
@@ -307,55 +312,55 @@ function loggia(m: Masonry, s: number, z: number) {
     const a = (Math.PI * (i + 18.5)) / 37;
     const u = Math.cos(a),
       v = Math.sin(a);
-    const base = 19.73 + Math.sqrt(Math.max(0, 2.78 ** 2 - (i * 0.157) ** 2));
-    box('warm', s * 36.35, (base + 23.08) / 2, z + i * 0.157, 4.13, 23.12 - base, 0.163);
+    const base = spring + Math.sqrt(Math.max(0, 2.78 ** 2 - (i * 0.157) ** 2));
+    box('warm', s * 36.35, (base + 23.08 - drop) / 2, z + i * 0.157, 4.13, 23.12 - drop - base, 0.163);
     for (const [r, w, depth, x, f] of [
       [2.95, 0.63, 1.32, 34.68, 'warm'],
       [2.71, 0.15, 1.67, 34.62, 'pale'],
       [3.24, 0.13, 1.87, 34.61, 'bronze'],
     ] as const) {
-      box(f, x * s, 19.73 + r * v, z + r * u, w, 0.295, depth, a, yaw);
+      box(f, x * s, spring + r * v, z + r * u, w, 0.295, depth, a, yaw);
     }
-    if (s > 0 && z < 0) {
+    if (short) {
       // Lining turns into the reveals at both spring points.
-      box('dark', 36.21, 19.73 + 2.69 * v, z + 2.69 * u, 0.114, 0.232, 3.52, a, yaw);
+      box('dark', 36.21, spring + 2.69 * v, z + 2.69 * u, 0.114, 0.232, 3.52, a, yaw);
       if (i % 2 === 0) {
         for (const depth of [35.17, 36.41, 37.65]) {
-          box('warm', depth, 19.73 + 2.62 * v, z + 2.62 * u, 0.053, 0.198, 0.92, a, yaw);
+          box('warm', depth, spring + 2.62 * v, z + 2.62 * u, 0.053, 0.198, 0.92, a, yaw);
         }
       }
     }
-    box('stone', face, 23.56 + (0.98 - Math.abs(i) / 18) * 0.98, z + i * 0.289, 2.61, 2.04 - Math.abs(i) * 0.105, 0.3);
-    box('pale', s * 33.33, 23.36, z + i * 0.306, 0.36, 0.31, 0.18);
+    box('stone', face, 23.56 - drop + (0.98 - Math.abs(i) / 18) * 0.98, z + i * 0.289, 2.61, 2.04 - Math.abs(i) * 0.105, 0.3);
+    box('pale', s * 33.33, 23.36 - drop, z + i * 0.306, 0.36, 0.31, 0.18);
   }
   for (const [y, h, w, f] of [
-    [23.13, 0.28, 3, 'stone'],
-    [23.48, 0.16, 3.26, 'warm'],
-    [23.62, 0.13, 3.53, 'pale'],
+    [23.13 - drop, 0.28, 3, 'stone'],
+    [23.48 - drop, 0.16, 3.26, 'warm'],
+    [23.62 - drop, 0.13, 3.53, 'pale'],
   ] as const)
     box(f, face, y, z, w, h, 11.64);
   for (const sign of [-1, 1]) {
     for (const [y, h, w, f] of [
-      [24.52, 0.46, 3, 'warm'],
-      [24.79, 0.13, 3.36, 'bronze'],
-      [24.97, 0.24, 3.71, 'pale'],
+      [24.52 - drop, 0.46, 3, 'warm'],
+      [24.79 - drop, 0.13, 3.36, 'bronze'],
+      [24.97 - drop, 0.24, 3.71, 'pale'],
     ] as const)
       box(f, face, y, z + 2.93 * sign, 6.37, h, w, -0.349 * sign, yaw);
-    part('scroll', 'pale', s * 33.43, 24.18, z + sign * 0.94, 0.76, 0.46, 0.92, -0.23 * sign, s * yaw);
+    part('scroll', 'pale', s * 33.43, 24.18 - drop, z + sign * 0.94, 0.76, 0.46, 0.92, -0.23 * sign, s * yaw);
   }
-  if (s > 0 && z < 0) {
+  if (short) {
     for (const side of [-1, 1]) {
       const jamb = z + side * 2.82;
-      box('warm', 36.18, 17.06, jamb, 3.63, 5.12, 0.36);
-      box('pale', 36.18, 19.62, jamb, 3.87, 0.22, 0.59);
-      box('bronze', 36.18, 19.39, jamb, 3.72, 0.14, 0.51);
+      box('warm', 36.18, (14.5 + spring) / 2, jamb, 3.63, spring - 14.5, 0.36);
+      box('pale', 36.18, 19.62 - drop, jamb, 3.87, 0.22, 0.59);
+      box('bronze', 36.18, 19.39 - drop, jamb, 3.72, 0.14, 0.51);
       for (let i = 0; i < 17; i++) {
-        box('warm', 33.19, 25.3 - 0.12 * i, z + side * (0.24 + i * 0.33), 0.39, 0.21, 0.155, -0.349 * side, yaw);
+        box('warm', 33.19, 25.3 - drop - 0.12 * i, z + side * (0.24 + i * 0.33), 0.39, 0.21, 0.155, -0.349 * side, yaw);
       }
     }
   }
-  part('hoop', 'gold', 33.4 * s, 24.41, z, 0.59, 0.59, 2.4, 0, s * yaw);
-  part('bead', 'bronze', s * 33.43, 24.41, z, 0.26, 0.48, 0.48);
+  part('hoop', 'gold', 33.4 * s, 24.41 - drop, z, 0.59, 0.59, 2.4, 0, s * yaw);
+  part('bead', 'bronze', s * 33.43, 24.41 - drop, z, 0.26, 0.48, 0.48);
 }
 
 // The eastern gallery has a second, open arcade behind the balustrade.
@@ -445,7 +450,7 @@ export function gallery(m: Masonry, s: number) {
   box('stone', s * (h.wall + 1), 5, mid, 2, 62, run);
   box('warm', s * 38, 35.7, mid, 16.5, 1.6, run);
   sideVault(m, s);
-  for (const z of [s > 0 ? -31.42 : -26.36, 6]) loggia(m, s, z);
+  for (const z of [s > 0 ? -30.32 : -26.36, 6]) loggia(m, s, z);
   for (const z of h.sidePillars) {
     column(m, s * h.pillarX, h.rise, z, 0.53, 8.33, true);
     box('warm', s * h.pillarX, 13.17, z, 2.01, 0.24, 1.98);
