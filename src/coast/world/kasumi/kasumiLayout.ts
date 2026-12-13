@@ -125,7 +125,7 @@ export function townFloor(x: number, z: number) {
   return;
 }
 
-// Keep the planting pits and heavy lantern bases out of all body and head paths.
+// Planted trees occupy structural pits. Lights project beyond the rail and have no body collider.
 export const BANK_TREES = [
   [-1, 6, 4, 0],
   [-1, 39, 5.65, 1],
@@ -148,11 +148,12 @@ export const BANK_LAMPS = [-1, 1].flatMap((side) =>
     .filter((s) => !BANK_TREES.some((tree) => tree.side === side && Math.abs(tree.s - s) < 1.9))
     .map((s) => {
       const roof = [8, 14, 20, 25].includes(s);
-      // For the roofed lanterns include the diagonal to the upturned eaves.
-      return { side, x: bank(side, s) + side * 0.34, s, roof, clearance: roof ? 1.21 : 0.86 };
+      const near = side === 1 && s === 8;
+      const station = near ? 5.87 : s;
+      return { side, x: bank(side, station) - side * (roof ? 0.65 : 0.44), s: station, roof, near };
     }),
 );
-export const BRONZE_STANDARD = { x: bank(1, 11.79) + 0.34, s: 11.79, clearance: 0.83 };
+export const BRONZE_STANDARD = { x: bank(1, 10.45) - 0.43, s: 10.45 };
 export const COURTS = [-1, 1].map((side) => ({ x: t.gate.x + 14 * side, s: 216 }));
 export const GARDENS = [
   ...t.stairs.flatMap((start) =>
@@ -175,13 +176,7 @@ export function townBlocked(x: number, z: number) {
     Math.abs(s - t.landing.s) > t.landing.half - margin
   )
     return true;
-  if (Math.hypot(x - BRONZE_STANDARD.x, s - BRONZE_STANDARD.s) < BRONZE_STANDARD.clearance) return true;
-  if (BANK_TREES.some((tree) => Math.abs(tree.s - s) < 1 && Math.hypot(x - tree.x, s - tree.s) < 0.99)) return true;
-  if (
-    BANK_LAMPS.some(
-      (lamp) => Math.abs(lamp.s - s) < lamp.clearance && Math.hypot(x - lamp.x, s - lamp.s) < lamp.clearance,
-    )
-  )
+  if (BANK_TREES.some((tree) => Math.abs(tree.s - s) < 1 && Math.hypot(x - tree.x, s - tree.s) < 0.99))
     return true;
   if (GARDENS.some((p) => Math.abs(p.x - x) < p.a + margin && Math.abs(p.s - s) < p.b + margin)) return true;
   if (COURTS.some((p) => Math.abs(p.x - x) < 1.44 && Math.abs(p.s - s) < 1.94)) return true;
@@ -204,8 +199,7 @@ function ceilingHeight(x: number, z: number) {
     const u = Math.abs(h.side ? s - h.s : x - h.x),
       v = h.side ? h.side * (x - h.x) : s - h.s;
     if (u > h.span / 2 + 1.5 || v < -1.5 || v > h.depth + 1.5) continue;
-    const doorway = u < t.door && Math.min(Math.abs(v), Math.abs(v - h.depth)) < (h === CHIME ? 0.93 : 0.46);
-    if (v < 0 && Math.abs(u - 2.1) < 0.73 && v > -1.15) return street(h.s) + 2.27;
+    const doorway = u < t.door && Math.min(Math.abs(v), Math.abs(v - h.depth)) < 0.46;
     return street(h.s) + (doorway ? t.lintel - 0.26 : t.ceiling - 0.32);
   }
   return Infinity;

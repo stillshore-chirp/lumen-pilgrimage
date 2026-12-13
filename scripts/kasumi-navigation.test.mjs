@@ -88,7 +88,7 @@ test('return via the opposite bank with no gaps at three crossings and all stair
   ]);
   assert.equal(street(t.north), 20.3);
   assert.ok(!nav.allowFlight);
-  for (const { x, s } of [...BANK_LAMPS, ...BANK_TREES, ...COURTS, ...GARDENS])
+  for (const { x, s } of [...BANK_TREES, ...COURTS, ...GARDENS])
     for (const offset of [-0.24, 0, 0.24]) assert.ok(nav.blocksWalking(x + offset, -s));
   for (const x of gatePillars) assert.ok(nav.blocksWalking(x, -t.gate.s));
 });
@@ -103,7 +103,7 @@ test('door clearances, back passages, solid walls and uninterrupted support with
         assert.ok(nav.blocksWalking(x, -s));
     }
     const [ax, as] = at(-0.5, 2.1);
-    assert.ok(nav.ceilingHeight(ax, -as) <= street(h.s) + 2.27);
+    assert.equal(nav.ceilingHeight(ax, -as), street(h.s) + (t.ceiling - 0.32));
     const [x, s] = at(h.depth);
     assert.equal(nav.blocksWalking(x, -s), !h.through);
     assert.equal(street(h.s - h.span / 2), street(h.s + h.span / 2));
@@ -114,12 +114,21 @@ test('walk beside and through the furniture on both sides without losing support
     const v = h.depth * 0.44,
       u = h.span / 2 - 0.64;
     const ends = [-u, u].map((q) => (h.side ? [h.x + h.side * v, h.s + q] : [h.x + q, h.s + v]));
+    // Sweep through the full depth of the shop, including counters, seats and small props.
+    for (let depth = 0.54; depth < h.depth - 0.5; depth += 0.18) {
+      for (let across = -u; across <= u; across += 0.18) {
+        const [x, s] = h.side ? [h.x + h.side * depth, h.s + across] : [h.x + across, h.s + depth];
+        assert.ok(!nav.blocksWalking(x, -s));
+        assert.equal(nav.groundHeight(x, -s), street(h.s));
+        assert.equal(nav.ceilingHeight(x, -s), street(h.s) + (t.ceiling - 0.32));
+      }
+    }
     walk(ends);
     for (const [x, s] of ends) assert.equal(interiorAt(x, s), h);
   }
-  const { x, s, height } = CHIME_POSITION;
+  const { x, s } = CHIME_POSITION;
   assert.ok(!nav.blocksWalking(x, -s));
-  assert.ok(nav.ceilingHeight(x, -s) < street(s) + height - 0.35);
+  assert.equal(nav.ceilingHeight(x, -s), street(s) + (t.ceiling - 0.32));
 });
 test('the footsteps follow timber decks, rooms and stone between them', () => {
   for (const [x, s] of [
@@ -202,14 +211,19 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
       const ray = new Raycaster(new Vector3(x, bridge(x) + 3.15, -s), new Vector3(0, -1, 0), 0, 2.52);
       assert.equal(ray.intersectObjects(scene.children).length, 0, 'arch lamp over the deck');
     }
-  assert.ok(nav.blocksWalking(5.03, -8.61), 'diagonal approach under the first lantern roof');
-  assert.ok(nav.blocksWalking(4.421, -11.905), 'approach between the maple and the bronze standard');
-  assert.ok(!nav.blocksWalking(BRONZE_STANDARD.x + 1.15, -BRONZE_STANDARD.s), 'passage on the shop side');
-  for (const lamp of BANK_LAMPS.filter((l) => [8, 14, 20, 25].includes(l.s))) {
-    for (const e of [-1, 1]) {
-      assert.ok(nav.blocksWalking(lamp.x + lamp.side * 0.72, -lamp.s + e * 0.66));
-      assert.ok(!nav.blocksWalking(lamp.x + lamp.side * 1.39, -lamp.s));
-    }
+  walk([
+    [5.03, 8.61],
+    [4.44, 8.61],
+  ]);
+  assert.ok(!nav.blocksWalking(4.421, -11.905));
+  for (const { x, s, side } of [...BANK_LAMPS, { ...BRONZE_STANDARD, side: 1 }]) {
+    assert.ok((bank(side, s) - x) * side > 0.4);
+    // Bypass the planting beds on the landward side, never a lamp radius.
+    const path =
+      bank(side, s) + side * (BANK_TREES.some((t) => t.side === side && Math.abs(s - t.s) < 1.2) ? 1.86 : 0.46);
+    assert.ok(!nav.blocksWalking(path, -s));
+    const down = new Raycaster(new Vector3(path, street(s) + 3.15, -s), new Vector3(0, -1, 0), 0, 2.52);
+    assert.equal(down.intersectObjects(scene.children).length, 0, `lamp over path at ${x},${s}`);
   }
   for (const e of [-1, 1]) {
     const position = new Vector3(e * 38.58, street(-14) + 1.65, 14);

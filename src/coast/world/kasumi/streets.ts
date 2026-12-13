@@ -197,7 +197,11 @@ function tunnel(f: Frame) {
   for (let i = 0; i < 36; i++) {
     const a = (Math.PI * i) / 36,
       b = a + Math.PI / 36;
-    const p = (q: number, r: number, z: number = t.portal): Point => [mid + r * Math.cos(q), 3 + r * Math.sin(q), z];
+    const p = (q: number, r: number, z: number = t.portal): Point => [
+      mid + r * Math.cos(q),
+      3 + r * Math.sin(q),
+      z,
+    ];
     const A = p(a, width),
       B = p(b, width);
     f.face(A, B, [B[0], y, t.portal], [A[0], y, t.portal], basalt, Skin.Stone);
@@ -219,8 +223,8 @@ function tunnel(f: Frame) {
       const u = i / 20;
       const x = side < 0 ? -11 + 7 * u : 14 - 3.4 * u;
       const h = 13.51 - u * 5 + 1.34 * Math.cos(i * 2);
-      const z = t.portal - 3 - (1-u) * 11 + 1.65 * Math.cos(i);
-      f.shape('rock', x, h * .42, z, 2.61, h * .57, 4.16, 0x5a544b, Skin.Rock, 1, i);
+      const z = t.portal - 3 - (1 - u) * 11 + 1.65 * Math.cos(i);
+      f.shape('rock', x, h * 0.42, z, 2.61, h * 0.57, 4.16, 0x5a544b, Skin.Rock, 1, i);
     }
   }
   f.post(4, 0.33, 184, 2.52, 0.75, 0x534130, Skin.Stone);
@@ -285,21 +289,24 @@ export function buildStreets(city: Fabric) {
   bridges(city);
   gardens(city);
   tunnel(city.parcel('Vault over the head of the canal'));
-  for (const [j, { x, s, side, roof: stout }] of BANK_LAMPS.entries()) {
+  for (const [j, { x, s, side, roof: stout, near }] of BANK_LAMPS.entries()) {
     const f = city.parcel('Quayside ' + Math.floor(s / 60)).at(x, street(s), s);
     const high = j % 4 === 0;
-    const y = stout ? (s === 8 ? 0.86 : 1.02) : high ? 4.54 : 1.53;
+    const y = stout ? 1.02 : high ? 4.54 : 1.53;
+    // Carry each base on a bracket built into the quay, past the handrail.
+    f.box(0.29 * side, -0.12, 0, 1.39, 0.25, 0.85, basalt, Skin.Stone);
+    f.beam([0, -0.19, 0], [side * 0.75, -1.04, 0], 0.41, 0.47, granite, Skin.Stone);
     f.post(0, 0.16, 0, 0.37, 0.32, basalt, Skin.Stone);
     f.post(0, 0.37, 0, 0.28, 0.17, granite, Skin.Stone);
     f.post(0, y * 0.5, 0, high ? 0.092 : 0.142, y, high ? ebony : basalt, high ? Skin.Brass : Skin.Stone);
     f.post(0, y - 0.41, 0, 0.32, 0.16, brass, Skin.Brass);
     lantern(f.at(0, y, 0), stout ? 0.287 : 0.215);
     if (stout) {
-      roof(f.at(0, y + 0.46, 0), s === 8 ? 1.62 : 1.42, s === 8 ? 1.44 : 1.25, s === 8 ? 0.79 : 0.45, 2);
+      roof(f.at(0, y + 0.46, 0), near ? 1.62 : 1.42, near ? 1.44 : 1.25, near ? 0.65 : 0.45, 2);
       for (const e of [-1, 1]) {
         const hook = f.at(e * 0.495, y - 0.08, e * 0.44);
         hook.post(0, 0.39, 0, 0.014, 0.29, ebony);
-        paperLamp(hook, s === 8 ? 0.261 : 0.191);
+        paperLamp(hook, near ? 0.221 : 0.191);
       }
     } else {
       f.shape('taper', 0, y + 0.42, 0, 0.456, 0.234, 0.456, slate);
@@ -312,13 +319,15 @@ export function buildStreets(city: Fabric) {
     if (side > 0 && s === 14) {
       const f = city.parcel('Quayside 0').at(BRONZE_STANDARD.x, street(BRONZE_STANDARD.s), BRONZE_STANDARD.s);
       // Bronze standards with a rain hood stand above the smaller shore lights.
+      f.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
+      f.post(0, 0.5, 0, 0.23, 1.13, basalt, Skin.Stone);
       f.post(0, 2.23, 0, 0.073, 2.58, ebony, Skin.Brass);
       for (const h of [1.07, 1.32, 2.26, 3.52]) f.post(0, h, 0, 0.123, 0.12, brass, Skin.Brass);
       f.box(0, 3.29, 0, 1.4, 0.092, 0.097, brass, Skin.Brass);
       for (const e of [-1, 1]) {
         f.beam([0, 2.92, 0], [e * 0.57, 3.29, 0], 0.071, 0.081, wood, Skin.Brass);
         lantern(f.at(e * 0.57, 3.57, 0), 0.154);
-        f.shape('taper', e * 0.57, 3.816, 0, 0.258, 0.10, 0.258, ebony, Skin.Brass);
+        f.shape('taper', e * 0.57, 3.816, 0, 0.258, 0.1, 0.258, ebony, Skin.Brass);
         f.post(e * 0.57, 3.94, 0, 0.046, 0.159, brass, Skin.Brass);
       }
       lantern(f.at(0, 3.92, 0), 0.174);
