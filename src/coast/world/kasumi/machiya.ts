@@ -127,6 +127,9 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
     const a = w - level * 0.4,
       b = upperDepth - level * 0.46;
     const mid = f.at(0, Y, upperDepth / 2);
+    // Inns have a taller storey. Close the interstitial space between
+    // the ground-floor ceiling and the sill below the first balcony.
+    if (level === 1 && h.kind === 'inn') mid.box(0, -0.276, 0, w, 0.586, d, wood, Skin.Timber);
     mid.box(0, pitch * 0.48, 0, a, pitch, b, 0x77533c, Skin.Timber);
     for (let k = 0; k < 4; k++) {
       const length = k % 2 ? b : a,
@@ -139,6 +142,7 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
         upper.box(x + length / (2 * n), pitch / 2, -0.06, 0.21, pitch, 0.29, ebony);
         if (k === 0 && (j + id) % 2 === 0) {
           upper.box(x, 3.53, -0.34, 0.07, 0.11, 0.82, ebony);
+          upper.post(x, 3.454, -0.65, 0.035, 0.112, ebony);
           upper.post(x, 3.09, -0.65, 0.149, 0.67, 0xffac5a, Skin.Paper);
           upper.glow(x, 3, -0.65, 2.47, 0.91);
         }
@@ -207,7 +211,7 @@ function belfry(f: Frame) {
       for (let u = -4; u <= 4; u++) {
         const X = ((half + 0.41) * u) / 4;
         side.box(X, 8.89, -0.45, 0.176, 0.29, 1.49, wood);
-        side.box(X, 9.23, -0.98, 0.46, 0.32, 0.33, vermilion);
+        side.box(X, 9.23, -0.98, 0.46, 0.418, 0.33, vermilion);
         side.box(X, 9.57, -1.199, 0.21, 0.33, 1.49, wood);
         if (Math.abs(u) <= 3) side.box(X, 5.53, -0.09, 0.113, 4.13, 0.126, 0x8f391e);
       }
@@ -216,7 +220,7 @@ function belfry(f: Frame) {
       side.box(0, 7.71, 0, half * 2 + 1, 0.43, 0.62, wood);
       side.box(0, 2.55, 0, half * 2, 0.31, 0.48, vermilion);
       side.box(0, 8.65, 0, half * 2 + 2.7, 0.62, 0.78, red);
-      baluster(side.at(0, 2.66, -0.87), half * 2 + 1.7, 1.22, red, 0.81);
+      baluster(side.at(0, 2.635, -0.87), half * 2 + 1.7, 1.22, red, 0.81);
       for (const e of [-1, 1]) {
         side.beam([e * half, 7.3, 0], [e * (half - 1.6), 8.7, 0], 0.32, 0.41, vermilion);
         side.post(half * e * 0.81, 6.88, 0, 0.18, 1.28, 0xff984a, Skin.Paper, 0.54);
@@ -224,7 +228,7 @@ function belfry(f: Frame) {
         side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.37);
         side.box(e * half * 0.65, 4.98, -0.17, 0.17, 4.86, 0.17, vermilion);
         side.box(e * half * 0.56, 6.81, -0.29, half * 0.85, 0.12, 0.42, red);
-        side.box(e * half * 0.74, 3.18, -0.68, 0.16, 0.85, 0.22, brass, Skin.Brass);
+        side.box(e * half * 0.74, 3.11, -0.68, 0.16, 0.97, 0.22, brass, Skin.Brass);
         side.box(e * half * 0.74, 3.48, -0.78, 0.187, 0.36, 0.29, 0xff984b, Skin.Paper, 0.81);
         side.glow(e * half * 0.74, 3.46, -0.96, 3.6, 0.87);
         side.beam([e * half, 2.33, -0.39], [e * half, 1.31, 0.31], 0.247, 0.22, red);

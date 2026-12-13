@@ -47,9 +47,14 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
           const low = (p: Point): Point => [p[0], p[1] - lip, p[2]];
           base.face(low(A), low(B), B, A, 0x263033, Skin.Wood);
           if (detail > 0) base.beam(low(A), low(B), lip * 0.47, lip * 0.47, 0x966038);
-          if (detail > 1) {
+          // Support the curved skirt on the soffit even at the middle
+          // detail level. Clamp along the ridge on long, shallow roofs.
+          if (detail > 1 || (detail === 1 && i % 2 === 1)) {
             const r = point(k, u, 0.23);
-            base.beam(low(A), [r[0], -Math.min(0.34, lip * 3.1), r[2]], lip * 0.63, lip * 0.63, wood);
+            const seat: Point = [Math.max(-w * 0.413, Math.min(w * 0.413, r[0])), -lip * 0.91, r[2]];
+            base.beam(low(A), seat, lip * 0.63, lip * 0.63, wood);
+          }
+          if (detail > 1) {
             base.box(A[0], A[1] - lip * 0.72, A[2], lip * 0.62, lip * 0.36, lip * 0.63, brass, Skin.Brass);
           }
         }

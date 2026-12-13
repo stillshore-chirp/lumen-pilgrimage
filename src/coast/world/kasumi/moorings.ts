@@ -39,7 +39,7 @@ function landing(f: Frame, width: number, deck: number, shop: boolean) {
           f.box(x, 0.63, -0.97, width / count - 0.22, 0.08, 0.71, wood);
           for (const k of [-1, 1]) {
             f.box(x + k * 0.42, 0.3, -0.94, 0.072, 0.61, 0.46, ebony);
-            f.post(x + k * 0.34, 0.765, -1.08, 0.136, 0.18, 0xa9ac94, Skin.Ceramic);
+            f.post(x + k * 0.34, 0.76, -1.08, 0.136, 0.18, 0xa9ac94, Skin.Ceramic);
           }
         }
       }

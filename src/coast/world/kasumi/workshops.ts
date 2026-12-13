@@ -202,12 +202,13 @@ function alcove(f: Frame, seed: number) {
     f.box(0, 1.845 + sign * 0.83, 0.36, 0.94, 0.037, 0.042, brass, Skin.Brass);
     f.beam([sign * 0.34, 2.68, 0.36], [0, 2.9, 0.39], 0.009, 0.012, ebony);
   }
-  f.box(0, 1.845, 0.382, 0.782, 1.65, 0.039, mount, Skin.Brocade);
+  f.beam([0, 2.9, 0.364], [0, 2.9, 0.449], 0.013, 0.013, brass, Skin.Brass, 'spindle');
+  f.box(0, 1.845, 0.381, 0.782, 1.65, 0.039, mount, Skin.Brocade);
   f.box(0, 1.845, 0.35, 0.694, 1.133, 0.024, 0xe7dbb8, Skin.Cloth);
   // A continuous, ink-wash ridge, with a different horizon in each shop.
   f.shape('round', side * 0.146, 2.17, 0.333, 0.098, 0.098, 0.006, 0xad4830, Skin.Cloth);
   for (let layer = 0; layer < 3; layer++) {
-    const v = 0.329 - layer * 0.006;
+    const v = 0.336 - layer * 0.001;
     const phase = rng() * pi;
     let top: Point = [-0.343, 1.77 - layer * 0.16, v];
     for (let i = 1; i <= 46; i++) {
@@ -218,8 +219,8 @@ function alcove(f: Frame, seed: number) {
       top = next;
     }
   }
-  f.box(-0.234, 1.369, 0.307, 0.056, 0.078, 0.017, red, Skin.Cloth);
-  const vase = f.at(side * 0.705, 0.33, -0.09);
+  f.box(-0.234, 1.369, 0.329, 0.056, 0.078, 0.017, red, Skin.Cloth);
+  const vase = f.at(side * 0.705, 0.328, -0.09);
   vessel(vase, 0.148, glazes[seed % glazes.length], true);
   for (let sprig = 0; sprig < 3; sprig++) {
     let prev: Point = [0, 0.426, 0];

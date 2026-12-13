@@ -182,6 +182,7 @@ async function loadBuilders() {
       ...(await import('../src/coast/world/kasumi/fabric.ts')),
       ...(await import('../src/coast/world/kasumi/lampField.ts')),
       ...(await import('../src/coast/world/kasumi/streets.ts')),
+      ...(await import('../src/coast/world/kasumi/carpentry.ts')),
       ...(await import('../src/coast/world/kasumi/machiya.ts')),
       ...(await import('../src/coast/world/kasumi/grove.ts')),
       ...(await import('../src/coast/world/kasumi/harbour.ts')),
@@ -463,6 +464,30 @@ test('a jump below each entrance lamp clears the fitting without a special ceili
     }
   }
   clearance(CHIME_POSITION.x, CHIME_POSITION.s);
+});
+
+test('the ferry roofs and hillside altar tie the eaves back to the soffit', async () => {
+  const { roof } = await loadBuilders();
+  const widths = [8.21 + 1.42, 6.59 + 1.42, 5.93 + 1.42, 7.13 + 1.42, 4.61];
+  const scene = buildModel((city) => {
+    for (const w of widths) roof(city.parcel('roof ' + w), w, w === 4.61 ? 4.13 : 4.35, 1.31, 1);
+  });
+  const up = new Vector3(0, 1, 0);
+  for (const w of widths) {
+    const d = w === 4.61 ? 4.13 : 4.35;
+    const lip = Math.min(0.21, w * 0.037);
+    const fittings = scene.getObjectByName('roof ' + w + ' block');
+    for (const sign of [-1, 1]) {
+      // A single sloping member spans the gap, overlapping both the edge
+      // trim at half-depth and the board ending at 42.5 percent.
+      const hits = (offset) => {
+        const origin = new Vector3(0, -lip * 1.51, sign * d * offset);
+        return new Raycaster(origin, up, 0, lip * 1.08).intersectObject(fittings).map((h) => h.instanceId);
+      };
+      const inner = new Set(hits(0.42));
+      assert.ok(hits(0.496).some((id) => inner.has(id)), 'continuous support at width ' + w);
+    }
+  }
 });
 
 test('the belfry, upper passage and folded papers meet their physical supports', async () => {

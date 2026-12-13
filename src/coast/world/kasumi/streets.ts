@@ -175,7 +175,7 @@ function bridges(city: Fabric) {
       f.post(x, bridge(x) + 1.58, z, 0.095, 3.25, ebony);
       const standard = bridge(x) + 1.04;
       lantern(f.at(x, standard + 2.29, z), 0.206);
-      f.post(x, standard + 2.67, z, 0.4, 0.13, slate);
+      f.post(x, standard + 2.67, z, 0.4, 0.156, slate);
       const top = f.at(x, standard, z);
       top.post(0, 2.84, 0, 0.084, 0.29, brass, Skin.Brass);
       top.box(0, 1.82, 0, 1.59, 0.087, 0.122, ebony);
@@ -359,7 +359,10 @@ export function buildStreets(city: Fabric) {
     }
     if (high && !stout) {
       f.box(0, y - 0.5, 0, 1.3, 0.085, 0.09, brass, Skin.Brass);
-      for (const sign of [-1, 1]) lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
+      for (const sign of [-1, 1]) {
+        f.post(0.5 * sign, y - 0.446, 0, 0.133, 0.054, brass, Skin.Brass);
+        lantern(f.at(0.5 * sign, y - 0.22, 0), 0.14, 0);
+      }
     }
     if (near) {
       // Natural revetment under the projecting lantern plinths.
