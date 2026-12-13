@@ -30,7 +30,7 @@ test('all arrival points have stone floors, with the photo view looking through 
   }
 });
 
-async function assemblePiers(name) {
+async function assemblePiers(...names) {
   const source = new URL('../src/coast/world/sidereal/', import.meta.url).href;
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -43,7 +43,9 @@ async function assemblePiers(name) {
     const assemblies = await import('../src/coast/world/sidereal/siderealHall.ts');
     const { masonry } = await import('../src/coast/world/sidereal/siderealStone.ts');
     const builder = masonry(scene, new Texture());
-    for (const side of [-1, 1]) assemblies[name](builder, side);
+    for (const name of names) {
+      for (const side of [-1, 1]) assemblies[name](builder, side);
+    }
     builder.finish();
   } finally {
     hooks.deregister();
@@ -72,6 +74,54 @@ test('both carved reveals stay behind the flight boundary, including the leaf ti
     }
   }
   for (const z of fronts) assert.ok(Number.isFinite(z) && z > HALL.front, 'pier front at z=' + z);
+});
+
+test('the first transverse beam uses the rear order without any intersecting shafts', async () => {
+  const scene = await assemblePiers('portal', 'gallery');
+  const matrix = new Matrix4();
+  for (const side of [-1, 1]) {
+    const shafts = [];
+    const blocks = [];
+    for (const mesh of scene.children) {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        const e = matrix.elements;
+        const x = e[12] * side;
+        const z = e[14];
+        if (x < HALL.arch || z < HALL.pierBack || z > HALL.pierBack + 2) continue;
+        if (mesh.name.includes('fluted') && e[5] > 14) shafts.push({ x, z, radius: e[0] });
+        if (mesh.geometry.type === 'BoxGeometry' && e[13] > 32 && e[13] < 34) {
+          blocks.push({ x, z, w: e[0], d: e[10], bottom: e[13] - e[5] / 2, top: e[13] + e[5] / 2 });
+        }
+      }
+    }
+    assert.equal(shafts.length, 4);
+    shafts.sort((a, b) => a.x - b.x);
+    for (let i = 1; i < shafts.length; i++) {
+      const a = shafts[i - 1];
+      const b = shafts[i];
+      assert.ok(Math.hypot(b.x - a.x, b.z - a.z) >= a.radius + b.radius);
+    }
+    const bearing = side > 0 ? shafts[2] : shafts[3];
+    let top = 32.22;
+    for (const b of blocks.sort((a, b) => a.bottom - b.bottom)) {
+      if (Math.abs(b.x - bearing.x) > b.w / 2 || Math.abs(b.z - bearing.z) > b.d / 2) continue;
+      if (b.bottom <= top + 0.001) top = Math.max(b.top, top);
+    }
+    assert.ok(top >= 34, 'continuous support from the abacus to the beam');
+  }
+});
+
+test('the inlaid gallery end wall clears the nearest standing and crouched views', async () => {
+  const scene = await assemblePiers('gallery');
+  for (let x = 36.9; x <= 45.1; x += 0.1) {
+    for (const height of [1.1, 1.65, 1.87]) {
+      const eye = new Vector3(x, HALL.rise + height, HALL.pierBack + 0.32);
+      assert.equal(siderealBlocked(x, eye.z), false);
+      const ray = new Raycaster(eye.add(new Vector3(0, 0, 0.5)), new Vector3(0, 0, -1), 0, 0.58);
+      assert.equal(ray.intersectObjects(scene.children).length, 0, `end wall at x=${x}, height=${height}`);
+    }
+  }
 });
 
 test('both plinth corners clear the near plane along the walking edge', async () => {
