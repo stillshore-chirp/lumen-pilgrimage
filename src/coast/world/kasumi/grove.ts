@@ -109,16 +109,16 @@ function crowns(city: Fabric, rng: () => number) {
     indices: number[] = [];
   const a = new Vector3(),
     b = new Vector3();
-  function spray(x: number, y: number, s: number, size: number, kind: number, diffuse: number) {
-    const u = rng() * pi * 2,
-      v = (rng() - 0.5) * 2.58,
-      axis = rng() * 2 * pi;
+  function spray(x: number, y: number, s: number, size: number, kind: number, diffuse: number, random = rng) {
+    const u = random() * pi * 2,
+      v = (random() - 0.5) * 2.58,
+      axis = random() * 2 * pi;
     a.set(Math.cos(u), 0, Math.sin(u)).multiplyScalar(size);
     b.set(-Math.sin(u) * Math.sin(v), Math.cos(v), Math.cos(u) * Math.sin(v)).multiplyScalar(size * 0.85);
     const start = pos.length / 3,
-      j = Math.floor(rng() * 4);
-    const tone = diffuse * (0.67 + 0.58 * rng()),
-      rose = rng() * 0.12;
+      j = Math.floor(random() * 4);
+    const tone = diffuse * (0.67 + 0.58 * random()),
+      rose = random() * 0.12;
     for (let i = 0; i < 4; i++) {
       const z = axis + i * pi * 0.5,
         A = Math.cos(z),
@@ -421,6 +421,49 @@ export function growGardens(city: Fabric) {
       cherry.post(-13.78, 3.94, s, 0.014, 0.58, 0x795441);
       cherry.post(-13.78, 3.51, s, 0.127, 0.392, 0xffbc78, Skin.Paper);
       cherry.glow(-13.78, 3.54, s, 1.82, 0.71, 4.72);
+    }
+    flush();
+  }
+  // Low sprays carried by two long, arching boughs above the moorings.
+  // Seed separately from the plantings along the streets.
+  {
+    const tips = coastRandom(123740),
+      leaves = coastRandom(34051);
+    const bough = city.parcel('Riverside branches 0');
+    for (const side of [-1, 1]) {
+      const right = side > 0;
+      const fork: Point = [right ? 6.08 : -16.74, 4.57, 6.13];
+      const elbow: Point = [right ? 5.96 : -10.13, 8.16, 7.09];
+      const knot: Point = [side * 4.34, 7.04, 7.49];
+      bough.beam(fork, elbow, 0.237, 0.249, 0x392321, Skin.Timber, 'branch');
+      bough.beam(elbow, knot, 0.125, 0.136, 0x38241e, Skin.Timber, 'branch');
+      for (let j = 0; j < 23; j++) {
+        const s = 5.62 + leaves() * 2.6;
+        const x = right
+          ? (j % 3 === 0 ? 0.391 + leaves() * 0.15 : 0.483 + leaves() * 0.31) * s
+          : -(0.427 + 0.25 * leaves()) * s;
+        const height = right
+          ? j % 3 === 0
+            ? 7.11 + leaves() * 0.74
+            : 5.84 + 1.72 * leaves()
+          : 6.47 + leaves() * 1.19;
+        const bend: Point = [0.44 * knot[0] + 0.56 * x, Math.max(height + 0.37, 6.99), 0.54 * knot[2] + 0.46 * s];
+        bough.beam(knot, bend, 0.045, 0.054, 0x412722, Skin.Wood, 'branch');
+        bough.beam(bend, [x, height, s], 0.026, 0.029, 0x503226, Skin.Wood, 'branch');
+        for (let k = 0; k < 21; k++) {
+          const a = k * 2.41 + j,
+            t = 0.63 * leaves();
+          spray(
+            x + t * Math.sin(a),
+            height + 0.29 - t * 0.74 + leaves() * 0.38,
+            s + t * Math.cos(a),
+            0.33 + leaves() * 0.38,
+            0,
+            0.62 + leaves() * 0.51,
+            tips,
+          );
+        }
+      }
     }
     flush();
   }

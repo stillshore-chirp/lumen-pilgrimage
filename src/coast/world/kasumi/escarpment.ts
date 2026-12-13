@@ -190,6 +190,17 @@ export function escarpment(f: Frame) {
       }
     }
   }
+  // Minor watch posts break up the outer rim to the west of the main pass.
+  const guard = coastRandom(37854);
+  for (let j = 0; j < 5; j++) {
+    const x = -133 + j * 8.76,
+      s = 228 + Math.sin(j * 2.18) * 13;
+    const h = 53 + 16 * Math.sin(1.97 * j) + 6 * Math.cos(0.74 * j);
+    const pier = f.at(x, 0, s, 0.18 + guard() * 0.24);
+    pier.shape('taper', 0, h * 0.41, 0, 9.1, h * 1.18, 9.1, 0x56574d, Skin.Rock);
+    for (const side of [-1, 1]) pier.post(side * 5, h * 0.43, -3, 2.62, h * 0.89, 0x6d6559, Skin.Rock);
+    lookout(pier.at(0, h - 0.3, 0), 9.3, 7.71, 3 + (j % 4), guard);
+  }
   // A staggered line of narrower dwellings climbs towards the ring.
   for (let j = -9; j <= 9; j++) {
     const x = -39 + j * 6.8;

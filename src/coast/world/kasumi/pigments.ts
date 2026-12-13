@@ -293,11 +293,11 @@ void main(){
  float stamp=textureGrad(ink,fract(panel),dFdx(panel),dFdy(panel)).r;
  float hoop=.048*cos(st.y*201.06)*(1.-smoothstep(.009,.027,fwidth(st.y)));
  float rim=1.-abs(dot(n,view));
- float paper=.803+.15*mottled+.06*fleck+1.34*hoop;
+ float paper=.792+.15*mottled+.06*fleck+1.61*hoop;
  glow=lit*.80;
  warmth=paper*(1.-.39*rim*rim-.49*pow(abs(2.*st.y-1.),2.2));
  col*=mix(vec3(1.,.61,.35),vec3(1.,.83,.74),warmth);
- col*=1.-.978*stamp;
+ col*=1.-.995*stamp;
  }else if(kind==4||kind==5||kind==8){
  float bulbs=.68+.41*mottled+.18*fleck;
  if(kind==4)bulbs*=.96+.04*cos(wp.y*145.);
@@ -309,7 +309,7 @@ void main(){
  bulbs*=.43+.39*st.y+.28*sin(floor(st.x*4.)*9.)+.43*shadowing;
  bulbs*=smoothstep(.11,.32,shadowing+.17*st.y)*.85+.18;
  }
- glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?1.18:.49)*lit;
+ glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?.949:.48)*lit;
  warmth=bulbs;
  }else if(kind==17){
     // Two offset rows of indigo waves. Fade the thread at the sampling limit.
@@ -337,7 +337,7 @@ void main(){
  float cloudsAbove=clouds(wp.xz*.55+wp.y*.02);
  shade*=mix(.64+.56*cloudsAbove,1.,smoothstep(6.,14.,h));
  if(kind==0||kind==9)shade*=.91;
- shade*=mix(.47,1.08,skylight);
+ shade*=mix(.514,1.06,skylight);
  float pooled=lit*land.r*(1.-smoothstep(2.4,6.,h));
  vec3 bounce=vec3(1.,.51,.244)*(pooled*(.19+.087*n.y)+lit*inRoom*.42+lit*.033);
  vec3 light=shade*mix(vec3(.22,.35,.54),vec3(.868,1.02,1.093),day)+bounce;
@@ -373,11 +373,11 @@ void main(){
  }
  // Air pools in the valley, with the cliff crests emerging above the lower haze.
  float bankMist=clouds(vec2(wp.x*.031+wp.z*.017,wp.y*.087)+time*.0019);
- float mist=veil(d)*(.575+.316*bankMist);
- mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.02+.193*bankMist);
+ float mist=veil(d)*(.622+.316*bankMist);
+ mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.039+.249*bankMist);
  c=mix(c,air(max(0.,-view.y))*mix(vec3(1.),vec3(.94,.904,.861),day),mist);
  // In the distance single lamps subtend a fraction of a pixel.
- float ember=glow*warmth*exp(-d*.00129);
+ float ember=glow*warmth*exp(-d*.00129)*(1.+.38*smoothstep(70.,316.,d));
  c+=ember*col;
  if(kind==6||kind==0||kind==9){
     float wet=mix(.39,.84,noise2(q*1.23));
@@ -386,7 +386,7 @@ void main(){
  }
  if(kind==1||kind==13) {
     vec3 fire=wp-vec3(4.,3.71,-184.);
-    c+=vec3(.53,.276,.115)*exp(-dot(fire,fire)*.0085)*(.92+.08*sin(time*7.87+wp.x));
+    c+=vec3(.394,.198,.099)*exp(-dot(fire,fire)*.0085)*(.92+.08*sin(time*7.87+wp.x));
  }
  gl_FragColor=vec4(lightGrade(c),1.);
  #include <tonemapping_fragment>

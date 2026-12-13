@@ -153,7 +153,7 @@ function bridges(city: Fabric) {
           f.box(x, y - 0.24, s, 0.24, 0.26, 5.63, ebony);
           f.box(x, y + 1.01, z, 0.21, 0.19, 0.22, brass, Skin.Brass);
           f.post(x, y - 0.47, z + side * 0.22, 0.113, 0.213, 0xffa857, Skin.Paper);
-          f.glow(x, y - 0.48, z + side * 0.29, 1.62, 0.67);
+          f.glow(x, y - 0.48, z + side * 0.29, 1.32, 0.73);
         }
       }
     }
@@ -228,6 +228,25 @@ function tunnel(f: Frame) {
   }
   for (const e of [-1, 1]) f.box(mid + e * width, 0.8, 183, 0.4, 4.5, 22, granite, Skin.Stone);
   f.box(4, 5, 194, 18, 14, 1, 0x694331, Skin.Stone);
+  // The lining narrows behind the fire. Its uneven mouth only reveals
+  // the inner gallery between the bridge arch and the moored boats.
+  for (let i = 0; i < 32; i++) {
+    const a = (i * pi) / 16;
+    const outer = 7.1 + Math.cos(a * 4.0) * 0.78;
+    const level = 3.21 + Math.sin(a) * 7.33;
+    const x = 4 + Math.cos(a) * outer;
+    f.shape('rock', x, level, 180 + Math.cos(a * 7.3) * 1.67, 1.94, 2.63, 3.27, 0x665c54, Skin.Rock, 0.89, i);
+    if (i % 3 === 0) f.shape('rock', x, level - 0.64, 176, 2.06, 2.43, 3.29, 0x736250, Skin.Rock, 0.71, i + 0.23);
+  }
+  for (const side of [-1, 1]) {
+    f.box(4 + side * 3.41, 0.29, 185, 2.59, 0.72, 9.34, basalt, Skin.Stone);
+    for (let j = 0; j < 4; j++) {
+      const x = 4 + side * 2.56,
+        s = 181.23 + j * 2.5;
+      f.post(x, 1.1, s, 0.12, 1.18, ebony);
+      f.box(x, 1.83, s, 0.34, 0.56, 0.41, 0xff9c50, Skin.Paper);
+    }
+  }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 21; i++) {
       const u = i / 20;

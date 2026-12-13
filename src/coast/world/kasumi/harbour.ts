@@ -134,8 +134,8 @@ export function buildHarbour(city: Fabric) {
   }
   // Posts and stringers below the cherry landing, beyond the circulation deck.
   for (let j = 0; j < 8; j++) {
-    const h = 0.61 + j * 0.2;
-    f.box(-14.1 - j * 0.216, h, 32.37, 0.29, 0.15, 2.733, 0xa07a5a);
+    const h = 0.725 + (1.5 * j) / 7;
+    f.box(-14.1 - j * 0.216, (h + 0.7) * 0.5, 32.37, 0.29, h - 0.55, 2.733, 0xa07a5a);
     for (const s of [31.09, 33.66]) f.box(-14.1 - j * 0.216, h - 0.075, s, 0.31, 0.27, 0.125, ebony);
   }
   for (let i = 0; i < 17; i++) {
@@ -339,9 +339,9 @@ export function driftingLights(city: Fabric) {
   };
   city.scene.add(particles);
   const f = city.parcel('Brazier');
-  f.glow(4, 4.6, 179, 19, -0.52);
-  f.glow(4, 3, 182, 31, -1.31);
-  f.glow(4, 3, 181, 13, -0.83);
+  f.glow(4, 4.6, 179, 12, -0.26);
+  f.glow(4, 3, 182, 17, -0.47);
+  f.glow(4, 3, 181, 7, -0.29);
   for (let j = 0; j < 14; j++) {
     const a = (j * 2 * pi) / 14;
     const A: Point = [4 + Math.cos(a), 1, 184 + Math.sin(a)],

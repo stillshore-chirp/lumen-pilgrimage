@@ -380,7 +380,7 @@ function mountains(city: Fabric) {
       for (let k = 0; k < 5; k++) {
         const X = e * (110 + rand() * 138),
           S = s + rand() * 28,
-          H = 36 + rand() * 57;
+          H = (36 + rand() * 57) * (e < 0 && X > -150 && s > 180 ? 0.72 : 1);
         const built = k % 2 === 0;
         if (built) {
           cell.shape('taper', X, H * 0.46, S, 19, H * 1.19, 17, 0x676959, Skin.Rock);
