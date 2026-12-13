@@ -1,3 +1,4 @@
+import { TOWN } from './kasumiLayout';
 import { Frame, Skin, pi, wood, ebony, red, slate, brass, type Point } from './fabric';
 
 // Four connected sweeps. The corners rise towards the eave ends and
@@ -35,9 +36,9 @@ export function roof(base: Frame, w: number, d: number, rise: number, detail = 1
         base.face(A, B, C, D, tint, Skin.Tile, 1.15, width / segments, (d * 0.57) / strips);
         if (detail > 1 && w < 2.1) {
           const radius = 0.018;
-          base.beam(A, D, radius, radius, 0x475556, Skin.Ceramic, 'spindle');
+          base.beam(A, D, radius, radius, 0x475556, Skin.Wood, 'rib');
           if (!j) {
-            base.shape('round', A[0], A[1] - 0.006, A[2], 0.029, 0.026, 0.029, 0x485655, Skin.Ceramic);
+            base.shape('rock', A[0], A[1] - 0.006, A[2], 0.029, 0.026, 0.029, 0x485655, Skin.Ceramic);
             base.shape('rock', A[0] * 1.022, A[1] - 0.007, A[2] * 1.022, 0.013, 0.012, 0.013, brass, Skin.Brass);
           }
         }
@@ -123,6 +124,13 @@ export function windowBay(f: Frame, w: number, h: number, lit: number, detail?: 
 }
 
 // Secondary streets and the hillside settlement use closed lots outside the walking boundary.
+// Fine balconies on an outer wall only face the valley if the plane
+// through that wall separates some part of the walking area from the house.
+function facesValley(wall: Frame) {
+  const x = Math.sign(wall.sin) * TOWN.halfWidth;
+  const s = wall.cos > 0 ? TOWN.south : TOWN.north;
+  return wall.sin * (x - wall.x) - wall.cos * (s - wall.s) > 0;
+}
 export function distantHouse(f: Frame, w: number, d: number, storeys: number, height: number, fine = false) {
   const rand = f.fabric.random;
   for (let i = 0; i < storeys; i++) {
@@ -139,13 +147,12 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
         const edge = f.at(0, Y + height * 0.49, 0, (k * pi) / 2).at(0, 0, -v - 0.024);
         const n = Math.max(2, Math.round(l / 2.15));
         for (let j = 0; j < n; j++) {
-          edge.box(
+          edge.panel(
             ((j - (n - 1) / 2) * l) / n,
             0,
-            0,
+            -0.055,
             (l / n) * 0.7,
             height * 0.46,
-            0.11,
             0xff974a,
             Skin.Shoji,
             rand() > 0.26 ? 0.38 + rand() * 0.67 : 0.1,
@@ -155,26 +162,25 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
         edge.box(0, height * 0.32, 0, l, 0.16, 0.24, red);
       }
     } else {
+      const flank = f.at(side * W * 0.505, 0, 0, side * pi * 0.5);
       for (const j of [-1, 0, 1]) {
         const b = 0.054 + 1.11 * rand() ** 1.4;
-        f.box(
+        f.panel(
           j * W * 0.287,
           Y + height * 0.54,
-          -D * 0.505,
+          -D * 0.505 - 0.076,
           W * 0.18,
           height * 0.32,
-          0.152,
           0xff9a48,
           Skin.Shoji,
           b,
         );
-        f.box(
-          side * W * 0.505,
+        flank.panel(
+          side * D * j * 0.28,
           Y + height * 0.54,
-          D * j * 0.28,
-          0.152,
-          height * 0.35,
+          -0.076,
           D * 0.22,
+          height * 0.35,
           0xffa752,
           Skin.Shoji,
           b * 0.9,
@@ -193,6 +199,7 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
       for (let k = 0; k < 4; k++) {
         const span = k % 2 ? D : W;
         const front = f.at(0, Y, 0, (k * pi) / 2).at(0, 0, -(k % 2 ? W : D) * 0.5 - 0.14);
+        if (!facesValley(front)) continue;
         front.box(0, 0.31, 0, span + 0.96, 0.16, 0.92, wood);
         front.box(0, 1.06, -0.42, span + 0.98, 0.11, 0.11, red);
         for (let j = -3; j <= 3; j++) {

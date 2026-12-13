@@ -21,13 +21,12 @@ function lookout(f: Frame, width: number, depth: number, levels: number, rand: (
           const x = w * (((j + 0.5) * 2) / slits - 1),
             light = rand();
           if (light < 0.19) continue;
-          wall.box(
+          wall.panel(
             x,
             1.41,
-            s,
+            s - 0.051,
             (w * 1.39) / slits,
             0.87,
-            0.102,
             0xffaf62,
             light > 0.57 ? Skin.Paper : Skin.Shoji,
             0.17 + light * 0.75,

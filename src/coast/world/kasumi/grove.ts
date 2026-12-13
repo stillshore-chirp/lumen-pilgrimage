@@ -183,9 +183,9 @@ function crowns(city: Fabric, rng: () => number) {
     for (const range of foliage) {
       const { geo, count } = range;
       const d = Math.max(0, geo.boundingSphere!.distanceToPoint(eye));
-      const keep = Math.min(1, Math.max(high ? 0.58 : 0.32, (high ? 106 : 62) / Math.max(1, d)));
+      const keep = Math.min(1, Math.max(high ? 0.46 : 0.26, (high ? 91 : 51) / Math.max(1, d)));
       range.visible = Math.ceil(keep * count);
-      range.reflected = Math.ceil(range.visible * (high ? 0.62 : 0.39));
+      range.reflected = Math.ceil(range.visible * (high ? 0.45 : 0.27));
     }
   }
   return { spray, flush, density };

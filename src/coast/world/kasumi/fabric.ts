@@ -20,6 +20,7 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { coastRandom } from '../../terrain';
 import { street } from './kasumiLayout';
 import { illumination, masonry, vertex } from './pigments';
@@ -62,6 +63,8 @@ const templates = {
     ),
     20,
   ),
+  // Joined roof ribs have their ends buried in the eaves and ridge.
+  rib: new CylinderGeometry(1, 1, 1, 4, 1, true),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
   // Inside bends are visible from below the tree canopy.
@@ -82,6 +85,44 @@ function attributes(a: number[], tint: number, skin: Skin, light = 1) {
   );
 }
 
+// Only the mirror sees this reduced set. Sort fine fittings to the end once
+// so neither a second mesh nor per-frame buffer updates are necessary.
+function mirrorSubset(mesh: InstancedMesh, colors: Uint8Array) {
+  const full = mesh.count;
+  if (full < 64) return;
+  const data = mesh.instanceMatrix.array;
+  let keep = full;
+  for (let i = full - 1; i >= 0; i--) {
+    const k = i * 16,
+      skin = colors[i * 4 + 3];
+    if (skin === Skin.Paper || skin === Skin.Shoji || skin === Skin.Washi || skin === Skin.Fire) continue;
+    let thin = 0;
+    for (let j = k; j < k + 12; j += 4) if (data[j] ** 2 + data[j + 1] ** 2 + data[j + 2] ** 2 < 0.16 ** 2) thin++;
+    if (thin < 2) continue;
+    keep--;
+    if (i === keep) continue;
+    for (const [a, stride] of [
+      [data, 16],
+      [colors, 4],
+    ] as const) {
+      for (let j = 0; j < stride; j++) {
+        const l = i * stride + j,
+          r = keep * stride + j;
+        const tmp = a[l];
+        a[l] = a[r];
+        a[r] = tmp;
+      }
+    }
+  }
+  if (keep === full) return;
+  mesh.onBeforeRender = (renderer) => {
+    mesh.count = PlanarReflectionPass.active(renderer) ? keep : full;
+  };
+  mesh.onAfterRender = () => {
+    mesh.count = full;
+  };
+}
+
 class Section {
   readonly group = new Object3D();
   readonly shapes = new Map<Form, { transforms: number[]; surface: number[] }>();
@@ -96,9 +137,11 @@ class Section {
   finish(material: ShaderMaterial, solid: ShaderMaterial) {
     for (const [form, batch] of this.shapes) {
       const geo = templates[form].clone();
-      geo.setAttribute('surface', new InstancedBufferAttribute(new Uint8Array(batch.surface), 4));
+      const colors = new Uint8Array(batch.surface);
+      geo.setAttribute('surface', new InstancedBufferAttribute(colors, 4));
       const mesh = new InstancedMesh(geo, solid, batch.transforms.length / 16);
       mesh.instanceMatrix.array.set(batch.transforms);
+      if (!Number.isFinite(this.range)) mirrorSubset(mesh, colors);
       mesh.computeBoundingSphere();
       mesh.name = this.key + ' ' + form;
       this.group.add(mesh);
@@ -209,6 +252,15 @@ export class Frame {
     batch.transforms.push(...matrix.elements);
     attributes(batch.surface, tint, skin, light);
   }
+  // Flush joinery on opaque walls beyond the quays. The wall itself
+  // supplies the unseen back of the panel, including in the water mirror.
+  panel(u: number, y: number, v: number, w: number, h: number, tint: number, skin: Skin, light = 1) {
+    const a = u - w / 2,
+      b = u + w / 2,
+      c = y - h / 2,
+      d = y + h / 2;
+    this.face([a, c, v], [b, c, v], [b, d, v], [a, d, v], tint, skin, light);
+  }
   shape(
     form: Form,
     u: number,
@@ -262,7 +314,8 @@ export class Frame {
     a3.addScaledVector(b3, 0.5);
     turn.setFromUnitVectors(axis, b3.normalize());
     matrix.compose(a3, turn, size3.set(width, form === 'branch' ? length + width * 0.85 : length, depth));
-    this.instance(form, tint, skin, light);
+    // Twig ends terminate inside larger limbs or dense sprays.
+    this.instance(form === 'branch' && width <= 0.04 ? 'rib' : form, tint, skin, light);
   }
   face(a: Point, b: Point, c: Point, d: Point, tint: number, skin: Skin, light = 1, width = 1, height = 1) {
     const g = this.cell.geometry,
