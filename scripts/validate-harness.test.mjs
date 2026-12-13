@@ -7,15 +7,19 @@ import test from 'node:test';
 import { validateWorldWorkflow } from './validate-harness.mjs';
 
 const validatorSource = readFileSync(new URL('./validate-harness.mjs', import.meta.url), 'utf8');
+const captureTableLink = '[Record](verification.md#撮影と照合の記入表)';
 const worldGuide = [
   '[Verification](verification.md)',
   '### ワールドの初回提示の品質基準',
+  '#### 原画像とプレイ画面の照合',
+  captureTableLink,
   '#### 参考画像の段階的解析',
   '#### ワールド全域の先行設計',
   '#### 粗い3Dモデルと独立設計レビュー',
   '#### 制作候補と最終版の全方向検証'
 ].join('\n');
 const worldLinks = [
+  '[Capture](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#原画像とプレイ画面の照合)',
   '[Analysis](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#参考画像の段階的解析)',
   '[Design](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#ワールド全域の先行設計)',
   '[Model](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#粗い3dモデルと独立設計レビュー)',
@@ -24,9 +28,9 @@ const worldLinks = [
 
 function worldDocuments() {
   return new Map(Object.entries({
-    'AGENTS.md': '[Quality](docs/agent-harness.md#ワールドの初回提示の品質基準) [Design](docs/agent-harness.md#ワールド全域の先行設計)',
+    'AGENTS.md': '[Quality](docs/agent-harness.md#ワールドの初回提示の品質基準) [Capture](docs/agent-harness.md#原画像とプレイ画面の照合) [Design](docs/agent-harness.md#ワールド全域の先行設計)',
     'docs/agent-harness.md': worldGuide,
-    'docs/verification.md': '## ワールド制作の検証記録\n### ハーネスの机上適用検証\n',
+    'docs/verification.md': '## ワールド制作の検証記録\n### 撮影と照合の記入表\n### ハーネスの机上適用検証\n',
     '.github/ISSUE_TEMPLATE/change.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     '.github/pull_request_template.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     'plans/TEMPLATE.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`
@@ -168,12 +172,20 @@ test('accepts world workflow wiring with repository-relative and encoded links',
   assert.deepEqual(validateWorldWorkflow(documents), []);
 });
 
-test('requires the entry point to link directly to quality and advance design', () => {
+test('requires the entry point to link directly to quality, capture and advance design', () => {
   const documents = worldDocuments();
   documents.set('AGENTS.md', '[Harness](docs/agent-harness.md)');
   const failures = validateWorldWorkflow(documents);
-  assert.equal(failures.length, 2);
+  assert.equal(failures.length, 3);
   assert.ok(failures.every(failure => failure.startsWith('AGENTS.md: missing world workflow link')));
+});
+
+test('requires the capture procedure to lead directly to the comparison record', () => {
+  const documents = worldDocuments();
+  documents.set('docs/agent-harness.md', `${captureTableLink}\n${worldGuide.replace(captureTableLink, '')}`);
+  assert.deepEqual(validateWorldWorkflow(documents), [
+    'docs/agent-harness.md: missing world workflow link to docs/verification.md#撮影と照合の記入表'
+  ]);
 });
 
 test('requires each world subsection inside the canonical quality section', () => {
@@ -203,7 +215,7 @@ test('reports missing world workflow wiring through the repository CLI', () => {
   }
 });
 
-test('requires all four canonical links inside the template evidence section', () => {
+test('requires all canonical links inside the template evidence section', () => {
   for (const link of worldLinks.split('\n')) {
     const documents = worldDocuments();
     documents.set('plans/TEMPLATE.md', `### 参考画像・ワールド制作の工程証拠\n${worldLinks.replace(link, '')}\n## Other\n${link}`);
@@ -225,12 +237,12 @@ test('does not accept example, image, external, escaped or wrong-anchor wiring',
   ]) {
     const documents = worldDocuments();
     documents.set('plans/TEMPLATE.md', `### 参考画像・ワールド制作の工程証拠\n${substitute}`);
-    assert.equal(validateWorldWorkflow(documents).length, 4);
+    assert.equal(validateWorldWorkflow(documents).length, worldLinks.split('\n').length);
   }
   for (const wrap of [source => `<!--\n${source}\n-->`, source => `\`\`\`md\n${source}\n\`\`\``]) {
     const documents = worldDocuments();
     documents.set('docs/agent-harness.md', wrap(worldGuide));
-    assert.equal(validateWorldWorkflow(documents).filter(failure => failure.startsWith('docs/agent-harness.md:')).length, 5);
+    assert.equal(validateWorldWorkflow(documents).filter(failure => failure.startsWith('docs/agent-harness.md:')).length, 6);
   }
 });
 
@@ -242,7 +254,7 @@ test('does not count space- or tab-indented code as world workflow links', () =>
     const documents = worldDocuments();
     const block = worldLinks.split('\n').map(link => `${prefix}${link}`).join('\n');
     documents.set('plans/TEMPLATE.md', `### 参考画像・ワールド制作の工程証拠\n\n${lead}${block}`);
-    assert.equal(validateWorldWorkflow(documents).length, 4, JSON.stringify({ prefix, lead }));
+    assert.equal(validateWorldWorkflow(documents).length, worldLinks.split('\n').length, JSON.stringify({ prefix, lead }));
   }
 });
 
@@ -286,10 +298,13 @@ test('ignores broken links in indented code and still validates list content lin
   }
 });
 
-test('requires desk verification within the world verification record', () => {
-  const documents = worldDocuments();
-  documents.set('docs/verification.md', '## ワールド制作の検証記録\n## Other\n### ハーネスの机上適用検証');
-  assert.deepEqual(validateWorldWorkflow(documents), ['docs/verification.md: missing world workflow subsection ハーネスの机上適用検証']);
+test('requires comparison and desk verification within the world verification record', () => {
+  for (const heading of ['撮影と照合の記入表', 'ハーネスの机上適用検証']) {
+    const documents = worldDocuments();
+    const record = documents.get('docs/verification.md').replace(`### ${heading}`, '');
+    documents.set('docs/verification.md', `${record}\n## Other\n### ${heading}`);
+    assert.deepEqual(validateWorldWorkflow(documents), [`docs/verification.md: missing world workflow subsection ${heading}`]);
+  }
 });
 
 test('does not judge evidence prose or require world fields in unrelated documents', () => {

@@ -29,6 +29,7 @@ about: 景観・音響・操作などの変更や不具合を記録する
 
 適用範囲（参考画像の有無、新設/大幅改修または影響する既存構造、非該当の理由）を示す。各欄は設計正本へ参照し、証拠の版・確認範囲・未達・次の判定を対応付ける。着手時の予定と実施済みを分け、制作前の証拠を後続の進行条件にする。
 
+- [原画像とプレイ画面の照合](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#原画像とプレイ画面の照合)　画像ごとの用途・合意した変更、通常操作での撮影手順、全景と各必須項目の許容範囲・差し戻し例・初回判定段階を定めた正本
 - [画像解析](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#参考画像の段階的解析)：原資料ID/原寸、全体・重複グリッド・対象別の観察と再統合、事実/推定/仮定の対応先:
 - [全域先行設計](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#ワールド全域の先行設計)：用途・移動/視界の包絡、平面/断面・支持/接続・画像外・時間/環境・最適化の設計先:
 - [粗い3Dと設計レビュー](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#粗い3dモデルと独立設計レビュー)：動くモデルの版と実巡回結果、独立設計レビューの対象版・指摘・是正、詳細制作への可否:
