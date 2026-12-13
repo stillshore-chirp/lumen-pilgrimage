@@ -1,7 +1,7 @@
 import { coastRandom } from '../../terrain';
 import { foldingScreen, hearth, potteryWheel, writingDesk } from './craft';
 import { lantern, paperLamp } from './carpentry';
-import { Frame, Skin, brass, ebony, pi, red, wood } from './fabric';
+import { Frame, Skin, type Point, brass, ebony, pi, red, wood } from './fabric';
 import { confection, mountainInlay, petitions } from './keepsakes';
 import type { House } from './kasumiLayout';
 
@@ -187,6 +187,73 @@ function sleeping(f: Frame) {
   f.box(0, 0.5, 1, 1.16, 0.21, 0.53, 0xe6cdac, Skin.Cloth);
 }
 
+// The six blind rear bays face the entrance. A shallow alcove keeps the
+// side shelves and the timber path aligned with the open passage in other lots.
+function alcove(f: Frame, seed: number) {
+  const rng = coastRandom(4189 + seed);
+  const side = seed % 2 ? 1 : -1;
+  const mount = [indigo, 0x543538, 0x48503b][seed % 3];
+  f.box(0, 0.143, 0, 2.32, 0.28, 0.94, ebony);
+  f.box(0, 0.292, 0, 2.38, 0.072, 0.98, 0x975437, Skin.Timber);
+  f.box(0, 1.77, 0.459, 2.27, 2.98, 0.085, 0xad885e, Skin.Cloth);
+  f.box(0, 3.12, 0.212, 2.4, 0.22, 0.63, ebony);
+  for (const sign of [-1, 1]) {
+    f.post(sign * 1.137, 1.66, 0.024, 0.078, 2.93, wood);
+    f.box(0, 1.845 + sign * 0.83, 0.36, 0.94, 0.037, 0.042, brass, Skin.Brass);
+    f.beam([sign * 0.34, 2.68, 0.36], [0, 2.9, 0.39], 0.009, 0.012, ebony);
+  }
+  f.box(0, 1.845, 0.382, 0.782, 1.65, 0.039, mount, Skin.Brocade);
+  f.box(0, 1.845, 0.35, 0.694, 1.133, 0.024, 0xe7dbb8, Skin.Cloth);
+  // A continuous, ink-wash ridge, with a different horizon in each shop.
+  f.shape('round', side * 0.146, 2.17, 0.333, 0.098, 0.098, 0.006, 0xad4830, Skin.Cloth);
+  for (let layer = 0; layer < 3; layer++) {
+    const v = 0.329 - layer * 0.006;
+    const phase = rng() * pi;
+    let top: Point = [-0.343, 1.77 - layer * 0.16, v];
+    for (let i = 1; i <= 46; i++) {
+      const x = -0.343 + (i * 0.686) / 46;
+      const y = 1.89 - layer * 0.192 + 0.14 * Math.sin(x * 12 + phase) + 0.051 * Math.cos(x * 39) + 0.043 * rng();
+      const next: Point = [x, y, v];
+      f.face([top[0], 1.286, v], [x, 1.286, v], next, top, [0x9c9d8c, 0x637473, 0x31484c][layer], Skin.Cloth);
+      top = next;
+    }
+  }
+  f.box(-0.234, 1.369, 0.307, 0.056, 0.078, 0.017, red, Skin.Cloth);
+  const vase = f.at(side * 0.705, 0.33, -0.09);
+  vessel(vase, 0.148, glazes[seed % glazes.length], true);
+  for (let sprig = 0; sprig < 3; sprig++) {
+    let prev: Point = [0, 0.426, 0];
+    for (let k = 1; k <= 7; k++) {
+      const point: Point = [
+        side * ((sprig - 1) * k * 0.049 + rng() * 0.062 - 0.03),
+        0.43 + k * (0.093 + 0.025 * sprig),
+        0.12 * Math.sin(k * 0.28 * sprig),
+      ];
+      vase.beam(prev, point, 0.011, 0.01, 0x533625, Skin.Wood, 'branch');
+      if (k > 2)
+        for (let j = 0; j < 5; j++) {
+          const a = (2 * pi * j) / 5;
+          vase.shape(
+            'round',
+            point[0] + Math.sin(a) * 0.024,
+            point[1] + Math.cos(a) * 0.024,
+            point[2] - 0.009,
+            0.021,
+            0.022,
+            0.013,
+            seed % 2 ? 0xffdacd : 0xd7443b,
+            Skin.Cloth,
+          );
+        }
+      prev = point;
+    }
+  }
+  const stand = f.at(-side * 0.813, 0.328, -0.168);
+  stand.post(0, 0.048, 0, 0.18, 0.096, ebony);
+  stand.post(0, 0.217, 0, 0.036, 0.264, brass, Skin.Brass);
+  lantern(stand.at(0, 0.552, 0), 0.138);
+}
+
 export function furnish(f: Frame, h: House, id: number) {
   const { span: w, depth: d, kind } = h;
   const offset = w / 4 + 0.61;
@@ -270,5 +337,6 @@ export function furnish(f: Frame, h: House, id: number) {
       lantern(light, 0.221);
     }
   }
+  if (!h.through && kind !== 'shrine') alcove(f.at(0, 0, d - 0.63), id);
   if (kind === 'shrine') altar(f.at(0, 0, d - 2.3), w * 0.74);
 }
