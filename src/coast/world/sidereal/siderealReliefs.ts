@@ -14,7 +14,7 @@ export function guardian(m: Masonry, s: number) {
     w: number,
     h: number,
     d: number,
-    angle = 0,
+    angle = 0
   ) {
     m.part(kind, f, s * (30 - relief), y, z + u * s, w, h, d, angle, yaw);
   }
@@ -67,7 +67,7 @@ export function guardian(m: Masonry, s: number) {
       0.14,
       0.78,
       0.15,
-      Math.PI - 0.45 - t * 0.48,
+      Math.PI - 0.45 - t * 0.48
     );
   }
   for (let layer = 0; layer < 3; layer++) {
@@ -82,7 +82,7 @@ export function guardian(m: Masonry, s: number) {
         0.199 + 0.06 * t,
         3.16 - 1.16 * t - 0.57 * layer,
         0.28,
-        -0.16 - 1.08 * t,
+        -0.16 - 1.08 * t
       );
     }
   }
@@ -97,8 +97,31 @@ export function guardian(m: Masonry, s: number) {
       0.183,
       2.16 - t * 0.54,
       0.19,
-      2.19 + t * 1.72,
+      2.19 + t * 1.72
     );
+  }
+  // Shingled breast feathers follow the convex body. Each root remains
+  // inside the stone breast, while the tips overlap the row beneath.
+  for (let row = 0; row < 7; row++) {
+    const v = 0.65 - row * 0.19;
+    for (let j = -3; j <= 3; j++) {
+      const u = (j + 0.5 * (row % 2)) * 0.204;
+      const relief = 0.72 + 0.46 * Math.sqrt(Math.max(0, 1 - v * v - u * u));
+      shape(
+        'feather',
+        (j + row) % 3 ? 'stone' : 'pale',
+        -0.34 + u + v * 0.67,
+        5.39 + v * 1.08 - u * 0.32,
+        relief,
+        0.137,
+        0.52 - 0.084 * v,
+        0.228,
+        2.83 + 0.52 * u
+      );
+    }
+  }
+  for (let j = 0; j < 8; j++) {
+    shape('feather', 'warm', -1.33 + j * 0.075, 7.1, 1.08, 0.065, 0.51, 0.17, -1.18 + j * 0.23);
   }
   for (const u of [-0.72, 0.63]) {
     boss('stone', u, 3.83, 0.94, 0.21, 0.74, 0.23, -0.26);
@@ -112,7 +135,29 @@ export function guardian(m: Masonry, s: number) {
     const a = (i * Math.PI) / 11;
     shape('acanthus', 'pale', 0.36 * Math.cos(a), 11.54 + 0.24 * Math.sin(a), 0.67, 0.186, 1.1, 0.32, a - Math.PI / 2);
   }
-  boss('gold', 0, 11.5, 0.855, 0.61, 0.61, 0.43);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      shape(
+        'acanthus',
+        'stone',
+        sign * (0.26 + t * 0.81),
+        11.24 + 0.63 * t,
+        0.83,
+        0.26,
+        1.35 - 0.51 * t,
+        0.53,
+        sign * (1.9 + t * 0.81)
+      );
+      shape('scroll', 'warm', sign * 2.48, 8.64 + t * 0.78, 0.62, 0.22, 0.29, 0.36, sign * 0.81);
+    }
+  }
+  boss('warm', 0, 11.5, 0.855, 0.65, 0.65, 0.43);
+  shape('hoop', 'bronze', 0, 11.5, 1.21, 0.57, 0.57, 1.8);
+  for (let i = 0; i < 15; i++) {
+    const a = (Math.PI * 2 * i) / 15;
+    shape('leaf', 'pale', 0.27 * Math.sin(a), 11.5 + 0.27 * Math.cos(a), 1.25, 0.09, 0.28, 0.14, -a);
+  }
   shape('block', 'pale', 0, 3.04, 0.73, 3.86, 0.26, 1.36);
   shape('block', 'warm', 0, 2.81, 0.61, 3.23, 0.23, 1.17);
 }
@@ -141,7 +186,7 @@ export function archivolt(m: Masonry, spring: number, z: number) {
           0.116,
           0.132,
           0.15,
-          a,
+          a
         );
       }
       m.part('bead', 'pale', 29.14 * x, spring + 29.14 * y, z, 0.16, 0.13, 0.15, a);

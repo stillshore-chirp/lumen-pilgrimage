@@ -29,6 +29,16 @@ test('all arrival points have stone floors, with the photo view looking through 
   }
 });
 
+test('the reveal and both supporting shelves stay behind the flight boundary', () => {
+  const { centre, radius, spacing, span } = HALL.reveal;
+  const frontColumn = centre - spacing;
+  // Include the rolled leaves and side scrolls, beyond the square abacus.
+  assert.ok(frontColumn - 1.8 * radius > HALL.front);
+  assert.ok(centre - span / 2 > HALL.front);
+  assert.ok(span / 2 >= spacing + 1.485 * radius, 'the shelf bears the end capitals');
+  assert.ok(spacing > 2 * radius, 'separate shafts');
+});
+
 test('stairs connect both galleries without admitting lateral jumps across the rail', () => {
   for (const sign of [-1, 1]) {
     for (const z of HALL.stairs) {
