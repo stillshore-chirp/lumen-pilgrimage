@@ -12,6 +12,16 @@
 
 西の柱列に光が差し、東の階段が影に沈みます。白く裂けた流れが光の輪に近づくと、金色の筋になって中心へ消えます。
 
+## 大アーチの下
+
+[![欄干から望む傾いた渦と手前で裂ける流れ](images/sidereal-rim-day.webp)](images/sidereal-rim-day.webp)
+
+欄干まで進むと、手前の白い筋が引き裂かれ、その下に暗い谷が開きます。左にせり上がる塊を目で追うと、頭上へ向かって細く伸び、光の輪の方に曲がっていきます。
+
+[![東の張り出しの先で崩れ落ちる流体](images/sidereal-flank-day.webp)](images/sidereal-flank-day.webp)
+
+同じ位置から右を向くと、橋脚の陰でひときわ高い峰が崩れます。
+
 ## 東の回廊
 
 [![高窓と欄干の照明を見渡す回廊](images/sidereal-gallery-day.webp)](images/sidereal-gallery-day.webp)

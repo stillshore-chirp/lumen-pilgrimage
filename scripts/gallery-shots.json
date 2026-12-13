@@ -40,6 +40,8 @@
     { "id": "lake-hall-turnback-day", "world": "lake", "place": "hall", "time": "day", "yaw": 2.85, "pitch": -0.12, "lakeOptions": ["布団"], "subject": "広間を振り返る畳と背面の設え" },
     { "id": "lake-futon-day", "world": "lake", "place": "hall", "time": "day", "yaw": 0.464, "pitch": -0.35, "lakeOptions": ["布団"], "subject": "湖を眺めて休む布団と畳" },
     { "id": "sidereal-nave-day", "world": "sidereal", "place": "nave", "time": "day", "ui": true, "proof": true, "subject": "大アーチから望む降着円盤と反射床" },
+    { "id": "sidereal-rim-day", "world": "sidereal", "place": "rim", "time": "day", "walk": [[0,-59.35]], "yaw": 0.075, "pitch": 0.075, "subject": "中央の欄干から見上げる渦と直下の流れ" },
+    { "id": "sidereal-flank-day", "world": "sidereal", "place": "rim", "time": "day", "walk": [[0,-59.35]], "yaw": -1.08, "pitch": 0.134, "subject": "東の張り出しの向こうに崩れ落ちる流れ" },
     { "id": "sidereal-gallery-day", "world": "sidereal", "place": "gallery", "time": "day", "yaw": 1.1, "pitch": 0.045, "subject": "東回廊から見下ろす広間と大階段" },
     { "id": "sidereal-carving-day", "world": "sidereal", "place": "rim", "time": "day", "walk": [[-18,-57]], "yaw": 1.56, "pitch": 0.397, "subject": "内輪を支える柱と西の翼飾り" },
     { "id": "sidereal-rear-day", "world": "sidereal", "place": "nave", "time": "day", "yaw": 2.94, "pitch": 0.63, "subject": "背面回廊と天球の暦" },
