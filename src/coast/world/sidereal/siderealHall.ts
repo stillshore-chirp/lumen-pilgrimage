@@ -17,7 +17,7 @@ export function pierColumns(m: Masonry, side: number) {
   }
 }
 
-function portal(m: Masonry, side: number) {
+export function portal(m: Masonry, side: number) {
   const { box, part } = m;
   const width = h.wall - h.arch,
     depth = h.pierBack - h.pierFace;
@@ -32,13 +32,15 @@ function portal(m: Masonry, side: number) {
     }
     box('stone', side * 30, 0.286 + row * 0.574, z, 0.22, 0.548, depth + 0.18);
   }
-  // Return the plinth courses round both corners. The relief has a narrow
-  // projecting shelf and the exposed blocks alternate long and short faces.
+  // Stop the projecting blocks inside the recessed bay. At either end
+  // a walker can approach the original corner much more closely.
   for (let row = 0; row < 16; row++) {
-    for (let j = -4; j <= 4; j++) {
-      const v = z + j * 0.94 + ((row % 2) - 0.5) * 0.38;
-      if (Math.abs(v - z) > 3.76 || (row > 3 && Math.abs(v - z) < 2.57)) continue;
-      box(row % 3 === 2 ? 'pale' : 'stone', side * 29.83, 0.29 + row * 0.574, v, 0.25, 0.545, 0.903);
+    for (let j = -3; j <= 3; j++) {
+      const centre = j * 0.94 + ((row % 2) - 0.5) * 0.38;
+      if (row > 3 && Math.abs(centre) < 2.57) continue;
+      const start = Math.max(-2.95, centre - 0.4515);
+      const end = Math.min(2.95, centre + 0.4515);
+      box(row % 3 === 2 ? 'pale' : 'stone', side * 29.83, 0.29 + row * 0.574, z + (start + end) / 2, 0.25, 0.545, end - start);
     }
   }
   for (const [y, t, b, f] of [
@@ -59,7 +61,14 @@ function portal(m: Masonry, side: number) {
     [35.36, 0.56, 1.12, 'warm'],
     [35.85, 0.43, 1.27, 'pale'],
   ] as const) {
-    box(f, x, y, z, width + b * 2, t, depth + b * 2);
+    if (y < 3) {
+      // Carry the bottom mouldings around the exposed relief only. A jump
+      // brings the eye level with the second one at the open corner.
+      box(f, x, y, z, width + 0.28, t, depth + 0.28);
+      box(f, side * h.arch, y, z, b * 2, t + 0.004, 5.9);
+    } else {
+      box(f, x, y, z, width + b * 2, t, depth + b * 2);
+    }
   }
   // The raking light at the spring picks out the two rows of undercut ornament.
   for (let i = 0; i < 31; i++) {
