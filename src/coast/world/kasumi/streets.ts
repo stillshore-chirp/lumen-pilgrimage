@@ -100,7 +100,7 @@ function shores(city: Fabric) {
           H = street(s);
         f.box(end + e * 2, H * 0.5 - 1, s, 4, H + 2, len + 0.01, basalt, Skin.Stone);
         f.box(end + e * 0.11, H + 1.18, s, 0.42, 3.4, len + 0.02, 0xa58f72, Skin.Stone);
-        f.box(end, H + 2.97, s, 0.67, 0.24, len + 0.1, slate);
+        f.box(end, H + 2.97, s, 0.55, 0.24, len + 0.1, slate);
         f.box(end - e * 0.11, H + 1.38, s - len / 2, 0.23, 3.35, 0.24, wood);
       }
     }
@@ -299,10 +299,10 @@ function gardens(city: Fabric) {
       const s = -14 + j * 8.92,
         y = street(s);
       const g = lane.at(sign * (t.halfWidth - 0.09), y, s, (sign * pi) / 2);
-      g.box(0, 1.71, 0, 0.23, 3.42, 0.25, wood);
-      g.box(0, 2.97, 0.24, 0.23, 0.16, 0.96, wood);
-      g.post(0, 2.77, 0.59, 0.19, 0.61, 0xffac55, Skin.Paper);
-      g.glow(0, 2.55, 0.59, 2.48, 0.62, 4.8);
+      g.box(0, 1.99, 0, 0.23, 3.98, 0.25, wood);
+      g.box(0, 3.89, 0.24, 0.23, 0.16, 0.96, wood);
+      g.post(0, 3.56, 0.59, 0.19, 0.61, 0xffac55, Skin.Paper);
+      g.glow(0, 3.51, 0.59, 2.48, 0.62, 4.8);
     }
   }
 }

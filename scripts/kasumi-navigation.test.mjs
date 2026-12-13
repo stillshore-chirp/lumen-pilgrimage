@@ -226,6 +226,16 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
     assert.equal(down.intersectObjects(scene.children).length, 0, `lamp over path at ${x},${s}`);
   }
   for (const e of [-1, 1]) {
+    for (let j = 0; j < 29; j++) {
+      const x = e * (t.halfWidth - 0.68);
+      const s = -14 + j * 8.92;
+      for (const z of [s - 0.19, s, s + 0.19]) {
+        assert.equal(nav.ceilingHeight(x, -z), Infinity);
+        const origin = new Vector3(x, street(z) + 3.02, -z);
+        const ray = new Raycaster(origin, new Vector3(0, -1, 0), 0, 2.34);
+        assert.equal(ray.intersectObjects(scene.children).length, 0, `rear alley at ${x},${z}`);
+      }
+    }
     const position = new Vector3(e * 38.58, street(-14) + 1.65, 14);
     const hit = new Raycaster(position, new Vector3(e, 0, 0)).intersectObjects(scene.children)[0];
     assert.ok(hit.distance > 0.12, 'near plane clears rear posts');

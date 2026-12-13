@@ -194,7 +194,6 @@ export function townBlocked(x: number, z: number) {
 
 function ceilingHeight(x: number, z: number) {
   const s = -z;
-  if (Math.abs(x) > t.halfWidth - 1.55) return street(s) + 2.09;
   for (const h of HOUSES) {
     const u = Math.abs(h.side ? s - h.s : x - h.x),
       v = h.side ? h.side * (x - h.x) : s - h.s;
