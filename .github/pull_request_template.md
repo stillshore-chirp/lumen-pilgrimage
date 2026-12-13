@@ -38,6 +38,8 @@
 
 ## 検証結果と証拠
 
+- [実画面の比較](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#視覚的な検証結果の掲載)を主IssueとPRに埋め込む。視覚的な変更は対象版・条件・差、動きは短い動画や軽量なGIFを添える。
+
 - 対象コミット:
 - 変更影響の比較元/対象版、選択・非対象のgateと理由、計画/実行結果の参照（対象外と合格を区別）:
 - 環境・コマンドや操作:

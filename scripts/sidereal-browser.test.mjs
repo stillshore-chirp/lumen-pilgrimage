@@ -100,7 +100,7 @@ async function frame(page, id) {
       // Measure the outer masses independently. A moving centre and bright
       // spray can hide a frozen outer bank in a whole-frame comparison.
       const rail = id.startsWith('rail-');
-      const movement = rail ? { west: [], east: [], near: [] } : { rim: [], arm: [], stone: [], bank: [], crown: [] };
+      const movement = rail ? { west: [], east: [], near: [] } : { rim: [], arm: [], wake: [], stone: [], bank: [], crown: [] };
       if (rail || id === 'nave' || id === 'infall') {
         const data = ctx.getImageData(0, 0, 184, 103).data;
         for (let y = 13; y < 97; y++) {
@@ -121,12 +121,15 @@ async function frame(page, id) {
             if (x >= 42 && x < 57 && y >= 17 && y < 32) movement.crown.push(value);
             if (radius > 10 && radius < 16) movement.rim.push(value);
             if (radius > 18 && radius < 32) movement.arm.push(value);
+            if (x >= 99 && x < 123 && y >= 53 && y < 65) movement.wake.push(value);
             if (x < 12) movement.stone.push(value);
           }
         }
       }
       return {
         movement,
+        wake: region(99, 53, 24, 12),
+        stars: region(99, 16, 22, 23),
         core: region(83, 50, 5, 4),
         ember: region(86, 47, 6, 3),
         lip: region(81, 54, 7, 5),
@@ -166,10 +169,11 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   const day = await frame(page, 'nave');
   // The far side is hot and the nearer lip is pale. A flat black centre
   // surrounded by a uniform orange ring must not pass on motion alone.
-  function checkDepth({ core, ember, lip, west, east, window, floor }) {
+  function checkDepth({ core, ember, lip, wake, stars, west, east, window, floor }) {
     assert.ok(core.mean > 57 && core.contrast > 3, 'shading extends into the throat');
     assert.ok(lip.mean > core.mean + 24 && ember.mean > core.mean + 16, 'both edges frame the dark centre');
     assert.ok(ember.warmth > lip.warmth + 18, 'hot far side behind a cooler foreground');
+    assert.ok(wake.mean > stars.mean + 32 && wake.contrast > 12, 'broken eastern stream below open sky');
     assert.ok(west.mean > east.mean * 1.3 && east.mean > 37 && east.contrast > 6, 'lit west and shaded colonnade');
     assert.ok(window.mean > east.mean + 15 && window.contrast > 21, 'clerestory clear of the pediment');
     assert.ok(floor.mean > 45 && floor.contrast > 17, 'broken reflections across the nave');
@@ -189,6 +193,7 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   }
   const drift = await motion(day, 'infall');
   assert.ok(drift.rim > 0.18 && drift.arm > 0.12 && drift.stone < 0.02, 'visible inflow against steady masonry');
+  assert.ok(drift.wake > 0.12, 'the eastern stream moves beyond the bright rim');
   assert.ok(drift.bank > 0.15 && drift.crown > 0.08, 'west bank and upper curl both move');
   const display = await openView(page, 'preferences.display');
   assert.equal(await uiControl(display, 'settings.fov').inputValue(), '48');

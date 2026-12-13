@@ -279,6 +279,8 @@ function limestone(marble: Texture, lamps: { value: number }, day: { value: numb
         float bounce=well*(.012+.21*columnLight*columnLight)*right;
         float bay=1.-smoothstep(2.9,6.1,abs(mod(p.z+52.,12.)-6.));
         float clerestory=well*aisle*(.024+.22*bay)*smoothstep(35.,46.,abs(p.x));
+        float easternBay=smoothstep(34.,40.9,p.x)*(1.-smoothstep(10.79,13.38,abs(p.z+40.)));
+        clerestory+=well*easternBay*(.22+.17*max(0.,-surfaceNormal.x));
         float rim=roof*west*(1.-smoothstep(-59.5,-56.6,p.z));
         float soft=exp(-max(0.,p.y-11.)*.13)*aisle;
         float shade=mix(1.,.18,ceiling);
@@ -310,6 +312,17 @@ function limestone(marble: Texture, lamps: { value: number }, day: { value: numb
         float upward=smoothstep(4.5,7.,p.y)*(1.-smoothstep(12.5,13.,p.y));
         outgoingLight*=1.-.4*rowLight*slot*upward;
         outgoingLight+=sunlit*fill*rowLight*upward*.027*(.2+bay);
+        float eastFront=right*rowLight*(1.-smoothstep(7.,15.,abs(p.z+43.)));
+        float upperArc=smoothstep(14.6,15.86,p.y)*(1.-smoothstep(18.02,18.86,p.y));
+        outgoingLight*=1.-.54*upperArc*eastFront;
+        outgoingLight+=sunlit*fill*eastFront*upward*(.013+.066*max(0.,-surfaceNormal.z));
+        float arcLight=exp(-1.18*abs(p.y-14.12))*max(0.,-surfaceNormal.x);
+        outgoingLight+=sunlit*fill*eastFront*arcLight*.065;
+        float galleryDepth=smoothstep(35.6,40.,p.x)*(1.-smoothstep(11.,14.,p.y));
+        float backWall=1.-smoothstep(-52.7,-47.,p.z);
+        outgoingLight*=1.-.65*galleryDepth*backWall*smoothstep(4.6,5.9,p.y);
+        float lintelShade=smoothstep(32.,35.,p.x)*(1.-smoothstep(3.9,6.7,abs(p.z+30.32)));
+        outgoingLight*=1.-.52*lintelShade*smoothstep(14.1,15.,p.y)*(1.-smoothstep(18.2,18.9,p.y));
         float dentil=exp(-1.3*abs(p.y-34.19))*aisle;
         outgoingLight*=1.-.35*dentil;
         outgoingLight+=sunlit*(.029+.38*columnLight*columnLight)*capShadow*fill;
