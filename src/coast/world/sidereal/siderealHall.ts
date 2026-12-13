@@ -1,5 +1,5 @@
 import type { Scene, Texture } from 'three';
-import { HALL as h } from './siderealLayout';
+import { CLERESTORY, HALL as h } from './siderealLayout';
 import { column, lamp, rail, vault } from './siderealOrders';
 import { archivolt, guardian } from './siderealReliefs';
 import { masonry, type Masonry } from './siderealStone';
@@ -138,20 +138,18 @@ export function portal(m: Masonry, side: number) {
 
 function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
   const { box } = m;
-  const x = s * plane,
-    sill = 16.1,
-    top = 27.8,
-    r = 4.08;
+  const x = s * plane;
+  const { sill, spring: top, radius: r } = CLERESTORY;
   const galleryWindow = plane > 0 && plane < h.wall - 1;
   // Narrow lead cames expose more of the glass at a grazing angle.
   const leadDepth = galleryWindow ? 0.073 : 0.23;
   box('shadow', x, 22, z, 0.23, 13.6, 9.27);
   for (let i = -5; i <= 5; i++) {
-    const shift = i * 0.71,
+    const shift = i * CLERESTORY.pane,
       y = top + Math.sqrt(r * r - shift * shift);
     box('window', x - s * 0.17, (y + sill) / 2, z + shift, 0.21, y - sill, 0.644);
-    box('bronze', x - s * 0.32, (y + sill) / 2, z + shift + 0.34, leadDepth, y - sill, galleryWindow ? 0.049 : 0.079);
-    if (i === -3 || i === 2) box('stone', x - s * 0.43, (y + sill) / 2, z + shift + 0.34, galleryWindow ? 0.36 : 0.62, y - sill, 0.32);
+    box('bronze', x - s * 0.32, (y + sill) / 2, z + shift + CLERESTORY.lead, leadDepth, y - sill, galleryWindow ? 0.049 : 0.079);
+    if (i === -3 || i === 2) box('stone', x - s * 0.43, (y + sill) / 2, z + shift + CLERESTORY.lead, galleryWindow ? 0.36 : 0.62, y - sill, 0.32);
   }
   for (let i = 0; i < 25; i++) {
     const a = ((i + 0.5) * Math.PI) / 25;
@@ -182,7 +180,7 @@ function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
     }
   }
   for (let i = 0; i < 16; i++) {
-    const y = sill + i * 0.92;
+    const y = sill + i * CLERESTORY.course;
     const width = y < top ? 8.24 : 2 * Math.sqrt(Math.max(0, r * r - (y - top) ** 2));
     box('bronze', x - s * 0.31, y, z, galleryWindow ? 0.092 : 0.17, i === 10 ? 0.42 : 0.062, width);
   }
@@ -207,11 +205,11 @@ function clerestory(m: Masonry, s: number, z: number, plane = h.wall - 0.08) {
 // share their piers, leaving the arched glass clear above the closer column screen.
 function sideVault(m: Masonry, s: number) {
   const { box, part } = m;
-  for (let i = 0; i < 7; i++) {
-    const z = -46 + i * 12;
+  for (let i = 0; i < CLERESTORY.count; i++) {
+    const z = CLERESTORY.first + i * CLERESTORY.pitch;
     // A deep east bay returns from the outer wall to the tall opening.
     const recess = s > 0 && i < 2;
-    clerestory(m, s, z, recess ? 42.42 : h.wall - 0.08);
+    clerestory(m, s, z, recess ? CLERESTORY.recess : h.wall - 0.08);
     if (recess) {
       for (const sign of [-1, 1]) box('warm', 44.14, 24.5, z + sign * 4.47, 3.72, 20, 1.01);
       box('stone', 44.14, 33.39, z, 3.72, 2.74, 9.02);
