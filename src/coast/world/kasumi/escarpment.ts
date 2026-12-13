@@ -51,6 +51,36 @@ function lookout(f: Frame, width: number, depth: number, levels: number, rand: (
 }
 export function escarpment(f: Frame) {
   const rand = coastRandom(486113);
+  // Eroded fans at the bottom of the cliff, seen through the sanctuary gate.
+  const foothill = coastRandom(3917);
+  for (let j = -12; j <= 12; j++) {
+    const x = j * 7.08,
+      z = 266 + 5 * Math.sin(j * 0.76);
+    const peak = 31 + 27 * Math.exp(-((x - 15) ** 2) / 1150) + Math.sin(1.91 * j) * 6;
+    const front = f.at(x, 0, z);
+    for (let i = 0; i < 8; i++) {
+      const deep = i * 6.22;
+      const h = 16 + ((peak - 16) * i) / 7;
+      front.shape(
+        'rock',
+        2 * foothill() - 1,
+        h * 0.44,
+        deep,
+        7.8 + foothill() * 4,
+        h * 0.6,
+        11.76,
+        0xa18b6d,
+        Skin.Rock,
+        1.5 + foothill() * 0.74,
+        foothill(),
+      );
+    }
+    if (j % 3 !== 0) {
+      const landing = front.at(-2, 19 + peak * 0.19, 8.95);
+      landing.box(0, -4, 1.8, 7.62, 8.7, 11.57, 0x8b7556, Skin.Rock);
+      lookout(landing.at(0, 0.1, 0, foothill() - 0.5), 6.5, 6.97, 1 + Math.abs(j % 2), foothill);
+    }
+  }
   // Each buttress has a continuous core, offset bedding planes, narrow
   // vertical joints, and a sheltered lip underneath the mountain road.
   for (let i = -21; i <= 21; i++) {

@@ -3,8 +3,8 @@ import { Frame, Skin, pi, wood, ebony, red, slate, brass, type Point } from './f
 
 // Four connected sweeps. The corners rise towards the eave ends and
 // converge on the ends of a short horizontal ridge.
-export function roof(base: Frame, w: number, d: number, rise: number, detail = 1, tint = slate) {
-  const ridge = Math.max(w * 0.045, (w - d * 0.84) * 0.42),
+export function roof(base: Frame, w: number, d: number, rise: number, detail = 1, tint = slate, crown = 0.045) {
+  const ridge = Math.max(w * crown, (w - d * 0.84) * 0.42),
     lip = Math.min(0.21, w * 0.037);
   const curl = Math.min(0.81, rise * 0.31);
   const strips = detail === 0 ? 2 : 5,

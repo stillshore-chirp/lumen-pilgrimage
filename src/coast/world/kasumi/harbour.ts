@@ -83,8 +83,8 @@ function jetty(f: Frame, width: number, depth: number, cherry: boolean) {
 export function buildHarbour(city: Fabric) {
   const rand = city.random;
   const boats = [
-    [-10.14, 29.86, 1.16],
-    [2.75, 23.54, -0.481],
+    [-9.73, 25.25, 1.27],
+    [2.91, 22.4, -0.36],
     [-6.91, 63, 0.82],
     [10.17, 86, -0.41],
     [-7.6, 105, 0.89],
@@ -100,7 +100,7 @@ export function buildHarbour(city: Fabric) {
     f.cell.worldLights = false;
     group.userData.moving = true;
     skiff(f, i % 3 !== 1);
-    group.scale.setScalar(i === 1 ? 0.635 : i === 0 ? 0.75 : 0.88);
+    group.scale.setScalar(i === 1 ? 0.571 : i === 0 ? 0.61 : i > 3 ? 0.62 : 0.775);
     group.position.set(x, 0, -s);
     group.rotation.y = angle;
     // Only world-anchored lights use the baked street field.
@@ -110,24 +110,24 @@ export function buildHarbour(city: Fabric) {
   });
   const f = city.parcel('Lower berths and piling');
   // Small covered berth at the cherry landing. The boats sit clear of its piles.
-  const shed = f.at(-14.46, 0.8, 24.62, -pi / 2);
+  const shed = f.at(-14.49, 0.8, 23.94, -pi / 2);
   for (const e of [-1, 1]) {
     for (const u of [-2.12, 0, 2.12]) {
-      shed.post(u, 1.64, 0.42 * e, 0.079, 3.47, wood);
+      shed.post(u, 1.27, 0.42 * e, 0.079, 2.73, wood);
       shed.post(u, 0.19, 0.42 * e, 0.102, 0.38, brass, Skin.Brass);
       if (e === 1) {
-        shed.beam([u, 2.66, 0.42], [u, 3.36, 1.11], 0.074, 0.09, wood);
-        shed.box(u, 3.36, 0.71, 0.12, 0.13, 1.02, ebony);
-        shed.post(u, 3.08, 1.08, 0.019, 0.57, ebony);
-        paperLamp(shed.at(u, 2.71, 1.08), 0.186);
+        shed.beam([u, 1.92, 0.42], [u, 2.62, 1.11], 0.074, 0.09, wood);
+        shed.box(u, 2.62, 0.71, 0.12, 0.13, 1.02, ebony);
+        shed.post(u, 2.34, 1.08, 0.019, 0.57, ebony);
+        paperLamp(shed.at(u, 1.97, 1.08), 0.186);
       }
     }
-    shed.box(0, 3.33, 0.42 * e, 5.1, 0.21, 0.223, wood);
+    shed.box(0, 2.59, 0.42 * e, 5.1, 0.21, 0.223, wood);
     shed.box(0, 0.64, 0.42 * e, 4.4, 0.09, 0.12, wood);
   }
-  roof(shed.at(0, 3.52, 0), 6.07, 3.31, 1.39, 2);
+  roof(shed.at(0, 2.78, 0), 5.85, 2.69, 0.96, 2);
   {
-    const post = shed.at(0, 0, 0.74);
+    const post = shed.at(0, 0, 0.69);
     for (let j = -4; j <= 4; j++) post.box(j * 0.52, 0.34, 0, 0.044, 0.667, 0.06, ebony);
     post.box(0, 0.35, 0, 4.23, 0.067, 0.075, wood);
     post.box(0, 0.705, 0, 4.3, 0.08, 0.08, wood);

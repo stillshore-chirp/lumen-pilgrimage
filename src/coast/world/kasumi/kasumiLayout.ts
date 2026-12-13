@@ -73,10 +73,10 @@ const lots: readonly Lot[] = [
   ['silk', '錦蔵', 1, 11, -9, 13, 11, 2, true],
   ['tea', '花見茶屋', 1, 10, 10, 14, 11, 2, true],
   ['books', '絵巻処', 1, 14, 29, 13, 12, 2, false],
-  ['bath', '紅葉湯', 1, 18, 47, 14, 11, 3, false],
-  ['paper', '灯市', 1, 21, 66, 14, 11, 2, true],
+  ['bath', '紅葉湯', 1, 18, 47, 14, 11, 5, false],
+  ['paper', '灯市', 1, 21, 66, 14, 11, 4, true],
   ['wares', '釉薬房', 1, 23, 84, 13, 10, 3, true],
-  ['inn', '橋の宿', 1, 23, 104, 14, 11, 2, true],
+  ['inn', '橋の宿', 1, 23, 104, 14, 11, 4, true],
   ['bell', '時の楼', 1, 23, 139, 10, 11, 2, true],
   ['boat', '水守', 1, 23, 171, 10, 10, 1, true],
   ['inn', '参集所', 1, 24, 211, 15, 10, 2, true],
@@ -153,7 +153,7 @@ export const BANK_LAMPS = [-1, 1].flatMap((side) =>
       return { side, x: bank(side, station) - side * (roof ? 0.65 : 0.44), s: station, roof, near };
     }),
 );
-export const BRONZE_STANDARD = { x: bank(1, 10.45) - 0.43, s: 10.45 };
+export const BRONZE_STANDARD = { x: bank(1, 9.82) - 0.417, s: 9.82, collar: -0.59 };
 export const COURTS = [-1, 1].map((side) => ({ x: t.gate.x + 14 * side, s: 216 }));
 export const GARDENS = [
   ...t.stairs.flatMap((start) =>

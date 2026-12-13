@@ -365,13 +365,13 @@ export function buildStreets(city: Fabric) {
         const z = 6.73 + j * 0.29;
         const scale = 0.38 + 0.18 * Math.cos(j * 4.11);
         const w = city.parcel('Quayside 0').at(3.45 + 0.11 * Math.sin(j), 0, z);
-        w.shape('rock', 0, 1.33, 0, scale, 1.74, scale * 1.5, 0x776e59, Skin.Rock, 0.9 + 0.098 * Math.cos(j), j);
+        w.shape('rock', 0, 0.91, 0, scale, 1.32, scale * 1.5, 0x776e59, Skin.Rock, 0.9 + 0.098 * Math.cos(j), j);
         w.shape(
           'rock',
           -0.034,
-          2.63,
+          1.92,
           0,
-          scale * 0.94,
+          scale * 0.82,
           0.47 + 0.24 * Math.sin(j * 2),
           scale,
           0x676556,
@@ -381,24 +381,25 @@ export function buildStreets(city: Fabric) {
         );
       }
       // A higher shrine lantern between the low mooring lamps and the standard.
-      const ledge = city.parcel('Quayside 0').at(3.373, t.quay, 9.57);
+      const ledge = city.parcel('Quayside 0').at(3.265, t.quay, 8.85);
       ledge.box(0.29, -0.11, 0, 1.47, 0.27, 0.93, basalt, Skin.Stone);
-      ledge.post(0, 0.44, 0, 0.22, 0.9, granite, Skin.Stone);
-      for (const h of [0.144, 0.286, 0.818, 0.94])
-        ledge.post(0, h, 0, h === 0.94 ? 0.393 : 0.31, 0.15, basalt, Skin.Stone);
-      lantern(ledge.at(0, 1.34, 0), 0.243);
-      roof(ledge.at(0, 1.75, 0), 1.4, 1.33, 0.49, 2);
+      ledge.post(0, 0.37, 0, 0.19, 0.75, granite, Skin.Stone);
+      for (const h of [0.144, 0.286, 0.538, 0.66])
+        ledge.post(0, h, 0, h === 0.66 ? 0.393 : 0.31, 0.15, basalt, Skin.Stone);
+      lantern(ledge.at(0, 1.06, 0), 0.243);
+      roof(ledge.at(0, 1.47, 0), 1.4, 1.33, 0.49, 2);
       for (const side of [-1, 1]) {
-        const hook = ledge.at(0.469 * side, 1.32, -0.37);
+        const hook = ledge.at(0.469 * side, 1.04, -0.37);
         hook.post(0, 0.337, 0, 0.017, 0.2, ebony);
         paperLamp(hook, 0.17);
       }
     }
     if (side > 0 && s === 14) {
-      const f = city.parcel('Quayside 0').at(BRONZE_STANDARD.x, street(BRONZE_STANDARD.s), BRONZE_STANDARD.s);
+      const foot = city.parcel('Quayside 0').at(BRONZE_STANDARD.x, street(BRONZE_STANDARD.s), BRONZE_STANDARD.s);
       // Bronze standards with a rain hood stand above the smaller shore lights.
-      f.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
-      f.post(0, 0.5, 0, 0.23, 1.13, basalt, Skin.Stone);
+      foot.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
+      foot.post(0, 0.32, 0, 0.194, 0.71, basalt, Skin.Stone);
+      const f = foot.at(0, BRONZE_STANDARD.collar, 0);
       f.post(0, 2.23, 0, 0.063, 2.58, ebony, Skin.Brass);
       f.post(0, 3.61, 0, 0.108, 0.209, brass, Skin.Brass);
       for (const h of [1.07, 1.15, 1.32, 2.26, 2.34, 2.67, 3.18, 3.29, 3.52])
@@ -412,18 +413,19 @@ export function buildStreets(city: Fabric) {
       for (const e of [-1, 1]) {
         f.beam([0, 2.92, 0], [e * 0.57, 3.29, 0], 0.035, 0.038, wood, Skin.Brass);
         f.post(e * 0.57, 3.324, 0, 0.13, 0.056, brass, Skin.Brass);
-        lantern(f.at(e * 0.57, 3.512, 0), 0.124);
-        f.shape('taper', e * 0.57, 3.741, 0, 0.223, 0.093, 0.223, ebony, Skin.Brass);
-        f.post(e * 0.57, 3.86, 0, 0.046, 0.159, brass, Skin.Brass);
+        lantern(f.at(e * 0.57, 3.512, 0), 0.108);
+        f.shape('taper', e * 0.57, 3.71, 0, 0.223, 0.093, 0.223, ebony, Skin.Brass);
+        f.post(e * 0.57, 3.83, 0, 0.046, 0.159, brass, Skin.Brass);
       }
-      lantern(f.at(0, 3.92, 0), 0.174);
+      lantern(f.at(0, 3.92, 0), 0.155);
       f.shape('taper', 0, 4.22, 0, 0.52, 0.15, 0.52, ebony, Skin.Brass);
       f.shape('round', 0, 4.31, 0, 0.38, 0.136, 0.38, 0x94653b, Skin.Brass);
       f.post(0, 4.47, 0, 0.063, 0.13, brass, Skin.Brass);
     }
     if ((s === 37 && side > 0) || s === 83) {
-      const g = f.at(0, 0, 0, (side * pi) / 2);
-      g.post(0, 3.45, 0, 0.119, 6.9, ebony, Skin.Brass);
+      const drop = s === 37 ? 1.88 : 0;
+      const g = f.at(0, -drop, 0, s === 37 ? 0 : (side * pi) / 2);
+      g.post(0, 3.45 + drop * 0.5, 0, 0.085, 6.9 - drop, ebony, Skin.Brass);
       g.post(0, 7.23, 0, 0.78, 0.13, ebony, Skin.Brass);
       g.box(0, 6.36, 0, 2.44, 0.113, 0.19, brass, Skin.Brass);
       for (const e of [-1, 0, 1]) {

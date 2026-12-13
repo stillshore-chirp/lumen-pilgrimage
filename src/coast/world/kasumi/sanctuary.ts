@@ -120,7 +120,7 @@ function stoneRing(f: Frame) {
       b = ((i + 1) * 2 * pi) / N - gap;
     const flank = -14 - rand() * 2.1,
       col = rand() > 0.5 ? 0x736044 : 0x62513a;
-    const inner = r * 0.49 + rand() * 1.4,
+    const inner = r * 0.598 + rand() * 1.4,
       outer = r + rand() * 2;
     const p = (q: number, R: number, d: number): Point => [Math.cos(q) * R, Math.sin(q) * R, d];
     for (const angle of [a, b]) {
@@ -257,10 +257,13 @@ function mountains(city: Fabric) {
   }
   // Finger-like rock spires and lookouts beyond the ring, visible through its centre.
   for (let j = 0; j < 13; j++) {
-    const x = -122 + j * 20,
+    const x = -122 + j * 20 + (j === 9 ? -6 : j === 8 ? 3 : 0),
       z = 484 + Math.cos(j * 4) * 27;
     const H =
-      145 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 33 : j === 9 ? 42 : j === 8 ? 25 : 0);
+      140 +
+      Math.cos(j * 1.63) * 19 +
+      Math.sin(j * 7.3) * 12 +
+      (j === 4 ? 21 : j === 9 ? 54 : j === 8 ? 18 : j === 10 ? -27 : 0);
     const tower = f.at(x, 0, z);
     tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
     for (let k = 0; k < 5; k++) {
@@ -347,9 +350,9 @@ function mountains(city: Fabric) {
         building,
         12.8,
         10.5,
-        landing ? 5 : e < 0 && s >= 110 && s <= 160 ? 1 : Math.round(h / 5.5),
+        landing ? 7 : e < 0 && s === 110 ? 4 : e < 0 && s >= 110 && s <= 160 ? 1 : Math.round(h / 5.5),
         4.21,
-        j % 3 === 0 || landing,
+        j % 3 === 0 || landing || (s === 110 && e < 0),
       );
       if (landing) {
         const { deck, s: station } = GALLERY;

@@ -283,13 +283,16 @@ test('the three lanterns on a standard have connected seats above the crossbar',
     }
     assert.ok(depth >= 0.8 + height - bar, `missing seat at ${x},${s}`);
   }
-  const { x, s } = BRONZE_STANDARD;
+  const { x, s, collar } = BRONZE_STANDARD;
   for (const side of [-1, 1]) {
-    seat(x + side * 0.57, s, 3.512, 3.29);
-    for (const lamp of BANK_LAMPS.filter((p) => (p.side === 1 && p.s === 37) || p.s === 83))
-      seat(lamp.x, lamp.s + side * 1.02, 6.8, 6.36);
+    seat(x + side * 0.57, s, 3.83 + collar, 3.29 + collar);
+    for (const lamp of BANK_LAMPS.filter((p) => (p.side === 1 && p.s === 37) || p.s === 83)) {
+      const drop = lamp.s === 37 ? 1.88 : 0;
+      if (lamp.s === 37) seat(lamp.x + side * 1.02, lamp.s, 6.8 - drop, 6.36 - drop);
+      else seat(lamp.x, lamp.s + side * 1.02, 6.8, 6.36);
+    }
   }
-  seat(x, s, 3.92, 3.29);
+  seat(x, s, 3.92 + collar, 3.29 + collar);
 });
 
 test('jump envelope at the riverside forks and the uphill side of the rear gardens', async () => {
@@ -333,6 +336,17 @@ test('jump envelope at the riverside forks and the uphill side of the rear garde
         check(group, (j % 2 ? 1 : -1) * 38.54, -15 + k * 26 + j * 6.54 + i * 0.28);
       }
     }
+  }
+});
+
+test('the berth eaves clear the west promenade from a crouch through a jump', async () => {
+  const { buildHarbour } = await loadBuilders();
+  const scene = buildModel(buildHarbour);
+  for (let s = 20.8; s <= 27; s += 0.08) {
+    const x = bank(-1, s) - 0.421;
+    assert.ok(!nav.blocksWalking(x, -s));
+    const ray = new Raycaster(new Vector3(x, street(s) + 0.8, -s), new Vector3(0, 1, 0), 0, 2.5);
+    assert.equal(ray.intersectObjects(scene.children).length, 0, `berth over path at ${s}`);
   }
 });
 
@@ -442,6 +456,9 @@ test('the wharf sees the gallery, the near lantern and the hillside within the r
     ['Covered link', [[678, 627], [770, 631], [865, 645]]],
     ['Quayside', [[2650, 1260]]],
     ['Terraced basalt', [[1140, 212], [1200, 180], [1270, 211]]],
+    ['Teahouse oriel', [[911, 802]]],
+    ['Inn river salon', [[1928, 553]]],
+    ['Western ridge halls', [[603, 445]]],
     ['Stone ring', [[1000, 175]]],
   ]) {
     for (const [x, y] of points) {

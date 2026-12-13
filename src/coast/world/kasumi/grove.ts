@@ -223,7 +223,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       ];
       if (j < 5) f.beam(fork, crotch, 0.172, 0.172, bark, Skin.Wood, 'branch');
       const bx = lean + R * Math.cos(a) * (overhang ? (x > 0 ? 0.64 : 0.86) : 1),
-        bs = depth * v * Math.sin(a) + (overhang ? 1.59 : s === 39 ? -3.35 : 0);
+        bs = depth * v * Math.sin(a) + (overhang ? (x > 0 ? -0.38 : 1.59) : s === 39 ? -3.35 : 0);
       const by = (overhang ? 5.11 : s === 39 ? 2.73 : 3.65) + r * (0.89 - v * 0.74) + rng() * 1.31;
       const elbow: Point = [
         x + bx * 0.59,
@@ -252,12 +252,20 @@ export function growGardens(city: Fabric, blossom = sprays()) {
           );
           const exposure = 0.41 + 0.33 * v + (0.21 * (Y - y - 4)) / r + 0.09 * Math.cos(a) + 0.18 * (i / m);
           const scale = (0.056 + 0.087 * rng()) * r;
-          const near = overhang || s === 39 || s === 78;
+          const near = overhang || s === 39 || s === 78 || kind === 2;
           const u = x0 + dx * (near ? 0.73 : 1);
           const along = z0 + ds * (near ? 0.73 : 1);
           const top = near ? h + (Y - h) * 0.73 : Y;
-          if (near && Math.abs(top - h) + Math.abs(dx) + Math.abs(ds) > 0.58)
-            f.beam([x0, h, z0], [u, top, along], 0.012, 0.01, bark, Skin.Wood, 'rib');
+          if (kind === 2 || (near && Math.abs(top - h) + Math.abs(dx) + Math.abs(ds) > 0.58))
+            f.beam(
+              [x0, h, z0],
+              [u, top, along],
+              kind === 2 ? 0.024 : 0.012,
+              kind === 2 ? 0.022 : 0.01,
+              bark,
+              Skin.Wood,
+              'rib',
+            );
           spray(u, top, along, scale, kind, exposure);
         }
       }
@@ -269,32 +277,39 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       over = b.s === 6;
     const drift = over
       ? b.side < 0
-        ? 10.53
-        : 1.39
+        ? 9.98
+        : 2.24
       : b.flower
         ? b.s === 39
           ? -0.99
           : -b.side * 1.53
-        : b.side * (b.s === 11 ? 1.18 : 0.17);
-    tree(f, b.x, y, b.s, b.size, b.flower, drift, over);
+        : b.side * (b.s === 11 ? 1.54 : b.s === 73 ? 6.29 : b.s === 58 ? 3.38 : b.s === 53 ? 3.62 : 0.17);
+    tree(f, b.x, y, b.s, b.s === 73 ? 2.08 : b.s === 58 ? 3.33 : b.size, b.flower, drift, over);
     // The lower twigs trail into the light. Use an independent seed, so a
     // change to the foreground doesn't redistribute the rest of the garden.
+    let source = forkAt(b.x, y, b.s);
+    if (b.s === 11) {
+      const raised: Point = [b.x + 1.9, y + 4.62, b.s + 0.22];
+      f.beam(source, raised, 0.125, 0.123, 0x402c21, Skin.Timber, 'branch');
+      source = raised;
+    }
     if (b.flower || b.s === 11 || over) {
       const rand = coastRandom(b.s * 471 + b.side);
       const tail = b.s === 39;
       for (let j = 0; j < (tail ? 53 : 26); j++) {
-        const start = forkAt(b.x, y, b.s);
+        const start = source;
         const X =
           b.x +
           (over ? drift : 0) +
           (tail
-            ? -1.42 + rand() * 5.58
+            ? -1.42 + rand() * 6.19
             : b.s === 11
-              ? 1.22 + rand() * 2.23
+              ? 0.08 + rand() * 2.51
               : (rand() - 0.5) * b.size * (over && b.x > 0 ? 0.72 : 1.25));
         const drop = tail ? 2.01 + rand() * 2.91 : over ? 4.77 + rand() * 2.71 : 3.9 + rand() * 1.84;
-        const S = b.s + (tail ? -6.04 + rand() * 7.2 : over ? 1.35 : 0) + (rand() - 0.5) * b.size;
-        const Y = y + (tail && X < bank(-1, S) + 0.35 ? Math.max(drop, 3.89) : drop);
+        const S =
+          b.s + (tail ? -6.04 + rand() * 7.2 : over ? (b.x > 0 ? 0.2 : 1.35) : 0) + (rand() - 0.5) * b.size;
+        const Y = y + (b.s === 11 ? drop + 0.32 : tail && X < bank(-1, S) + 0.35 ? Math.max(drop, 3.89) : drop);
         const knot: Point = [
           start[0] * 0.4 + X * 0.6,
           Math.max(y + 3.47, Y) + rand() * 0.61,
@@ -316,15 +331,15 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       }
     }
     if (b.s === 11 || b.s === 39 || b.s === 78) {
-      const v = b.s === 11 ? 0.22 : b.s === 78 ? -1 : 1;
+      const v = b.s === 11 ? 0.54 : b.s === 78 ? -1 : 1;
       const gen = coastRandom(b.s * 19);
       for (let j = 0; j < 23; j++) {
-        const start = forkAt(b.x, y, b.s);
+        const start = source;
         const x = b.x + v * (0.97 + gen() * 2.75),
           s = b.s + gen() * 2.8 - 1.2,
           h =
             y +
-            Math.max(Math.abs(x - bank(b.side, s)) < 0.53 ? 3.74 : 0, (b.s === 11 ? 3.97 : 1.94) + gen() * 2.36);
+            Math.max(Math.abs(x - bank(b.side, s)) < 0.53 ? 3.74 : 0, (b.s === 11 ? 3.78 : 1.94) + gen() * 2.36);
         f.beam(start, [x, h, s], 0.044, 0.041, 0x362726, Skin.Wood, 'branch');
         for (let i = 0; i < 15; i++)
           spray(
@@ -398,7 +413,7 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     cherry.post(-14.92, 0.87, 27.59, 0.48, 0.29, 0x6a645f, Skin.Stone);
     const buds = coastRandom(852713);
     for (let i = 0; i < 13; i++) {
-      const x = -13.1 + buds() * 2.14,
+      const x = -13.1 + buds() * 2.64,
         s = 28.5 + 3.72 * buds(),
         y = 4.54 + 2.25 * buds();
       cherry.beam(fork, [x, y, s], 0.092, 0.094, 0x594839, Skin.Wood, 'branch');
@@ -467,13 +482,13 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       for (let j = 0; j < 23; j++) {
         const s = 5.62 + leaves() * 2.6;
         const x = right
-          ? (j % 3 === 0 ? 0.391 + leaves() * 0.15 : 0.483 + leaves() * 0.31) * s
-          : -(0.427 + 0.25 * leaves()) * s;
+          ? (j % 3 === 0 ? 0.176 + leaves() * 0.186 : 0.422 + leaves() * 0.32) * s
+          : -(0.355 + 0.33 * leaves()) * s;
         const height = right
           ? j % 3 === 0
-            ? 7.01 + leaves() * 0.59
-            : 5.84 + 1.72 * leaves()
-          : 6.47 + leaves() * 1.19;
+            ? 6.84 + leaves() * 0.59
+            : 6.22 + 1.35 * leaves()
+          : 6.71 + leaves() * 1.19;
         const bend: Point = [0.44 * knot[0] + 0.56 * x, Math.max(height + 0.37, 6.99), 0.54 * knot[2] + 0.46 * s];
         bough.beam(knot, bend, 0.045, 0.054, 0x412722, Skin.Wood, 'branch');
         bough.beam(bend, [x, height, s], 0.026, 0.029, 0x503226, Skin.Wood, 'branch');
