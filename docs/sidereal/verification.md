@@ -2,6 +2,10 @@
 
 2026-12-13 JST。[設計と資料 S1 の対応](hall.md) · [操作](../exploration.md#星渦の大広間) · [実際の画面](../gallery/sidereal.md) · [受け入れと独立審査](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/352) · [変更と検査](https://github.com/stillshore-chirp/lumen-pilgrimage/pull/353)
 
+## 外周の改修
+
+[左の隆起、発光帯、欄干からの全方向、負荷の再検証](outer.md#実出力の比較)に改修後の候補と最終版を記録した。以下は改修前の記録で、当時の写真は[旧版のギャラリー](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/2e03ddb32125d476d52561d27263373f2d2bb51b/docs/gallery/sidereal.md)を参照。
+
 ## 対象版と測定方法
 
 | 対象 | 条件・記録 | 用途 |
