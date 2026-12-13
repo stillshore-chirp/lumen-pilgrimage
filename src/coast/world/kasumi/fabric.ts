@@ -65,7 +65,7 @@ const templates = {
     20,
   ),
   // Joined roof ribs have their ends buried in the eaves and ridge.
-  rib: new CylinderGeometry(1, 1, 1, 4, 1, true),
+  rib: new CylinderGeometry(1, 1, 1, 3, 1, true),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
   // Inside bends are visible from below the tree canopy.
@@ -86,38 +86,60 @@ function attributes(a: number[], tint: number, skin: Skin, light = 1) {
   );
 }
 
-// Only the mirror sees this reduced set. Sort fine fittings to the end once
-// so neither a second mesh nor per-frame buffer updates are necessary.
-function mirrorSubset(mesh: InstancedMesh, colors: Uint8Array) {
+// Group fittings once, from structural timbers down to the finest twigs.
+// A single instanced draw uses a shorter prefix when a whole parcel is far
+// away. Emissive panels are retained even when they only light one pixel.
+type DetailView = { eye: Vector3; high: boolean };
+function detailRanges(mesh: InstancedMesh, colors: Uint8Array, form: Form, view: DetailView) {
   const full = mesh.count;
   if (full < 64) return;
   const data = mesh.instanceMatrix.array;
-  let keep = full;
-  for (let i = full - 1; i >= 0; i--) {
-    const k = i * 16,
-      skin = colors[i * 4 + 3];
-    if (skin === Skin.Paper || skin === Skin.Shoji || skin === Skin.Washi || skin === Skin.Fire) continue;
-    let thin = 0;
-    for (let j = k; j < k + 12; j += 4) if (data[j] ** 2 + data[j + 1] ** 2 + data[j + 2] ** 2 < 0.16 ** 2) thin++;
-    if (thin < 2) continue;
-    keep--;
-    if (i === keep) continue;
-    for (const [a, stride] of [
-      [data, 16],
-      [colors, 4],
-    ] as const) {
-      for (let j = 0; j < stride; j++) {
-        const l = i * stride + j,
-          r = keep * stride + j;
-        const tmp = a[l];
-        a[l] = a[r];
-        a[r] = tmp;
-      }
+  const thresholds = [0.53, 0.38, 0.24, 0.16, 0.108, 0.077, 0.052, 0.032, 0.021];
+  const groups = Array.from({ length: thresholds.length + 1 }, () => [] as number[]);
+  for (let i = 0; i < full; i++) {
+    const skin = colors[i * 4 + 3];
+    let bucket = 0;
+    if (skin !== Skin.Paper && skin !== Skin.Shoji && skin !== Skin.Washi && skin !== Skin.Fire) {
+      const k = i * 16;
+      const width = (index: number) => data[index] ** 2 + data[index + 1] ** 2 + data[index + 2] ** 2;
+      const x = width(k),
+        y = width(k + 4),
+        z = width(k + 8);
+      // The middle dimension is the width of a beam or smaller span of a
+      // panel. A large thin wall must never be ranked by wall thickness.
+      const middle = Math.sqrt(Math.max(Math.min(x, y), Math.min(Math.max(x, y), z)));
+      const size = middle * (form === 'block' ? 1 : 1.7) * (Math.max(x, y, z) > 81 * middle * middle ? 1.24 : 1);
+      while (bucket < thresholds.length && size < thresholds[bucket]) bucket++;
     }
+    groups[bucket].push(i);
   }
-  if (keep === full) return;
-  mesh.onBeforeRender = (renderer) => {
-    mesh.count = PlanarReflectionPass.active(renderer) ? keep : full;
+  if (groups[0].length === full) return;
+  let offset = 0;
+  const original = data.slice(),
+    tints = colors.slice();
+  const ranges = groups.map((indices) => {
+    for (const i of indices) {
+      for (let j = 0; j < 16; j++) data[offset * 16 + j] = original[i * 16 + j];
+      for (let j = 0; j < 4; j++) colors[offset * 4 + j] = tints[i * 4 + j];
+      offset++;
+    }
+    return offset;
+  });
+  mesh.computeBoundingBox();
+  const bounds = mesh.boundingBox!;
+  // Use the same observer for both eyes. The once-only orthographic sun
+  // capture must see all fittings, independent of the starting location.
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    if (camera.projectionMatrix.elements[15] === 1) {
+      mesh.count = full;
+      return;
+    }
+    const reflected = PlanarReflectionPass.active(renderer);
+    const distance = bounds.distanceToPoint(view.eye);
+    const limit = reflected ? Math.max(0.192, distance * 0.004) : distance * (view.high ? 0.00073 : 0.00103);
+    let level = 0;
+    while (level < thresholds.length && limit < thresholds[level]) level++;
+    mesh.count = ranges[level];
   };
   mesh.onAfterRender = () => {
     mesh.count = full;
@@ -135,14 +157,15 @@ class Section {
   ) {
     this.group.name = key;
   }
-  finish(material: ShaderMaterial, solid: ShaderMaterial) {
+  finish(material: ShaderMaterial, solid: ShaderMaterial, view: DetailView) {
     for (const [form, batch] of this.shapes) {
-      const geo = templates[form].clone();
+      const horizon = this.key === 'Terraced basalt and the summit';
+      const geo = form === 'spindle' && horizon ? new CylinderGeometry(1, 1, 1, 6) : templates[form].clone();
       const colors = new Uint8Array(batch.surface);
       geo.setAttribute('surface', new InstancedBufferAttribute(colors, 4));
       const mesh = new InstancedMesh(geo, solid, batch.transforms.length / 16);
       mesh.instanceMatrix.array.set(batch.transforms);
-      if (!Number.isFinite(this.range)) mirrorSubset(mesh, colors);
+      if (this.worldLights && !Number.isFinite(this.range)) detailRanges(mesh, colors, form, view);
       mesh.computeBoundingSphere();
       mesh.name = this.key + ' ' + form;
       this.group.add(mesh);
@@ -186,6 +209,7 @@ export class Fabric {
   readonly halos: number[] = [];
   // Offset into the halo buffer -> upstream (+1) or downstream (-1) bridge face.
   readonly bridgePendants = new Map<number, number>();
+  private readonly view = { eye: new Vector3(), high: false };
   private readonly sections = new Map<string, Section>();
   private readonly limited: { group: Object3D; range: number; anchor: Vector3 }[] = [];
   constructor(readonly scene: Scene) {}
@@ -207,7 +231,7 @@ export class Fabric {
       fragmentShader: masonry,
       side: FrontSide,
     });
-    for (const section of this.sections.values()) section.finish(this.material, solid);
+    for (const section of this.sections.values()) section.finish(this.material, solid, this.view);
     this.sections.clear();
     this.paint.bake();
     this.paint.uniforms.lanterns.value = bakeLamps(this.halos);
@@ -216,6 +240,8 @@ export class Fabric {
     return this.limited.map((entry) => entry.group);
   }
   cull(eye: Vector3, high: boolean) {
+    this.view.eye.copy(eye);
+    this.view.high = high;
     for (const { group, range, anchor } of this.limited)
       group.visible = eye.distanceToSquared(anchor) < (range * (high ? 1.48 : 1)) ** 2;
   }

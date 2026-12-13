@@ -22,28 +22,33 @@ export function addDiffusion(scene: Scene) {
     blending: NoBlending,
     uniforms: { frame: { value: light }, size: { value: size } },
     vertexShader: `varying vec2 tex;
-    void main(){gl_Position=vec4(position.xy,0.,1.);tex=uv;}`,
+    uniform sampler2D frame;
+    varying float farFocus;
+    void main(){
+      gl_Position=vec4(position.xy,0.,1.);tex=uv;
+      // Five centre samples keep a close subject legible when examining it.
+      float focus=(texture2D(frame,vec2(.5)).a*2.+
+       texture2D(frame,vec2(.46,.5)).a+texture2D(frame,vec2(.54,.5)).a+
+       texture2D(frame,vec2(.5,.43)).a+texture2D(frame,vec2(.5,.57)).a)/6.;
+      farFocus=smoothstep(.34,.93,focus);
+    }`,
     fragmentShader: `
     varying vec2 tex;
     uniform sampler2D frame;
     uniform vec2 size;
+    varying float farFocus;
     void main(){
       vec2 unit=vec2(max(.87,size.y/916.))/size;
       vec4 here=texture2D(frame,tex);
-      // Five centre samples keep a close subject legible when examining it.
-      // A view into the distance resolves the background through near leaves.
-      float focus=(texture2D(frame,vec2(.5)).a*2.+
-       texture2D(frame,vec2(.46,.5)).a+texture2D(frame,vec2(.54,.5)).a+
-       texture2D(frame,vec2(.5,.43)).a+texture2D(frame,vec2(.5,.57)).a)/6.;
-      float farFocus=smoothstep(.34,.93,focus);
       float defocus=farFocus*(1.-smoothstep(.146,.432,here.a));
       vec3 soft=vec3(0.),halo=vec3(0.);
       float total=0.;
       float radius=1.29+defocus*3.74;
       for(int i=0;i<16;i++){
+        if(i>=8 && defocus<.03) break;
         float a=float(i)*2.39996;
         vec2 u=vec2(cos(a),sin(a))*unit;
-        vec4 local=texture2D(frame,tex+u*sqrt((float(i)+.57)*.0625)*radius);
+        vec4 local=texture2D(frame,tex+u*sqrt((mod(float(i),8.)+.57)*.125)*radius);
         float weight=1.+dot(local.rgb,local.rgb)*.53;
         soft+=local.rgb*weight;
         total+=weight;

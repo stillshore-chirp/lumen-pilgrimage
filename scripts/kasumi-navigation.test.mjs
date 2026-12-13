@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { CanvasTexture, DoubleSide, Matrix4, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
+import { CanvasTexture, DoubleSide, Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
 import {
   TOWN as t,
   GALLERY,
@@ -204,6 +204,34 @@ function buildModel(...parts) {
   });
   return scene;
 }
+test('distant details retain the lamp transform and restore full geometry for close and sun views', async () => {
+  const { Fabric, Skin } = await loadBuilders();
+  const scene = new Scene(), city = new Fabric(scene);
+  const fittings = city.parcel('Fittings');
+  for (let i = 0; i < 100; i++) {
+    const lamp = i === 43;
+    fittings.box(i / 100, 3, 3, 0.012, 1, 0.012, lamp ? 0xffaa57 : 0x434343, lamp ? Skin.Paper : Skin.Wood);
+  }
+  city.finish();
+  const mesh = scene.getObjectByName('Fittings block');
+  const camera = new PerspectiveCamera(), transform = new Matrix4();
+  city.cull(new Vector3(0, 1, 200), false);
+  mesh.onBeforeRender({}, scene, camera);
+  assert.equal(mesh.count, 1);
+  mesh.getMatrixAt(0, transform);
+  assert.ok(Math.abs(transform.elements[12] - 0.43) < 1e-6);
+  assert.equal(mesh.geometry.getAttribute('surface').getW(0), Skin.Paper);
+  mesh.onAfterRender();
+  assert.equal(mesh.count, 100);
+  mesh.onBeforeRender({}, scene, new OrthographicCamera());
+  assert.equal(mesh.count, 100);
+  mesh.onAfterRender();
+  city.cull(new Vector3(0, 1, -3), true);
+  mesh.onBeforeRender({}, scene, camera);
+  assert.equal(mesh.count, 100);
+  mesh.onAfterRender();
+});
+
 test('the lantern volume distinguishes height, side, screen transmission and distant fire', async () => {
   const { bakeLamps } = await loadBuilders();
   const lamp = [9.375, 4.5, -10.5, 3, 1];

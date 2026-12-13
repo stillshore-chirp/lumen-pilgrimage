@@ -13,7 +13,7 @@ import { coastRandom } from '../../terrain';
 import { PlanarReflectionPass } from '../PlanarReflectionPass';
 import { BANK_TREES, GARDENS, bank, street } from './kasumiLayout';
 import { type Fabric, type Frame, type Point, Skin, pi } from './fabric';
-import { atmosphere } from './pigments';
+import { atmosphere, daylight } from './pigments';
 
 // Four clusters per species. Alpha cutouts carry the little lobes and petals,
 // while the distribution, angle and light of every spray are in three dimensions.
@@ -72,41 +72,49 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
   const material = new ShaderMaterial({
     uniforms: { ...city.paint.uniforms, blossom: { value: blossom } },
     side: DoubleSide,
-    vertexShader: `attribute vec3 tint;varying vec3 petal,p;varying vec2 tex;uniform float time;
+    // Evaluate the slowly varying irradiance at the spray corners. Petal
+    // cutouts and their high frequency highlights still resolve per pixel.
+    vertexShader:
+      daylight +
+      `
+ attribute vec3 tint;
+ varying vec2 tex;
+ varying vec3 base,litPetal;
+ varying float haze;
  void main(){
- p=position;
+ vec3 p=position;
  float bend=.045*sin(p.z*.76+p.x*.34+time*1.35)+.021*cos(time*2.3+p.y*4.3+p.x);
  p+=vec3(1.,.58,.23)*bend;
- petal=tint*1.5;tex=uv;
+ vec3 petal=tint*1.5;
+ tex=uv;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
- }`,
-    fragmentShader:
-      atmosphere +
-      `
- uniform sampler2D blossom;
- varying vec3 petal,p;varying vec2 tex;
- void main(){
- vec4 stamp=texture2D(blossom,tex);
- if(stamp.a<.39||length(fwidth(tex))>.147)discard;
- float d=distance(cameraPosition,p);
  vec4 fieldAt=townField(p);
  float up=1.-smoothstep(1.3,7.5,p.y-fieldAt.a*25.5);
  float sky=sunlit(p);
  float scatter=clouds(p.xz*vec2(.63,.49)+p.y*.61);
  vec4 l=incident(p);
- vec3 c=petal*(.141+.57*stamp.r)*mix(vec3(.19,.31,.43),vec3(.81,.936,1.),day)*(.38+.62*sky);
- c+=lit*(.073+ .43*fieldAt.r)*up*up*(.38+.82*stamp.r)*vec3(1.,.502,.209)*petal;
- c*=.29+1.27*scatter;
- float leaf=.16+.86*stamp.r;
  float maple=step(petal.g*2.,petal.r);
- float edge=smoothstep(.35,.85,stamp.a);
- c+=petal*vec3(1.,.514,.224)*leaf*(.48*l.w+.48*max(0.,-l.y));
- c+=petal*vec3(.491,.19,.046)*lit*up*scatter;
- c*=.73+.27*edge;
- c*=mix(vec3(1.),vec3(.68,.784,.72),maple);
- c+=vec3(.022,.026,.019)*day;
- c+=day*.029*vec3(.89,1.,.96);
- c=mix(c,air(.2),veil(d));
+ petal*=mix(vec3(1.),vec3(.68,.784,.72),maple);
+ vec3 diff=petal*mix(vec3(.19,.31,.43),vec3(.81,.936,1.),day)*(.38+.62*sky);
+ vec3 pool=lit*(.073+.43*fieldAt.r)*up*up*vec3(1.,.502,.209)*petal;
+ vec3 light=petal*vec3(1.,.514,.224)*(.48*l.w+.48*max(0.,-l.y));
+ base=(diff*.141+pool*.38)*(.29+1.27*scatter)+light*.16+petal*vec3(.491,.19,.046)*lit*up*scatter;
+ litPetal=(.57*diff+.82*pool)*(.29+1.27*scatter)+light*.86;
+ haze=veil(distance(cameraPosition,p));
+ }`,
+    fragmentShader:
+      atmosphere +
+      `
+ uniform sampler2D blossom;
+ varying vec3 base,litPetal;
+ varying vec2 tex;
+ varying float haze;
+ void main(){
+ vec4 stamp=texture2D(blossom,tex);
+ if(stamp.a<.39||length(fwidth(tex))>.147)discard;
+ vec3 c=(base+litPetal*stamp.r)*(.73+.27*smoothstep(.35,.85,stamp.a));
+ c+=vec3(.048,.055,.047)*day;
+ c=mix(c,air(.2),haze);
  gl_FragColor=vec4(lightGrade(c),focalDepth());
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -192,9 +200,9 @@ function crowns(city: Fabric, rng: () => number, blossom: CanvasTexture) {
     for (const range of foliage) {
       const { geo, count } = range;
       const d = Math.max(0, geo.boundingSphere!.distanceToPoint(eye));
-      const keep = Math.min(1, Math.max(high ? 0.46 : 0.26, (high ? 91 : 51) / Math.max(1, d)));
+      const keep = Math.min(1, Math.max(high ? 0.36 : 0.2, (high ? 75 : 43) / Math.max(1, d)));
       range.visible = Math.ceil(keep * count);
-      range.reflected = Math.ceil(range.visible * (high ? 0.45 : 0.27));
+      range.reflected = Math.ceil(range.visible * (high ? 0.37 : 0.22));
     }
   }
   return { spray, flush, density };

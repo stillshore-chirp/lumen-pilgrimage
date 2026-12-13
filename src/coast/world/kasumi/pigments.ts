@@ -143,6 +143,30 @@ export function illumination() {
     rng = coastRandom(387414),
     raw = new Uint8Array(n * n * 4);
   for (let i = 0; i < raw.length; i++) raw[i] = rng() * 256;
+  // Cache the short wavelengths in the unused alpha plane. Integer
+  // periods make all mip levels tile at the same boundary.
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      let value = 0;
+      for (let octave = 0; octave < 4; octave++) {
+        const size = 32 << octave;
+        const x = (i * size) / n,
+          y = (j * size) / n;
+        const a = Math.floor(x),
+          b = Math.floor(y),
+          u = x - a,
+          v = y - b;
+        const p = 4 * (octave * 1199 + b * n),
+          q = 4 * (octave * 1199 + ((b + 1) % size) * n);
+        const l = 4 * a,
+          r = 4 * ((a + 1) % size);
+        const first = raw[(p + l) % raw.length] * (1 - u) + raw[(p + r) % raw.length] * u;
+        const next = raw[(q + l) % raw.length] * (1 - u) + raw[(q + r) % raw.length] * u;
+        const weight = octave === 0 ? 0.4375 : octave === 1 ? 0.28125 : octave === 2 ? 0.1875 : 0.09375;
+        value += weight * (first * (1 - v) + next * v);
+      }
+      raw[4 * (j * n + i) + 3] = Math.round(value);
+    }
   const grain = new DataTexture(raw, n, n);
   grain.magFilter = LinearFilter;
   grain.minFilter = LinearMipmapLinearFilter;
@@ -199,9 +223,8 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }`;
 
-export const atmosphere = `
+export const daylight = `
 uniform float day,lit,time,lens;
-float focalDepth(){return mix(1.,min(1.,1./(24.*gl_FragCoord.w)),lens);}
 ${lampSampling}
 uniform sampler2D grain,field,shadow;
 uniform mat4 sunMap;
@@ -215,7 +238,7 @@ float sunlit(vec3 p) {
 }
 float noise2(vec2 p){return texture2D(grain,p/256.).r;}
 float clouds(vec2 p){
- return noise2(p)*.45+noise2(p*2.15)*.25+noise2(p*4.3)*.17+noise2(p*9.)*.09+noise2(p*19.)*.04;
+ return .26*noise2(p*.849)+.74*texture2D(grain,(p+.0625)/32.).a;
 }
 vec3 air(float alt){
  return mix(vec3(.085,.138,.21),vec3(.726,.819,.856),day)+alt*vec3(.048,.04,.03);
@@ -230,6 +253,12 @@ vec3 lightGrade(vec3 c){
  vec3 exposed=max(c,vec3(.002));
  return exposed*exposed;
 }
+`;
+
+export const atmosphere =
+  daylight +
+  `
+float focalDepth(){return mix(1.,min(1.,1./(24.*gl_FragCoord.w)),lens);}
 `;
 
 // Finishes are selected per primitive. Work in display-referred palette values
