@@ -1,4 +1,5 @@
 import { AdditiveBlending, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import type { VolumeUniforms } from './siderealDensity';
 
 // The same parcel labels follow the rising sheet, the spiral arms and the hot rim.
 // Along a streamline dr/dt = -speed and dθ/dt = -pitch*speed/r.
@@ -38,12 +39,14 @@ const shape = /* glsl */ `
     // The outer, lower arc is embedded in the exact displaced surface used
     // under the terraces. Pull billows from there into the same narrowing throat.
     float entry=smoothstep(.296,.50,r)*foot;
-    float lobe=smoothstep(.33,.59,r);
-    vec2 bed=vec2(8.+q.x*(730.+440.*lobe),-330.-max(.58-r,0.)*1030.);
-    float base=surface(bed);
-    float rise=(1.-smoothstep(.31,.548,r))*(22.+97.*bulge);
-    vec3 root=vec3(bed.x,base+rise-10.*smoothstep(.53,.57,r),bed.y);
-    disk=mix(disk,root,entry);
+    if(entry>0.){
+      float lobe=smoothstep(.33,.59,r);
+      vec2 bed=vec2(8.+q.x*(730.+440.*lobe),-330.-max(.58-r,0.)*1030.);
+      float base=surface(bed);
+      float rise=(1.-smoothstep(.31,.548,r))*(14.+74.*bulge);
+      vec3 root=vec3(bed.x,base+rise-10.*smoothstep(.53,.57,r),bed.y);
+      disk=mix(disk,root,entry);
+    }
     gather=foot;
     sight=disk-cameraPosition;
     return disk;
@@ -63,8 +66,8 @@ const sheetVertex = /* glsl */ `
 // starts submerged, lifts clear of the crest and winds into the throat. Per-strip
 // flight times are implicit in the same radial speed used for the sheet.
 const filamentVertex = /* glsl */ `
-  varying vec4 wisp;
-  varying float strandLight;
+  varying vec3 wisp;
+  varying vec4 strandLight;
   void main(){
     float seed=position.z;
     float width=hash(vec2(seed,17.));
@@ -85,31 +88,36 @@ const filamentVertex = /* glsl */ `
     float spread=(1.5+23.*width*width)*(.19+wave+outer*1.42*smoothstep(.3,.61,r));
     p+=vec3(.684,.694,.225)*v*spread*(.3+sin(u*3.14159));
     float shelter=smoothstep(-.07,.81,axis.y)*smoothstep(.07,.29,r);
-    wisp=vec4(u,v,seed,r);
-    strandLight=1.-.94*shelter;
+    wisp=vec3(u,v,seed);
+    // The start and width are constant per strip. Resolve the lifetime
+    // and hue here so the fragment work scales with surviving wisps.
+    float head=start-(start-.08)*phase;
+    float fade=smoothstep(.08,.099,head)*(1.-smoothstep(.463+.14*outer,.564+.225*outer,r));
+    fade*=mix(1.,.78*smoothstep(.11,.51,r),outer);
+    vec3 shade=mix(vec3(1.,.52,.16),vec3(.906,.866,.757),smoothstep(.124,.28,r));
+    strandLight=vec4(shade,fade*(1.-.94*shelter)*(.18+.33*hash(vec2(seed,6.))));
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
 
 const filamentFragment = /* glsl */ `
-  varying vec4 wisp;
-  varying float strandLight;
+  varying vec3 wisp;
+  varying vec4 strandLight;
+  uniform highp sampler3D densityVolume;
   uniform float day;
   void main(){
-    float r=wisp.w;
-    vec2 p=wisp.xy*vec2(4.,2.)+wisp.z*31.;
-    float cloud=billows(p);
-    float erosion=billows(p*vec2(.81,5.1)+cloud*3.);
+    if(strandLight.a<=0.) {
+      gl_FragColor=vec4(0.);
+      return;
+    }
+    vec3 p=vec3(wisp.xy*vec2(.74,.42),wisp.z*.154)+vec3(.071,.179,0.)*wisp.z;
+    float cloud=texture(densityVolume,p).r;
+    float erosion=texture(densityVolume,p*vec3(1.,4.5,1.)+cloud*.33).r;
     float strand=pow(1.-smoothstep(.0,1.,abs(wisp.y+.43*(cloud-.5))),2.);
     float trail=smoothstep(.0,.08,wisp.x)*(1.-smoothstep(.05,.95,wisp.x));
-    float outer=step(450.,wisp.z);
-    float head=r-wisp.x*(.007+.031*hash(vec2(wisp.z,17.))+.047*hash(vec2(wisp.z,17.))*outer);
-    float fade=smoothstep(.08,.099,head)*(1.-smoothstep(.463+.14*outer,.564+.225*outer,r));
-    fade*=mix(1.,.78*smoothstep(.11,.51,r),outer);
     float brightness=smoothstep(.3,.76,erosion*.61+cloud*.39);
-    vec3 shade=mix(vec3(1.,.52,.16),vec3(.906,.866,.757),smoothstep(.124,.28,r));
-    shade*=mix(vec3(.54,.58,.71),vec3(1.),day);
-    gl_FragColor=vec4(shade,fade*trail*strand*brightness*strandLight*(.18+.33*hash(vec2(wisp.z,6.))));
+    vec3 shade=strandLight.rgb*mix(vec3(.54,.58,.71),vec3(1.),day);
+    gl_FragColor=vec4(shade,trail*strand*brightness*strandLight.a);
     #include <colorspace_fragment>
   }
 `;
@@ -135,6 +143,7 @@ function makeFilaments(count: number) {
 }
 
 const radiance = /* glsl */ `
+  uniform highp sampler3D densityVolume;
   uniform float day;
   void main() {
     float r=flowPoint.z;
@@ -145,12 +154,12 @@ const radiance = /* glsl */ `
     float mass=cloudMass(id);
     // Intermittent ripples advected with each parcel break the otherwise
     // smooth transition from the white arm to the incandescent material.
-    float knot=billows(arm*vec2(6.7,5.1)+z*vec2(-11.,29.)+3.7*mass);
+    float knot=texture(densityVolume,vec3(arm*vec2(1.37,1.09)+z*vec2(-2.35,5.7)+.74*mass,z)).r;
     vec2 field=arm*vec2(4.4,5.7)+vec2(-31.,13.)*z;
-    float billow=billows(field+vec2(3.,-2.)*mass);
+    float billow=texture(densityVolume,vec3(field*.21+vec2(.57,-.4)*mass,.53*z)).r;
     vec2 striae=arm*vec2(9.,12.)+z*vec2(71.,-41.)+2.*mass+billow*1.65;
-    float smoke=billows(striae);
-    float grain=billows(striae*vec2(3.6,5.2)+vec2(4.,-2.)*smoke);
+    float smoke=texture(densityVolume,vec3(striae*.19,.17*z)).r;
+    float grain=texture(densityVolume,vec3(striae*vec2(.68,.99)+vec2(.78,-.36)*smoke,z)).r;
     float strands=mix(grain,.48,smoothstep(.38,2.4,length(fwidth(striae))));
     float density=clamp(.37*mass+.29*billow+.16*smoke+.18*strands,0.,1.);
     float vein=smoothstep(.38,.68,density);
@@ -192,6 +201,12 @@ const radiance = /* glsl */ `
     // illuminated edge even where the material behind it is faint.
     float receding=smoothstep(-.11,.671,axis.y+.065*axis.x);
     a*=1.-.966*receding*smoothstep(.104,.216,r+.107*(.5-billow)+.08*(.5-knot));
+    // Where the sheet overturns, its two faces can overlap in projection.
+    // Let the far lip fray into the underlying surface before the fold.
+    float overlap=gather*smoothstep(.26,.447,r);
+    float fringe=smoothstep(.31,.69,.51*knot+.29*strands+.20*smoke);
+    a*=1.-overlap*(1.-.19*fringe);
+    a*=smoothstep(.045,.068,r);
     float gradient=fwidth(r)/max(.00001,length(fwidth(normalize(sight))));
     a*=1.-.86*smoothstep(1.6,5.5,gradient)*smoothstep(.131,.25,r);
     vec3 night=vec3(.14,.21,.34)+vec3(.49,.33,.16)*hot;
@@ -200,7 +215,7 @@ const radiance = /* glsl */ `
   }
 `;
 
-export function accretion(uniforms: { day: { value: number }; clockTime: { value: number } }, surface: string) {
+export function accretion(uniforms: VolumeUniforms, surface: string) {
   const mesh = new Mesh(
     new PlaneGeometry(2, 2, 480, 208),
     new ShaderMaterial({

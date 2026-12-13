@@ -1,4 +1,5 @@
 import { BoxGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
+import type { VolumeUniforms } from './siderealDensity';
 import { coastRandom } from '../../terrain';
 
 const uplift = /* glsl */ `
@@ -46,7 +47,7 @@ const uplift = /* glsl */ `
 `;
 
 const vapour = /* glsl */ `
-  uniform highp sampler3D density;
+  uniform highp sampler3D densityVolume;
   uniform float day, quality;
   varying vec3 localPoint;
   varying vec3 sightLine;
@@ -66,14 +67,14 @@ const vapour = /* glsl */ `
       float radius=dot(p,p);
       if(radius>.91) continue;
       vec3 at=p*.223+vec3(detail.x,-.48*detail.y,.22*detail.x);
-      vec2 n=texture(density,at).rg;
+      vec2 n=texture(densityVolume,at).rg;
       if(n.r+.1<.26+.61*radius) continue;
-      vec2 fine=texture(density,at*4.2).rg;
+      vec2 fine=texture(densityVolume,at*4.2).rg;
       float m=n.r+.22*(n.g-.7)+.13*(fine.g-.68);
       float v=m-.26-.61*radius;
       v+=.38*(fine.x-.5);
       if(v<=0.)continue;
-      float sun=texture(density,at+vec3(.02,.045,.01)).r;
+      float sun=texture(densityVolume,at+vec3(.02,.045,.01)).r;
       float light=clamp(.32+.63*p.y+2.5*(m-sun)+.81*(fine.r-.5),0.,1.);
       vec3 tint=mix(vec3(.039,.065,.068),vec3(1.23,1.09,.88),light*light);
       tint*=detail.w;
@@ -88,7 +89,7 @@ const vapour = /* glsl */ `
   }
 `;
 
-export function buildUplift(shared: string, uniforms: ShaderMaterial['uniforms']) {
+export function buildUplift(shared: string, uniforms: VolumeUniforms) {
   const random = coastRandom(263);
   const geometry = new InstancedBufferGeometry();
   const box = new BoxGeometry(2, 2, 2);

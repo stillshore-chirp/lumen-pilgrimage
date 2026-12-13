@@ -1,6 +1,13 @@
 import { Data3DTexture, LinearFilter, RGFormat, RepeatWrapping } from 'three';
 import { coastRandom } from '../../terrain';
 
+export type VolumeUniforms = {
+  day: { value: number };
+  clockTime: { value: number };
+  quality: { value: number };
+  densityVolume: { value: Data3DTexture };
+};
+
 // Generate a tileable 3D density field once, with cubic interpolation between
 // adjacent lattice sites. The GPU only needs trilinear reads while walking.
 export function stormDensity() {

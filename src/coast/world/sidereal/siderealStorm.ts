@@ -11,7 +11,7 @@ export const trajectories = /* glsl */ `
 
 export const stormFragment = /* glsl */ `
   varying vec3 direction;
-  uniform highp sampler3D density;
+  uniform highp sampler3D densityVolume;
   uniform float day, quality;
 
   vec3 sphereHit(vec3 eye, vec3 ray, float radius) {
@@ -119,24 +119,24 @@ export const stormFragment = /* glsl */ `
       float threshold=dot(vec3(nearPoint.threshold,middle.threshold,farPoint.threshold),w)-.115*sin(h*3.14159);
       p.xy+=drift*shear*.045;
       q.xy+=drift*shear*.045;
-      vec2 raw=(texture(density,p).rg-.5)*weights.x+(texture(density,q).rg-.5)*weights.y;
+      vec2 raw=(texture(densityVolume,p).rg-.5)*weights.x+(texture(densityVolume,q).rg-.5)*weights.y;
       float mass=raw.x+.5-threshold;
       if(mass<-.12)continue;
-      vec2 ripple=(texture(density,p*3.63).rg-.5)*weights.x+(texture(density,q*3.63).rg-.5)*weights.y;
-      float seams=.37*(raw.y-.18)+.17*(ripple.y-.18)+.39*ripple.x;
+      vec2 ripple=(texture(densityVolume,p*3.63).rg-.5)*weights.x+(texture(densityVolume,q*3.63).rg-.5)*weights.y;
+      float seams=.36*(raw.y-.18)+.27*(ripple.y-.18)+.39*ripple.x;
       mass+=seams;
       if(mass>-.04){
-        float grain=dot(vec2(texture(density,p*13.).r,texture(density,q*13.).r)-.5,weights);
-        mass+=.235*grain;
+        float grain=dot(vec2(texture(densityVolume,p*13.).r,texture(densityVolume,q*13.).r)-.5,weights);
+        mass+=.34*grain;
         if(mass<=0.)continue;
         vec3 delta=vec3(.019,.039,.016);
-        vec2 shadow=(texture(density,p+delta).rg-.5)*weights.x+(texture(density,q+delta).rg-.5)*weights.y;
+        vec2 shadow=(texture(densityVolume,p+delta).rg-.5)*weights.x+(texture(densityVolume,q+delta).rg-.5)*weights.y;
         float slope=raw.x-shadow.x+.17*(raw.y-shadow.y);
         float occlusion=smoothstep(.035,.31,shadow.x+.49-threshold);
-        float light=clamp(.208+2.8*slope+.59*h+.71*ripple.x+.52*grain-.31*occlusion,0.,1.);
+        float light=clamp(.192+2.59*slope+.615*h+.56*ripple.x+.83*grain-.31*occlusion,0.,1.);
         float rim=exp(-mass*13.)*smoothstep(.135,.48,h)*(1.-occlusion);
         vec3 color=mix(vec3(.017,.036,.042),vec3(1.31,1.15,.967),light*light);
-        color=(color+rim*vec3(.485,.413,.318)+.079*h)*scatter;
+        color=(color+rim*vec3(.62,.54,.45)+.079*h)*scatter;
         float alpha=1.-exp(-mass*157./count);
         lit+=color*alpha*transmission;
         transmission*=1.-alpha;

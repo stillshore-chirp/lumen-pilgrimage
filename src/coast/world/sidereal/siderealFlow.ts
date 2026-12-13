@@ -79,7 +79,7 @@ const flowFunctions = /* glsl */ `
     float side=smoothstep(166.,340.,abs(p.x))*smoothstep(.28,.78,abs(p.x)/max(1.,-p.y));
     float ramp=side*(4.+29.*eddy+24.*bend)+6.+11.*bend+21.*eddy*eddy
       +bank*(18.+19.*eddy)+wall*(29.+21.*bend);
-    return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+5.*crest*(1.-distant));
+    return mix(height,-14.,distant) + surge*(1.-smoothstep(630.,1200.,length(p)))*(ramp+(6.4*crest+5.6*(tear-.5))*(1.-distant));
   }
 `;
 
@@ -137,6 +137,8 @@ const flowFragment = /* glsl */ `
     float white=smoothstep(.42,.93,froth+.61*(wisps-.5)+.84*(fibre-.52));
     vec3 foam=silver*white*(.09+.61*light+.27*rim)*(.11+1.21*cuts);
     col=mix(col,col*(.37+.51*cuts)+foam,nearFlow*.86);
+    float lip=smoothstep(-7.,15.,world.y)*smoothstep(.04,.41,rim);
+    col+=lip*silver*(.016+.43*cuts*cuts)*smoothstep(.19,.79,wisps);
     col=mix(col,vec3(.20,.207,.194),smoothstep(440.,2000.,dist));
     gl_FragColor=vec4(col*mix(vec3(.18,.285,.43),vec3(1.),day),1.);
     #include <tonemapping_fragment>
@@ -148,10 +150,13 @@ const flowFragment = /* glsl */ `
 function streamGrid(count: number) {
   const grid = new PlaneGeometry(2, 2, count, count);
   const pos = grid.getAttribute('position');
+  // Keep enough samples on the breaking front 200–400 m from the
+  // grid centre while reserving the last rows for the distant horizon.
+  const span = (u: number) => u * (226 + 312 * u ** 2 + 9200 * u ** 32);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       z = pos.getY(i);
-    pos.setXYZ(i, x * (220 + 1140 * x ** 4 + 8500 * x ** 52), 0, -158 + z * (192 + 1060 * z ** 4 + 8500 * z ** 52));
+    pos.setXYZ(i, span(x), 0, -158 + span(z));
   }
   grid.computeBoundingSphere();
   return grid;
@@ -238,7 +243,7 @@ function tornVeils(uniforms: { day: { value: number }; clockTime: { value: numbe
       float height=base+life*s*(9.+27.*f)*sin(2.82*u)+cos(angle+3.*v)*3.5*u;
       float y=min(height,-5.3+f*148.);
       sheet=vec4(u,v,life,plume.z);
-      extent=mix(.72,.53,f)*smoothstep(-17.,-10.,base-17.*f);
+      extent=mix(.72,.36,f)*smoothstep(-17.,-10.,base-17.*f);
       gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);
     }`;
   const fragmentShader = /* glsl */ `
@@ -281,10 +286,11 @@ export function createSiderealFlow(scene: Scene) {
     clockTime = { value: 0 },
     pixels = { value: 760 };
   const uniforms = { day, clockTime };
+  const volume = { ...uniforms, quality, densityVolume: { value: stormDensity() } };
   const sky = new Mesh(
     new SphereGeometry(1900, 48, 24),
     new ShaderMaterial({
-      uniforms: { ...uniforms, quality, density: { value: stormDensity() } },
+      uniforms: volume,
       side: BackSide,
       depthWrite: false,
       toneMapped: false,
@@ -303,7 +309,7 @@ export function createSiderealFlow(scene: Scene) {
   sky.name = 'Event horizon and surrounding starlight';
   sky.frustumCulled = false;
   const grid = new Mesh(
-    streamGrid(320),
+    streamGrid(368),
     new ShaderMaterial({
       uniforms,
       side: DoubleSide,
@@ -342,8 +348,8 @@ export function createSiderealFlow(scene: Scene) {
     pixels.value = viewport * camera.projectionMatrix.elements[5] * 0.48;
   };
   const veils = tornVeils(uniforms);
-  const funnel = accretion(uniforms, flowFunctions);
-  const uplift = buildUplift(flowFunctions, sky.material.uniforms);
+  const funnel = accretion(volume, flowFunctions);
+  const uplift = buildUplift(flowFunctions, volume);
   scene.add(uplift, sky, grid, spray, veils, funnel);
   return {
     setDay(lit: boolean) {
