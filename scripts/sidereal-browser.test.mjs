@@ -128,6 +128,10 @@ async function frame(page, id) {
       }
       return {
         movement,
+        crest: region(81, 44, 5, 4),
+        shoulder: region(86, 46, 6, 4),
+        root: region(99, 52, 6, 17),
+        tip: region(121, 52, 7, 17),
         wake: region(99, 53, 24, 12),
         stars: region(99, 16, 22, 23),
         core: region(83, 50, 5, 4),
@@ -138,6 +142,8 @@ async function frame(page, id) {
         window: region(162, 22, 19, 20),
         sky: region(46, 25, 76, 45),
         floor: region(55, 95, 66, 7),
+        sunlit: region(66, 94, 36, 9),
+        shaded: region(119, 94, 12, 9),
       };
     },
     { bytes: image.toString('base64'), id }
@@ -169,7 +175,13 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   const day = await frame(page, 'nave');
   // The far side is hot and the nearer lip is pale. A flat black centre
   // surrounded by a uniform orange ring must not pass on motion alone.
-  function checkDepth({ core, ember, lip, wake, stars, west, east, window, floor }) {
+  function checkDepth(view) {
+    const { core, ember, lip, wake, stars, west, east, window, floor } = view;
+    const { crest, shoulder, root, tip, sunlit, shaded } = view;
+    // A continuous white rim or a uniformly thick ribbon can both move.
+    // Compare separate sectors and full-height slices through the stream.
+    assert.ok(crest.mean > 164 && crest.mean > shoulder.mean + 7 && shoulder.mean < 205, 'localised upper highlight');
+    assert.ok(root.mean > tip.mean + 17, 'eastern arm thins into shadow');
     assert.ok(core.mean > 57 && core.contrast > 3, 'shading extends into the throat');
     assert.ok(lip.mean > core.mean + 24 && ember.mean > core.mean + 16, 'both edges frame the dark centre');
     assert.ok(ember.warmth > lip.warmth + 18, 'hot far side behind a cooler foreground');
@@ -177,6 +189,8 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
     assert.ok(west.mean > east.mean * 1.3 && east.mean > 37 && east.contrast > 6, 'lit west and shaded colonnade');
     assert.ok(window.mean > east.mean + 15 && window.contrast > 21, 'clerestory clear of the pediment');
     assert.ok(floor.mean > 45 && floor.contrast > 17, 'broken reflections across the nave');
+    assert.ok(sunlit.mean > 85 && sunlit.mean < 158 && sunlit.contrast > 31, 'shadows break up the window light');
+    assert.ok(sunlit.mean > shaded.mean + 24, 'the bright panes end before the eastern aisle');
   }
   checkDepth(day);
   async function motion(start, id) {
