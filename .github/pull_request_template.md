@@ -24,6 +24,7 @@
 
 適用範囲（参考画像の有無、新設/大幅改修または影響する既存構造、非該当の理由）を示す。各欄は設計正本へ参照し、証拠の版・確認範囲・未達・次の判定を対応付ける。実施済みの結果を示し、未実施を空欄やチェックの充足で代替しない。
 
+- [制作担当による比較と是正](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#制作担当による比較と是正)　制作側と独立評価者の初見の差、表にない不足、周囲も含めた再判定、検査が拾えた欠陥と残差の参照先
 - [原画像とプレイ画面の照合](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#原画像とプレイ画面の照合)　粗い3D・代表箇所・候補・最終版の比較証拠、全景と各必須項目の判定、独立評価・差し戻しと再検証、通常操作での往復と再撮影、未達と進行可否
 - [画像解析](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#参考画像の段階的解析)：原資料ID/原寸、全体・重複グリッド・対象別の観察と再統合、事実/推定/仮定の対応先:
 - [全域先行設計](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/main/docs/agent-harness.md#ワールド全域の先行設計)：用途・移動/視界の包絡、平面/断面・支持/接続・画像外・時間/環境・最適化の設計先:
