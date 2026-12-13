@@ -193,10 +193,13 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   await page.locator('canvas.coast-view').focus();
   await page.keyboard.down('w');
   try {
-    await page.waitForFunction(() => window.hallView.position.z < -59.55);
+    // Leave a full 0.15 m movement step before the rail limit at -59.68.
+    await page.waitForFunction(() => window.hallView.position.z < -59.5);
   } finally {
     await page.keyboard.up('w');
   }
+  const atRail = await page.evaluate(() => window.hallView.position);
+  assert.ok(atRail.z >= -59.681 && atRail.z < -59.5 && Math.abs(atRail.x) < 0.02, 'inside the central rail');
   const rail = await motion(await frame(page, 'rail-start'), 'rail-later');
   assert.ok(rail.west > 0.12 && rail.east > 0.08 && rail.near > 0.22, 'both flanks and foreground move at the rail');
   for (const place of ['west', 'east']) {
