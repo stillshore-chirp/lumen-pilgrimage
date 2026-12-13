@@ -78,7 +78,7 @@ function shores(city: Fabric) {
           (b <= t.landing.s + t.landing.half && a >= t.landing.s - t.landing.half) ||
           (a >= t.arch.s - t.arch.half && b <= t.arch.s + t.arch.half);
         if (!gap) {
-          const offset = e === 1 && a === t.landing.s + t.landing.half ? 0.33 : 0;
+          const offset = e === 1 && a === t.landing.s + t.landing.half ? 0.183 : 0;
           rail(f, [x0 + offset, y, a], [x1 + offset, top, b], 0x4b342a, 1.86);
           if (offset) {
             for (const s of [a, b]) rail(f, [x0, y, s], [x0 + offset, y, s], ebony, 1);
@@ -399,16 +399,18 @@ export function buildStreets(city: Fabric) {
       f.box(0.28, -0.11, 0, 1.2, 0.29, 0.74, basalt, Skin.Stone);
       f.post(0, 0.5, 0, 0.23, 1.13, basalt, Skin.Stone);
       f.post(0, 2.23, 0, 0.063, 2.58, ebony, Skin.Brass);
+      f.post(0, 3.61, 0, 0.108, 0.209, brass, Skin.Brass);
       for (const h of [1.07, 1.15, 1.32, 2.26, 2.34, 2.67, 3.18, 3.29, 3.52])
         f.post(0, h, 0, 0.095, 0.055, brass, Skin.Brass);
       f.box(0, 3.29, 0, 1.4, 0.052, 0.072, 0x735033, Skin.Brass);
       for (let i = 0; i < 8; i++) {
         const arm = f.at(0, 0, 0, (i * pi) / 4);
         arm.box(0.066, 2.22, 0, 0.019, 1.68, 0.017, 0xb98240, Skin.Brass);
-        arm.beam([0.082, 3.76, 0], [0.41, 4.19, 0], 0.019, 0.028, brass, Skin.Brass);
+        arm.beam([0.082, 3.59, 0], [0.407, 4.188, 0], 0.019, 0.028, brass, Skin.Brass);
       }
       for (const e of [-1, 1]) {
         f.beam([0, 2.92, 0], [e * 0.57, 3.29, 0], 0.035, 0.038, wood, Skin.Brass);
+        f.post(e * 0.57, 3.324, 0, 0.13, 0.056, brass, Skin.Brass);
         lantern(f.at(e * 0.57, 3.512, 0), 0.124);
         f.shape('taper', e * 0.57, 3.741, 0, 0.223, 0.093, 0.223, ebony, Skin.Brass);
         f.post(e * 0.57, 3.86, 0, 0.046, 0.159, brass, Skin.Brass);
@@ -423,7 +425,10 @@ export function buildStreets(city: Fabric) {
       g.post(0, 3.45, 0, 0.119, 6.9, ebony, Skin.Brass);
       g.post(0, 7.23, 0, 0.78, 0.13, ebony, Skin.Brass);
       g.box(0, 6.36, 0, 2.44, 0.113, 0.19, brass, Skin.Brass);
-      for (const e of [-1, 0, 1]) lantern(g.at(e * 1.02, e ? 6.8 : 6.88, 0), 0.233);
+      for (const e of [-1, 0, 1]) {
+        if (e) g.post(e * 1.02, 6.44, 0, 0.192, 0.117, ebony, Skin.Brass);
+        lantern(g.at(e * 1.02, e ? 6.8 : 6.88, 0), 0.233);
+      }
     }
   }
 }

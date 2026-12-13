@@ -84,7 +84,7 @@ export function buildHarbour(city: Fabric) {
   const rand = city.random;
   const boats = [
     [-10.14, 29.86, 1.16],
-    [3.41, 23.54, -0.481],
+    [2.75, 23.54, -0.481],
     [-6.91, 63, 0.82],
     [10.17, 86, -0.41],
     [-7.6, 105, 0.89],
@@ -155,6 +155,22 @@ export function buildHarbour(city: Fabric) {
       i,
     );
     f.shape('rock', x - 0.06, 0.45, s, 0.52, 0.26, 0.43, 0x38432b, Skin.Leaf, 0.93, i);
+  }
+  // Cut stone water steps at the upper end of the cherry berth.
+  // The top landing meets the quay behind its continuous safety rail.
+  const steps = f.at(-12.29, 0, 51.28);
+  steps.box(-0.6, 1.01, 4.13, 5.49, 2.58, 1.62, 0x665952, Skin.Stone);
+  for (let j = 0; j < 12; j++) {
+    const y = 0.265 + j * 0.185;
+    steps.box(0, y * 0.5, j * 0.29, 4.17, y, 0.302, 0x8b8076, Skin.Stone);
+    steps.box(0, y - 0.065, j * 0.29 - 0.14, 4.24, 0.13, 0.084, 0xbca485, Skin.Stone);
+  }
+  for (const e of [-1, 1]) {
+    steps.beam([e * 2.16, 0.27, -0.18], [e * 2.16, 2.39, 3.5], 0.221, 0.29, 0x665952, Skin.Stone);
+    steps.post(e * 2.13, 1.635, 3.93, 0.172, 3.13, ebony);
+    lantern(steps.at(e * 2.13, 3.46, 3.93), 0.218);
+    steps.shape('taper', e * 2.13, 3.88, 3.93, 0.48, 0.251, 0.48, slate, Skin.Tile);
+    steps.post(e * 2.13, 4.1, 3.93, 0.09, 0.24, brass, Skin.Brass);
   }
   const pier = f.at(-14.95, 0.8, 29, -pi / 2);
   for (let i = -2; i <= 2; i++) {

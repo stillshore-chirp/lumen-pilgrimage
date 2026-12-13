@@ -82,7 +82,7 @@ export function paperLamp(f: Frame, r = 0.24, seal = true) {
 export function lantern(f: Frame, r: number, quality = 1) {
   f.box(0, 0, 0, 2 * r, 2.35 * r, 2 * r, 0xffbd67, Skin.Paper);
   for (const e of [-1, 1]) {
-    f.box(0, r * 1.24 * e, 0, r * 2.43, r * 0.21, r * 2.43, ebony);
+    f.box(0, r * 1.24 * e, 0, r * 2.43, r * 0.298, r * 2.43, ebony);
     f.box(0, r * 1.44 * e, 0, r * 2.56, r * 0.12, r * 2.56, brass, Skin.Brass);
     for (const k of [-1, 1]) f.box(r * e, 0, r * k, r * 0.18, r * 2.35, r * 0.18, ebony);
     if (quality) {
