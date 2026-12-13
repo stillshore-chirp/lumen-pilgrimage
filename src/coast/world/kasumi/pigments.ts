@@ -174,13 +174,21 @@ export const vertex = `
 attribute vec4 surface;
 varying vec3 wp,N;
 varying vec4 finish;
-varying vec2 st;
+varying vec2 st,board;
+varying vec3 across;
 uniform float time;
 void main(){
  vec4 p=vec4(position,1.);
  vec3 n=normal;
+ board=vec2(-1.);across=vec3(0.);
  #ifdef USE_INSTANCING
  mat3 basis=mat3(instanceMatrix);
+ // The eight corners of a unit BoxGeometry have equal squared length.
+ if(abs(dot(position,position)-.75)<.00001){
+    vec3 t=abs(normal.x)>.5 ? -normal.x*basis[2] : (normal.y!=0.?1.:normal.z)*basis[0];
+    board=vec2(length(t),length(abs(normal.y)>.5?basis[2]:basis[1]));
+    across=mat3(modelMatrix)*normalize(t);
+ }
  n/=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
  n=basis*n;
  p=instanceMatrix*p;
@@ -231,7 +239,8 @@ export const masonry =
   `
 varying vec3 wp,N;
 varying vec4 finish;
-varying vec2 st;
+varying vec2 st,board;
+varying vec3 across;
 uniform float bridge;uniform sampler2D occlusion,ink;
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);
@@ -241,6 +250,19 @@ void main(){
  vec3 eye=cameraPosition-wp;
  float d=max(length(eye),.01);
  vec3 view=eye/d;
+ // Round the small exposed arrises in the lighting normal. Fade the
+ // bevel before a whole beam projects to a fraction of a pixel.
+ vec2 footprint=fwidth(st);
+ float eased=0.;
+ if(board.x>0. && finish.a!=4. && finish.a!=5. && d<68.){
+    float radius=clamp(min(board.x,board.y)*.117,.002,.023);
+    vec2 uvWidth=radius/board;
+    vec2 ramp=(.5-abs(st-.5))/uvWidth;
+    vec2 bevel=sign(st-.5)*(1.-smoothstep(vec2(0.),vec2(1.),ramp));
+    bevel*=min(vec2(1.),uvWidth/(footprint+.00001))*(1.-smoothstep(33.,68.,d));
+    n=normalize(n+.81*(across*bevel.x+cross(n,across)*bevel.y));
+    eased=length(bevel);
+ }
  vec4 land=townField(wp);
  float h=wp.y-land.a*25.5;
  float inRoom=land.b*(1.-smoothstep(3.45,3.8,h));
@@ -268,7 +290,7 @@ void main(){
  float woodgrain=mix(.42+.58*noise2(grainAxis*vec2(1.45,83.))+.24*fleck+.077*sin(ring),.855,smoothstep(.6,3.7,fwidth(ring)));
  pattern*=woodgrain*(.71+.49*noise2(grainAxis*vec2(.39,6.3)));
  col*=.86+.22*clouds(grainAxis*vec2(2.,5.3));
- if(kind==9)pattern*=.67+.33*smoothstep(.0,.045,abs(fract(q.x*5.)-.5)+fwidth(q.x));
+ if(kind==9)pattern*=.58+.42*smoothstep(.0,.045,abs(fract(q.x*5.)-.5)+fwidth(q.x));
  spec=.137;
  }else if(kind==1||kind==6||kind==13){
  vec2 block=q*(kind==6?vec2(1.15,2.17):vec2(.86,1.59));
@@ -278,7 +300,7 @@ void main(){
  vec2 bevel=smoothstep(vec2(.44)-fw,vec2(.5)+fw,abs(fract(block)-.5));
  float joint=max(bevel.x,bevel.y);
  if(kind==13)joint*=.29;
- pattern*=.39+.46*mottled+.29*fleck+.39*hash(floor(block))-.55*joint;
+ pattern*=.41+.46*mottled+.29*fleck+.39*hash(floor(block))-.55*joint;
  if(kind==13){
   vec2 rock=vec2(wp.x+.43*wp.z,wp.y);
   float fracture=clouds(rock*vec2(.61,.096));
@@ -291,7 +313,7 @@ void main(){
  }else if(kind==2||kind==15){
  spec=kind==2?.68:.27;
  if(kind==2) {
-    col*=.29+.42*clouds(q*6.11);
+    col*=.227+.349*clouds(q*6.11);
     col=mix(col,vec3(.132,.204,.178),smoothstep(.47,.81,mottled)*.67);
     spec*=.6+.84*fleck;
     pattern*=mix(.74,1.,smoothstep(.23,.56,fleck));
@@ -300,19 +322,20 @@ void main(){
  }else if(kind==3){
  float a=st.x*5.65,b=st.y*3.9;
  float rib=fract(a)-.5;
- float band=.77+.16*cos(rib*6.283)-.32*smoothstep(.41,.49,abs(rib))+.26*exp(-pow(abs(15.*(rib+.26)),2.));
- pattern*=mix(band*(.77+.25*fract(b)),.81,smoothstep(.16,1.2,fwidth(a)));
+ float band=.66+.25*cos(rib*6.283)-.31*smoothstep(.41,.49,abs(rib))+.48*exp(-pow(abs(15.*(rib+.26)),2.));
+ pattern*=mix(band*(.64+.27*fract(b)+.12*mottled),.705,smoothstep(.16,1.2,fwidth(a)));
  spec=.23;
  }else if(kind==16){
- vec2 panel=vec2(st.x*4.+.34,st.y);
+ vec2 panel=vec2(st.x*4.+.355,st.y);
  float stamp=textureGrad(ink,fract(panel),dFdx(panel),dFdy(panel)).r;
+ stamp=smoothstep(.035,.81,stamp);
  float hoop=.048*cos(st.y*201.06)*(1.-smoothstep(.009,.027,fwidth(st.y)));
  float rim=1.-abs(dot(n,view));
  float paper=.811+.25*mottled+.12*fleck+1.19*hoop;
- glow=lit*.868;
+ glow=lit*.771;
  warmth=paper*(1.-.65*rim*rim-.72*pow(abs(2.*st.y-1.),2.4));
- col*=mix(vec3(.84,.46,.29),vec3(1.,.89,.96),warmth);
- col*=1.-.995*stamp;
+ col*=mix(vec3(.78,.38,.226),vec3(1.,.89,.96),warmth);
+ col*=1.-stamp;
  }else if(kind==4||kind==5||kind==8){
  float bulbs=.68+.41*mottled+.18*fleck;
  if(kind==4){
@@ -363,17 +386,18 @@ void main(){
  if(kind==0||kind==9)shade*=.91;
  shade*=mix(.514,1.06,skylight);
  float pooled=lit*land.r*(1.-smoothstep(2.4,6.,h));
- vec3 bounce=vec3(1.,.51,.244)*(pooled*(.073+.042*n.y)+lit*inRoom*.21+lit*.017);
+ vec3 bounce=vec3(1.,.51,.244)*(pooled*(.065+.032*n.y)+lit*inRoom*.21+lit*.017);
  vec3 light=shade*mix(vec3(.22,.35,.54),vec3(.868,1.02,1.093),day)+bounce;
  // Cool fill from paper screens on the opposite side of a room.
  light+=inRoom*vec3(.061,.147,.247)*(.52+.48*day);
- float scatter=lamps.w*.156+direct*1.44;
+ float scatter=lamps.w*.105+direct*1.21;
  light+=vec3(1.,.578,.283)*scatter;
  vec3 c=col*pattern*light;
  c+=spec*vec3(1.,.736,.43)*(direct*.86+lamps.w*.137)*pow(halfAngle,kind==2?42.:15.);
+ c+=eased*(.041*day*openSky+direct*.19)*vec3(1.,.78,.54);
  if(kind==2){
    float reflection=pow(1.-facing,3.)*.54 + .49*smoothstep(.44,.94,reflect(-view,n).y);
-   c+=vec3(.56,.709,.82)*reflection*(.08+.56*skylight*day);
+   c+=vec3(.64,.71,.77)*reflection*(.045+.189*skylight*day);
    c+=vec3(1.,.74,.415)*pow(halfAngle,108.)*lamps.w*1.06;
  }
  if(kind==15){
@@ -391,7 +415,7 @@ void main(){
  c+=pooled*.009*vec3(1.,.50,.18);
  if(kind==3) {
    float streak=pow(max(0.,dot(n,normalize(view+vec3(.015,.86,-.6)))),7.);
-   c+=vec3(.047,.101,.118)*streak*pattern*(.18+.82*day)*skylight;
+   c+=vec3(.039,.066,.087)*streak*pattern*(.18+.82*day)*skylight;
  }
  if(kind==6){
  float bridgeShadow=1.-smoothstep(2.,5.,abs(wp.z+bridge));
@@ -405,11 +429,18 @@ void main(){
  }
  // Air pools in the valley, with the cliff crests emerging above the lower haze.
  float bankMist=clouds(vec2(wp.x*.031+wp.z*.017,wp.y*.087)+time*.0019);
- float mist=veil(d)*(.563+.384*bankMist);
- mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.051+.261*bankMist);
+ float mist=veil(d)*(.573+.341*bankMist);
+ mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.026+.223*bankMist);
  // Warm low cloud lit through the opening at the foot of the cliff.
  float talus=smoothstep(236.,285.,-wp.z)*(1.-smoothstep(300.,355.,-wp.z))*(1.-smoothstep(48.,74.,wp.y));
- if(kind==13)c+=vec3(.455,.405,.324)*talus*day*(.33+.93*mottled);
+ if(kind==13){
+   c+=vec3(.495,.442,.374)*talus*day*(.19+1.04*mottled);
+   float cliff=smoothstep(262.,302.,-wp.z)*smoothstep(34.,70.,wp.y)*(1.-smoothstep(99.,115.,wp.y));
+   float stratum=noise2(wp.xy*vec2(.134,.039)+wp.z*.261);
+   float split=noise2(vec2(floor(wp.x*.439+.27*mottled),wp.y*.071));
+   c+=vec3(.054,.055,.051)*day*cliff*(-.22+1.4*stratum+1.17*split)*(.17+.83*skylight);
+   mist*=1.-.184*cliff;
+ }
  c=mix(c,air(max(0.,-view.y))*mix(vec3(1.),vec3(.94,.904,.861),day),mist);
  // In the distance single lamps subtend a fraction of a pixel.
  float ember=glow*warmth*exp(-d*.00129)*(1.+.18*smoothstep(70.,316.,d));

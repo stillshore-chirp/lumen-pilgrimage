@@ -219,9 +219,15 @@ function belfry(f: Frame) {
       baluster(side.at(0, 2.66, -0.87), half * 2 + 1.7, 1.22, red, 0.81);
       for (const e of [-1, 1]) {
         side.beam([e * half, 7.3, 0], [e * (half - 1.6), 8.7, 0], 0.32, 0.41, vermilion);
-        side.post(half * e * 0.81, 6.88, 0, 0.27, 1.28, 0xffb661, Skin.Paper);
+        side.post(half * e * 0.81, 6.88, 0, 0.18, 1.28, 0xff984a, Skin.Paper, 0.54);
         side.post(half * e * 0.81, 7.52, 0, 0.041, 0.4, ebony);
-        side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.63);
+        side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.37);
+        side.box(e * half * 0.65, 4.98, -0.17, 0.17, 4.86, 0.17, vermilion);
+        side.box(e * half * 0.56, 6.81, -0.29, half * 0.85, 0.12, 0.42, red);
+        side.box(e * half * 0.74, 3.18, -0.68, 0.16, 0.85, 0.22, brass, Skin.Brass);
+        side.box(e * half * 0.74, 3.48, -0.78, 0.187, 0.36, 0.29, 0xff984b, Skin.Paper, 0.81);
+        side.glow(e * half * 0.74, 3.46, -0.96, 3.6, 0.87);
+        side.beam([e * half, 2.33, -0.39], [e * half, 1.31, 0.31], 0.247, 0.22, red);
       }
     }
     f.box(0, start + 2.41, 0, half * 2 + 2, 0.45, half * 2 + 2, wood);
@@ -268,6 +274,25 @@ export function buildMachiya(city: Fabric) {
   for (const y of [11.96, 15.65, 19.5]) {
     windowBay(reading.at(0, y, -4.71), 6.13, 2.55, 0.63);
     for (const z of [-3, 0, 3]) windowBay(reading.at(3.19, y, z, -pi / 2), 2.69, 2.28, 0.69);
+  }
+  // The binding room and the reading gallery share an outside stair.
+  for (let level = 0; level < 2; level++) {
+    const dir = level === 0 ? 1 : -1;
+    const base = reading.at(0, 10.23 + level * 3.78, -7.19);
+    for (let i = 0; i < 19; i++) {
+      const u = (i - 9) * 0.307 * dir;
+      const y = ((i + 1) * 3.78) / 19;
+      base.box(u, y - 0.074, 0, 0.317, 0.143, 1.36, wood);
+      if (i % 3 === 0) base.box(u, y + 0.41, -0.621, 0.079, 0.93, 0.083, red);
+    }
+    for (const z of [-0.61, 0.61]) base.beam([-dir * 2.92, -0.114, z], [dir * 2.92, 3.67, z], 0.162, 0.211, ebony);
+    base.beam([-dir * 2.92, 0.993, -0.61], [dir * 2.92, 4.773, -0.61], 0.091, 0.126, red);
+    for (const k of [-1, 1]) {
+      if (level === 1 && k < 0) continue;
+      const deck = base.at(k * dir * 3.17, k < 0 ? 0 : 3.78, 0);
+      deck.box(0, -0.074, 0.66, 0.72, 0.177, 2.78, wood);
+      deck.beam([0, -0.087, -0.56], [0, -1.21, 1.27], 0.128, 0.146, ebony);
+    }
   }
   // Deep eaves, a triangular bargeboard and an open verandah over the bindery.
   for (const y of [10.23, 14.01, 17.79]) {

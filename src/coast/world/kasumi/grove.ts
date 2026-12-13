@@ -218,6 +218,8 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     f.post(x, y + 0.12, s, 0.64, 0.29, 0x595644, Skin.Stone);
     // On the stepped parts the ground may rise by a metre beneath one branch.
     const lift = (station: number) => Math.max(0, street(station) - street(s));
+    const leader: Point = s === 11 ? [x + 0.71, y + 4.42, s - 0.63] : fork;
+    if (s === 11) f.beam(fork, leader, 0.16, 0.164, bark, Skin.Wood, 'branch');
     const count = kind === 2 ? 10 : 19;
     for (let j = 0; j < count; j++) {
       const sector = j % 5,
@@ -226,16 +228,16 @@ export function growGardens(city: Fabric, blossom = sprays()) {
         v = 0.28 + 0.72 * Math.sqrt(rng()),
         R = r * v;
       const crotch: Point = [
-        x + lean * (overhang && x > 0 ? 0.91 : 0.25) + r * 0.21 * Math.cos(angle),
-        y + 3.69 + Math.sin(angle) * 0.28 + lift(s + depth * 0.26 * Math.sin(angle)),
+        x + lean * (s === 11 ? 0.79 : overhang && x > 0 ? 0.91 : 0.25) + r * 0.21 * Math.cos(angle),
+        y + (s === 11 ? 4.41 : 3.69) + Math.sin(angle) * 0.28 + lift(s + depth * 0.26 * Math.sin(angle)),
         s + depth * 0.26 * Math.sin(angle),
       ];
-      if (j < 5) f.beam(fork, crotch, 0.172, 0.172, bark, Skin.Wood, 'branch');
+      if (j < 5) f.beam(leader, crotch, 0.172, 0.172, bark, Skin.Wood, 'branch');
       const bx = lean + R * Math.cos(a) * (overhang ? (x > 0 ? 0.64 : 0.86) : 1),
         bs = depth * v * Math.sin(a) + (overhang ? (x > 0 ? -0.38 : 1.59) : s === 39 ? -3.35 : 0);
       const by = (overhang ? 5.11 : s === 39 ? 2.73 : 3.65) + r * (0.89 - v * 0.74) + rng() * 1.31;
       const elbow: Point = [
-        x + bx * 0.59,
+        x + bx * (s === 11 ? 0.83 : 0.59),
         y + 3.43 + (by - 3.4) * 0.31 + rng() * 0.64 + lift(s + bs * 0.71),
         s + bs * 0.71,
       ];
@@ -298,9 +300,45 @@ export function growGardens(city: Fabric, blossom = sprays()) {
     // change to the foreground doesn't redistribute the rest of the garden.
     let source = forkAt(b.x, y, b.s);
     if (b.s === 11) {
-      const raised: Point = [b.x + 1.9, y + 4.62, b.s + 0.22];
+      const raised: Point = [b.x + 0.96, y + 4.19, b.s + 1.28];
       f.beam(source, raised, 0.125, 0.123, 0x402c21, Skin.Timber, 'branch');
       source = raised;
+      const dip = coastRandom(573920);
+      for (let k = 0; k < 12; k++) {
+        const a = k * 2.4,
+          v = 0.14 + 0.24 * dip();
+        const end: Point = [b.x + v * Math.cos(a), y + 2.32 + dip() * 0.99, b.s + v * Math.sin(a)];
+        f.beam(source, end, 0.031, 0.029, 0x4d2521, Skin.Wood, 'branch');
+        for (let j = 0; j < 31; j++) {
+          const point: Point = [
+            end[0] + 0.31 * (dip() - 0.5),
+            end[1] + dip() - 0.6,
+            end[2] + 0.34 * (dip() - 0.5),
+          ];
+          if (j % 5 === 0) f.beam(end, point, 0.009, 0.01, 0x482729, Skin.Wood, 'rib');
+          spray(...point, 0.148 + 0.152 * dip(), 0, 0.67 + dip() * 0.74, dip);
+        }
+      }
+      // An old riverside maple reaches up the promenade. Stagger the
+      // secondary forks and drape the smaller sprays towards the water.
+      const seed = coastRandom(18177);
+      const elbow: Point = [7.52, 7.64, 15.63];
+      f.beam(raised, elbow, 0.115, 0.134, 0x362622, Skin.Wood, 'branch');
+      for (let i = 0; i < 19; i++) {
+        const station = 15.67 + seed() * 4.62;
+        const tip: Point = [station * (0.434 + seed() * 0.172), 6.08 + seed() * 1.97, station];
+        const joint: Point = [(tip[0] + elbow[0]) * 0.5, tip[1] + 0.56, (station + 15.63) * 0.5];
+        f.beam(elbow, joint, 0.056, 0.049, 0x452722, Skin.Wood, 'branch');
+        f.beam(joint, tip, 0.026, 0.024, 0x452722, Skin.Wood, 'rib');
+        for (let j = 0; j < 42; j++) {
+          const u = seed() - 0.5,
+            v = seed() - 0.5;
+          const height = tip[1] + seed() * 0.91 - 0.24 - (u * u + v * v) * 0.52;
+          const point: Point = [tip[0] + u * 1.96, height, station + v * 1.87];
+          if (j % 6 === 0) f.beam(tip, point, 0.013, 0.011, 0x43211e, Skin.Wood, 'rib');
+          spray(...point, 0.32 + seed() * 0.38, 0, 0.96 + seed() * 0.81, seed);
+        }
+      }
     }
     if (b.flower || b.s === 11 || over) {
       const rand = coastRandom(b.s * 471 + b.side);
@@ -365,6 +403,29 @@ export function growGardens(city: Fabric, blossom = sprays()) {
       const x = b.x + rng() - 0.5,
         s = b.s + rng() - 0.5;
       spray(x, y + 0.42 + rng() * 0.38, s, 0.61, 2, 0.73);
+    }
+    flush();
+  }
+  // Water-gate cherry. Root the crown on the old stone approach and
+  // fan the tips outwards, clear of the path on the other side.
+  {
+    const f = city.parcel('Stone approach cherry');
+    const seed = coastRandom(29971);
+    const foot: Point = [-5.9, 13.91, 168.57];
+    const split: Point = [-6.13, 17.15, 168.21];
+    f.beam(foot, split, 0.31, 0.325, 0x503328, Skin.Timber, 'branch');
+    for (let i = 0; i < 19; i++) {
+      const b: Point = [-6 + seed() * 7.82 - 3.33, 18.52 + seed() * 4.62, 167.25 + seed() * 2.38];
+      f.beam(split, b, 0.073, 0.094, 0x543428, Skin.Wood, 'branch');
+      for (let j = 0; j < 28; j++) {
+        const leaf: Point = [
+          b[0] + seed() * 3.31 - 1.62,
+          b[1] + seed() * 2.18 - 1.09,
+          b[2] + seed() * 2.16 - 1.15,
+        ];
+        if (j % 4 === 0) f.beam(b, leaf, 0.042, 0.036, 0x503328, Skin.Wood, 'branch');
+        spray(...leaf, 0.76 + seed() * 0.67, 1, 0.82 + seed() * 0.48, seed);
+      }
     }
     flush();
   }
@@ -446,6 +507,22 @@ export function growGardens(city: Fabric, blossom = sprays()) {
           cherry.post(u, h, station, 0.116, 0.359, 0xffbd78, Skin.Paper);
           cherry.glow(u, h, station, 1.68, 0.58, 3.63);
         }
+      }
+    }
+    const shower = coastRandom(5516);
+    for (let j = 0; j < 12; j++) {
+      const end: Point = [-11.58 + shower() * 2.44, 3.23 + shower() * 1.93, 29.63 + shower() * 3.25];
+      const joint: Point = [-12.53, 4.31 + shower() * 0.75, 29.7 + shower()];
+      cherry.beam(fork, joint, 0.061, 0.059, 0x4c3721, Skin.Wood, 'branch');
+      cherry.beam(joint, end, 0.037, 0.042, 0x4c3721, Skin.Wood, 'branch');
+      for (let k = 0; k < 30; k++) {
+        const point: Point = [
+          end[0] + shower() * 1.34 - 0.67,
+          end[1] + shower() - 0.68,
+          end[2] + shower() * 1.42 - 0.71,
+        ];
+        if (k % 5 === 0) cherry.beam(end, point, 0.015, 0.015, 0x53372b, Skin.Wood, 'rib');
+        spray(...point, 0.26 + shower() * 0.31, 1, 0.66 + shower() * 0.42, shower);
       }
     }
     for (let i = 0; i < 10; i++) {

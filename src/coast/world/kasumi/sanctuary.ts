@@ -120,8 +120,8 @@ function stoneRing(f: Frame) {
       b = ((i + 1) * 2 * pi) / N - gap;
     const flank = -14 - rand() * 2.1,
       col = rand() > 0.5 ? 0x736044 : 0x62513a;
-    const inner = r * 0.598 + rand() * 1.4,
-      outer = r + rand() * 2;
+    const inner = r * 0.598 + rand() * 1.4 + 3.7 * Math.max(0, Math.sin(a)),
+      outer = r + rand() * 2 + 1.19 * Math.cos(7 * a);
     const p = (q: number, R: number, d: number): Point => [Math.cos(q) * R, Math.sin(q) * R, d];
     for (const angle of [a, b]) {
       unit.face(
@@ -146,6 +146,47 @@ function stoneRing(f: Frame) {
       unit.beam(p(mid, inner + 8, flank - 1), p(mid, outer - 6, flank - 1), 1.18, 2.32, 0x5d503c, Skin.Rock);
       for (const R of [inner + 2, outer - 4]) {
         unit.beam(p(a, R, flank - 1.2), p(b, R, flank - 1.2), 2.64, 1.27, 0x6d6353, Skin.Rock);
+      }
+    }
+    // Radial stone voussoirs with broken reliefs and weathered spandrels.
+    for (let j = 0; j < 3; j++) {
+      const angle = (a + b) * 0.5,
+        r0 = inner + 3 + j * 5.68;
+      const scale = 0.68 + 0.21 * Math.sin(i * 17.12 + j * 4.63);
+      if (r0 + 2.7 < outer - 1) {
+        unit.face(
+          p(a, r0, flank - 1.1),
+          p(b, r0, flank - 1.1),
+          p(b, r0 + 4.92, flank - 1.1),
+          p(a, r0 + 4.92, flank - 1.1),
+          j === 1 ? 0x827562 : 0x716559,
+          Skin.Rock,
+          scale + 0.41,
+        );
+        unit.beam(
+          p(angle, r0, flank - 0.27),
+          p(angle, r0 + 4.64, flank - 1.19),
+          0.46,
+          0.71,
+          0x524c44,
+          Skin.Rock,
+          'block',
+          scale,
+        );
+        if (Math.cos(41 * i + j) < -0.35)
+          unit.shape(
+            'rock',
+            Math.cos(a) * r0,
+            Math.sin(a) * r0,
+            flank - 1.14,
+            1.37,
+            2.61,
+            2.23,
+            0x374336,
+            Skin.Leaf,
+            0.71,
+            a,
+          );
       }
     }
     if (i % 5 === 0) {
@@ -257,13 +298,10 @@ function mountains(city: Fabric) {
   }
   // Finger-like rock spires and lookouts beyond the ring, visible through its centre.
   for (let j = 0; j < 13; j++) {
-    const x = -122 + j * 20 + (j === 9 ? -6 : j === 8 ? 3 : 0),
+    const x = -122 + j * 20 + (j === 9 ? -10 : j === 8 ? -3 : j === 10 ? -12 : 0),
       z = 484 + Math.cos(j * 4) * 27;
     const H =
-      140 +
-      Math.cos(j * 1.63) * 19 +
-      Math.sin(j * 7.3) * 12 +
-      (j === 4 ? 21 : j === 9 ? 54 : j === 8 ? 18 : j === 10 ? -27 : 0);
+      140 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 21 : j === 9 ? 54 : j === 8 ? 4 : 0);
     const tower = f.at(x, 0, z);
     tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
     for (let k = 0; k < 5; k++) {
@@ -272,6 +310,15 @@ function mountains(city: Fabric) {
       tower.post(Math.cos(a) * 7, h * 0.49, Math.sin(a) * 7, 3.28, h, 0x776451, Skin.Rock);
     }
     distantHouse(tower.at(0, H - 0.8, 0), 12.7, 11, 2 + (j % 3), 4.18, true);
+    if (j === 9 || j === 4) {
+      const cap = tower.at(0, H + 8.72, 0);
+      cap.box(0, 0.33, 0, 10.31, 3.55, 8.43, 0x45382c, Skin.Timber);
+      for (let i = -3; i <= 3; i++) {
+        cap.box(i * 1.46, 0.42, -4.27, 0.853, 1.21, 0.12, 0xffab64, Skin.Paper);
+        cap.glow(i * 1.46, 0.48, -4.49, 4.22, 0.71);
+      }
+      roof(cap.at(0, 2.07, 0), 16.92, 14, 4.1, 1);
+    }
     for (let k = 0; k < 6; k++) {
       const z = -4.24 - Math.abs(Math.cos(j + k)) * 4.48;
       const dx = 5.21 * (k - 2.5);

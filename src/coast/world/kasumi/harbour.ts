@@ -1,3 +1,4 @@
+import { moorings } from './moorings';
 import { lightBlend } from './canal';
 import { BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial } from 'three';
 import { type Fabric, type Frame, type Point, Skin, pi, ebony, wood, brass, red, slate } from './fabric';
@@ -47,7 +48,28 @@ function skiff(f: Frame, rich: boolean) {
     f.box(0.812 * side, 1.123, 1.37, 0.05, 0.36, 0.47, 0xffaa5a, Skin.Shoji, 0.87);
     f.post(0.81 * side, 1.62, -1.73, 0.043, 0.737, ebony);
   }
-  roof(f.at(0, 2, 0, pi / 2), 4.35, 2.44, rich ? 0.64 : 0.34, 1, rich ? slate : 0x69462b);
+  if (rich) roof(f.at(0, 2, 0, pi / 2), 4.35, 2.44, 0.51, 1, 0x46403a);
+  else {
+    for (let i = -12; i <= 12; i++) {
+      const v = i * 0.174;
+      for (const side of [-1, 1]) {
+        f.beam([0, 2.38, v], [side * 1.29, 1.984, v], 0.14, 0.181, 0x344446, Skin.Wood);
+        if (i % 3 === 0) f.box(side * 1.19, 1.93, v, 0.132, 0.194, 0.121, red);
+      }
+    }
+    f.box(0, 2.46, 0, 0.19, 0.121, 4.41, ebony);
+  }
+  for (const side of [-1, 1]) {
+    f.box(0, 1.72, 1.84 * side, 1.74, 0.11, 0.147, brass, Skin.Brass);
+    f.box(0, 0.829, 2.61 * side, 1.34, 0.105, 0.94, wood);
+    for (let i = -3; i <= 3; i++) {
+      f.box(0.191 * i, 0.68, 2.61 * side, 0.042, 0.31, 0.978, ebony);
+    }
+    f.box(side * 0.72, 1.03, 2.48, 0.049, 0.57, 0.057, wood);
+    if (side > 0) f.box(0, 1.28, 2.48, 1.52, 0.073, 0.068, wood);
+    f.box(side * 0.655, 1.394, 2.48, 0.065, 0.17, 0.072, ebony);
+    f.box(side * 0.655, 1.55, 2.48, 0.158, 0.21, 0.141, 0xff9b52, Skin.Paper);
+  }
   f.box(0, 1.97, 0, 1.94, 0.11, 3.54, wood);
   f.box(0, 0.821, 0, 1.72, 0.21, 3.36, 0x997142);
   f.box(0, 1.21, 0, 1.61, 0.52, 0.968, 0xb16a32, Skin.Timber);
@@ -109,6 +131,7 @@ export function buildHarbour(city: Fabric) {
     city.halos.push(x, 1.44 * group.scale.x, -s, 2.48, 0.86);
     return { group, x, s, angle };
   });
+  moorings(city);
   const f = city.parcel('Lower berths and piling');
   // Small covered berth at the cherry landing. The boats sit clear of its piles.
   const shed = f.at(-14.49, 0.8, 23.94, -pi / 2);
@@ -325,7 +348,7 @@ export function driftingLights(city: Fabric) {
  vec3 q=position;
  if(petal<.5){
  q.xz+=(vec2(4.,-184.)-q.xz)*life;
- q.y+=life*(3.+phase.y*5.);
+ q.y+=life*(2.4+phase.y*3.69);
  q.x+=sin(phase.y*44.+life*14.)*.124+sin(time*3.+q.y*.65)*life*.67;
  }else if(petal>1.5){
  q.y+=life*(1.18+.49*phase.y);
@@ -337,7 +360,7 @@ export function driftingLights(city: Fabric) {
  }
  vec4 m=modelViewMatrix*vec4(q,1.);
  gl_Position=projectionMatrix*m;
- float size=petal>1.5?.32+.86*life:mix(.46*(1.-life)+.04,.046,petal);
+ float size=petal>1.5?.32+.86*life:mix(.33*(1.-life)+.036,.046,petal);
  gl_PointSize=clamp(resolution*size/max(-m.z,.01),1.,petal>1.5?235.:83.);
  }`,
       fragmentShader: `uniform float lit,day;varying float life,petal;
@@ -362,7 +385,7 @@ export function driftingLights(city: Fabric) {
   for (let j = 0; j < 14; j++) {
     const a = (j * 2 * pi) / 14;
     const A: Point = [4 + Math.cos(a), 1, 184 + Math.sin(a)],
-      B: Point = [4 + Math.sin(a) * 0.35, 3.5 + city.random() * 1.5, 184 + Math.cos(a) * 0.36];
+      B: Point = [4 + Math.sin(a) * 0.35, 3.31 + city.random() * 1.02, 184 + Math.cos(a) * 0.36];
     f.beam(A, B, 0.131, 0.131, 0xd9651f, Skin.Fire, 'taper');
   }
 }

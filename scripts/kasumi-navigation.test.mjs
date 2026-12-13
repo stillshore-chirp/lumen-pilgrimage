@@ -372,6 +372,23 @@ test('the berth eaves clear the west promenade from a crouch through a jump', as
   }
 });
 
+test('upper galleries, watch houses and ferry roofs leave the head path open', async () => {
+  const { buildHarbour, buildMachiya } = await loadBuilders();
+  const scene = buildModel(buildHarbour, buildMachiya);
+  const keys = ['Bathhouse drying galleries', 'Riverside watch houses', 'Ferry steps and landings'];
+  const groups = keys.map((name) => scene.getObjectByName(name));
+  assert.ok(groups.every((group) => group?.children.length));
+  for (const side of [-1, 1]) {
+    for (let s = 8; s < t.portal; s += 0.31) {
+      const x = bank(side, s) + side * 0.421;
+      if (nav.blocksWalking(x, -s)) continue;
+      const from = new Vector3(x, street(s) + 0.68, -s);
+      const ray = new Raycaster(from, new Vector3(0, 1, 0), 0, 2.49);
+      assert.equal(ray.intersectObjects(groups).length, 0, `building above path at ${x},${s}`);
+    }
+  }
+});
+
 test('the angled skiff and its oars clear the east bank throughout the swell', async () => {
   const { buildHarbour } = await loadBuilders();
   let animate;
