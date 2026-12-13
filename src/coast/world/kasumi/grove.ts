@@ -195,7 +195,7 @@ export function growGardens(city: Fabric) {
     const bark = 0x49332a,
       depth = r * 0.78;
     const base: Point = [x, y, s],
-      fork: Point = [x + 0.09, y + 2.27, s + 0.13];
+      fork: Point = [x + (overhang && x > 0 ? 1.25 : 0.09), y + 2.27, s + 0.13];
     f.beam(base, [x - 0.13, y + 1.37, s + 0.07], 0.35, 0.35, bark, Skin.Timber, 'branch');
     f.beam([x - 0.13, y + 1.19, s + 0.07], fork, 0.266, 0.266, bark, Skin.Timber, 'branch');
     f.post(x, y + 0.12, s, 0.64, 0.29, 0x595644, Skin.Stone);
@@ -207,8 +207,8 @@ export function growGardens(city: Fabric) {
         v = 0.28 + 0.72 * Math.sqrt(rng()),
         R = r * v;
       const crotch: Point = [
-        x + lean * 0.25 + r * 0.21 * Math.cos(angle),
-        y + 2.96 + Math.sin(angle) * 0.38,
+        x + lean * (overhang && x > 0 ? 0.91 : 0.25) + r * 0.21 * Math.cos(angle),
+        y + (overhang && x > 0 ? 3.45 : 2.96) + Math.sin(angle) * 0.38,
         s + depth * 0.26 * Math.sin(angle),
       ];
       if (j < 5) f.beam(fork, crotch, 0.172, 0.172, bark, Skin.Wood, 'branch');
@@ -222,7 +222,8 @@ export function growGardens(city: Fabric) {
       for (let k = 0; k < 5; k++) {
         const x0 = x + bx + (rng() - 0.5) * r * 0.52,
           z0 = s + bs + (rng() - 0.5) * r * 0.46;
-        const h = Math.max(y + 3.48, y + by + (rng() - 0.55) * r * 0.59);
+        const trailing = s === 39 && x0 > x + 1;
+        const h = Math.max(y + (trailing ? 1.45 : 3.48), y + by + (rng() - 0.55) * r * 0.59 - (trailing ? 1.95 : 0));
         f.beam(tip, [x0, h, z0], 0.042, 0.042, 0x412c21, Skin.Wood, 'branch');
         const m = kind === 2 ? 6 : 17;
         spray(x0, h, z0, 0.155 * r, kind, 0.86);
@@ -230,7 +231,7 @@ export function growGardens(city: Fabric) {
           const dx = (rng() - 0.5) * r * 0.4,
             ds = (rng() - 0.5) * r * 0.38,
             dy = (rng() - 0.53) * r * 0.31;
-          const Y = Math.max(y + 3.43, h + dy);
+          const Y = Math.max(y + (trailing ? 1.33 : 3.43), h + dy);
           const exposure = 0.48 + 0.29 * v + (0.21 * (Y - y - 4)) / r + 0.09 * Math.cos(a) + 0.18 * (i / m);
           spray(x0 + dx, Y, z0 + ds, (0.073 + 0.103 * rng()) * r, kind, exposure);
         }
@@ -243,11 +244,11 @@ export function growGardens(city: Fabric) {
       over = b.s === 6;
     const drift = over
       ? b.side < 0
-        ? 9.81
-        : 1.62
+        ? 10.53
+        : 1.39
       : b.flower
         ? b.s === 39
-          ? -0.37
+          ? -1.23
           : -b.side * 1.53
         : b.side * (b.s === 11 ? 1.13 : 0.17);
     tree(f, b.x, y, b.s, b.size, b.flower, drift, over);
@@ -309,7 +310,7 @@ export function growGardens(city: Fabric) {
     for (let i = 0; i < 90; i++) {
       const x = (rng() - 0.5) * 355,
         s = 330 + Math.abs(x + 38) * 0.19;
-      const h = 41 + 43 * Math.exp(-((x + 38) ** 2) * 0.0001) + 4 * Math.sin(x * 0.213);
+      const h = 41 + 70 * Math.exp(-((x + 38) ** 2) * 0.000113) + 4 * Math.sin(x * 0.213);
       terrace.shape('rock', x + 3.4, h - 4, s + 5, 6.1, 6.7, 6.5, 0x445349, Skin.Rock);
       for (let k = 0; k < 9; k++) spray(x + rng() * 9, h + 2 * rng(), s + rng() * 9, 3.6 + rng() * 3, 2, 0.67);
     }

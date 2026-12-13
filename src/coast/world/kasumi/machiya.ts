@@ -1,4 +1,4 @@
-import { BELL, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
+import { BELL, GALLERY, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
 import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red } from './fabric';
 import { baluster, paperLamp, roof, windowBay } from './carpentry';
 import { furnish } from './workshops';
@@ -109,11 +109,14 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
     }
   }
   const pitch = h.kind === 'inn' ? 4.4 : 3.98;
+  // Set back the mountain side of the library to open the view below the link.
+  const archive = h.kind === 'books' && h.side < 0;
+  const upperDepth = archive ? d - 5 : d;
   for (let level = 1; level < h.levels; level++) {
     const Y = pitch * level;
     const a = w - level * 0.4,
-      b = d - level * 0.46;
-    const mid = f.at(0, Y, d / 2);
+      b = upperDepth - level * 0.46;
+    const mid = f.at(0, Y, upperDepth / 2);
     mid.box(0, pitch * 0.48, 0, a, pitch, b, 0x77533c, Skin.Timber);
     for (let k = 0; k < 4; k++) {
       const length = k % 2 ? b : a,
@@ -134,11 +137,12 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
       upper.box(0, pitch - 0.35, -0.08, length + 0.35, 0.24, 0.41, beam);
       if (k === 0) baluster(upper.at(0, 0.45, -0.55), length, 0.68, beam, 1.16);
     }
-    roof(f.at(0, Y - 0.16, d * 0.5), a + 3, b + 3, 1.16, 1, 0x2f3b3e);
+    const skirt = level === 1 ? d : upperDepth;
+    roof(f.at(0, Y - 0.16, skirt * 0.5), a + 3, skirt - level * 0.46 + 3, 1.16, 1, 0x2f3b3e);
   }
   const top = h.levels * pitch;
-  roof(f.at(0, top - 0.08, d / 2), w + 2.94, d + 2.88, sacred ? 5.68 : h.levels > 2 ? 4 : 3.27, 2);
-  f.box(0, top - 0.34, d * 0.5, w + 0.62, 0.41, d + 0.56, ebony);
+  roof(f.at(0, top - 0.08, upperDepth / 2), w + 2.94, upperDepth + 2.88, sacred ? 5.68 : h.side < 0 && h.s === 80 ? 1.75 : h.levels > 2 ? 4 : 3.27, 2);
+  f.box(0, top - 0.34, upperDepth * 0.5, w + 0.62, 0.41, upperDepth + 0.56, ebony);
   for (const e of [-1, 1]) {
     for (let j = 0; j <= Math.floor(w / 1.55); j++) {
       const u = (j / Math.floor(w / 1.55) - 0.5) * w;
@@ -207,23 +211,45 @@ export function buildMachiya(city: Fabric) {
     shop(shell, fine, h, i);
     furnish(city.parcel(h.name, 53, center).at(h.x, y, h.s, angle), h, i);
   });
-  // An elevated servicing walk from the upper storehouse to the western ridge.
-  const walk = city.parcel('Covered link').at(-37.8, 15.1, 80);
-  walk.box(0, -0.19, 0, 12, 0.38, 2.44, ebony);
+  // The riverside reading room rests on the tie beams of the archive.
+  const reading = city.parcel('Covered link').at(-19.96, 0, 102);
+  for (const z of [-4, 0, 4]) {
+    reading.box(-1.6, 9.93, z, 8.62, 0.62, 0.49, wood);
+    reading.beam([-2.58, 5.93, z], [2.12, 9.81, z], 0.44, 0.49, ebony);
+  }
+  reading.box(0, 14.55, 0, 5.4, 8.88, 9.3, wood);
+  for (const y of [12.3, 16.65]) {
+    windowBay(reading.at(0, y, -4.71), 5.16, 2.28, 0.88);
+    for (const z of [-3, 0, 3]) windowBay(reading.at(2.78, y, z, -pi / 2), 2.69, 2.28, 0.69);
+  }
+  roof(reading.at(-0.7, 18.96, 0), 9.37, 12, 3.4, 1);
+  const { west, east, deck, s } = GALLERY;
+  const span = east - west;
+  const walk = city.parcel('Covered link').at((east + west) / 2, deck, s);
+  walk.box(0, -0.19, 0, span, 0.38, 2.44, ebony);
+  const porch = walk.at(span / 2 - 1.9, 0, 1.47);
+  porch.box(0, -0.24, 0, 5.2, 0.48, 1.95, wood);
+  for (const x of [-3.1, -1.6, -0.6]) {
+    const at = span / 2 + x;
+    walk.beam([at, -3, 2.8], [at, -0.32, -1], 0.34, 0.34, ebony);
+    walk.box(at, -0.47, 0.95, 0.32, 0.39, 4.57, red);
+  }
   for (const side of [-1, 1]) {
     for (const end of [-1, 1]) {
-      walk.box(end * 5.49, -0.29, side * 0.79, 2.7, 0.54, 0.42, red);
-      walk.beam([end * 6.12, -1.84, side * 0.79], [end * 4.28, -0.37, side * 0.79], 0.25, 0.29, wood);
+      walk.box(end * (span / 2 - 0.48), -0.29, side * 0.79, 2.7, 0.54, 0.42, red);
+      walk.beam([end * (span / 2 - 0.24), -0.41, side * 0.79], [end * (span / 2 - 1.89), -0.98, side * 0.79], 0.25, 0.29, wood);
     }
-    baluster(walk.at(0, 0, side * 1.09), 11.9, 0.95, red, 1.41);
-    for (let i = -2; i <= 2; i++) {
-      const x = i * 2.3;
+    walk.box(0, -0.91, side * 0.79, span - 3, 0.32, 0.32, ebony);
+    for (let j = -4; j <= 4; j++) walk.box(j * 2.11, -0.59, side * 0.79, 0.2, 0.53, 0.24, wood);
+    baluster(walk.at(0, 0, side * 1.09), span, 0.95, red, 1.41);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * (span - 0.84) / 8;
       walk.post(x, 1.26, side * 1.09, 0.101, 2.52, wood);
       walk.box(x, 2.31, side * 1.13, 0.13, 0.12, 0.42, wood);
       walk.post(x, 2.01, side * 1.22, 0.159, 0.44, 0xff9a59, Skin.Paper);
       walk.glow(x, 2.01, side * 1.32, 1.9, 0.73);
     }
   }
-  roof(walk.at(0, 2.42, 0), 12.68, 3.31, 0.96, 1);
+  for (const side of [-1, 1]) walk.box(0, 2.48, side * 1.09, span, 0.18, 0.22, ebony);
   belfry(city.parcel('Pagoda').at(BELL.x + BELL.depth * 0.5, street(BELL.s), BELL.s));
 }

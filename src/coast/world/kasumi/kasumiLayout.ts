@@ -62,9 +62,9 @@ const lots: readonly Lot[] = [
   ['boat', '櫂の蔵', -1, -23, -9, 13, 10, 2, true],
   ['inn', '川千鳥', -1, -21, 10, 15, 12, 3, false],
   ['paper', '花灯', -1, -21, 29, 13, 10, 1, true],
-  ['tea', '桜桟敷', -1, -21, 48, 14, 11, 2, true],
+  ['tea', '桜桟敷', -1, -21, 48, 14, 11, 1, true],
   ['wares', '青磁堂', -1, -23, 64, 10, 10, 2, false],
-  ['inn', '月見楼', -1, -21, 80, 15, 12, 4, true],
+  ['inn', '月見楼', -1, -21, 80, 15, 12, 2, true],
   ['books', '舟文庫', -1, -22, 103, 15, 10, 5, true],
   ['silk', '紫苑', -1, -21, 139, 10, 11, 2, true],
   ['bath', '石の湯', -1, -21, 171, 10, 12, 1, false],
@@ -94,6 +94,8 @@ export const HOUSES: readonly House[] = lots.map(([kind, name, side, x, s, span,
   levels,
   through,
 }));
+// Elevated gallery between the library's south balcony and the hillside storehouse.
+export const GALLERY = { west: -42.18, east: -22.6, deck: 18.22, s: 94.75 };
 export const BELL = HOUSES.find((h) => h.kind === 'bell')!;
 export const CHIME = HOUSES.find((h) => h.name === '花見茶屋')!;
 export const CHIME_POSITION = { x: CHIME.x - 0.697, s: CHIME.s - 1.32, height: 2.823 };
@@ -150,6 +152,7 @@ export const BANK_LAMPS = [-1, 1].flatMap((side) =>
       return { side, x: bank(side, s) + side * 0.34, s, roof, clearance: roof ? 1.21 : 0.86 };
     }),
 );
+export const BRONZE_STANDARD = { x: bank(1, 11.79) + 0.34, s: 11.79, clearance: 0.83 };
 export const COURTS = [-1, 1].map((side) => ({ x: t.gate.x + 14 * side, s: 216 }));
 export const GARDENS = [
   ...t.stairs.flatMap((start) =>
@@ -172,6 +175,7 @@ export function townBlocked(x: number, z: number) {
     Math.abs(s - t.landing.s) > t.landing.half - margin
   )
     return true;
+  if (Math.hypot(x - BRONZE_STANDARD.x, s - BRONZE_STANDARD.s) < BRONZE_STANDARD.clearance) return true;
   if (BANK_TREES.some((tree) => Math.abs(tree.s - s) < 1 && Math.hypot(x - tree.x, s - tree.s) < 0.99)) return true;
   if (
     BANK_LAMPS.some(

@@ -54,8 +54,10 @@ function jetty(f: Frame, width: number, depth: number) {
   }
   for (let j = 0; j < 9; j++) {
     const step = Math.min(0.31, depth / 9);
-    f.box(-width * 0.14, 0.69 + 0.173 * j, (8.5 - j) * step, width * 0.31, 0.21, step + 0.02, wood);
+    const top = 0.8 + (1.5 * j) / 8;
+    f.box(-width * 0.14, (top + 0.64) / 2, (8.5 - j) * step, width * 0.31, top - 0.64, step + 0.02, wood);
   }
+  if (depth < 1.55) return;
   for (let j = 0; j < 4; j++) {
     const x = width * 0.27 + (j % 2) * 0.72,
       z = depth < 2 ? 0.41 + Math.floor(j / 2) * 0.72 : 0.65 + Math.floor(j / 2) * 0.77;
@@ -67,8 +69,8 @@ function jetty(f: Frame, width: number, depth: number) {
 export function buildHarbour(city: Fabric) {
   const rand = city.random;
   const boats = [
-    [-9.03, 30.4, 0.96],
-    [5.45, 34, -0.34],
+    [-10.23, 29.3, 1.16],
+    [4.94, 34.5, -0.29],
     [-6.91, 63, 0.82],
     [10.17, 86, -0.41],
     [-7.6, 105, 0.89],
@@ -90,8 +92,8 @@ export function buildHarbour(city: Fabric) {
   });
   const f = city.parcel('Lower berths and piling');
   for (const [side, s, w, d] of [
-    [-1, 29, 11.8, 3],
-    [1, 14, 11, 1.65],
+    [-1, 29, 11.8, 1.32],
+    [1, 13, 8, 1.27],
     [-1, 65, 13, 4],
     [1, 43, 9.4, 3.8],
     [1, 85, 11, 3.44],

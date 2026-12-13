@@ -1,5 +1,5 @@
 import { Frame, type Fabric, type Point, Skin, pi, ebony, red, brass, wood, slate } from './fabric';
-import { TOWN as t, COURTS, gatePillars, street } from './kasumiLayout';
+import { TOWN as t, GALLERY, COURTS, gatePillars, street } from './kasumiLayout';
 import { lowerValley } from './lowerValley';
 import { distantHouse, lantern, roof } from './carpentry';
 
@@ -95,7 +95,7 @@ function stoneRing(f: Frame) {
       b = ((i + 1) * 2 * pi) / N - gap;
     const flank = -14 - rand() * 2.1,
       col = rand() > 0.5 ? 0x736044 : 0x62513a;
-    const inner = r * 0.59 + rand() * 1.4,
+    const inner = r * 0.49 + rand() * 1.4,
       outer = r + rand() * 2;
     const p = (q: number, R: number, d: number): Point => [Math.cos(q) * R, Math.sin(q) * R, d];
     for (const angle of [a, b]) {
@@ -129,7 +129,7 @@ function mountains(city: Fabric) {
   for (let i = -19; i <= 19; i++) {
     const x = i * 8.4 - 38,
       s = 338 + Math.abs(i) * 1.77 + rand() * 13;
-    const h = 43 + 43 * Math.exp(-i * i * 0.007) + rand() * 6;
+    const h = 42 + 70 * Math.exp(-i * i * 0.008) + rand() * 5;
     f.box(x, h * 0.46, s + 35, 10, h * 1.1, 83, 0x776c5b, Skin.Rock);
     for (let j = 0; j < 4; j++) {
       const top = h - 1 - rand() * 9,
@@ -183,7 +183,7 @@ function mountains(city: Fabric) {
       roof(ledge.at(0, 2.61, 3.8), 10.42, 11.5, 2.1, 0);
     }
     if (i % 2 === 0) {
-      const floor = h + Math.max(1, 28 - Math.abs(i) * 1.93 + Math.sin(i * 1.6) * 5);
+      const floor = h + Math.max(1, 26 - Math.abs(i) * 2.2 + Math.sin(i * 1.6) * 5);
       f.shape('taper', x, (floor + h) * 0.5 - 1, s + 32, 16, floor - h + 4, 21, 0x716652, Skin.Rock);
       for (let layer = 0; layer < 4; layer++) {
         const X = x + 6 * Math.sin(i + layer),
@@ -197,7 +197,7 @@ function mountains(city: Fabric) {
           f.glow(X + edge * 1.5, top + 1.92, z - 4, 6, 0.95);
         }
       }
-      distantHouse(f.at(x, floor, s + 26, rand() * 0.62 - 0.31), 9 + rand() * 7, 13, 2 + Math.floor(rand() * 3), 3.72);
+      distantHouse(f.at(x, floor, s + 26, rand() * 0.62 - 0.31), 9 + rand() * 7, 13, 1 + Math.floor(rand() * 2), 3.26);
     }
     distantHouse(f.at(x, h - 0.47, s + 4), 7.9, 8.1, 1 + Math.floor(rand() * 3), 3.07);
     for (let j = 0; j < 8; j++) {
@@ -213,7 +213,7 @@ function mountains(city: Fabric) {
   for (let j = 0; j < 13; j++) {
     const x = -122 + j * 20,
       z = 484 + Math.cos(j * 4) * 27;
-    const H = 120 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 38 : j === 9 ? 42 : 0);
+    const H = 145 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 38 : j === 9 ? 42 : 0);
     const tower = f.at(x, 0, z);
     tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
     for (let k = 0; k < 5; k++) {
@@ -285,15 +285,16 @@ function mountains(city: Fabric) {
       const x = e * (45.9 + rand() * 2);
       const h = 12 + rand() ** 2 * 16;
       cell.box(e * 49, floor - 8, s, 20, 16, 16.4, 0x605a50, Skin.Rock);
-      const landing = e < 0 && j === 10;
+      const landing = e < 0 && j === 11;
       const building = cell.at(landing ? -47 : x, floor - 0.21, s, (-e * pi) / 2);
-      distantHouse(building, 12.8, 10.5, landing ? 4 : Math.round(h / 5.5), 4.21, j % 3 === 0 || landing);
+      distantHouse(building, 12.8, 10.5, landing ? 5 : e < 0 && s >= 110 && s <= 160 ? 1 : Math.round(h / 5.5), 4.21, j % 3 === 0 || landing);
       if (landing) {
-        cell.box(-43.84, 14.82, 80, 3.53, 0.57, 3.78, wood);
-        cell.box(-42.56, 16.27, 80, 0.54, 2.84, 3.41, ebony);
+        const { deck, s: station } = GALLERY;
+        cell.box(-43.84, deck - 0.28, station, 3.53, 0.57, 3.78, wood);
+        cell.box(-42.56, deck + 1.17, station, 0.54, 2.84, 3.41, ebony);
         for (const offset of [-1, 1]) {
-          cell.box(-42.25, 16.38, 80 + 1.46 * offset, 0.43, 3.13, 0.37, red);
-          cell.beam([-43.54, 12.49, 80 + offset], [-41.96, 14.77, 80 + offset], 0.32, 0.32, wood);
+          cell.box(-42.25, deck + 1.28, station + 1.46 * offset, 0.43, 3.13, 0.37, red);
+          cell.beam([-43.54, deck - 2.61, station + offset], [-41.96, deck - 0.33, station + offset], 0.32, 0.32, wood);
         }
       }
       const rise = 14 + rand() * 19;

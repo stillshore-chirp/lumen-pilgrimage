@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import { DoubleSide, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
 import {
   TOWN as t,
+  GALLERY,
+  BRONZE_STANDARD,
   HOUSES,
   CHIME_POSITION,
   BANK_LAMPS,
@@ -201,6 +203,8 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
       assert.equal(ray.intersectObjects(scene.children).length, 0, 'arch lamp over the deck');
     }
   assert.ok(nav.blocksWalking(5.03, -8.61), 'diagonal approach under the first lantern roof');
+  assert.ok(nav.blocksWalking(4.421, -11.905), 'approach between the maple and the bronze standard');
+  assert.ok(!nav.blocksWalking(BRONZE_STANDARD.x + 1.15, -BRONZE_STANDARD.s), 'passage on the shop side');
   for (const lamp of BANK_LAMPS.filter((l) => [8, 14, 20, 25].includes(l.s))) {
     for (const e of [-1, 1]) {
       assert.ok(nav.blocksWalking(lamp.x + lamp.side * 0.72, -lamp.s + e * 0.66));
@@ -237,12 +241,15 @@ test('the belfry, upper passage and folded papers meet their physical supports',
       'a cross beam bears the bell hanger',
     );
   }
-  const fromWalk = new Vector3(-43.78, 15.17, -80);
+  const fromWalk = new Vector3(GALLERY.west + 0.02, GALLERY.deck + 0.07, -GALLERY.s);
   const receiver = new Raycaster(fromWalk, west, 0, 1.14).intersectObjects(scene.children);
   assert.ok(
     receiver.some((hit) => hit.object.name.startsWith('Terraces -1')),
     'a receiving floor at the west end',
   );
+  const porch = new Vector3(GALLERY.east - 2, GALLERY.deck - 0.16, -GALLERY.s);
+  const southWall = new Raycaster(porch, new Vector3(0, 0, -1), 0, 2.5).intersectObjects(scene.children);
+  assert.ok(southWall.some((hit) => hit.object.name.startsWith('Street ')), 'gallery returns into the archive');
   const gate = scene.getObjectByName('Shimenawa and the sanctuary');
   for (let j = -3; j <= 3; j++) {
     const x = t.gate.x + 1.04 + (j * (t.gate.half - 0.4)) / 4;
@@ -252,6 +259,30 @@ test('the belfry, upper passage and folded papers meet their physical supports',
     const paper = hits.filter((hit) => hit.object.name.endsWith('block'));
     const rope = hits.find((hit) => hit.object.name.endsWith('spindle'));
     assert.ok(paper.length && rope && paper.at(-1).distance >= rope.distance, 'paper reaches the braid');
+  }
+});
+
+test('the wharf sees the gallery, the near lantern and the hillside within the ring', async () => {
+  const { buildMachiya, buildSanctuary, buildStreets } = await loadBuilders();
+  const scene = buildModel(buildStreets, buildMachiya, buildSanctuary);
+  const cam = new PerspectiveCamera(KASUMI_FOV, 184 / 103, 0.08, 1800);
+  cam.position.set(nav.spawn.x, t.quay + 1.65, nav.spawn.z);
+  cam.rotation.x = nav.spawn.pitch;
+  cam.updateMatrixWorld();
+  // First solid along an observed image ray. Foliage, lighting and the full
+  // silhouette must still be evaluated on the rendered frames.
+  const ray = new Raycaster();
+  for (const [name, points] of [
+    ['Covered link', [[678, 627], [770, 631], [865, 645]]],
+    ['Quayside', [[2650, 1260]]],
+    ['Terraced basalt', [[1140, 212], [1200, 180], [1270, 211]]],
+    ['Stone ring', [[1000, 175]]],
+  ]) {
+    for (const [x, y] of points) {
+      ray.setFromCamera({ x: x / 1472 - 1, y: 1 - y / 824 }, cam);
+      const hit = ray.intersectObjects(scene.children)[0];
+      assert.ok(hit?.object.name.startsWith(name), `${name} obscured at ${x},${y}`);
+    }
   }
 });
 test('the lower channel continues through the customs arch and bends behind the far bank', async () => {

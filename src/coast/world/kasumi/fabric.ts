@@ -53,8 +53,8 @@ const templates = {
   block: new BoxGeometry(),
   spindle: new CylinderGeometry(1, 1, 1, 10),
   taper: new CylinderGeometry(0.61, 1, 1, 7),
-  // A branch terminates in a joint or a leaf cluster, so neither cap contributes.
-  branch: new CylinderGeometry(0.59, 1, 1, 5, 1, true),
+  // Inside bends are visible from below the tree canopy.
+  branch: new CylinderGeometry(0.59, 1, 1, 5),
   rock: new IcosahedronGeometry(1),
   round: new IcosahedronGeometry(1, 1),
 };
@@ -250,7 +250,7 @@ export class Frame {
     if (length < 1e-6) return;
     a3.addScaledVector(b3, 0.5);
     turn.setFromUnitVectors(axis, b3.normalize());
-    matrix.compose(a3, turn, size3.set(width, length, depth));
+    matrix.compose(a3, turn, size3.set(width, form === 'branch' ? length + width * 0.85 : length, depth));
     this.instance(form, tint, skin, light);
   }
   face(a: Point, b: Point, c: Point, d: Point, tint: number, skin: Skin, light = 1, width = 1, height = 1) {
