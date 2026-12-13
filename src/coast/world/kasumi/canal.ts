@@ -78,13 +78,13 @@ export function addHalos(city: Fabric) {
  vec4 p=viewMatrix*vec4(position,1.);
  float d=length(p.xyz);
  q=uv;
- power=.83*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.00165*d)*(.97+.03*cos(time*2.4+position.z));
+ power=(.76+.28*smoothstep(45.,135.,d))*abs(aura.y)*mix(1.,lit,step(0.,aura.y))*exp(-.00165*d)*(.97+.03*cos(time*2.4+position.z));
  p.xyz-=normalize(p.xyz+vec3(.0001))*min(.63,aura.x*.27);
- p.xy+=uv*(aura.x*.89+d*.0064);gl_Position=projectionMatrix*p;
+ p.xy+=uv*(aura.x*.843+d*.0061);gl_Position=projectionMatrix*p;
  }`,
     fragmentShader: `varying vec2 q;varying float power;
  void main(){float r=dot(q,q);
- float a=.23*exp(-r*18.)+.073*exp(-r*4.)+.52*exp(-r*137.);
+ float a=.24*exp(-r*18.)+.083*exp(-r*4.)+.61*exp(-r*137.);
  gl_FragColor=vec4(1.,.414,.162,power*a);}`,
   });
   const mesh = new Mesh(g, m);
@@ -102,7 +102,14 @@ function lanternPaths(city: Fabric) {
   for (let j = 0; j < city.halos.length; j += 5) {
     const [x, y, z, r, power] = city.halos.slice(j, j + 5);
     if (Math.abs(x) > 20 || y > 8 || z > 148 || (power > 0 && power < 0.46)) continue;
-    if (Math.abs(-z - 100) < 4 && Math.abs(x) < 16 && power < 0.7 && Math.sin(x * 2.41) < -0.19) continue;
+    // The arch hides the short pendants on the opposite railing.
+    if (
+      Math.abs(-z - city.paint.uniforms.bridge.value) < 4 &&
+      Math.abs(x) < 16 &&
+      power < 0.7 &&
+      -z > city.paint.uniforms.bridge.value
+    )
+      continue;
     const i = pos.length / 3;
     for (const [u, v] of [
       [-1, -1],
@@ -138,7 +145,7 @@ function lanternPaths(city: Fabric) {
  float t=center+path.y*min(.39,min(center*reach,1.-center));
  // The width is angular. A fixed width here would put an enormous
  // triangle across the foreground whenever the nearest end approaches the eye.
- float radius=t*min(1.86,.141+len*.0133+path.z*.022);
+ float radius=t*min(1.86,.131+len*.0124+path.z*.022);
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=vec2(path.x*t,path.y);scale=t;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,11.,len)*exp(-len*.0033)*smoothstep(.001,.31,h);

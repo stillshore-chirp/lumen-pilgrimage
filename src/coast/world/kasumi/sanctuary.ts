@@ -1,5 +1,6 @@
 import { Frame, type Fabric, type Point, Skin, pi, ebony, red, brass, wood, slate } from './fabric';
 import { TOWN as t, GALLERY, COURTS, gatePillars, street } from './kasumiLayout';
+import { escarpment } from './escarpment';
 import { lowerValley } from './lowerValley';
 import { distantHouse, lantern, roof } from './carpentry';
 
@@ -46,6 +47,17 @@ function gateway(f: Frame) {
     );
   }
   for (const e of [-1, 1]) badge.box(0, e * 1.95, -0.4, 2.3, 0.136, 0.17, brass, Skin.Brass);
+  for (const e of [-1, 1]) {
+    for (let k = 0; k < 9; k++) {
+      const a = (k * pi * 2) / 9;
+      const inset = badge.at(Math.sin(a) * 0.75 + e * 0.137, Math.cos(a) * 0.75, -0.425);
+      inset.shape('rock', 0, 0, 0, 0.136, 0.174, 0.068, 0xbe8a38, Skin.Brass, 0.91, a);
+    }
+    for (let i = -2; i <= 2; i++) badge.post(1.79 * e, i, -0.36, 0.078, 0.33, brass, Skin.Brass);
+    for (const y of [1.93, 2.31, 11.52, 15.77]) {
+      f.post(x + e * (half - 0.043 * (y - 1)), h + y, s, 1.326, 0.165, 0x824625, Skin.Brass);
+    }
+  }
   const sag = (u: number) => top - 1.65 + 2.75 * Math.abs(u) ** 3;
   for (let j = 0; j < 44; j++) {
     const a = j / 22 - 1,
@@ -55,6 +67,7 @@ function gateway(f: Frame) {
       [-0.44, 0.31, 21.26, 3.4, brass],
       [0.57, 1.98, 22.44, 3.86, 0x2b3433],
       [1.51, 0.29, 22.75, 4.25, slate],
+      [1.69, 0.085, 22.78, 4.31, brass],
     ]) {
       f.beam([x + w * a, h + sag(a) + level, s], [x + w * b, h + sag(b) + level, s], height, d, c);
     }
@@ -75,6 +88,18 @@ function gateway(f: Frame) {
       const [a, b] = rope(u, 0);
       const z = s - 0.51;
       f.post(a, b - 0.43, z, 0.178, 1.08, 0x925b34);
+      for (let n = 0; n < 11; n++) {
+        const r = (n * pi * 2) / 11;
+        f.beam(
+          [a + 0.15 * Math.cos(r), b - 0.46, z + 0.15 * Math.sin(r)],
+          [a + 0.52 * Math.cos(r), b - 3.18 + 0.17 * Math.cos(4 * r), z + 0.52 * Math.sin(r)],
+          0.048,
+          0.051,
+          0xb58a51,
+          Skin.Wood,
+          'branch',
+        );
+      }
       f.shape('taper', a, b - 1.93, z, 0.36, 2.51, 0.36, 0xb48548);
       const [px, py] = rope(u + 1.04 / (half - 0.4), 0);
       f.box(px, py - 0.29, z, 0.296, 0.98, 0.086, 0xffebc9, Skin.Cloth);
@@ -113,11 +138,25 @@ function stoneRing(f: Frame) {
       unit.face(p(a, R, flank), p(b, R, flank), p(b, R, 16), p(a, R, 16), col, Skin.Rock, 0.8);
     for (const z of [flank, 16])
       unit.face(p(a, inner, z), p(b, inner, z), p(b, outer, z), p(a, outer, z), col, Skin.Rock, 1.22);
-    for (const R of [inner + 1, inner + 5, outer - 4]) {
+    for (const R of [inner + 1, inner + 5, inner + 7, outer - 4, outer - 0.45]) {
       unit.beam(p(a, R, flank), p(b, R, flank), 1.52, 2.39, 0x95856f, Skin.Rock);
     }
+    if (i % 2 === 0) {
+      const mid = (a + b) / 2;
+      unit.beam(p(mid, inner + 8, flank - 1), p(mid, outer - 6, flank - 1), 1.18, 2.32, 0x5d503c, Skin.Rock);
+      for (const R of [inner + 2, outer - 4]) {
+        unit.beam(p(a, R, flank - 1.2), p(b, R, flank - 1.2), 2.64, 1.27, 0x6d6353, Skin.Rock);
+      }
+    }
     if (i % 5 === 0) {
-      unit.beam(p((a + b) / 2, inner - 1, flank), p((a + b) / 2, outer + 2, flank), 3.1, 4.33, 0x73644e, Skin.Rock);
+      unit.beam(
+        p((a + b) / 2, inner - 1, flank),
+        p((a + b) / 2, outer + 2, flank),
+        3.1,
+        4.33,
+        0x73644e,
+        Skin.Rock,
+      );
     }
   }
 }
@@ -125,6 +164,7 @@ function stoneRing(f: Frame) {
 function mountains(city: Fabric) {
   const rand = city.random;
   const f = city.parcel('Terraced basalt and the summit');
+  escarpment(f);
   // The caldera rises behind the sanctuary and masks the foot of the great ring.
   for (let i = -19; i <= 19; i++) {
     const x = i * 8.4 - 38,
@@ -177,13 +217,13 @@ function mountains(city: Fabric) {
       ledge.box(0, 0.42, 4, 8.3, 4.6, 8.5, ebony);
       for (let k = -2; k <= 2; k++) {
         ledge.post(k * 1.42, 0.45, -0.43, 0.39, 1.24 + Math.sin(i + k) * 0.61, 0xff9841, Skin.Paper);
-        ledge.glow(k * 1.42, 0.45, -0.91, 13, 1.24);
+        ledge.glow(k * 1.42, 0.45, -0.91, 5, 0.71);
       }
       ledge.shape('rock', 1, -6, 8, 8, 6.8, 10, 0x6c604f, Skin.Rock);
       roof(ledge.at(0, 2.61, 3.8), 10.42, 11.5, 2.1, 0);
     }
     if (i % 2 === 0) {
-      const floor = h + Math.max(1, 26 - Math.abs(i) * 2.2 + Math.sin(i * 1.6) * 5);
+      const floor = h + Math.max(1, 18 - Math.abs(i) * 1.89 + Math.sin(i * 1.6) * 5);
       f.shape('taper', x, (floor + h) * 0.5 - 1, s + 32, 16, floor - h + 4, 21, 0x716652, Skin.Rock);
       for (let layer = 0; layer < 4; layer++) {
         const X = x + 6 * Math.sin(i + layer),
@@ -197,12 +237,18 @@ function mountains(city: Fabric) {
           f.glow(X + edge * 1.5, top + 1.92, z - 4, 6, 0.95);
         }
       }
-      distantHouse(f.at(x, floor, s + 26, rand() * 0.62 - 0.31), 9 + rand() * 7, 13, 1 + Math.floor(rand() * 2), 3.26);
+      distantHouse(
+        f.at(x, floor, s + 26, rand() * 0.62 - 0.31),
+        9 + rand() * 7,
+        13,
+        1 + Math.floor(rand() * 2),
+        3.26,
+      );
     }
-    distantHouse(f.at(x, h - 0.47, s + 4), 7.9, 8.1, 1 + Math.floor(rand() * 3), 3.07);
+    distantHouse(f.at(x, h - 1.1, s + 4), 7.9, 8.1, 1 + Math.floor(rand() * 3), 3.07);
     for (let j = 0; j < 8; j++) {
       const a = x + rand() * 11,
-        b = h + rand() * 12 - 3,
+        b = h + rand() * 8 - 3,
         c = s - 1 + rand() * 12;
       f.box(a, (h + b) * 0.5 - 1, c, 0.19, Math.abs(b - h) + 2, 0.19, wood);
       f.box(a, b, c, 0.89, 0.83, 1.11, 0xff8946, Skin.Paper, 0.74);
@@ -213,7 +259,8 @@ function mountains(city: Fabric) {
   for (let j = 0; j < 13; j++) {
     const x = -122 + j * 20,
       z = 484 + Math.cos(j * 4) * 27;
-    const H = 145 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 38 : j === 9 ? 42 : 0);
+    const H =
+      145 + Math.cos(j * 1.63) * 19 + Math.sin(j * 7.3) * 12 + (j === 4 ? 33 : j === 9 ? 42 : j === 8 ? 25 : 0);
     const tower = f.at(x, 0, z);
     tower.shape('taper', 0, H * 0.46, 0, 12, H * 1.08, 13, 0x5b584d, Skin.Rock);
     for (let k = 0; k < 5; k++) {
@@ -221,14 +268,23 @@ function mountains(city: Fabric) {
         h = H * (0.58 + 0.38 * Math.abs(Math.sin(j + k)));
       tower.post(Math.cos(a) * 7, h * 0.49, Math.sin(a) * 7, 3.28, h, 0x776451, Skin.Rock);
     }
-    distantHouse(tower.at(0, H - 0.8, 0), 12.7, 11, 2 + (j % 3), 4.18);
+    distantHouse(tower.at(0, H - 0.8, 0), 12.7, 11, 2 + (j % 3), 4.18, true);
+    for (let k = 0; k < 6; k++) {
+      const z = -4.24 - Math.abs(Math.cos(j + k)) * 4.48;
+      const dx = 5.21 * (k - 2.5);
+      const top = H - (7 + Math.abs(dx) * 1.65 + 12 * Math.sin(j + k));
+      tower.post(dx, top / 2, z, 2.83, top, 0x6d6052, Skin.Rock, 0.92 + 0.19 * Math.sin(j + k * 1.56));
+      tower.post(dx, top - 0.67, z, 3.39, 1.33, 0x4e463d, Skin.Rock);
+      tower.box(dx, top - 0.69, z - 3.38, 0.94, 0.53, 0.11, 0xfea451, Skin.Paper);
+      tower.glow(dx, top - 0.69, z - 3.42, 4.73, 0.83);
+    }
     for (let level = 0; level < 4; level++) {
       const high = H - 2.8 - level * 14;
       const towerLight = tower.at(3 * Math.sin(j + level), high, -8.5);
       towerLight.box(0, 0, 0, 5.1, 3.6, 3.9, ebony);
       for (const dx of [-1.67, 0, 1.67]) {
         towerLight.box(dx, 0.18, -2, 0.87, 1.4, 0.13, 0xffbe89, Skin.Paper);
-        towerLight.glow(dx, 0.15, -2, 6, 0.88);
+        towerLight.glow(dx, 0.15, -2, 4, 0.78);
       }
     }
     if (j % 3 === 0) {
@@ -287,20 +343,40 @@ function mountains(city: Fabric) {
       cell.box(e * 49, floor - 8, s, 20, 16, 16.4, 0x605a50, Skin.Rock);
       const landing = e < 0 && j === 11;
       const building = cell.at(landing ? -47 : x, floor - 0.21, s, (-e * pi) / 2);
-      distantHouse(building, 12.8, 10.5, landing ? 5 : e < 0 && s >= 110 && s <= 160 ? 1 : Math.round(h / 5.5), 4.21, j % 3 === 0 || landing);
+      distantHouse(
+        building,
+        12.8,
+        10.5,
+        landing ? 5 : e < 0 && s >= 110 && s <= 160 ? 1 : Math.round(h / 5.5),
+        4.21,
+        j % 3 === 0 || landing,
+      );
       if (landing) {
         const { deck, s: station } = GALLERY;
         cell.box(-43.84, deck - 0.28, station, 3.53, 0.57, 3.78, wood);
         cell.box(-42.56, deck + 1.17, station, 0.54, 2.84, 3.41, ebony);
         for (const offset of [-1, 1]) {
           cell.box(-42.25, deck + 1.28, station + 1.46 * offset, 0.43, 3.13, 0.37, red);
-          cell.beam([-43.54, deck - 2.61, station + offset], [-41.96, deck - 0.33, station + offset], 0.32, 0.32, wood);
+          cell.beam(
+            [-43.54, deck - 2.61, station + offset],
+            [-41.96, deck - 0.33, station + offset],
+            0.32,
+            0.32,
+            wood,
+          );
         }
       }
       const rise = 14 + rand() * 19;
       cell.post(e * 74, floor + rise * 0.47, s, 17.55, rise * 1.12, 0x655f54, Skin.Rock);
       cell.shape('rock', e * 60, floor + rise * 0.39, s, 9.1, rise * 0.79, 12.8, 0x5f5c54, Skin.Rock, 1.15, j);
-      distantHouse(cell.at(e * 70, floor + rise, s, rand()), 12 + rand() * 7, 14, 2 + Math.floor(rand() * 3), 4.2);
+      distantHouse(
+        cell.at(e * 70, floor + rise, s, rand()),
+        12 + rand() * 7,
+        14,
+        2 + Math.floor(rand() * 3),
+        4.2,
+        j >= 10 && j <= 18,
+      );
       for (let k = 0; k < 5; k++) {
         const X = e * (110 + rand() * 138),
           S = s + rand() * 28,
@@ -328,9 +404,36 @@ function mountains(city: Fabric) {
             0.78 + 0.24 * Math.cos(phase),
             phase,
           );
-          cell.shape('rock', x0 - e * 4, peak * 0.76, z0, 7.89, peak * 0.168, 7.2, 0x49523d, Skin.Rock, 0.92, phase);
+          cell.shape(
+            'rock',
+            x0 - e * 4,
+            peak * 0.76,
+            z0,
+            7.89,
+            peak * 0.168,
+            7.2,
+            0x49523d,
+            Skin.Rock,
+            0.92,
+            phase,
+          );
         }
       }
+    }
+  }
+  for (let i = -8; i <= 8; i++) {
+    const x = 10.83 * i - 3;
+    const s = 287 + 9 * Math.cos(i);
+    const y = 36 + Math.sin(i * 2.17) * 3 + Math.abs(i) * 1.14;
+    f.shape('rock', x, y * 0.36, s, 13.29, y * 0.71, 21.13, 0x736551, Skin.Rock, 0.973, i);
+    if (i % 3 === 0) continue;
+    const lodging = f.at(x, y - 0.49, s, 0.3 * Math.cos(i));
+    lodging.box(0, -2.63, 0, 8.46, 6.31, 11, 0x676250, Skin.Stone);
+    distantHouse(lodging, 7.84, 8.4, i % 2 === 0 ? 2 : 1, 3.56);
+    for (const side of [-1, 1]) {
+      lodging.box(side * 2, 1.23, -4.69, 0.19, 3.86, 0.22, wood);
+      lodging.box(side * 2, 2.59, -4.93, 0.39, 0.87, 0.39, 0xffae5b, Skin.Paper);
+      lodging.glow(side * 2, 2.55, -5.33, 3.83, 0.89);
     }
   }
   for (let i = -8; i <= 8; i++) {

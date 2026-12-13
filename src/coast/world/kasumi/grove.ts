@@ -321,6 +321,46 @@ export function growGardens(city: Fabric) {
     }
     flush();
   }
+  // Plant pockets in the rock either side of the water gate. No branches
+  // cross the top stair or the normal walking surface behind the parapet.
+  const gorge = city.parcel('Water gate planters');
+  const buds = coastRandom(63153);
+  for (const [x, s, y, kind, size] of [
+    [-10, 159, 12, 0, 5.42],
+    [-6, 166, 11.7, 1, 5.31],
+    [12.6, 165, 12.39, 0, 5.16],
+    [15.41, 158, 13.64, 2, 5.16],
+    [-6.51, 156, 9.1, 2, 3.6],
+  ]) {
+    gorge.shape('rock', x, y * 0.47, s, 3.1, y * 0.576, 3.19, 0x49483e, Skin.Rock, 0.86, x);
+    const fork: Point = [x + 0.47, y + 2.61, s + 0.7];
+    gorge.beam([x, y - 0.63, s], fork, 0.341, 0.391, 0x433222, Skin.Wood, 'branch');
+    for (let j = 0; j < 26; j++) {
+      const a = j * 2.4;
+      const end: Point = [
+        x + size * buds() * Math.cos(a),
+        y + 3.48 + buds() * size,
+        s + Math.sin(a) * size * 0.57,
+      ];
+      gorge.beam(fork, end, 0.092, 0.089, 0x513c27, Skin.Wood, 'branch');
+      for (let k = 0; k < 25; k++) {
+        spray(
+          end[0] + 3 * buds() - 1.5,
+          end[1] + 2.61 * buds() - 1.3,
+          end[2] + buds() * 3 - 1.5,
+          0.67 + buds() * 0.89,
+          kind,
+          0.64 + buds() * 0.58,
+        );
+      }
+      if (j % 6 === 0) {
+        gorge.box(end[0], end[1] - 0.52, end[2], 0.092, 1.22, 0.085, 0x543320);
+        gorge.post(end[0], end[1] - 1.31, end[2], 0.23, 0.676, 0xffac59, Skin.Paper);
+        gorge.glow(end[0], end[1] - 1.31, end[2], 4.73, 0.86);
+      }
+    }
+    flush();
+  }
   // Water-side rootstock below the quay. Light from the berth catches
   // the descending shoots but the canopy leaves the street unobstructed.
   {

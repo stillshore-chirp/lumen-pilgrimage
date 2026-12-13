@@ -1,5 +1,5 @@
 import { BELL, GALLERY, CHIME, CHIME_POSITION, HOUSES, TOWN as t, street, type House } from './kasumiLayout';
-import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red } from './fabric';
+import { type Fabric, Frame, Skin, pi, wood, ebony, brass, red, slate } from './fabric';
 import { baluster, paperLamp, roof, windowBay } from './carpentry';
 import { furnish } from './workshops';
 
@@ -50,7 +50,13 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
     const edge = f.at((w * e) / 2, 0, d * 0.5, e * pi * 0.5),
       fine = near.at((w * e) / 2, 0, d * 0.5, e * pi * 0.5);
     for (let k = -1; k <= 1; k++)
-      lowerBay(edge.at((k * d) / 3, 0, 0), fine.at((k * d) / 3, 0, 0), d / 3, k === 0 && !sacred, 0.21 + rng() * 0.35);
+      lowerBay(
+        edge.at((k * d) / 3, 0, 0),
+        fine.at((k * d) / 3, 0, 0),
+        d / 3,
+        k === 0 && !sacred,
+        0.21 + rng() * 0.35,
+      );
     const L = w / 2 - t.door,
       count = Math.ceil(L / 3.4),
       span = L / count;
@@ -130,18 +136,33 @@ function shop(f: Frame, near: Frame, h: House, id: number) {
         if (k === 0 && (j + id) % 2 === 0) {
           upper.box(x, 3.53, -0.34, 0.07, 0.11, 0.82, ebony);
           upper.post(x, 3.09, -0.65, 0.149, 0.67, 0xffac5a, Skin.Paper);
-          upper.glow(x, 3, -0.65, 2, 0.63);
+          upper.glow(x, 3, -0.65, 2.47, 0.91);
         }
       }
       upper.box(0, 0.41, -0.2, length, 0.18, 0.81, wood);
       upper.box(0, pitch - 0.35, -0.08, length + 0.35, 0.24, 0.41, beam);
+      if (k === 1 || k === 3) {
+        upper.box(0, 0.66, -0.31, length, 0.14, 0.54, red);
+        for (const sign of [-1, 1]) {
+          const u = sign * (length * 0.5 - 0.58);
+          upper.box(u, 3.4, -0.52, 0.162, 0.14, 1.14, wood);
+          upper.post(u, 2.941, -0.83, 0.16, 0.819, 0xffbb6a, Skin.Paper);
+          upper.glow(u, 2.904, -0.87, 2.27, 0.75);
+        }
+      }
       if (k === 0) baluster(upper.at(0, 0.45, -0.55), length, 0.68, beam, 1.16);
     }
     const skirt = level === 1 ? d : upperDepth;
     roof(f.at(0, Y - 0.16, skirt * 0.5), a + 3, skirt - level * 0.46 + 3, 1.16, 1, 0x2f3b3e);
   }
   const top = h.levels * pitch;
-  roof(f.at(0, top - 0.08, upperDepth / 2), w + 2.94, upperDepth + 2.88, sacred ? 5.68 : h.side < 0 && h.s === 80 ? 1.75 : h.levels > 2 ? 4 : 3.27, 2);
+  roof(
+    f.at(0, top - 0.08, upperDepth / 2),
+    w + 2.94,
+    upperDepth + 2.88,
+    sacred ? 5.68 : h.side < 0 && h.s === 80 ? 1.75 : h.levels > 2 ? 4 : 3.27,
+    2,
+  );
   f.box(0, top - 0.34, upperDepth * 0.5, w + 0.62, 0.41, upperDepth + 0.56, ebony);
   for (const e of [-1, 1]) {
     for (let j = 0; j <= Math.floor(w / 1.55); j++) {
@@ -178,6 +199,16 @@ function belfry(f: Frame) {
       }
     for (let k = 0; k < 4; k++) {
       const side = f.at(0, start, 0, (k * pi) / 2).at(0, 0, -half);
+      // Brackets carry the corner cantilevers; a lattice screens each bell.
+      for (let u = -4; u <= 4; u++) {
+        const X = ((half + 0.41) * u) / 4;
+        side.box(X, 8.89, -0.45, 0.176, 0.29, 1.49, wood);
+        side.box(X, 9.23, -0.98, 0.46, 0.32, 0.33, vermilion);
+        side.box(X, 9.57, -1.199, 0.21, 0.33, 1.49, wood);
+        if (Math.abs(u) <= 3) side.box(X, 5.53, -0.09, 0.113, 4.13, 0.126, 0x8f391e);
+      }
+      for (const v of [3.8, 4.2, 6.64, 7.26]) side.box(0, v, -0.07, 2 * half, 0.117, 0.137, 0xb35629);
+      side.box(0, 2.23, -0.29, 2 * half + 2, 0.34, 1.5, 0x934124);
       side.box(0, 7.71, 0, half * 2 + 1, 0.43, 0.62, wood);
       side.box(0, 2.55, 0, half * 2, 0.31, 0.48, vermilion);
       side.box(0, 8.65, 0, half * 2 + 2.7, 0.62, 0.78, red);
@@ -186,11 +217,17 @@ function belfry(f: Frame) {
         side.beam([e * half, 7.3, 0], [e * (half - 1.6), 8.7, 0], 0.32, 0.41, vermilion);
         side.post(half * e * 0.81, 6.88, 0, 0.27, 1.28, 0xffb661, Skin.Paper);
         side.post(half * e * 0.81, 7.52, 0, 0.041, 0.4, ebony);
-        side.glow(half * e * 0.81, 6.88, 0, 5, 0.88);
+        side.glow(half * e * 0.81, 6.88, 0, 3.79, 0.63);
       }
     }
     f.box(0, start + 2.41, 0, half * 2 + 2, 0.45, half * 2 + 2, wood);
-    roof(f.at(0, start + 9.78, 0), half * 2 + 5, half * 2 + 5, j === 2 ? 4 : 2.28, 2);
+    roof(
+      f.at(0, start + 9.78, 0),
+      half * 2 + (j === 2 ? 6.87 : 4.83),
+      half * 2 + (j === 2 ? 6.87 : 4.83),
+      j === 2 ? 4 : 2.28,
+      2,
+    );
     f.shape('taper', 0, start + 5.49, 0, 1.21, 3.28, 1.21, 0x71502c, Skin.Brass);
     f.post(0, start + 3.93, 0, 1.29, 0.25, brass, Skin.Brass);
     f.box(0, start + 7.78, 0, half * 2 + 0.38, 0.5, 0.71, wood);
@@ -205,7 +242,11 @@ export function buildMachiya(city: Fabric) {
   HOUSES.forEach((h, i) => {
     const y = street(h.s),
       angle = (-h.side * pi) / 2;
-    const center: [number, number, number] = [h.x + (h.side * h.depth) / 2, y + 2, h.s + (h.side ? 0 : h.depth / 2)];
+    const center: [number, number, number] = [
+      h.x + (h.side * h.depth) / 2,
+      y + 2,
+      h.s + (h.side ? 0 : h.depth / 2),
+    ];
     const shell = city.parcel('Street ' + Math.floor(h.s / 45)).at(h.x, y, h.s, angle);
     const fine = city.parcel(h.name + ' joinery', 43, center).at(h.x, y, h.s, angle);
     shop(shell, fine, h, i);
@@ -222,7 +263,64 @@ export function buildMachiya(city: Fabric) {
     windowBay(reading.at(0, y, -4.71), 5.16, 2.28, 0.88);
     for (const z of [-3, 0, 3]) windowBay(reading.at(2.78, y, z, -pi / 2), 2.69, 2.28, 0.69);
   }
-  roof(reading.at(-0.7, 18.96, 0), 9.37, 12, 3.4, 1);
+  // Deep eaves, a triangular bargeboard and an open verandah over the bindery.
+  for (const y of [10.23, 14.8]) {
+    const sill = reading.at(0, y, -5.23);
+    sill.box(0, 0, 0.13, 7.9, 0.33, 1.53, ebony);
+    sill.box(0, 3.78, 0, 7.13, 0.22, 1.93, wood);
+    baluster(sill.at(0, 0.136, -0.54), 7.38, 0.82, red, 0.63);
+    for (let j = -3; j <= 3; j++) {
+      const x = j * 1.19;
+      sill.box(x, 1.99, 0, 0.153, 4.14, 0.195, wood);
+      sill.box(x, 3.57, 0, 0.41, 0.265, 0.78, red);
+      sill.box(x, 3.76, 0, 0.64, 0.15, 1.04, brass, Skin.Brass);
+      sill.beam([x, -1, 1.22], [x, -0.07, -0.34], 0.156, 0.213, wood);
+      if (j % 2 === 0) {
+        sill.post(x, 3.12, -0.23, 0.148, 0.688, 0xffb666, Skin.Paper);
+        sill.post(x, 3.445, -0.23, 0.02, 0.37, ebony);
+        sill.glow(x, 3.12, -0.44, 2.83, 0.81);
+      }
+    }
+    for (const dir of [-1, 1]) {
+      const flank = reading.at(dir * 3.14, y, 0, -dir * pi * 0.5);
+      flank.box(0, 0, 0, 10.74, 0.29, 1.68, wood);
+      baluster(flank.at(0, 0.12, 0.68), 10.54, 0.86, red, 0.72);
+      for (let i = -2; i <= 2; i++) {
+        const u = i * 2.2;
+        flank.box(u, 1.97, 0.35, 0.19, 4, 0.22, wood);
+        flank.beam([u, -1, -0.75], [u, 0, 0.53], 0.22, 0.21, wood);
+      }
+    }
+    roof(reading.at(0, y + 3.98, 0), 9.28, 12.68, 1.07, 1);
+  }
+  roof(reading.at(-0.37, 18.96, 0), 10.33, 12.71, 3.82, 2);
+  const pediment = reading.at(-0.37, 19.38, -6.07);
+  for (const side of [-1, 1]) {
+    pediment.face([0, 0, 0], [side * 3.75, 0, 0], [0, 3.26, 0], [0, 3.26, 0], wood, Skin.Timber);
+    for (const y of [-0.14, 0.11, 0.38])
+      pediment.beam([0, 3.31 + y, -0.16], [side * 3.8, y, -0.16], 0.19, 0.31, y > 0 ? slate : brass);
+    for (let j = 1; j <= 5; j++) {
+      const h = 3.21 - 0.531 * j;
+      pediment.box(j * side * 0.622, h * 0.5, -0.11, 0.145, h, 0.176, ebony);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    pediment.face(
+      [0, 3.31, 0],
+      [sign * 3.89, 0, 0],
+      [sign * 3.89, 0, 2.8],
+      [0, 3.31, 5.83],
+      slate,
+      Skin.Tile,
+      1,
+      4,
+      3.3,
+    );
+    pediment.beam([sign * 3.77, 0, 0], [sign * 3.77, 0, 2.82], 0.223, 0.21, wood);
+  }
+  pediment.beam([0, 3.31, 0], [0, 3.31, 6.07], 0.31, 0.37, slate);
+  pediment.post(0, 1.62, -0.13, 0.173, 3.61, red);
+  pediment.box(0, 0.02, 0, 8.49, 0.29, 0.98, ebony);
   const { west, east, deck, s } = GALLERY;
   const span = east - west;
   const walk = city.parcel('Covered link').at((east + west) / 2, deck, s);
@@ -237,13 +335,19 @@ export function buildMachiya(city: Fabric) {
   for (const side of [-1, 1]) {
     for (const end of [-1, 1]) {
       walk.box(end * (span / 2 - 0.48), -0.29, side * 0.79, 2.7, 0.54, 0.42, red);
-      walk.beam([end * (span / 2 - 0.24), -0.41, side * 0.79], [end * (span / 2 - 1.89), -0.98, side * 0.79], 0.25, 0.29, wood);
+      walk.beam(
+        [end * (span / 2 - 0.24), -0.41, side * 0.79],
+        [end * (span / 2 - 1.89), -0.98, side * 0.79],
+        0.25,
+        0.29,
+        wood,
+      );
     }
     walk.box(0, -0.91, side * 0.79, span - 3, 0.32, 0.32, ebony);
     for (let j = -4; j <= 4; j++) walk.box(j * 2.11, -0.59, side * 0.79, 0.2, 0.53, 0.24, wood);
     baluster(walk.at(0, 0, side * 1.09), span, 0.95, red, 1.41);
     for (let i = -4; i <= 4; i++) {
-      const x = i * (span - 0.84) / 8;
+      const x = (i * (span - 0.84)) / 8;
       walk.post(x, 1.26, side * 1.09, 0.101, 2.52, wood);
       walk.box(x, 2.31, side * 1.13, 0.13, 0.12, 0.42, wood);
       walk.post(x, 2.01, side * 1.22, 0.159, 0.44, 0xff9a59, Skin.Paper);

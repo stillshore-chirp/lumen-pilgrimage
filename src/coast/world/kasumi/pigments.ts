@@ -271,7 +271,7 @@ void main(){
   float fracture=clouds(rock*vec2(.61,.096));
   float basalt=clouds(rock*vec2(.184,.89)+fracture*.23);
   float seam=smoothstep(.21,.32,abs(fract(.21*wp.y+.31*fracture)-.5));
-  pattern*=.35+.79*fracture+.66*basalt-.18*seam;
+  pattern*=.19+.94*fracture+.87*basalt-.25*seam;
   col=mix(col,vec3(.182,.24,.205),smoothstep(.46,.87,fracture)*.81);
  }
  spec=kind==6?.19:.055;
@@ -305,7 +305,9 @@ void main(){
  vec2 bars=abs(fract(st*vec2(9.,5.))-.5);
  vec2 lines=smoothstep(vec2(.425),vec2(.493),bars);
  bulbs*=1.-.67*max(lines.x,lines.y)*(1.-smoothstep(.052,.166,length(fwidth(st))));
- bulbs*=.78+.23*st.y+.14*sin(floor(st.x*4.)*9.);
+ float shadowing=noise2(vec2(wp.x+wp.z,wp.y)*vec2(1.6,.71));
+ bulbs*=.43+.39*st.y+.28*sin(floor(st.x*4.)*9.)+.43*shadowing;
+ bulbs*=smoothstep(.11,.32,shadowing+.17*st.y)*.85+.18;
  }
  glow=kind==8?1.85+.21*sin(13.*time+wp.y*4.):(kind==4?1.18:.49)*lit;
  warmth=bulbs;
@@ -350,10 +352,21 @@ void main(){
  }
  // Air pools in the valley, with the cliff crests emerging above the lower haze.
  float bankMist=clouds(vec2(wp.x*.031+wp.z*.017,wp.y*.087)+time*.0019);
- float mist=veil(d)*(.68+.19*bankMist);
+ float mist=veil(d)*(.575+.316*bankMist);
  mist+=smoothstep(64.,237.,d)*(1.-smoothstep(17.,69.,wp.y))*(.02+.193*bankMist);
  c=mix(c,air(max(0.,-view.y))*mix(vec3(1.),vec3(.94,.904,.861),day),mist);
- c+=glow*warmth*col*exp(-d*.0017);
+ // In the distance single lamps subtend a fraction of a pixel.
+ float ember=glow*warmth*exp(-d*.00129);
+ c+=ember*col;
+ if(kind==6||kind==0||kind==9){
+    float wet=mix(.39,.84,noise2(q*1.23));
+    float reflection=wet*pooled*max(0.,n.y)*pow(1.-abs(dot(n,view)),2.);
+    c+=vec3(.22,.118,.051)*reflection;
+ }
+ if(kind==1||kind==13) {
+    vec3 fire=wp-vec3(4.,3.71,-184.);
+    c+=vec3(.53,.276,.115)*exp(-dot(fire,fire)*.0085)*(.92+.08*sin(time*7.87+wp.x));
+ }
  gl_FragColor=vec4(lightGrade(c),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

@@ -141,7 +141,9 @@ function bridges(city: Fabric) {
       span(-0.24, 0.51, 0.35, wood);
       span(-0.84, 0.28, 0.42, ebony, 1.03);
       span(-1.15, 0.32, 0.37, 0x6d4833, 1.15);
-      span(0.98, 0.13, 0.16, red);
+      span(0.98, 0.152, 0.17, 0xcc4322);
+      span(0.06, 0.16, 0.18, 0xae3820);
+      span(-1.37, 0.091, 0.42, 0xaf7041, 1.1);
       span(0.44, 0.11, 0.095, red);
       if (i % 2 === 0) {
         f.box(x, y + 0.5, z, 0.12, 1, 0.12, red);
@@ -150,8 +152,8 @@ function bridges(city: Fabric) {
         if (i % 4 === 0) {
           f.box(x, y - 0.24, s, 0.24, 0.26, 5.63, ebony);
           f.box(x, y + 1.01, z, 0.21, 0.19, 0.22, brass, Skin.Brass);
-          f.post(x, y - 0.47, z + side * 0.22, 0.08, 0.18, 0xff9541, Skin.Paper);
-          f.glow(x, y - 0.48, z + side * 0.29, 1.34, 0.61);
+          f.post(x, y - 0.47, z + side * 0.22, 0.113, 0.213, 0xffa857, Skin.Paper);
+          f.glow(x, y - 0.48, z + side * 0.29, 1.62, 0.67);
         }
       }
     }
@@ -171,6 +173,14 @@ function bridges(city: Fabric) {
       f.post(x, bridge(x) + 1.07, z, 0.095, 2.19, ebony);
       lantern(f.at(x, bridge(x) + 2.29, z), 0.206);
       f.post(x, bridge(x) + 2.67, z, 0.4, 0.13, slate);
+      const top = f.at(x, bridge(x), z);
+      top.post(0, 2.84, 0, 0.084, 0.29, brass, Skin.Brass);
+      top.box(0, 1.82, 0, 1.59, 0.087, 0.122, ebony);
+      for (const dir of [-1, 1]) {
+        top.beam([0, 1.45, 0], [0.64 * dir, 1.82, 0], 0.068, 0.075, brass, Skin.Brass);
+        lantern(top.at(dir * 0.64, 2.08, 0), 0.16);
+        top.shape('taper', dir * 0.64, 2.41, 0, 0.286, 0.181, 0.286, slate);
+      }
     }
   }
   const landing = t.landing,
@@ -229,6 +239,19 @@ function tunnel(f: Frame) {
   }
   f.post(4, 0.33, 184, 2.52, 0.75, 0x534130, Skin.Stone);
   f.post(4, 0.87, 184, 1.49, 0.32, brass, Skin.Brass);
+  // Niches and lamps on the cuts above the vaulted waterway.
+  for (let j = -10; j <= 10; j++) {
+    const x = 1.5 + j * 1.44;
+    const ledge = f.at(x, y - 0.42, t.portal - 0.43);
+    if (j % 3 !== 0) ledge.shape('rock', 0, -0.61, 0, 1.82, 0.93, 1.3, 0x555a43, Skin.Rock, 0.71, j);
+    if (j % 3 === 0 || j === 8 || j === -7) {
+      ledge.box(0, 0.45, 0, 0.26, 2.19, 0.28, wood);
+      ledge.box(0, 1.42, 0, 0.62, 0.142, 0.52, red);
+      ledge.post(0, 1.94, 0, 0.204, 0.86, 0xffb272, Skin.Paper);
+      ledge.shape('taper', 0, 2.47, 0, 0.52, 0.24, 0.52, slate);
+      ledge.glow(0, 1.91, -0.12, 3.35, 0.98);
+    }
+  }
   for (const e of [-1, 1]) f.box(1.5, 13.86 + e * 0.24, t.portal, 31, 0.22, 0.46, granite, Skin.Stone);
 }
 

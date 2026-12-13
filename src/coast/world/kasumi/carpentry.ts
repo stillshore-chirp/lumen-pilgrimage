@@ -189,8 +189,26 @@ export function distantHouse(f: Frame, w: number, d: number, storeys: number, he
       }
       front.box(0, height * 0.33, 0, W, 0.19, 0.3, 0x945437);
     }
+    if (fine) {
+      for (let k = 0; k < 4; k++) {
+        const span = k % 2 ? D : W;
+        const front = f.at(0, Y, 0, (k * pi) / 2).at(0, 0, -(k % 2 ? W : D) * 0.5 - 0.14);
+        front.box(0, 0.31, 0, span + 0.96, 0.16, 0.92, wood);
+        front.box(0, 1.06, -0.42, span + 0.98, 0.11, 0.11, red);
+        for (let j = -3; j <= 3; j++) {
+          const x = span * j * 0.155;
+          front.box(x, height * 0.5, -0.07, 0.136, height, 0.23, ebony);
+          front.box(x, 0.69, -0.42, 0.08, 0.77, 0.08, wood);
+          front.box(x, height - 0.43, -0.19, 0.28, 0.32, 1.01, 0x855138);
+          if ((j + i) % 3 !== 0 || k === 2) continue;
+          front.box(x, height - 0.18, -0.46, 0.084, 0.22, 0.95, wood);
+          front.box(x, height - 0.69, -0.73, 0.235, 0.76, 0.235, 0xffaf64, Skin.Paper);
+          front.glow(x, height - 0.68, -0.74, 2.38, 0.74);
+        }
+      }
+    }
     if (i === storeys - 1 || fine)
-      roof(f.at(0, Y + height, 0), W * 1.24, D * 1.25, height * (i === storeys - 1 ? 0.62 : 0.32), fine ? 1 : 0);
+      roof(f.at(0, Y + height, 0), W * 1.24, D * 1.25, height * (i === storeys - 1 ? 0.83 : 0.37), 0);
     else f.box(0, Y + height, 0, W * 1.23, 0.36, D * 1.24, slate);
   }
 }
