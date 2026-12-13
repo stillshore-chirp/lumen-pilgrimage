@@ -4,16 +4,10 @@ import { AdditiveBlending, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial } fro
 // Along a streamline dr/dt = -speed and dθ/dt = -pitch*speed/r.
 // The unit vector avoids a texture seam whenever the flow crosses ±π.
 const advection = /* glsl */ `
-  const float speed=.0115;
-  const float pitch=3.3;
   varying vec3 parcel;
   varying vec3 flowPoint;
   varying float gather;
   varying vec3 sight;
-  vec3 label(vec2 axis, float r) {
-    float origin=r+speed*clockTime;
-    return vec3(spin(-pitch*log(r/.42))*axis,origin);
-  }
   float cloudMass(vec3 id) {
     vec2 curl = spin(10.*id.z)*id.xy;
     return billows(curl*vec2(1.87,2.42)+vec2(14.,-9.)*id.z);
@@ -40,12 +34,12 @@ const shape = /* glsl */ `
     vec3 ray=vec3(0.,.30746,-.95156)+vec3(1.,0.,0.)*(q.x-.0445)
       +vec3(0.,.95156,.30746)*(q.y-.006);
     float depth=1570.*(1.+.77*axis.y*r);
-    vec3 disk=cameraPosition+ray*depth;
+    vec3 disk=vec3(8.,1.65,0.)+ray*depth;
     // The outer, lower arc is embedded in the exact displaced surface used
     // under the terraces. Pull billows from there into the same narrowing throat.
     float entry=smoothstep(.296,.50,r)*foot;
     float lobe=smoothstep(.33,.59,r);
-    vec2 bed=vec2(8.+q.x*(730.+440.*lobe),-330.-(.58-r)*1030.);
+    vec2 bed=vec2(8.+q.x*(730.+440.*lobe),-330.-max(.58-r,0.)*1030.);
     float base=surface(bed);
     float rise=(1.-smoothstep(.31,.548,r))*(22.+97.*bulge);
     vec3 root=vec3(bed.x,base+rise-10.*smoothstep(.53,.57,r),bed.y);
@@ -59,7 +53,7 @@ const shape = /* glsl */ `
 const sheetVertex = /* glsl */ `
   void main() {
     float a=position.x*3.14159265;
-    float r=.065+.515*pow(.5+.5*position.y,1.45);
+    float r=.045+.535*pow(.5+.5*position.y,1.45);
     vec3 p=infall(vec2(cos(a),sin(a)),r);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
@@ -70,14 +64,17 @@ const sheetVertex = /* glsl */ `
 // flight times are implicit in the same radial speed used for the sheet.
 const filamentVertex = /* glsl */ `
   varying vec4 wisp;
+  varying float strandLight;
   void main(){
     float seed=position.z;
     float width=hash(vec2(seed,17.));
-    float phase=fract(speed*clockTime/.5+hash(vec2(seed,41.)));
+    float outer=step(450.,seed);
+    float start=mix(.58,.809,outer);
+    float phase=fract(speed*clockTime/(start-.08)+hash(vec2(seed,41.)));
     float u=position.x,v=position.y;
-    float r=.58-.5*phase + u*(.007+.031*width);
-    float launch=-1.11+1.38*hash(vec2(seed,8.));
-    float a=launch+pitch*log(r/.58);
+    float r=start-(start-.08)*phase+u*(.007+.031*width+.047*width*outer);
+    float launch=mix(-1.11+1.38*hash(vec2(seed,8.)),-1.58+1.21*hash(vec2(seed,8.)),outer);
+    float a=launch+pitch*log(r/start);
     vec2 axis=vec2(cos(a),sin(a));
     vec3 p=infall(axis,r);
     float breeze=sin(34.*r+seed*47.)+.5*cos(62.*r-seed*13.);
@@ -85,15 +82,18 @@ const filamentVertex = /* glsl */ `
     float lift=wave*(32.+72.*hash(vec2(seed,33.)));
     vec3 upright=vec3(.31*breeze,1.,-.47);
     p+=upright*lift*(.75+.21*breeze);
-    float spread=(1.5+23.*width*width)*(.19+wave);
+    float spread=(1.5+23.*width*width)*(.19+wave+outer*1.42*smoothstep(.3,.61,r));
     p+=vec3(.684,.694,.225)*v*spread*(.3+sin(u*3.14159));
+    float shelter=smoothstep(-.07,.81,axis.y)*smoothstep(.07,.29,r);
     wisp=vec4(u,v,seed,r);
+    strandLight=1.-.94*shelter;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `;
 
 const filamentFragment = /* glsl */ `
   varying vec4 wisp;
+  varying float strandLight;
   uniform float day;
   void main(){
     float r=wisp.w;
@@ -102,11 +102,14 @@ const filamentFragment = /* glsl */ `
     float erosion=billows(p*vec2(.81,5.1)+cloud*3.);
     float strand=pow(1.-smoothstep(.0,1.,abs(wisp.y+.43*(cloud-.5))),2.);
     float trail=smoothstep(.0,.08,wisp.x)*(1.-smoothstep(.05,.95,wisp.x));
-    float fade=smoothstep(.083,.10,r)*(1.-smoothstep(.463,.564,r));
+    float outer=step(450.,wisp.z);
+    float head=r-wisp.x*(.007+.031*hash(vec2(wisp.z,17.))+.047*hash(vec2(wisp.z,17.))*outer);
+    float fade=smoothstep(.08,.099,head)*(1.-smoothstep(.463+.14*outer,.564+.225*outer,r));
+    fade*=mix(1.,.78*smoothstep(.11,.51,r),outer);
     float brightness=smoothstep(.3,.76,erosion*.61+cloud*.39);
     vec3 shade=mix(vec3(1.,.52,.16),vec3(.906,.866,.757),smoothstep(.124,.28,r));
     shade*=mix(vec3(.54,.58,.71),vec3(1.),day);
-    gl_FragColor=vec4(shade,fade*trail*strand*brightness*(.21+.33*hash(vec2(wisp.z,6.))));
+    gl_FragColor=vec4(shade,fade*trail*strand*brightness*strandLight*(.18+.33*hash(vec2(wisp.z,6.))));
     #include <colorspace_fragment>
   }
 `;
@@ -140,6 +143,9 @@ const radiance = /* glsl */ `
     float z=id.z;
     vec2 arm=spin(3.15*z)*id.xy;
     float mass=cloudMass(id);
+    // Intermittent ripples advected with each parcel break the otherwise
+    // smooth transition from the white arm to the incandescent material.
+    float knot=billows(arm*vec2(6.7,5.1)+z*vec2(-11.,29.)+3.7*mass);
     vec2 field=arm*vec2(4.4,5.7)+vec2(-31.,13.)*z;
     float billow=billows(field+vec2(3.,-2.)*mass);
     vec2 striae=arm*vec2(9.,12.)+z*vec2(71.,-41.)+2.*mass+billow*1.65;
@@ -151,28 +157,41 @@ const radiance = /* glsl */ `
     float fire=smoothstep(.48,.74,.36*mass+.30*smoke+.34*strands);
     float wisps=smoothstep(.31,.76,billow*.45+smoke*.3+strands*.25);
 
-    float inner=r+.003*(.5-billow)+.002*(.5-smoke);
-    float rim=exp(-max(0.,inner-.079)*67.);
-    float hot=1.-smoothstep(.102,.176,inner+.069*(.51-density));
-    float opening=smoothstep(.069,.085,inner);
+    float inner=r+.012*(.5-billow)+.007*(.5-smoke)+.018*(.5-knot);
+    float rim=exp(-max(0.,inner-.077)*69.);
+    float hot=1.-smoothstep(.081,.159,inner+.064*(.51-density)+.025*max(0.,-axis.y));
+    float opening=smoothstep(.042,.094,inner+.019*max(0.,-axis.y)+.027*(mass-.5));
     float lee=smoothstep(-.74,.75,axis.y);
     float under=1.-lee;
-    float light=.24+.76*under;
+    float light=.11+.89*under;
     float front=smoothstep(.252,.54,r);
     vec3 core=mix(vec3(.19,.059,.016),vec3(1.16,.482,.138),vein);
     vec3 ash=mix(vec3(.031,.054,.064),vec3(.87,.812,.715),.41*wisps+.59*vein);
     ash*=.34+.82*density+.53*fire;
-    vec3 gold=core*(.27+.64*vein+fire*.89)+vec3(1.,.71,.44)*rim*(.13+under*1.13);
-    vec3 col=mix(ash,gold,hot)*(.51+.61*light);
+    vec3 gold=core*(.29+.57*vein+fire*.54)+vec3(1.,.71,.44)*rim*(.011+under*.29);
+    vec3 col=mix(ash,gold,hot)*(.32+.74*light);
+    col+=vec3(1.,.63,.31)*hot*max(0.,axis.y-.02)*(.13+.88*fire+.42*density+.71*knot*knot);
     col+=vec3(1.,.91,.76)*(.14*under*under+fire*.12)*(1.-front)*(1.-hot);
     col+=vec3(1.,.74,.5)*fire*fire*(.27+.33*hot);
     vec3 cool=mix(vec3(.009,.035,.041),vec3(.69,.663,.606),pow(vein*.6+wisps*.4,1.85));
     col=mix(col,cool*(.39+smoke+.36*fire),front);
-    float coverage=1.-smoothstep(.123,.456,r+.18*(.48-density)+.115*lee);
+    float armWidth=.215+.036*axis.x+.025*(mass-.5);
+    float arc=under*(1.-smoothstep(armWidth,armWidth+.075,r));
+    col=mix(col,vec3(.984,.91,.775)*(.5+.72*density+.45*fire),arc*.49*(1.-smoothstep(.25,.88,hot)));
+    float wake=1.-smoothstep(.035,.126,abs(r-.325-.091*axis.x-.121*axis.x*axis.x+.025*(mass-.5)));
+    wake*=1.-smoothstep(-.48,.34,axis.x+.55*axis.y);
+    col=mix(col,vec3(.011,.026,.034)+.046*wisps*wisps,wake*.987);
+    col*=.69+.47*knot+.26*smoke;
+    float coverage=1.-smoothstep(.123,.448,r+.18*(.48-density)+.14*lee);
     coverage=mix(coverage,1.,gather*smoothstep(.19,.38,r));
     float a=opening*coverage*mix(.29,1.,smoothstep(.32,.63,density));
     a=max(a,opening*(1.-smoothstep(.115,.19,r)));
+    a=max(a,max(wake*.95,arc*(1.-hot)*.92));
     a*=1.-smoothstep(.467,.575,r+.053*(.51-smoke));
+    // The upper, receding arc thins into the stellar field. Retain the
+    // illuminated edge even where the material behind it is faint.
+    float receding=smoothstep(-.11,.671,axis.y+.065*axis.x);
+    a*=1.-.966*receding*smoothstep(.104,.216,r+.107*(.5-billow)+.08*(.5-knot));
     float gradient=fwidth(r)/max(.00001,length(fwidth(normalize(sight))));
     a*=1.-.86*smoothstep(1.6,5.5,gradient)*smoothstep(.131,.25,r);
     vec3 night=vec3(.14,.21,.34)+vec3(.49,.33,.16)*hot;
@@ -199,7 +218,7 @@ export function accretion(uniforms: { day: { value: number }; clockTime: { value
   mesh.renderOrder = -2;
   mesh.frustumCulled = false;
   const filaments = new Mesh(
-    makeFilaments(680),
+    makeFilaments(970),
     new ShaderMaterial({
       uniforms,
       vertexShader: surface + advection + shape + filamentVertex,

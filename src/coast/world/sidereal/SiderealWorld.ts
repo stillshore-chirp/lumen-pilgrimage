@@ -34,7 +34,7 @@ export async function loadSiderealScene(): Promise<ExplorationScene> {
   key.shadow.autoUpdate = false;
   key.castShadow = true;
   scene.add(ambient, sky, bounce, key, key.target);
-  const flow = await createSiderealFlow(scene);
+  const flow = createSiderealFlow(scene);
   const marble = await new TextureLoader().loadAsync('/atrium-materials/marble-color.webp').catch((error) => {
     disposeSceneDrawables(scene);
     throw error;

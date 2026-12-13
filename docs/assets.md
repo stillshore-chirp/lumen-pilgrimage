@@ -89,7 +89,7 @@ CC0の解釈は [CC0 1.0 Legal Code](https://creativecommons.org/publicdomain/ze
 | 映画館の測定済みHRTF | [`public/cinema-audio/`](../public/cinema-audio/) のMIT KEMAR由来48 kHz・144 tap配布表。出典・利用条件・加工・バイナリ表仕様は[HRTFのクレジット](../public/cinema-audio/ATTRIBUTION.md)に記録します。 | [`prepare-cinema-hrtf.py`](../scripts/prepare-cinema-hrtf.py) が公式compact archiveから規則的な角度表を再生成します。上映側の読込・畳み込みは映画館の音響実装が所有します。 |
 | 映画館の機器形状が使うソフトウェア | Three.js 0.184.0のMITライセンス全文と版・hashを[`public/licenses/`](../public/licenses/ATTRIBUTION.md)へ保存し、ビルドでは`dist/licenses/`へ同梱します。 | [`prepare-cinema-code-licenses.mjs`](../scripts/prepare-cinema-code-licenses.mjs)が実際のインストール済みpackageのLICENSEをバイト同一で転記。丸角筐体・支持・取付の[現行設計](cinema/cinema-speaker-mounts.md)から参照します。 |
 | 商業アトリウム | [床材の取得と加工](../public/atrium-materials/ATTRIBUTION.md) · [合成環境音の内訳](../public/atrium-audio/ATTRIBUTION.md)。 | [建築・展示と音の編集先](worlds.md#商業アトリウム)。環境音の生成は [`atriumAudioSamples.ts`](../src/coast/world/atrium/atriumAudioSamples.ts)。 |
-| 星渦の大広間 | [新規生成した天体と石材の共用](../public/sidereal-materials/ATTRIBUTION.md)。音は実行時に合成。 | [建築・流体・音の編集先](worlds.md#星渦の大広間) |
+| 星渦の大広間 | [実行時に生成する星渦と共用の石材](../public/sidereal-materials/ATTRIBUTION.md)。音は実行時に合成。 | [建築・流体・音の編集先](worlds.md#星渦の大広間) |
 | 水都・霞ノ宮 | 建築、植生、船体、面の模様と音を実行時に生成。参照画像や外部録音の配布なし。 | [制作方法](kasumi/town.md#立体化と表示) · [音と照明](worlds.md#水都霞ノ宮) |
 | 湖畔の広間 | [雲と植生の出典・生成と変換](../public/lake-materials/ATTRIBUTION.md)。小葉の[編集元PNG](../assets/lake-materials/lake-broadleaf-clusters.png)を保持。箏の加工単音と39秒生成曲は[音声クレジット](../public/lake-audio/ATTRIBUTION.md)・[採否台帳](../assets/lake-audio/sample-manifest.json)へ対応付け。木材と岩は既存の仕上げ材・景観素材を使用。 | [植生の形態と配置](lake/lake-hall-design.md#植生の形態と配置)、[樹木・低木・地被](../src/coast/world/lake/lakeVegetation.ts)、[卓上の有花枝](../src/coast/world/lake/lakeHallArrangement.ts) · [ワールドの編集先](worlds.md#湖畔の広間)。 |
 

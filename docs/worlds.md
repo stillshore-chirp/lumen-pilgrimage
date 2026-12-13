@@ -300,7 +300,7 @@ WebXRでは、湖畔の行灯を指してコントローラーのグリップを
 
 [平面・断面と構図](sidereal/hall.md)に対応する[配置定義](../src/coast/world/sidereal/siderealLayout.ts)を移動・造形・音源で共有します。撮影点から欄干の手前まで、広間を歩いて流れを観察できます。歩行速度は通常画面で4.4 m/s。左右各3か所の階段で側廊へ上がれます。デバッグ用の飛行は左右のテラス内だけで切り替え、飛行中は壁・アーチの張り出しと流体に近づきすぎないように制限します。
 
-[大広間](../src/coast/world/sidereal/siderealHall.ts)は[石材と部材](../src/coast/world/sidereal/siderealStone.ts)、[柱式・格天井](../src/coast/world/sidereal/siderealOrders.ts)、[橋脚・内輪の浮彫](../src/coast/world/sidereal/siderealReliefs.ts)を組み合わせます。[床の鏡映](../src/coast/world/sidereal/siderealFloor.ts)はカメラごとに軽量576×324、高品質1024×576の画像を保持。62 ms、24 ms を目安に更新し、点灯や昼夜の変更は即時反映します。[外界](../src/coast/world/sidereal/siderealFlow.ts)は非等間隔の立体面から[中心へ向かう渦](../src/coast/world/sidereal/siderealAccretion.ts)を立ち上げます。外周の星空と暗部の方角を保ち、巻き上がる流体と発光帯を動かします。
+[大広間](../src/coast/world/sidereal/siderealHall.ts)は[石材と部材](../src/coast/world/sidereal/siderealStone.ts)、[柱式・格天井](../src/coast/world/sidereal/siderealOrders.ts)、[橋脚・内輪の浮彫](../src/coast/world/sidereal/siderealReliefs.ts)を組み合わせます。[床の鏡映](../src/coast/world/sidereal/siderealFloor.ts)はカメラごとに軽量576×324、高品質1024×576の画像を保持。62 ms、24 ms を目安に更新し、点灯や昼夜の変更は即時反映します。[外界](../src/coast/world/sidereal/siderealFlow.ts)は非等間隔の立体面から[中心へ向かう渦](../src/coast/world/sidereal/siderealAccretion.ts)を立ち上げます。[外周の密度と光](sidereal/outer.md)は、左右の起伏・頭上を通る流線に沿って移り変わります。欄干へ歩くと、手前で裂ける薄膜や渦の奥の星野との距離差が見えます。
 
 [音響](../src/coast/world/sidereal/siderealAudio.ts)は前方2点の流体と飛行直下、遠い渦を定位させます。歩行に応じて石の打音と残響を重ねます。種類別音量は流体が `water`、渦が `wind`、歩行が `footsteps`。素材条件は[配布台帳](../public/sidereal-materials/ATTRIBUTION.md)にまとめています。
 

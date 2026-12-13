@@ -89,18 +89,28 @@ async function frame(page, id) {
         for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
         return sum / (w * h);
       };
-      // Crop out the fast crests, the floor and the HUD. A few animated sparkles
-      // on a fixed photograph should fail even though the frame checksum changes.
-      const movement = { rim: [], arm: [], stone: [] };
-      if (id === 'nave' || id === 'infall') {
+      // Measure the outer masses independently. A moving centre and bright
+      // spray can hide a frozen outer bank in a whole-frame comparison.
+      const rail = id.startsWith('rail-');
+      const movement = rail ? { west: [], east: [], near: [] } : { rim: [], arm: [], stone: [], bank: [], crown: [] };
+      if (rail || id === 'nave' || id === 'infall') {
         const data = ctx.getImageData(0, 0, 184, 103).data;
-        for (let y = 13; y < 86; y++) {
-          for (let x = 5; x < 135; x++) {
+        for (let y = 13; y < 97; y++) {
+          for (let x = 5; x < 180; x++) {
             const u = x - 86.85,
               v = 52.2 - y;
             const radius = Math.hypot(0.73 * u - 0.684 * v, 1.57 * (0.684 * u + 0.73 * v));
             const i = (184 * y + x) * 4;
             const value = data[i] * 0.21 + data[i + 1] * 0.72 + data[i + 2] * 0.07;
+            if (rail) {
+              if (x < 36 && y < 60) movement.west.push(value);
+              if (x > 150 && y > 45 && y < 76) movement.east.push(value);
+              if (x >= 44 && x < 144 && y >= 80) movement.near.push(value);
+              continue;
+            }
+            if (y >= 86) continue;
+            if (x >= 27 && x < 44 && y >= 50 && y < 69) movement.bank.push(value);
+            if (x >= 42 && x < 57 && y >= 17 && y < 32) movement.crown.push(value);
             if (radius > 10 && radius < 16) movement.rim.push(value);
             if (radius > 18 && radius < 32) movement.arm.push(value);
             if (x < 12) movement.stone.push(value);
@@ -145,17 +155,21 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   assert.ok(Math.hypot(start.x - 8, start.y - 1.65, start.z) < 0.04 && Math.abs(start.up - 0.3075) < 0.01);
   const day = await frame(page, 'nave');
   assert.ok(day.west > day.east * 1.3 && day.arc > day.core && day.floor > 45, 'daylight, shadow and central opening');
-  const clock = await page.evaluate(() => window.hallView.time);
-  await page.waitForFunction((t) => window.hallView.time > t + 1.25, clock);
-  const later = await frame(page, 'infall');
-  const change = (key) => {
-    const a = day.movement[key],
-      b = later.movement[key];
-    return a.filter((v, i) => Math.abs(v - b[i]) > 16).length / a.length;
-  };
-  const drift = { rim: change('rim'), arm: change('arm'), stone: change('stone') };
-  t.diagnostic(JSON.stringify(drift));
+  async function motion(start, id) {
+    const clock = await page.evaluate(() => window.hallView.time);
+    await page.waitForFunction((t) => window.hallView.time > t + 1.25, clock);
+    const later = await frame(page, id);
+    const drift = {};
+    for (const [key, values] of Object.entries(start.movement)) {
+      const next = later.movement[key];
+      drift[key] = values.filter((v, i) => Math.abs(v - next[i]) > 16).length / values.length;
+    }
+    t.diagnostic(JSON.stringify(drift));
+    return drift;
+  }
+  const drift = await motion(day, 'infall');
   assert.ok(drift.rim > 0.18 && drift.arm > 0.12 && drift.stone < 0.02, 'visible inflow against steady masonry');
+  assert.ok(drift.bank > 0.15 && drift.crown > 0.08, 'west bank and upper curl both move');
   const display = await openView(page, 'preferences.display');
   assert.equal(await uiControl(display, 'settings.fov').inputValue(), '48');
   await closeWorkspace(page);
@@ -175,6 +189,16 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   await travelTo(page, { world: 'sidereal', place: 'gallery', time: 'night' });
   await page.waitForFunction(() => Math.abs(window.hallView.position.y - 6.45) < 0.05);
   await setTime(page, 'day');
+  await travelTo(page, { world: 'sidereal', place: 'rim', time: 'day' });
+  await page.locator('canvas.coast-view').focus();
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => window.hallView.position.z < -59.55);
+  } finally {
+    await page.keyboard.up('w');
+  }
+  const rail = await motion(await frame(page, 'rail-start'), 'rail-later');
+  assert.ok(rail.west > 0.12 && rail.east > 0.08 && rail.near > 0.22, 'both flanks and foreground move at the rail');
   for (const place of ['west', 'east']) {
     await travelTo(page, { world: 'sidereal', place, time: 'day' });
     await page.waitForFunction(() => Math.abs(window.hallView.position.z + 70) < 0.15);
