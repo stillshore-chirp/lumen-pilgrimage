@@ -252,6 +252,18 @@ test('lamp roofs and supports stay outside the head path during a jump', async (
   }
 });
 
+test('bridge reflections distinguish upstream and downstream lamps even at full brightness', async () => {
+  const { buildStreets } = await loadBuilders();
+  buildModel((city) => {
+    buildStreets(city);
+    assert.equal(city.bridgePendants.size, 28);
+    for (const [offset, side] of city.bridgePendants) {
+      assert.equal(side, Math.sign(-city.halos[offset + 2] - t.arch.s));
+      assert.ok(city.halos[offset + 4] > 0);
+    }
+  });
+});
+
 test('the three lanterns on a standard have connected seats above the crossbar', async () => {
   const { buildStreets } = await loadBuilders();
   const scene = buildModel(buildStreets);

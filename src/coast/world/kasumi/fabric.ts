@@ -183,6 +183,8 @@ export class Fabric {
     side: DoubleSide,
   });
   readonly halos: number[] = [];
+  // Offset into the halo buffer -> upstream (+1) or downstream (-1) bridge face.
+  readonly bridgePendants = new Map<number, number>();
   private readonly sections = new Map<string, Section>();
   private readonly limited: { group: Object3D; range: number; anchor: Vector3 }[] = [];
   constructor(readonly scene: Scene) {}
@@ -331,7 +333,9 @@ export class Frame {
   glow(u: number, y: number, v: number, radius: number, power: number, pool = 0) {
     const [x, h, s] = this.point(u, y, v);
     if (!this.cell.worldLights) return;
+    const offset = this.fabric.halos.length;
     this.fabric.halos.push(x, h, -s, radius, power);
     if (pool > 0) this.fabric.paint.pool(x, s, pool, Math.min(1.5, power));
+    return offset;
   }
 }

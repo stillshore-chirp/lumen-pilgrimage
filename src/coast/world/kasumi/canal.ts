@@ -98,18 +98,12 @@ export function addHalos(city: Fabric) {
 function lanternPaths(city: Fabric) {
   const pos: number[] = [],
     params: number[] = [],
+    bankSide: number[] = [],
     indices: number[] = [];
   for (let j = 0; j < city.halos.length; j += 5) {
     const [x, y, z, r, power] = city.halos.slice(j, j + 5);
     if (Math.abs(x) > 20 || y > 8 || z > 148 || (power > 0 && power < 0.46)) continue;
-    // The arch hides the short pendants on the opposite railing.
-    if (
-      Math.abs(-z - city.paint.uniforms.bridge.value) < 4 &&
-      Math.abs(x) < 16 &&
-      power < 0.7 &&
-      -z > city.paint.uniforms.bridge.value
-    )
-      continue;
+    const side = city.bridgePendants.get(j) ?? 0;
     const i = pos.length / 3;
     for (const [u, v] of [
       [-1, -1],
@@ -119,11 +113,13 @@ function lanternPaths(city: Fabric) {
     ]) {
       pos.push(x, y, z);
       params.push(u, v, r, power);
+      bankSide.push(side);
     }
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('bridgeSide', new Float32BufferAttribute(bankSide, 1));
   g.setAttribute('path', new Float32BufferAttribute(params, 4));
   g.setIndex(indices);
   const mesh = new Mesh(
@@ -133,7 +129,7 @@ function lanternPaths(city: Fabric) {
       depthWrite: false,
       blending: AdditiveBlending,
       uniforms: city.paint.uniforms,
-      vertexShader: `attribute vec4 path;
+      vertexShader: `attribute vec4 path;attribute float bridgeSide;uniform float bridge;
  varying vec2 q,p;varying float bright,scale;uniform float lit;
  void main(){
  float h=clamp(cameraPosition.y,0.,36.);
@@ -149,6 +145,9 @@ function lanternPaths(city: Fabric) {
  p=cameraPosition.xz+toLamp*t+vec2(-dir.y,dir.x)*radius*path.x;
  q=vec2(path.x*t,path.y);scale=t;
  bright=(path.w<0.?1.:lit)*abs(path.w)*smoothstep(1.,11.,len)*exp(-len*.0033)*smoothstep(.001,.31,h);
+ // The deck blocks highlights from the pendants on its far side.
+ // Fade both rows out under the arch when walking across the bridge.
+ if(bridgeSide!=0.)bright*=smoothstep(2.5,6.,(-cameraPosition.z-bridge)*bridgeSide);
  gl_Position=projectionMatrix*viewMatrix*vec4(p.x,.012,p.y,1.);
  }`,
       fragmentShader: `uniform sampler2D grain;uniform float time;
