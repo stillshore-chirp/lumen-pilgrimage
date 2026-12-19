@@ -24,3 +24,9 @@ The cooperative coast normal generator adapts the r184 BufferGeometry normal
 accumulation and normalization order. The same distributed MIT notice covers
 that adapted source as well as the bundled Three.js runtime. Its tests compare
 every normal byte against the installed implementation.
+
+## WebGPU shader translation
+
+The optional desktop worker bundles the ShaderFrog preprocessor, glslang and
+Naga via WebAssembly. [Versions, sources and notices](webgpu.txt) are distributed
+at `/licenses/webgpu.txt` alongside the application.

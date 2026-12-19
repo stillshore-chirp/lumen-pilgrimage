@@ -171,7 +171,7 @@ function owner(path) {
   if (/^src\/dev\/kotoAudition\./.test(path) || path === 'tools/koto-audition.html') return 'audition';
   if (/^src\/coast\/(?:LakeEnvironmentPanel|lakeEnvironmentPanel)\./.test(path)) return 'lake';
   if (/^src\/coast\/(?:ResidenceControlPanel|ResidenceControlTypes|residenceControlPanel)\./.test(path)) return 'residence';
-  if (sharedSources.has(path) || /^src\/coast\/ui\//.test(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
+  if (sharedSources.has(path) || path.startsWith('src/coast/gpu/') || /^src\/coast\/ui\//.test(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
 }
 
 async function git(root, args) {

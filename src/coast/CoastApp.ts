@@ -359,7 +359,7 @@ export class CoastApp {
       canvas.className = 'coast-view'; canvas.tabIndex = 0;
       this.mount.replaceChildren(canvas, this.ui);
       if (this.currentUrl.searchParams.get('renderer') !== 'webgl') {
-        this.presentation = new DesktopPresentation(canvas);
+        this.presentation = new DesktopPresentation(this.renderer);
         this.renderer.xr.addEventListener('sessionstart', this.presentation.suspend);
         this.presentation.start();
       }
@@ -877,11 +877,15 @@ export class CoastApp {
     this.audio.update(viewer.position, this.forward, this.up, this.elapsed,
       immersive && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
       this.camera.position);
-    this.world.prepareRender?.(this.renderer, viewer);
-    this.xr.observeMainRender(this.renderer, 'before');
-    this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
-    this.xr.observeMainRender(this.renderer, 'after');
-    if (!immersive && !this.renderer.getContext().isContextLost()) this.presentation?.present();
+    const draw = () => {
+      this.world.prepareRender?.(this.renderer, viewer);
+      this.xr.observeMainRender(this.renderer, 'before');
+      this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
+      this.xr.observeMainRender(this.renderer, 'after');
+    };
+    if (!immersive && this.presentation && !this.renderer.getContext().isContextLost()) {
+      this.presentation.present(this.world.scene, draw);
+    } else draw();
     if (immersive && frame) this.immersiveMirror?.copy(frame);
     this.advanceShaderPreparation(viewer, immersive);
   };

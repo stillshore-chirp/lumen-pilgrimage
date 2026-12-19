@@ -30,6 +30,8 @@ function readTlsOptions() {
 
 export default defineConfig(({ command }) => ({
   plugins: [virtualMonitorSignalingPlugin()],
+  // Keep naga_bg.wasm relative to the worker module in development.
+  optimizeDeps: { exclude: ['naga-wasm'] },
   build: {
     rollupOptions: {
       input: {

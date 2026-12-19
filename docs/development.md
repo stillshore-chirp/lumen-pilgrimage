@@ -31,7 +31,8 @@ Windows PCVRは通常の `npm run pcvr` で互換起動します。ビルド後�
 | Three.js | 0.184.0。3D の景観、ワールド描画、入力、音響のブラウザー API 連携に使います。 |
 | Vite | 7.3.8。[`vite.config.mjs`](../vite.config.mjs)で開発サーバー、本番ビルド、ローカルプレビューを構成します。仮想モニターのシグナリング middleware も Vite に接続します。 |
 | Playwright | 1.65.1。ブラウザー回帰試験で Chromium またはインストール済み Chrome を操作します。 |
-| WebGL 2 | Three.js が景観とワールドを描画します。[`CoastApp`](../src/coast/CoastApp.ts) は WebGL renderer を作り、WebGL 2 が使えない場合は [`main.ts`](../src/main.ts) が Chrome とグラフィックアクセラレーションの確認を案内します。 |
+| WebGPU | 通常画面の3D描画。ワーカー内で `@shaderfrog/glsl-parser` 7.0.1、`@webgpu/glslang` 0.0.15、`naga-wasm` 31.1.0 を使用。[配布ライセンス](../public/licenses/webgpu.txt)と[切替条件](architecture.md#通常画面のwebgpu出力)を確認してください。 |
+| WebGL 2 | 全端末で材質の準備に使用し、VR と互換表示では景観を描画します。[`CoastApp`](../src/coast/CoastApp.ts) は WebGL renderer を作り、WebGL 2 が使えない場合は [`main.ts`](../src/main.ts) が Chrome とグラフィックアクセラレーションの確認を案内します。 |
 | Web Audio API | [`CoastAudio`](../src/coast/CoastAudio.ts) が環境音を空間化し、[`monitorAudio`](../src/monitor/monitorAudio.ts) と[映画館の再生処理](../src/coast/world/cinema/cinemaPlayback.ts)が共有音声を処理します。環境音は画面上の利用者操作から開始します。 |
 | WebRTC | [`monitorSession.ts`](../src/monitor/monitorSession.ts) が画面・音声を端末間で直接送ります。ペアリングは Vite の[シグナリング middleware](../server/virtual-monitor-signaling.mjs)を使い、STUN/TURN を設定していないため、別端末同士は直接到達できる必要があります。詳しくは[仮想モニター技術仕様](monitor.md)を参照してください。 |
 | WebXR | [`ImmersiveSession.ts`](../src/xr/ImmersiveSession.ts) が `immersive-vr` を検査し、`local-floor` を必須、手の追跡を任意として開始します。操縦とヘッドセット追跡は [`CoastXR.ts`](../src/coast/CoastXR.ts) が接続します。入力試験は模擬で、実機確認は[検証ガイド](verification.md#別端末とvr)に分けてあります。 |

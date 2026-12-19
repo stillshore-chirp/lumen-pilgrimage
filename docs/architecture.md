@@ -97,14 +97,15 @@ Appと共通Hostは終了時に入力listenerを解除し、controllerの購読�
 
 ## 通常画面のWebGPU出力
 
-[CoastApp](../src/coast/CoastApp.ts) は通常と VR で同じ WebGL 2 のカメラ制御、シーン、反射、影、独自 GLSL を使う。対応環境では [DesktopPresentation](../src/coast/DesktopPresentation.ts) が通常画面の最終描画を担当する。WebGL 2 が必須で、3D ジオメトリの WebGPU への全面移植や高速化は前提としない。[Three.js の移行ガイド](https://threejs.org/manual/pages/webgpurenderer) にある ShaderMaterial と onBeforeCompile の非互換、および [r184 XRManager](https://github.com/mrdoob/three.js/blob/r184/src/renderers/common/XRManager.js#L938) の制約から、単純な renderer 置換を避けた。
+[CoastApp](../src/coast/CoastApp.ts) がカメラ・ワールド・音響・入力を持ち、[DesktopPresentation](../src/coast/DesktopPresentation.ts) が通常画面の出力と機器の寿命を持つ。全ワールドで同じ仕組みを使う。WebGL 2 は必須。[移行ガイド](https://threejs.org/manual/pages/webgpurenderer) にある ShaderMaterial と onBeforeCompile の非互換、および [r184 XRManager](https://github.com/mrdoob/three.js/blob/r184/src/renderers/common/XRManager.js#L938) の制約から、既存の材質を共用し、描画命令を出す段階で切り替える。
 
-1. [Canvas は異なる種類の context に再設定できない](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/getContext)。入力とフォーカスを持つ元の canvas は維持し、通常表示の WebGPU 面は入力を受けず UI の背面に置く。初期化中は元の画面で操作できる。
-2. 通常の主描画直後に [copyExternalImageToTexture](https://developer.mozilla.org/en-US/docs/Web/API/GPUQueue/copyExternalImageToTexture) でその時点の画素を取得する。sRGB 符号化済みの色を rgba8unorm に取り込み、再度トーンマッピングしない。出力の各辺は CSS 寸法と元の描画寸法の大きい方。軽量の 0.8 倍画像を拡大し、高品質の解像度は維持する。
-3. WGSL で中心と上下左右の線形補間値を取り、中心から周囲4点の平均を引いた細部を最大 0.32 倍加える。RGB 各成分の局所レンジの最大値が 0.12 から 0.50 の間で効果を滑らかに弱め、各成分を近傍の範囲に制限する。数値は細部と強い輪郭の縁取りを両立するための経験値。余分な全画面コピーと出力面のメモリを要する。
-4. XR 開始時は出力面を外して入力用テクスチャを解放し、XR とミラーは WebGL 2 だけを使う。終了時は通常の次フレームで再構築する。シーン切替では device と出力を継承する。URL の `renderer=webgl`、非対応、ソフトウェア代替アダプター、初期化失敗、[device 喪失](https://developer.mozilla.org/en-US/docs/Web/API/GPUDevice/lost) では元の表示を使う。再試行は再読込時。文書破棄時は遅れて得た device も含めて破棄する。
+1. [異なる種類の context は同じ canvas に置けない](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/getContext)。元の canvas で入力・フォーカスを受け、通常表示用の WebGPU 面は入力を受けず UI の背面に置く。準備中も WebGL で探索できる。
+2. [ScenePass](../src/coast/gpu/ScenePass.ts) は [r184 の描画順・マテリアル解決](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) を利用する。GL で確定したシェーダーと有効属性を収集し、[専用ワーカー](../src/coast/gpu/translate.worker.ts) で GLSL を前処理し、glslang で SPIR-V、Naga で WGSL に変換する。[変換規則](../src/coast/gpu/shaderSource.ts) は本作の GLSL に限定し、行列・光源配列・サンプラー・深度範囲・描画先の上下・点の四角形展開を扱う。
+3. 準備後は、同期的なシーン描画中だけその renderer と context の描画呼び出しを [WebGPU パイプライン](../src/coast/gpu/DrawProgram.ts) に渡し、finally で復元する。試行中に未知のプログラムが現れたフレームは WebGL で再描画する。通常時にも WebGL 2 で材質・頂点状態を設定し、事前生成した環境マップを取り込む場合がある。両 API の資源を使うためメモリ消費と準備時間が増える。Three.js 更新時は内部の currentProgram、uniforms、renderBufferDirect と変換規則を再検証する。
+4. [GPU 資源](../src/coast/gpu/Resources.ts) はジオメトリと画像の dispose に追従する。頂点、索引、インスタンス、影、反射、動画と体積密度を扱い、画面は4サンプルで描く。水都の拡散用コピーと映画館の測光は画面を描いた機器から取得する。通常画面の解像度に合わせ、色変換済みの画像を局所的な色域に収めながら再構成する。
+5. XR 開始時は出力面を外して画面用テクスチャを解放する。XR とミラーは WebGL 2 で描き、終了後は通常の次フレームで再構築する。切替時には静的な影も再生成する。ワールド間で device と出力面を引き継ぐ。`renderer=webgl`、非対応、ソフトウェア代替アダプター、初期化・変換失敗、[機器喪失](https://developer.mozilla.org/en-US/docs/Web/API/GPUDevice/lost) では WebGL に戻る。再試行は再読込時。アプリ終了時はワーカー、画面と機器を破棄する。
 
-[通常画面とVRの検証](verification.md#webgpu表示の切替)
+[実描画の確認・画面比較・未確認範囲](verification.md#webgpu表示の切替)
 
 ## PCVRの通常画面へのミラー
 

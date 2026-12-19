@@ -46,6 +46,9 @@
     "test:ui:xr:browser": "node --test --test-concurrency=1 scripts/xr-interaction.browser.test.mjs scripts/xr-vignette.browser.test.mjs scripts/xr-mirror.browser.test.mjs"
   },
   "dependencies": {
+    "@shaderfrog/glsl-parser": "7.0.1",
+    "@webgpu/glslang": "0.0.15",
+    "naga-wasm": "31.1.0",
     "three": "0.184.0"
   },
   "devDependencies": {

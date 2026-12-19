@@ -72,11 +72,11 @@
   "sourceInputs": [
     {
       "path": "package-lock.json",
-      "sha256": "5a31c4e8e35b5d03f54db3b7fce9bb7f0aa2b6ca7a0356488e4de8d60e9af7f4"
+      "sha256": "d52e72894b107ae16c8e9da08baa97f44c06c799cff0a9b4d1c0cd7067f9da9b"
     },
     {
       "path": "package.json",
-      "sha256": "aceabd7963e485e98b56d75a78f2b7b13533689110438d22bf8f4d54643b2f9d"
+      "sha256": "80c830d6439502eb579997b2d6ce5e3a86eab7b4ec33eb44feed747569e1b3ec"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -84,7 +84,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "24656eba162cebb107632a1bdc66eb060b62e694f58d18eb04bf4a8e34622d9d"
+      "sha256": "0fd3731011de036d74f1b737a505172fe4e009f8d27cd8d7d7d650840600f2ea"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -494,7 +494,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "24656eba162cebb107632a1bdc66eb060b62e694f58d18eb04bf4a8e34622d9d"
+      "sha256": "0fd3731011de036d74f1b737a505172fe4e009f8d27cd8d7d7d650840600f2ea"
     },
     {
       "path": "src/coast/CoastControls.ts",

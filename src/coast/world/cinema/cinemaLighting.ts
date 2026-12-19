@@ -1,3 +1,4 @@
+import { webGPUFrames } from '../../gpu/backend';
 import {
   Camera, ColorManagement, DataTexture, FloatType, LinearFilter, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NearestFilter, PlaneGeometry, RedFormat, RGBAFormat, Scene, ShaderMaterial,
@@ -303,7 +304,8 @@ export function createCinemaLighting(scene: Scene, auditorium: Group) {
       // The renderer and the projection passes both require WebGL 2.
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const previousPack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
-      const measurement = renderer.readRenderTargetPixelsAsync(write, config.probeColumns * CINEMA_LIGHT_META,
+      const measurement = webGPUFrames.get(renderer)?.readMeter(write, config.probeColumns * CINEMA_LIGHT_META)
+        ?? renderer.readRenderTargetPixelsAsync(write, config.probeColumns * CINEMA_LIGHT_META,
         0, 1, 1, new Uint8Array(4));
       // The async reader rebinds its buffer when its fence completes.
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, previousPack);
