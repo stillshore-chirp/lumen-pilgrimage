@@ -398,6 +398,8 @@ npm run check
 
 海岸の歩行・音声・再読み込みを通す試験とワールド往復試験は、それぞれ全体120秒の有限枠を使います。共有映像配置の9組の画面寸法/倍率と7退出経路を通す試験は全体360秒です。個々の入力・待機の既存期限は維持し、全体の長さを操作応答の測定と混同しません。固定stageと経過時間、TestContextの取消による所有pageの終了を記録します。展望台の姿勢検証は、基準高度に石面の±1.5mm差があるため、実navigationの支持面に対する眼高を1mm以内で照合します。
 
+[自動検査用の起動処理](../scripts/isolated-chromium.mjs)を通し、通常のページ、ブラウザーコンテキスト、専用プロファイルのいずれも無音のヘッドレス実行にする。各ページの初期化時に Pointer Lock を模擬する。検査用の Vite サーバーでは [CSP の sandbox](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/sandbox) でもポインター捕捉を許可しない。通常の起動、配布物、利用者が操作する PCVR 専用ランチャーは対象外。自動検査で確認するのはページ内の状態と操作の遷移であり、OS 上の実捕捉・解除は確認範囲に含めない。[起動と隔離の回帰検査](../scripts/isolated-chromium.test.mjs)
+
 ブラウザー試験は、`dist/` を Vite のプレビューサーバーから開くため、実行前に `npm run build` を完了させます。`COAST_CHROME_CHANNEL=chrome` はインストール済みの Chrome を選びます。Playwright 付属の Chromium を使う場合は、必要に応じて `npx playwright install chromium --no-shell` を一度実行します。各試験は Playwright で自動操作し、実機の入力機器や音響機器は使いません。インストール済み Chrome で描画や操作の待機がタイムアウトする場合は、Playwright が指定する Chromium でも条件をそろえて確認できます。
 
 景観探索のブラウザテストはビルド後に MacBook の Google Chrome で `COAST_CHROME_CHANNEL=chrome npm run test:coast:browser` を実行します。Playwright の Chromium を使う場合は、次のコマンドで準備と実行ができます。

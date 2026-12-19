@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { finishPointerLook, resumeExploration, exitXR, setQuality, setWorldLighting, startXR } from './exploration-ui-helpers.mjs';

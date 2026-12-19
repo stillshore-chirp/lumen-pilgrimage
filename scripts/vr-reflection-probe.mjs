@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { mkdir, writeFile, readdir, readFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

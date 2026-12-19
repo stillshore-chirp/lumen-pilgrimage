@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { createServer } from 'vite';
 
 const probeModule = '/lake-sky-probe.js';

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import { createCinemaScreeningFixture, hasFfmpeg } from './cinema-screening-fixture.mjs';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { installProbe } from './xr-visual-frame-probe.mjs';

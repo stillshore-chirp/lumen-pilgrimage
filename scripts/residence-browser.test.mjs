@@ -8,7 +8,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { registry as playwrightRegistry } from 'playwright-core/lib/coreBundle';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { RESIDENCE_ROOMS } from '../src/coast/world/residence/residencePlan.ts';

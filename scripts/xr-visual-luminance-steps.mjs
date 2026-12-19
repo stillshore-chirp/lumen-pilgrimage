@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ShaderChunk } from 'three';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { createServer } from 'vite';
 
 // Controlled framebuffer CLI: XR_LUMINANCE_GPU=software|hardware node scripts/xr-visual-luminance-steps.mjs

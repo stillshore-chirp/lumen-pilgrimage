@@ -1,7 +1,7 @@
 import { closeWorkspace, openView, setQuality, uiControl } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 
 const windowViews = [

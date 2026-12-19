@@ -113,7 +113,7 @@ export function analyzeSpatialStudy(source) {
 
 export async function runSpatialStudy(directory) {
   const { createServer } = await import('vite');
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./isolated-chromium.mjs');
   const sourceHashes = {};
   for (const path of ['src/coast/world/lake/lakeKotoSpeakers.ts', 'src/coast/world/lake/lakeAudio.ts',
     'src/coast/world/lake/lakeLayout.ts', 'src/coast/explorationOutput.ts', 'scripts/koto-spatial-study.mjs']) {
@@ -236,7 +236,7 @@ export async function runSpatialStudy(directory) {
 
 // This isolates real HTTP and native decoding from graph rendering, capture and a development document.
 export async function runDecodeStudy(origin, directory) {
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./isolated-chromium.mjs');
   const base = origin.replace(/\/?$/, '/');
   await mkdir(directory, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.COAST_CHROME_CHANNEL || undefined });
@@ -283,7 +283,7 @@ export async function runDecodeStudy(origin, directory) {
 
 export async function runRealtimeStudy(directory) {
   const { createServer } = await import('vite');
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./isolated-chromium.mjs');
   const paths = ['src/coast/world/lake/lakeKoto.ts', 'src/coast/world/lake/lakeKotoAsset.ts',
     'src/coast/world/lake/lakeKotoSpeakers.ts', 'src/coast/world/lake/lakeAudio.ts',
     'src/coast/world/lake/lakeLayout.ts', 'src/coast/explorationOutput.ts',

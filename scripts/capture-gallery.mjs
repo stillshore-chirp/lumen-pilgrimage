@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { finishPointerLook, resumeExploration, setQuality } from './exploration-ui-helpers.mjs';
 import { installFacilityProbe, aimFacilityView, walkFacilityTo } from './atrium-facility-views.mjs';

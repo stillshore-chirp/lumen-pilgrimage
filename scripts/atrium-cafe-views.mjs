@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installFacilityProbe, settleFacilityFrames } from './atrium-facility-views.mjs';
 
@@ -62,13 +62,11 @@ try {
   stage = 'rendered-camera-probe';
   await page.waitForFunction(() => Boolean(window.atriumFacilityProbe?.view), null, { timeout: remaining() });
   await page.bringToFront();
-  let pointer = { x: 0, y: 0 };
   const lock = async () => {
     if (await page.evaluate(() => Boolean(document.pointerLockElement))) return;
     const box = await page.getByRole('button', { name: 'マウス操作を開始', exact: true }).boundingBox();
     assert.ok(box, 'the ordinary pointer-lock button is visible');
-    pointer = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await page.mouse.click(pointer.x, pointer.y);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForFunction(() => Boolean(document.pointerLockElement), null, { timeout: 5000 });
   };
   const unlock = async () => {
@@ -76,7 +74,7 @@ try {
     await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 5000 });
   };
   const aim = async (yaw, pitch = 0) => {
-    stage = 'trusted-pointer-aim';
+    stage = 'page-local-aim';
     await lock();
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -86,8 +84,11 @@ try {
         const pitchDelta = pitch - Math.atan2(y, Math.hypot(x, z));
         if (Math.abs(yawDelta) < .004 && Math.abs(pitchDelta) < .004) return;
         const move = { x: -yawDelta / .0022, y: -pitchDelta / .0022 };
-        pointer = { x: pointer.x + move.x, y: pointer.y + move.y };
-        await page.mouse.move(pointer.x, pointer.y, { steps: Math.max(1, Math.ceil(Math.max(Math.abs(move.x), Math.abs(move.y)) / 200)) });
+        await page.evaluate(({ x, y }) => {
+          document.pointerLockElement.dispatchEvent(new MouseEvent('mousemove', {
+            bubbles: true, movementX: Math.round(x), movementY: Math.round(y),
+          }));
+        }, move);
         await settleFacilityFrames(page);
         pointerInputs.push({ requestedYaw: yaw, requestedPitch: pitch, attempt, mouseDelta: move });
       }
@@ -95,7 +96,7 @@ try {
       const yawError = Math.atan2(Math.sin(yaw - Math.atan2(-x, -z)), Math.cos(yaw - Math.atan2(-x, -z)));
       const pitchError = pitch - Math.atan2(y, Math.hypot(x, z));
       assert.ok(Math.abs(yawError) < .012 && Math.abs(pitchError) < .012,
-        'trusted mouse movement reaches the requested view on all direction axes');
+        'page-local aiming reaches the requested view on all direction axes');
     } finally { await unlock(); }
   };
   const capture = async (name, yaw, pitch = 0) => {
@@ -132,7 +133,7 @@ try {
   };
   const walk = async (x, z) => {
     const before = await page.evaluate(() => [...window.atriumFacilityProbe.view.position]);
-    const entry = { requested: [x, z], before, status: 'pending', input: 'trusted pointer-lock mouse aim + keyboard W' };
+    const entry = { requested: [x, z], before, status: 'pending', input: 'keyboard W and mouse aim with simulated pointer lock' };
     route.push(entry);
     stage = `walk-${route.length}-aim`;
     await aim(Math.atan2(before[0] - x, before[2] - z));
@@ -207,12 +208,12 @@ try {
   const samples = await page.evaluate(() => window.cafeRouteSamples);
   const mouseEvents = await page.evaluate(() => window.cafeMouseInputs);
   const keyEvents = await page.evaluate(() => window.cafeKeyInputs);
-  assert.ok(mouseEvents.length > 0 && mouseEvents.every(event => event.trusted), 'look input uses browser-trusted mouse events');
+  assert.ok(mouseEvents.length > 0 && mouseEvents.some(event => !event.trusted), 'look input includes page-local deltas');
   assert.ok(keyEvents.length > 0 && keyEvents.every(event => event.trusted), 'walking uses browser-trusted keyboard events');
   assert.deepEqual(pageErrors, []);
   await writeFile(join(output, 'cafe-walkthrough.json'), JSON.stringify({
     snapshot: 'working-tree model; pair with the build source/dist manifest', viewport: [1280, 800], quality: 'product default',
-    browser: await browser.version(), time: 'day', input: 'trusted keyboard and pointer-lock mouse; actual browser exitPointerLock API releases lock',
+    browser: await browser.version(), time: 'day', input: 'keyboard events with simulated pointer lock, mouse deltas and release',
     route, supplemental, samples, frames, pageErrors, httpFailures, pointerInputs, mouseEvents, keyEvents, frameTimings,
     unperformed: ['independent output quality verdict at capture time', 'physical HMD', 'human audio judgement'],
   }, null, 2));

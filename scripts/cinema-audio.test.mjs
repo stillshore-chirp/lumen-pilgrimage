@@ -259,7 +259,7 @@ test('Chromium OfflineAudioContext verifies cinema signals at representative sea
   const mark = stage => t.diagnostic(JSON.stringify({ stage, elapsedMs: performance.now() - testStarted }));
   t.after(() => mark('teardown'));
   const { createServer } = await import('vite');
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./isolated-chromium.mjs');
   const server = await createServer({
     configFile: false, logLevel: 'error', optimizeDeps: { include: ['three'], noDiscovery: true },
     server: { host: '127.0.0.1', port: 0, watch: null },

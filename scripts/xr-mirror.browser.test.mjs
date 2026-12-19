@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { createServer, preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { openView, uiControl, setQuality, closeWorkspace, openXRHome, selectXRTarget } from './exploration-ui-helpers.mjs';

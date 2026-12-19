@@ -41,7 +41,7 @@ const gates = [
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
   ...worlds.map(world => gate(world, world === 'lake' ? 'test:lake:unit' : `test:${world}`, testPaths(tests[world]))),
-  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
+  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
 // Keep those consumers explicit instead of treating the suite's name as its only world.
@@ -72,7 +72,7 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
-  ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected']].flatMap(testPaths));
+  ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected', 'isolated-chromium']].flatMap(testPaths));
 const sharedSources = new Set([
   'CoastApp.ts', 'DesktopPresentation.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'SceneTexturePreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
@@ -478,7 +478,7 @@ export async function planAffected(options = {}) {
     }
     if (controllerManifests.length) graph.set(controllerManifestPath, controllerEdges);
     for (const path of allFiles) {
-      if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs'].includes(path)) continue;
+      if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs'].includes(path)) continue;
       let source;
       try { source = await readFile(resolve(root, path), 'utf8'); } catch {
         if (!previous.has(path) && !comparison.changedPaths.includes(path)) throw new Error('Dependency source cannot be read');

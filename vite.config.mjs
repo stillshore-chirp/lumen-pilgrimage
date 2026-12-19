@@ -41,6 +41,11 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
+    // Keep pointer capture disabled even if a test's page script fails to load.
+    // Vite preview inherits server.headers. The distributed HTML stays unchanged.
+    headers: process.env.LUMEN_ISOLATED_AUTOMATION === '1' ? {
+      'Content-Security-Policy': 'sandbox allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-presentation',
+    } : undefined,
     host: 'localhost',
     // Vite's CORS middleware runs before the signaling plugin.
     cors: false,
