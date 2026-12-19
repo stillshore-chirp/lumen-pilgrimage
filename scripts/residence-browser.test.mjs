@@ -126,7 +126,7 @@ before(async () => {
   };
   syncBuiltinESMExports();
   try {
-    browserServer = await withDeadline(chromium.launchServer({ executablePath, headless: true,
+    browserServer = await withDeadline(chromium.launchServer({ channel, executablePath, headless: true,
       host: '127.0.0.1', args }), 30000);
   } finally {
     childProcess.spawn = spawn;

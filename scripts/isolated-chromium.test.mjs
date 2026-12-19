@@ -47,9 +47,15 @@ test('all browser creation paths install the page guard before use', async t => 
     return browser();
   });
   t.mock.method(driver, 'connect', browser);
+  t.mock.method(driver, 'launchServer', async options => {
+    assert.equal(options.headless, true);
+    assert.ok(options.args.includes('--mute-audio'));
+    assert.equal(options.args.includes('--use-angle=metal'), process.platform === 'darwin');
+  });
   t.mock.method(driver, 'launchPersistentContext', context);
   await assert.rejects(chromium.launch({ headless: false }));
   await (await chromium.launch()).newContext();
+  await chromium.launchServer({ channel: 'chromium-headless-shell' });
   await (await chromium.connect('test')).newPage();
   await chromium.launchPersistentContext('test');
   assert.deepEqual(scripts, Array(3).fill(simulatePointerLock));
