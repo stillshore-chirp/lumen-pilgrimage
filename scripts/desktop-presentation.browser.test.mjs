@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { installSimulatedXR } from './simulated-xr.mjs';
+import { openView, setQuality, travelTo, uiControl } from './exploration-ui-helpers.mjs';
+
+let server, browser, origin;
+const required = process.env.WEBGPU_REQUIRED === '1';
+before(async () => {
+  server = await preview({ logLevel: 'silent', preview: { host: '127.0.0.1', port: 0 } });
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  browser = await chromium.launch({ headless: true, args: ['--enable-gpu', '--mute-audio',
+    ...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--enable-unsafe-swiftshader'])] });
+});
+after(async () => { try { await browser?.close(); } finally { await server?.close(); } });
+
+async function explore(t, mode) {
+  const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
+  t.after(() => page.close());
+  page.setDefaultTimeout(60_000);
+  const errors = [];
+  page.on('pageerror', () => errors.push('exception'));
+  page.on('console', message => { if (message.type() === 'error') errors.push('console'); });
+  t.after(() => assert.deepEqual(errors, []));
+  await page.addInitScript(installSimulatedXR, { sources: [] });
+  await page.addInitScript(mode => {
+    window.attempts = 0;
+    if (mode === 'missing') Object.defineProperty(navigator, 'gpu', { value: undefined });
+    if (mode === 'failed' || mode === 'override') Object.defineProperty(navigator, 'gpu', {
+      value: { requestAdapter: async () => { window.attempts++; throw new Error('unavailable'); } },
+    });
+  }, mode);
+  // Observe the actual production instance without exposing a test API in the application.
+  await page.route('**/assets/CoastApp-*.js', async route => {
+    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
+    assert.equal(source.split(marker).length, 2);
+    await route.fulfill({ response, body: source.replace(marker, 'window.exploring=this,' + marker) });
+  });
+  await page.goto(`${origin}/?world=coast&time=day${mode === 'override' ? '&renderer=webgl' : ''}`);
+  await page.waitForFunction(() => window.exploring?.renderer.info.render.frame > 3);
+  return page;
+}
+
+for (const mode of ['missing', 'failed', 'override']) {
+  test(`WebGL stays interactive with ${mode} WebGPU`, { timeout: 120_000 }, async t => {
+    const page = await explore(t, mode);
+    assert.equal(await page.evaluate(() => window.attempts), mode === 'failed' ? 1 : 0);
+    assert.equal(await page.locator('.coast-output').count(), 0);
+    await setQuality(page, 'high');
+    assert.equal(await page.locator('.coast-view').evaluate(c => c.width), 800);
+  });
+}
+
+test('WebGPU resolves real pixels, suspends for XR and retains the scene on fallback', { timeout: 240_000 }, async t => {
+  const page = await explore(t, 'auto');
+  if (!await page.evaluate(async () => {
+    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    return adapter && !adapter.info?.isFallbackAdapter;
+  })) {
+    assert.equal(required, false, 'A hardware WebGPU adapter is required');
+    return t.skip('No hardware WebGPU adapter');
+  }
+  await page.waitForSelector('.coast-output');
+  const pixels = await page.evaluate(() => new Promise(resolve => {
+    const source = document.querySelector('.coast-view'), output = document.querySelector('.coast-output');
+    window.originalSurface = source;
+    window.device = window.exploring.presentation.device;
+    const sample = canvas => {
+      const copy = document.createElement('canvas');
+      copy.width = 80; copy.height = 45;
+      const ctx = copy.getContext('2d');
+      ctx.drawImage(canvas, 0, 0, 80, 45);
+      return ctx.getImageData(0, 0, 80, 45).data;
+    };
+    const presentation = window.exploring.presentation, present = presentation.present;
+    presentation.present = function () {
+      presentation.present = present;
+      present.call(this);
+      const a = sample(source), b = sample(output);
+      const rgb = b.filter((_, i) => i % 4 !== 3);
+      resolve({ range: Math.max(...rgb) - Math.min(...rgb),
+        delta: a.reduce((v, x, i) => v + Math.abs(x - b[i]), 0) / a.length,
+        size: [source.width, output.width], hit: document.elementFromPoint(300, 200) === source });
+    };
+  }));
+  assert.deepEqual(pixels.size, [640, 800]);
+  assert.ok(pixels.hit && pixels.range > 100 && pixels.delta < 10, JSON.stringify(pixels));
+  t.diagnostic(JSON.stringify(pixels));
+  await page.setViewportSize({ width: 900, height: 540 });
+  await setQuality(page, 'high');
+  await page.waitForFunction(() => document.querySelector('.coast-output')?.width === 900 && window.originalSurface.width === 900);
+  const pose = () => page.evaluate(() => {
+    const { camera, time, quality } = window.exploring;
+    return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, time, quality };
+  });
+  const start = await pose();
+  await page.keyboard.down('w');
+  await page.waitForFunction(({ x, z }) => Math.hypot(window.exploring.camera.position.x - x, window.exploring.camera.position.z - z) > .1, start);
+  await page.keyboard.up('w');
+  for (let i = 1; i <= 2; i++) {
+    const shell = await openView(page, 'preferences.xr');
+    const previous = await pose();
+    await uiControl(shell, 'xr.session.entry').click();
+    await page.waitForFunction(i => window.xrFixture.requests === i && window.exploring.renderer.xr.isPresenting &&
+      window.exploring.xr.previouslyTracked, i);
+    assert.equal(await page.locator('.coast-output').count(), 0);
+    assert.equal(await page.evaluate(() => window.exploring.presentation.frame === undefined), true);
+    await page.evaluate(() => window.xrFixture.mutate({ head: { yaw: .22 }, frames: 4 }));
+    const yaw = await page.evaluate(() => window.exploring.xr.pose.rotation.clone().reorder('YXZ').y);
+    await page.evaluate(() => window.xrFixture.session.end());
+    await page.waitForSelector('.coast-output');
+    assert.equal(await page.evaluate(() => window.exploring.xr.menu.elements.some(mesh => mesh.visible)), false);
+    const next = await pose();
+    assert.ok(Math.hypot(next.x - previous.x, next.z - previous.z) < .01);
+    assert.ok(Math.cos(next.yaw - yaw) > .999999);
+    assert.equal(next.time, previous.time);
+    assert.equal(next.quality, previous.quality);
+  }
+  await travelTo(page, { world: 'overlook', place: 'main-deck', time: 'day' });
+  await page.waitForFunction(() => window.exploring.worldId === 'overlook');
+  assert.equal(await page.evaluate(() => window.exploring.presentation.device === window.device &&
+    document.querySelector('.coast-view') === window.originalSurface), true);
+  assert.equal(await page.locator('.coast-output').count(), 1);
+  await page.evaluate(() => window.device.destroy());
+  await page.waitForSelector('.coast-output', { state: 'detached' });
+  await setQuality(page, 'light');
+  assert.equal(await page.evaluate(() => window.originalSurface.width), 720);
+});

@@ -297,6 +297,17 @@ CPU/GCとHRTF負荷は録音器を外した実ブラウザーで、同じpose・
 
 `npm run check:affected` は通常のローカルとCIの選択ゲートです。ブラウザー試験と実機の画面共有・入力・音響は、それぞれ別の確認です。`validate:harness` は維持対象の各文書を README から辿れることも検査します。
 
+## WebGPU表示の切替
+
+`npm run build` 後に `WEBGPU_REQUIRED=1 node --test scripts/desktop-presentation.browser.test.mjs` で実アダプターを必須にする。[ブラウザー試験](../scripts/desktop-presentation.browser.test.mjs) は軽量画素の向きと明暗、入力、画質変更、模擬 XR への再入場と帰還、ワールド移動、device の破棄を確認する。通常の海岸ブラウザー検査では対応アダプターがなければ実描画のケースだけを skip とし、非対応・拒否・明示した WebGL 経路は実行する。
+
+同一画角・時間帯・画質の通常 URL と `renderer=webgl` を比較する。開発者ツールで `canvas.coast-output` が通常表示中だけ存在し、元の `canvas.coast-view` が入力を受けることを確認する。フレーム間隔は GPU 単体時間と区別する。実機では VR 開始・終了後の視線、ミラーの更新と長時間の負荷を確認する。[設計と限界](architecture.md#通常画面のwebgpu出力)
+
+### WebGPUとWebGLの比較画像
+
+- [通常画面の8地点](rendering/evidence/webgpu-pairs.webp) は 2942437 と WebGPU 出力の導入候補を各組の左・右に配置。上から海岸と星渦、水都と住戸、湖と映画館、アトリウムと展望台。各ワールドの既定到着地点、軽量、960×540、DPR 1、Chromium headless / Metal。各画像を 640×360 に縮小。通常の動きは同期していない。各80フレームの先頭20を除いた rAF 間隔の中央値は両版全地点で 16.7 ms、95パーセンタイルは 16.7～16.8 ms。短時間の画面更新の確認で、描画速度の優位性は判定できない。
+- [模擬VRの往復](rendering/evidence/xr-cycle.webp) は海岸の高品質、960×540、左上から行順に通常、模擬 XR 左眼のミラー、頭部回転後の通常復帰、WebGPU device 破棄後。位置は全段階で (−12, 3.60, 79) m。状態ごとの静止画で再生速度・反復なし。模擬眼は 640×480 で [固定の投影行列](../scripts/simulated-xr.mjs) により遠景の範囲が異なる。戻った画面に VR 専用ランチャーが残る現象を修正し、復帰後の非表示を確認した。
+
 ## 変更影響によるゲート選択
 
 通常の検証と全検査は目的を分けます。変更のないワールドの試験を、別のワールドを改修したというだけで実行しません。[選択器](../scripts/ci-impact.mjs)は単体試験・ブラウザーのconsumerから静的import、型依存、literal URLやsource読込みを追い、比較元の旧版と実際の実行treeの依存を合わせます。PRのmergeによってmain側に増えたconsumerも含め、topic headだけのgraphへ限定しません。JSON内の音声入力hash、生成bank/WAV、配布音源、共通音声素材などimportに現れない入力は、理由付きの宣言で補います。単なるディレクトリ名だけを影響判定に使いません。ブラウザーsuiteの名前だけで対象を決めず、海岸試験の住戸/映画館の足音、モニター試験の住戸照明・Quest操作など、そのsuiteが実際に開いて検証するsceneもconsumerとして保持します。

@@ -24,7 +24,7 @@ const tests = {
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
-  coast: ['coast-browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser', 'scene-texture-preparation.browser'],
+  coast: ['coast-browser', 'desktop-presentation.browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser', 'scene-texture-preparation.browser'],
   residence: ['residence-browser', 'residence-light-motion'],
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],
@@ -74,7 +74,7 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
   ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected']].flatMap(testPaths));
 const sharedSources = new Set([
-  'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
+  'CoastApp.ts', 'DesktopPresentation.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'SceneTexturePreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
   'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));

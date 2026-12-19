@@ -26,6 +26,7 @@ Windows PCVRは通常の `npm run pcvr` で互換起動します。ビルド後�
 | 技術 | バージョン・責務 |
 | --- | --- |
 | Node.js / npm | CI は Node.js 22 系。[README](../README.md#起動と操作)の下限は 22.18。依存は `npm ci` でロックファイルから導入します。 |
+| WebGPU 型定義 | `@webgpu/types` 0.1.74（BSD-3-Clause）。TypeScript 5.9 の DOM 定義を補う開発用の型のみ。配布 JavaScript への組み込みはありません。 |
 | TypeScript | 5.9.3。[`tsconfig.json`](../tsconfig.json) は strict、ES2022、未使用ローカル・引数の検査を有効にします。 |
 | Three.js | 0.184.0。3D の景観、ワールド描画、入力、音響のブラウザー API 連携に使います。 |
 | Vite | 7.3.8。[`vite.config.mjs`](../vite.config.mjs)で開発サーバー、本番ビルド、ローカルプレビューを構成します。仮想モニターのシグナリング middleware も Vite に接続します。 |

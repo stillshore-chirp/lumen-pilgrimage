@@ -17,6 +17,7 @@ import type { CoastBirdCue } from './coastBirdCue';
 import { EXPLORATION_WORLDS, findDestination, type ExplorationWorldId } from './coastDestinations';
 import { decideTravel, parseStartupRoute, readInitialExplorationState, urlForTime } from './explorationRoute';
 import { createExplorationSoundController, type ExplorationSoundController } from './ExplorationSoundController';
+import { DesktopPresentation } from './DesktopPresentation';
 import { CoastWorld, type CoastQuality } from './CoastWorld';
 import type { ResidenceControlSection } from './ResidenceControlTypes';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
@@ -127,6 +128,7 @@ export class CoastApp {
   private readonly desktopCamera = new PerspectiveCamera();
   private readonly reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly defaultFov: number;
+  private presentation?: DesktopPresentation;
   private readonly canvasLabel: string;
   private readonly ui: HTMLElement;
   private readonly uiHost: ExplorationUIHost;
@@ -348,12 +350,19 @@ export class CoastApp {
     this.mount.classList.toggle('coast-cinema', this.worldId === 'cinema');
     this.mount.classList.toggle('coast-locked', document.pointerLockElement === canvas);
     canvas.setAttribute('aria-label', this.canvasLabel);
-    if (previous) previous.ui.replaceWith(this.ui);
-    else {
+    if (previous) {
+      this.presentation = previous.presentation;
+      previous.ui.replaceWith(this.ui);
+    } else {
       this.renderer.toneMapping = NeutralToneMapping; this.renderer.toneMappingExposure = 1;
       this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = PCFShadowMap;
       canvas.className = 'coast-view'; canvas.tabIndex = 0;
       this.mount.replaceChildren(canvas, this.ui);
+      if (this.currentUrl.searchParams.get('renderer') !== 'webgl') {
+        this.presentation = new DesktopPresentation(canvas);
+        this.renderer.xr.addEventListener('sessionstart', this.presentation.suspend);
+        this.presentation.start();
+      }
     }
     this.unsubscribeXR = this.xr.session.observe((status, session) => {
       this.xrStatus = status; this.xrSupported = status.state !== 'unavailable' && status.state !== 'checking';
@@ -831,6 +840,7 @@ export class CoastApp {
       : Math.min(window.devicePixelRatio, resolution);
     if (this.renderer.getPixelRatio() !== pixelRatio) this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
+    this.presentation?.resize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -871,6 +881,7 @@ export class CoastApp {
     this.xr.observeMainRender(this.renderer, 'before');
     this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
     this.xr.observeMainRender(this.renderer, 'after');
+    if (!immersive && !this.renderer.getContext().isContextLost()) this.presentation?.present();
     if (immersive && frame) this.immersiveMirror?.copy(frame);
     this.advanceShaderPreparation(viewer, immersive);
   };
@@ -895,6 +906,10 @@ export class CoastApp {
     this.renderer.setAnimationLoop(null);
     this.monitor?.dispose();
     this.renderer.xr.removeEventListener('sessionend', this.onXRSessionEnd);
+    if (this.presentation) {
+      this.renderer.xr.removeEventListener('sessionstart', this.presentation.suspend);
+      this.presentation.dispose();
+    }
     this.xr.dispose();
     this.disposeWorld();
     this.renderer.dispose();
