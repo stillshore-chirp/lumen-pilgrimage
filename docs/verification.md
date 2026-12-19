@@ -299,14 +299,26 @@ CPU/GCとHRTF負荷は録音器を外した実ブラウザーで、同じpose・
 
 ## WebGPU表示の切替
 
-`npm run build` 後に `WEBGPU_REQUIRED=1 node --test scripts/desktop-presentation.browser.test.mjs` で実アダプターを必須にする。[ブラウザー試験](../scripts/desktop-presentation.browser.test.mjs) は軽量画素の向きと明暗、入力、画質変更、模擬 XR への再入場と帰還、ワールド移動、device の破棄を確認する。通常の海岸ブラウザー検査では対応アダプターがなければ実描画のケースだけを skip とし、非対応・拒否・明示した WebGL 経路は実行する。
+`npm run build` 後に次を実行する。実アダプターを利用できる端末で [ブラウザー試験](../scripts/desktop-presentation.browser.test.mjs) の全条件を必須にする。
 
-同一画角・時間帯・画質の通常 URL と `renderer=webgl` を比較する。開発者ツールで `canvas.coast-output` が通常表示中だけ存在し、元の `canvas.coast-view` が入力を受けることを確認する。フレーム間隔は GPU 単体時間と区別する。実機では VR 開始・終了後の視線、ミラーの更新と長時間の負荷を確認する。[設計と限界](architecture.md#通常画面のwebgpu出力)
+```sh
+WEBGPU_REQUIRED=1 WEBGPU_WORLDS=1 node --test scripts/desktop-presentation.browser.test.mjs
+```
+
+- 通常の海岸ゲートでは非対応・取得拒否・明示的な WebGL を確認する。実アダプターがなければ実 WebGPU のケースだけを skip する。`WEBGPU_REQUIRED=1` はその欠測を不合格にする。
+- `WEBGPU_WORLDS=1` は8ワールドの昼・軽量と夜・高画質を追加する。シェーダーの準備後に実際の WebGPU の索引描画と WebGL の描画回数を記録。全画面への転送だけでは合格しない。WebGL への一時退避を確認する場合は画質・視野・世界を変え、新しい材質の準備後に出力が戻るか検査する。
+- 海岸では明暗と寸法、リサイズ、キー移動、しゃがみ、元の canvas の入力を確認する。模擬 XR で WebGPU 出力と画面用資源が外れ、WebGL で描画し、終了後に姿勢・位置・時間帯を引き継ぐことを確認。展望台へ移動して同一 device と入力面を確認し、機器の破棄後に WebGL で画質を変更する。
+- WebGL の default framebuffer、drawElements、プログラムや影の順序を読み取る専用試験は `renderer=webgl` を指定する。これらの観測値を WebGPU の実描画証拠には含めない。
+- 同じ画角・時間帯・画質で `renderer=webgl` の有無を比較する。通常描画の準備後は `canvas.coast-output` が表示され、`canvas.coast-view` が入力を受ける。実機での視線、ミラー、長時間負荷と機器固有の挙動は別途確認する。[設計と限界](architecture.md#通常画面のwebgpu出力)
 
 ### WebGPUとWebGLの比較画像
 
-- [通常画面の8地点](rendering/evidence/webgpu-pairs.webp) は 2942437 と WebGPU 出力の導入候補を各組の左・右に配置。上から海岸と星渦、水都と住戸、湖と映画館、アトリウムと展望台。各ワールドの既定到着地点、軽量、960×540、DPR 1、Chromium headless / Metal。各画像を 640×360 に縮小。通常の動きは同期していない。各80フレームの先頭20を除いた rAF 間隔の中央値は両版全地点で 16.7 ms、95パーセンタイルは 16.7～16.8 ms。短時間の画面更新の確認で、描画速度の優位性は判定できない。
-- [模擬VRの往復](rendering/evidence/xr-cycle.webp) は海岸の高品質、960×540、左上から行順に通常、模擬 XR 左眼のミラー、頭部回転後の通常復帰、WebGPU device 破棄後。位置は全段階で (−12, 3.60, 79) m。状態ごとの静止画で再生速度・反復なし。模擬眼は 640×480 で [固定の投影行列](../scripts/simulated-xr.mjs) により遠景の範囲が異なる。戻った画面に VR 専用ランチャーが残る現象を修正し、復帰後の非表示を確認した。
+各組の左が WebGL 2、右が WebGPU。上から海岸と星渦、水都と住戸、湖と映画館、アトリウムと展望台。各ワールドの既定到着地点、960×540、DPR 1、Chromium headless / Metal。静止画を 640×360 に縮小。水や雲などの動きは同期していない。
+
+- [軽量の8地点](rendering/evidence/webgpu-pairs.webp) は導入前の 2942437 と比較。海岸の影、星渦の雲の密度、床の反射と窓越しの遠景を照合した。描画先の変更時に影を更新し、雲の密度に縮小段階を追加。水都の灯りには輝度と色味の差が残る。
+- [夜間指定・高画質の8地点](rendering/evidence/webgpu-night.webp) は同じ候補で互換表示を指定した場合と比較。夜間指定は `time=night`、高画質で開始する条件は `vr=pc`。VR セッションには入っていない。固定照明の景観も含む。
+- [模擬VRの往復](rendering/evidence/xr-cycle.webp) は海岸の高画質、左上から行順に通常、模擬 XR 左眼のミラー、頭部回転後の通常復帰、device 破棄後。位置は全段階で (−12, 3.60, 79) m。模擬眼は 640×480 で [固定の投影行列](../scripts/simulated-xr.mjs) により遠景の範囲が異なる。復帰後に VR 用ランチャーが残らないことを確認した。
+- 軽量の比較では各80フレームの先頭20を除いた rAF 間隔中央値は両版全地点で 16.7 ms、95パーセンタイルは 16.7～16.8 ms。初期化後の短時間の画面更新を観測した。GPU 単体の時間、初回の準備時間や速度の優位性はこの数値から判定できない。
 
 ## 変更影響によるゲート選択
 
