@@ -49,6 +49,16 @@ async function explore(t, mode, world = 'coast', time = 'day') {
       };
     }
     if (window.GPURenderPassEncoder) {
+      const pipeline = GPUDevice.prototype.createRenderPipeline;
+      window.lightPreservesDepth = false;
+      GPUDevice.prototype.createRenderPipeline = function (descriptor) {
+        const blend = descriptor.fragment?.targets[0]?.blend;
+        if (blend?.color.srcFactor === 'src-alpha' && blend.color.dstFactor === 'one' &&
+            blend.alpha.srcFactor === 'zero' && blend.alpha.dstFactor === 'one') {
+          window.lightPreservesDepth = true;
+        }
+        return pipeline.call(this, descriptor);
+      };
       for (const method of ['draw', 'drawIndexed']) {
         const original = GPURenderPassEncoder.prototype[method];
         GPURenderPassEncoder.prototype[method] = function (...args) {
@@ -244,11 +254,13 @@ if (process.env.WEBGPU_WORLDS === '1') {
             medianMs: intervals[30].toFixed(1),
             p95Ms: intervals[56].toFixed(1),
             output: !!document.querySelector('.coast-output'),
+            lightPreservesDepth: window.lightPreservesDepth,
           };
         });
         t.diagnostic(JSON.stringify(sample));
         assert.equal(sample.worldId, world);
         if (time === 'night') assert.equal(sample.quality, 'high');
+        if (world === 'kasumi') assert.equal(sample.lightPreservesDepth, true);
         assert.ok(sample.output && sample.gpu > 60 && sample.indexed > 60 && sample.gl === 0);
       });
     }

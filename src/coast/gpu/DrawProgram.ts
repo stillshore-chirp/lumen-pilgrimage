@@ -3,6 +3,11 @@ import {
   Float32BufferAttribute,
   Scene,
   AdditiveBlending,
+  CustomBlending,
+  OneFactor,
+  ZeroFactor,
+  SrcAlphaFactor,
+  OneMinusSrcAlphaFactor,
   BackSide,
   DoubleSide,
   InstancedMesh,
@@ -104,8 +109,33 @@ function fill(name: string, slot: number) {
   };
 }
 
+function blendFactor(factor: number): GPUBlendFactor {
+  switch (factor) {
+    case ZeroFactor:
+      return 'zero';
+    case OneFactor:
+      return 'one';
+    case SrcAlphaFactor:
+      return 'src-alpha';
+    case OneMinusSrcAlphaFactor:
+      return 'one-minus-src-alpha';
+    default:
+      throw new Error('Unsupported custom blend factor');
+  }
+}
+
 function blend(m: Material): GPUBlendState | undefined {
   if (m.blending === NoBlending || (m.blending === NormalBlending && !m.transparent)) return;
+  if (m.blending === CustomBlending) {
+    // Kasumi stores focal depth in alpha. Light and ripple draws modify RGB only.
+    return {
+      color: { srcFactor: blendFactor(m.blendSrc), dstFactor: blendFactor(m.blendDst) },
+      alpha: {
+        srcFactor: blendFactor(m.blendSrcAlpha ?? m.blendSrc),
+        dstFactor: blendFactor(m.blendDstAlpha ?? m.blendDst),
+      },
+    };
+  }
   const additive = m.blending === AdditiveBlending;
   return {
     color: {
@@ -313,7 +343,12 @@ export class DrawProgram {
       m.colorWrite,
       m.transparent,
       m.blending,
+      m.blendSrc,
+      m.blendDst,
+      m.blendSrcAlpha,
+      m.blendDstAlpha,
       m.premultipliedAlpha,
+      m.polygonOffset,
       m.polygonOffsetFactor,
       m.polygonOffsetUnits,
       topology,
