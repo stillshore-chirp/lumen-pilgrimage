@@ -465,6 +465,8 @@ async function exposeResidenceScene(page) {
 
 async function brightness(canvas, area = [0, 0, 1, 1]) {
   return canvas.evaluate((source, [x, y, width, height]) => new Promise(resolve => requestAnimationFrame(() => {
+    // Select the surface presented in this animation frame, including handoffs.
+    source = document.querySelector('canvas.coast-output') ?? source;
     const sample = document.createElement('canvas');
     sample.width = 32;
     sample.height = 20;

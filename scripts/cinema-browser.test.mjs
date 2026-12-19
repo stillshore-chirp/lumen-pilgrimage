@@ -287,6 +287,8 @@ test('house light scenes, preview projection and quality change together through
 
 async function auditoriumBrightness(page) {
   return page.locator('canvas.coast-view').evaluate(source => new Promise(resolve => requestAnimationFrame(() => {
+    // Select the surface presented in this animation frame, including handoffs.
+    source = document.querySelector('canvas.coast-output') ?? source;
     const sample = document.createElement('canvas');
     sample.width = 32;
     sample.height = 20;

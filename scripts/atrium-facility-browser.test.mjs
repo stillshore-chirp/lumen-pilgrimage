@@ -36,7 +36,7 @@ async function newPage(t, xr = false) {
   await page.addInitScript(installFacilityProbe, { freezeTime: false });
   await page.addInitScript(installShadowProbe);
   if (xr) await page.addInitScript(installSimulatedXR);
-  await page.goto(`${origin}/?world=atrium&place=concourse&time=night`, { waitUntil: 'commit' });
+  await page.goto(`${origin}/?world=atrium&place=concourse&time=night&renderer=webgl`, { waitUntil: 'commit' });
   await waitForFacility(page);
   return { page, errors };
 }

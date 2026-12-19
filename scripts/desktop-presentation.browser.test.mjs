@@ -168,6 +168,28 @@ test(
         const { camera, time, quality } = window.exploring;
         return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, time, quality };
       });
+    // Observe the camera passed to the desktop scene only on indexed WebGPU draws.
+    const standing = await page.evaluate(() => {
+      window.postureSamples = [];
+      const prototype = GPURenderPassEncoder.prototype;
+      const draw = prototype.drawIndexed;
+      prototype.drawIndexed = function (...args) {
+        const y = window.exploring.desktopCamera.position.y;
+        if (window.postureSamples.at(-1) !== y) window.postureSamples.push(y);
+        return draw.apply(this, args);
+      };
+      window.restoreDraw = () => { prototype.drawIndexed = draw; };
+      return window.exploring.desktopCamera.position.y;
+    });
+    await page.keyboard.press('c');
+    await page.waitForFunction((y) => Math.abs(window.postureSamples.at(-1) - y) < 0.001, standing - 0.5);
+    await page.keyboard.press('c');
+    await page.waitForFunction((y) => Math.abs(window.postureSamples.at(-1) - y) < 0.001, standing);
+    const heights = await page.evaluate(() => {
+      window.restoreDraw();
+      return window.postureSamples;
+    });
+    assert.ok(heights.some((y) => y > standing - 0.48 && y < standing - 0.02));
     const start = await pose();
     await page.keyboard.down('w');
     await page.waitForFunction(

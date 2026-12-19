@@ -112,6 +112,8 @@ function observeWindowView() {
   };
 }
 
+// Draw probes inspect the specific WebGL program bound at drawElements.
+// Their pages use renderer=webgl. Other lake scenarios keep automatic selection.
 function observeAndon() {
   const gl = WebGL2RenderingContext.prototype;
   const locate = gl.getUniformLocation;
@@ -407,7 +409,7 @@ test('F carries the aimed night andon between the floor and tabletop', { timeout
   const { page, errors } = await newPage(t);
   await page.addInitScript(observeAndon);
   await page.addInitScript(observeWindowView);
-  await goToLake(page, '&time=night');
+  await goToLake(page, '&time=night&renderer=webgl');
   await page.waitForFunction(() => window.andonDraw?.light);
   const original = await page.evaluate(() => window.andonDraw);
   const hint = page.locator('.coast-grab-hint[role="status"]');
@@ -692,7 +694,7 @@ test('Quest Touch Plus grips, carries and sets the night andon down in simulated
   const { page, errors } = await newPage(t);
   await page.addInitScript(installSimulatedXR);
   await page.addInitScript(observeAndon);
-  await goToLake(page, '&time=night');
+  await goToLake(page, '&time=night&renderer=webgl');
   await page.waitForFunction(() => window.andonDraw?.light);
   const original = await page.evaluate(() => window.andonDraw);
   const [x, floorLightY, z] = original.light;
@@ -846,7 +848,7 @@ test('a disconnected floating monitor in front of the andon takes the simulated 
   const { page, errors } = await newPage(t);
   await page.addInitScript(installSimulatedXR);
   await page.addInitScript(observeAndon);
-  await goToLake(page, '&time=night');
+  await goToLake(page, '&time=night&renderer=webgl');
   await page.waitForFunction(() => window.andonDraw?.light);
   await walk(page, 'w', () => window.lakeProbe.camera.z < 4.34);
   await walk(page, 'd', () => window.lakeProbe.camera.x > 2.07);
@@ -964,7 +966,7 @@ function observeLakeEnvironment() {
 test('lake environment settings update the scene, persist, and fit a short landscape screen', { timeout }, async t => {
   const { page, errors } = await newPage(t);
   await page.addInitScript(observeLakeEnvironment);
-  await goToLake(page);
+  await goToLake(page, '&renderer=webgl');
   const dialog = workspace(page);
   const futon = uiControl(dialog, 'lake.setting.futon');
   const lanterns = uiControl(dialog, 'lake.setting.lanterns');
@@ -999,7 +1001,7 @@ test('lake environment settings update the scene, persist, and fit a short lands
   if (screenshots) await capture(page, 'lake-environment-lantern-night');
 
   await page.setViewportSize({ width: 667, height: 375 });
-  await goToLake(page, '&time=night');
+  await goToLake(page, '&time=night&renderer=webgl');
   await page.waitForFunction(() => window.lakeEnvironment.futon > 0 && window.lakeEnvironment.lanterns > 0);
   await openView(page, 'environment.objects');
   assert.equal(await futon.getAttribute('aria-pressed'), 'true');
