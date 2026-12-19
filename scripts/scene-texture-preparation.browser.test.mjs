@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { createServer } from 'vite';
 
 const evidence = resolve(process.env.TEXTURE_PREPARATION_ARTIFACT_DIR

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { enterVisualSyntheticXR, observeVisualConsole } from './xr-visual-session-entry.mjs';

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { createServer, preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { runXRColorProbeBrowserTests } from './xr-color-probe-browser.mjs';
@@ -5581,7 +5581,7 @@ test('cinema screen gain changes real room pixels while one native shared pictur
     await sender.addInitScript({ content: `(${installSyntheticCapture.toString()})();(${observePeers.toString()})();(${installCinemaSolidInput.toString()})();` });
     await viewer.addInitScript({ content: `(${observePeers.toString()})();(${observeAudio.toString()})();(${observeCinemaLighting.toString()})();(${observeCinemaGain.toString()})();` });
     await sender.goto(new URL('?monitor=sender', originUrl).href);
-    await viewer.goto(new URL('?world=cinema&time=night', originUrl).href);
+    await viewer.goto(new URL('?world=cinema&time=night&renderer=webgl', originUrl).href);
     await openView(viewer, 'watch.screening'); await uiControl(viewer, 'cinema.mode').selectOption('screening');
     await requestPairing(sender, viewer); await button(sender, 'この視聴先を許可').click(); await waitForVideo(viewer, 1);
     await openView(viewer, 'watch.sound'); await uiControl(viewer, 'monitor.audio.toggle').click();

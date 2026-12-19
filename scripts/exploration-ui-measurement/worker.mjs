@@ -10,7 +10,7 @@ export async function runMeasurement(request) {
   if (!request.runAuthorized || !['baseline', 'candidate'].includes(phase)) throw new Error('Explicit measurement execution is required.');
   const adapter = createAdapter(request.uiAdapter ?? 'current');
   const require = createRequire(join(root, 'package.json'));
-  const { chromium } = require('playwright');
+  const { chromium } = await import('../isolated-chromium.mjs');
   const { preview } = await import(pathToFileURL(require.resolve('vite')).href);
   const summary = { phase, cases: [], errors: [], limitations: ['lab-not-field-INP', 'render-opportunity-not-photon', '8ms-native-duration-quantization'] };
   let browser, server;

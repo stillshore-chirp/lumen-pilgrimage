@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 
 const screenshotDirectory = process.env.COAST_SCREENSHOTS;
@@ -469,6 +469,8 @@ function signalLevel() {
 
 async function canvasBrightness(canvas, area) {
   return canvas.evaluate((source, [x, y, width, height]) => new Promise(resolve => requestAnimationFrame(() => {
+    // Select the surface presented in this animation frame, including handoffs.
+    source = document.querySelector('canvas.coast-output') ?? source;
     const sample = document.createElement('canvas');
     sample.width = 16;
     sample.height = 8;
@@ -707,7 +709,8 @@ test('desktop C renders a continuous posture transition without changing tracked
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript({ content: `(${installSimulatedXR.toString()})({layerType:'projection'});`
       + `(${installBrowserProbes.toString()})();(${observePosturePresentation.toString()})();` });
-    await page.goto(url, { waitUntil: 'commit' });
+    // This probe samples the WebGL default framebuffer and its camera uniforms.
+    await page.goto(url + '?renderer=webgl', { waitUntil: 'commit' });
     await page.waitForFunction(() => window.posturePresentation.latest && document.hasFocus());
     await toggleSound(page, 'environment', { from: false });
     await page.waitForFunction(() => window.coastProbe.context?.state === 'running');

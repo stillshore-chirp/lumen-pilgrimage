@@ -8,7 +8,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { registry as playwrightRegistry } from 'playwright-core/lib/coreBundle';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { RESIDENCE_ROOMS } from '../src/coast/world/residence/residencePlan.ts';
@@ -126,7 +126,7 @@ before(async () => {
   };
   syncBuiltinESMExports();
   try {
-    browserServer = await withDeadline(chromium.launchServer({ executablePath, headless: true,
+    browserServer = await withDeadline(chromium.launchServer({ channel, executablePath, headless: true,
       host: '127.0.0.1', args }), 30000);
   } finally {
     childProcess.spawn = spawn;
@@ -465,6 +465,8 @@ async function exposeResidenceScene(page) {
 
 async function brightness(canvas, area = [0, 0, 1, 1]) {
   return canvas.evaluate((source, [x, y, width, height]) => new Promise(resolve => requestAnimationFrame(() => {
+    // Select the surface presented in this animation frame, including handoffs.
+    source = document.querySelector('canvas.coast-output') ?? source;
     const sample = document.createElement('canvas');
     sample.width = 32;
     sample.height = 20;

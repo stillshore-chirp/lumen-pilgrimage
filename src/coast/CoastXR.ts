@@ -423,6 +423,7 @@ export class CoastXR {
       this.binding?.controls.alignDesktopView(this.rotation.y, this.rotation.x);
     }
     this.active = session;
+    if (!session) this.menu?.hideSurfaces();
     this.sessionEpoch++; this.poseEpoch++;
     this.menu?.bindHost(this.binding?.ui, session ?? undefined, () => void this.session.stop());
     this.active?.addEventListener('select', this.onSelect);

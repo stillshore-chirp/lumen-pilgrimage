@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import {
   CINEMA_SCREENING_DURATION_SAMPLES, CINEMA_SCREENING_SAMPLE_RATE, createCinemaScreeningFixture, hasFfmpeg,

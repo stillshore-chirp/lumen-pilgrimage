@@ -1,3 +1,4 @@
+import { webGPUFrames } from '../../gpu/backend';
 import {
   FramebufferTexture,
   LinearFilter,
@@ -79,7 +80,9 @@ export function addDiffusion(scene: Scene) {
       light.image.height = size.y;
       light.needsUpdate = true;
     }
-    renderer.copyFramebufferToTexture(light);
+    const gpu = webGPUFrames.get(renderer);
+    if (gpu) gpu.copyScreen(light);
+    else renderer.copyFramebufferToTexture(light);
   };
   scene.add(glass);
   return glass;

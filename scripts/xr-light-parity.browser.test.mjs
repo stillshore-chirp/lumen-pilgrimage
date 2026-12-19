@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { openView, uiControl, setQuality, closeWorkspace } from './exploration-ui-helpers.mjs';
@@ -340,7 +340,7 @@ try {
         bundles.push({ path: new URL(route.request().url()).pathname, originalSha256: hash(source), observedSha256: hash(body) });
         await route.fulfill({ response, body });
       });
-      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?vr=pc&world=${scenario.world}&place=${scenario.place}&time=${scenario.time}`, { waitUntil: 'commit' });
+      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?vr=pc&renderer=webgl&world=${scenario.world}&place=${scenario.place}&time=${scenario.time}`, { waitUntil: 'commit' });
       await page.waitForFunction(() => window.lightParity?.ready);
       await setQuality(page, 'light');
       await page.evaluate(() => { window.lightParity.requestDesktop = true; });

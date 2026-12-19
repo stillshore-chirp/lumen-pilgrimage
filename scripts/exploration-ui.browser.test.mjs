@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium } from './isolated-chromium.mjs';
 import { preview } from 'vite';
 import { installSyntheticCapture, observePeers, requestPairing, waitForVideo } from './monitor-browser-fixtures.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
@@ -242,7 +242,7 @@ async function assertLayout(page) {
   return layout;
 }
 
-test('native Escape owns one menu transition, repeats, cancel and actual pointer lock without a permanent HUD', { timeout }, async t => {
+test('native Escape owns one menu transition, repeats, cancel and simulated pointer lock without a permanent HUD', { timeout }, async t => {
   const { page, errors } = await newPage(t);
   const shell = workspace(page), entry = page.locator('[data-ui-entry]'), canvas = page.locator('canvas.coast-view');
   await page.evaluate(() => {
@@ -263,7 +263,7 @@ test('native Escape owns one menu transition, repeats, cancel and actual pointer
     }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
   });
   const save = async name => capture(page, name, { events: await page.evaluate(() => window.menuInputEvidence), metrics: await metrics(page),
-    scope: 'Browser trusted automation and real pointer-lock state; physical OS Escape is not measured' });
+    scope: 'Browser trusted automation and simulated pointer-lock state; physical OS Escape is not measured' });
   try {
     const scenery = await entry.evaluate(node => {
       const box = node.getBoundingClientRect(), hud = node.closest('[data-ui-hud]');
@@ -297,7 +297,7 @@ test('native Escape owns one menu transition, repeats, cancel and actual pointer
       await page.waitForFunction(start =>
         document.pointerLockElement === document.querySelector('canvas.coast-view')
         && window.menuInputEvidence.slice(start).some(row => row.type === 'pointerlockchange' && row.locked), begin);
-      assert.equal(await entry.isVisible(), false, 'Actual pointer lock hides the remaining scene entry');
+      assert.equal(await entry.isVisible(), false, 'Simulated pointer lock hides the remaining scene entry');
       assert.equal(await shell.isVisible(), false);
       if (method === 'delivered-key') await page.keyboard.press('Escape');
       else await page.evaluate(() => document.exitPointerLock()); // Browser API external-unlock simulation, not physical Escape.

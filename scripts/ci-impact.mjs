@@ -24,7 +24,7 @@ const tests = {
   koto: ['koto-analysis', 'koto-physical', 'koto-sample', 'koto-playback', 'koto-transport', 'koto-score', 'koto-production', 'koto-recorded-modal-study', 'koto-recording-performance-study', 'koto-excitation-color', 'koto-recorded-sustain-study'],
 };
 const browsers = {
-  coast: ['coast-browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser', 'scene-texture-preparation.browser'],
+  coast: ['coast-browser', 'desktop-presentation.browser', 'exploration-ui.browser', 'overlook-navigation.browser'], monitor: ['monitor-browser', 'scene-shader-preparation.browser', 'scene-texture-preparation.browser'],
   residence: ['residence-browser', 'residence-light-motion'],
   cinema: ['cinema-browser', 'cinema-audio', 'cinema-movie-video', 'cinema-screening.browser'],
   atrium: ['atrium-browser', 'atrium-facility-browser'],
@@ -41,7 +41,7 @@ const gates = [
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
   ...worlds.map(world => gate(world, world === 'lake' ? 'test:lake:unit' : `test:${world}`, testPaths(tests[world]))),
-  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
+  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
 // Keep those consumers explicit instead of treating the suite's name as its only world.
@@ -72,9 +72,9 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
-  ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected']].flatMap(testPaths));
+  ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected', 'isolated-chromium']].flatMap(testPaths));
 const sharedSources = new Set([
-  'CoastApp.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
+  'CoastApp.ts', 'DesktopPresentation.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'SceneTexturePreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
   'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));
@@ -171,7 +171,7 @@ function owner(path) {
   if (/^src\/dev\/kotoAudition\./.test(path) || path === 'tools/koto-audition.html') return 'audition';
   if (/^src\/coast\/(?:LakeEnvironmentPanel|lakeEnvironmentPanel)\./.test(path)) return 'lake';
   if (/^src\/coast\/(?:ResidenceControlPanel|ResidenceControlTypes|residenceControlPanel)\./.test(path)) return 'residence';
-  if (sharedSources.has(path) || /^src\/coast\/ui\//.test(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
+  if (sharedSources.has(path) || path.startsWith('src/coast/gpu/') || /^src\/coast\/ui\//.test(path) || /^src\/xr\//.test(path) || path === 'src/main.ts') return 'shared';
 }
 
 async function git(root, args) {
@@ -478,7 +478,7 @@ export async function planAffected(options = {}) {
     }
     if (controllerManifests.length) graph.set(controllerManifestPath, controllerEdges);
     for (const path of allFiles) {
-      if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs'].includes(path)) continue;
+      if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs'].includes(path)) continue;
       let source;
       try { source = await readFile(resolve(root, path), 'utf8'); } catch {
         if (!previous.has(path) && !comparison.changedPaths.includes(path)) throw new Error('Dependency source cannot be read');

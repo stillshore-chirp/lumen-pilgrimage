@@ -1,3 +1,4 @@
+import { webGPUFrames } from '../../gpu/backend';
 import {
   DepthTexture,
   DoubleSide,
@@ -38,6 +39,7 @@ export function sunlight(city: Fabric) {
         !group.userData.moving,
     ),
   );
+  let previousBackend: boolean | undefined;
   let canvas: HTMLCanvasElement | undefined;
   const invalidate = () => {
     paint.uniforms.shadow.value = null;
@@ -47,6 +49,10 @@ export function sunlight(city: Fabric) {
       canvas = renderer.domElement;
       canvas.addEventListener('webglcontextlost', invalidate);
       canvas.addEventListener('webglcontextrestored', invalidate);
+    }
+    if (webGPUFrames.has(renderer) !== previousBackend) {
+      previousBackend = webGPUFrames.has(renderer);
+      invalidate();
     }
     if (paint.uniforms.shadow.value || renderer.getContext().isContextLost()) return;
     const state = saveRendererCaptureState(renderer);

@@ -10,7 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const source = new URL('../src/coast/world/cinema/', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    const local = context.parentURL?.startsWith(source) && specifier.startsWith('./') && !specifier.endsWith('.ts');
+    const local = context.parentURL?.startsWith(source) && specifier.startsWith('.') && !/\.(ts|js|json)$/.test(specifier);
     return nextResolve(local ? `${specifier}.ts` : specifier, context);
   },
 });

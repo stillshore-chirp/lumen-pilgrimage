@@ -339,7 +339,7 @@ test('Chromium renders the performance excerpt at each reference position and tw
   const { cpus, totalmem } = await import('node:os');
   const { resolve } = await import('node:path');
   const { createServer } = await import('vite');
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./isolated-chromium.mjs');
   const directory = resolve(process.env.KOTO_SPATIAL_ARTIFACTS || '/private/tmp/lumen-koto-spatial');
   await mkdir(directory, { recursive: true });
   const fixture = process.env.KOTO_AUDIO_ASSET;
