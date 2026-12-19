@@ -190,6 +190,18 @@ export function installSimulatedXR(options = 'base') {
   let inXRFrame = false;
 
   const gl = WebGL2RenderingContext.prototype;
+  // Desktop rendering can resume on either backend. An indexed WebGPU
+  // submission is never part of the WebGL XR layer, even inside its callback.
+  const gpu = window.GPURenderPassEncoder?.prototype;
+  if (gpu) {
+    const drawIndexed = gpu.drawIndexed;
+    gpu.drawIndexed = function (...args) {
+      const result = drawIndexed.apply(this, args);
+      if (presenting) ++fixture.strayDraws;
+      else ++fixture.desktopDraws;
+      return result;
+    };
+  }
   const drawElements = gl.drawElements;
   gl.drawElements = function (...args) {
     if (inXRFrame) { const value = pendingObservation(this); if (value) value.draws++; }

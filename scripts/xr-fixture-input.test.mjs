@@ -46,6 +46,7 @@ function installFakeBrowser(t, options, serialized = false) {
   const callbacks = [];
   const values = {
     window: { requestAnimationFrame(callback) { callbacks.push(callback); return callbacks.length; }, cancelAnimationFrame() {},
+      GPURenderPassEncoder: class { drawIndexed(count) { this.count = count; } },
       flushFakeFrame() { callbacks.shift()(0); } },
     document: {
       createElement(name) {
@@ -353,6 +354,22 @@ test('XR fixture can reuse one animation XRFrame object while delivering distinc
  await f.mutate({head:{x:1},frames:0});assert.ok(Math.abs(frames[1].getViewerPose().transform.position.x-1)<1e-7);
 });
 
+
+test('WebGPU indexed draws count as desktop only outside an immersive session', async t => {
+  const fixture = installFakeBrowser(t, {}, true);
+  const pass = new window.GPURenderPassEncoder();
+  pass.drawIndexed(36);
+  assert.equal(pass.count, 36);
+  assert.equal(fixture.desktopDraws, 1);
+  const session = await navigator.xr.requestSession('immersive-vr', {});
+  session.requestAnimationFrame(() => pass.drawIndexed(12));
+  window.flushFakeFrame();
+  assert.equal(fixture.strayDraws, 1);
+  assert.equal(fixture.xrDraws, 0);
+  await session.end();
+  pass.drawIndexed(24);
+  assert.equal(fixture.desktopDraws, 2);
+});
 
 test('outside XR callbacks desktop and stray counters retain all indexed draws, including default and offscreen targets',async t=>{
  const f=installFakeBrowser(t,{layerType:'projection'},true),g=new WebGL2RenderingContext(),offscreen={};
