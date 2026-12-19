@@ -48,6 +48,16 @@ function observeCinema(captureScreenshots) {
   const useProgram = gl.useProgram;
   let activeProgram = null;
   if (captureScreenshots) {
+    if (window.GPUCommandEncoder) {
+      // The multisampled desktop pass clears its own color target. Offscreen
+      // lighting passes have no resolve target and must not reset the fade.
+      const begin = GPUCommandEncoder.prototype.beginRenderPass;
+      GPUCommandEncoder.prototype.beginRenderPass = function (descriptor) {
+        const color = descriptor.colorAttachments[0];
+        if (color?.resolveTarget && color.loadOp === 'clear') probe.darkness = 0;
+        return begin.call(this, descriptor);
+      };
+    }
     gl.clear = function (mask) {
       // The transition plane stops drawing altogether when fully transparent.
       if ((mask & this.COLOR_BUFFER_BIT) && !this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)) {
