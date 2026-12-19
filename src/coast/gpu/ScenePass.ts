@@ -10,7 +10,7 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import { DrawProgram, type Draw, type ProgramInfo, type Surface } from './DrawProgram';
-import { Resources } from './Resources';
+import { Resources, type ImageBinding } from './Resources';
 import type { CompiledVariant, Variant } from './ShaderVariant';
 
 interface Destination extends Surface {
@@ -24,6 +24,7 @@ interface Frame {
   output: GPUTexture;
   pass?: GPURenderPassEncoder;
   surface?: Destination;
+  opaque?: ImageBinding;
 }
 const capacity = 16 * 1024 * 1024;
 
@@ -181,6 +182,7 @@ export class ScenePass {
     if (frame.surface?.offscreen) this.resources.generate(frame.encoder, frame.surface.color);
     frame.pass = undefined;
     frame.surface = undefined;
+    frame.opaque = undefined;
   }
   private beginPass(frame: Frame, color = false, depth = false) {
     const target = this.renderer.getRenderTarget();
@@ -243,7 +245,17 @@ export class ScenePass {
       return;
     }
     if (this.offset + program.stride > capacity) throw Error('uniform capacity');
+    const target = this.renderer.getRenderTarget();
+    let opaque: ImageBinding | undefined;
+    if (target && props.uniforms.transmissionSamplerMap?.value === target.texture) {
+      opaque = frame.surface?.target === target ? frame.opaque : undefined;
+      if (!opaque) {
+        this.closePass(frame);
+        opaque = this.resources.copyOpaque(frame.encoder, target.texture);
+      }
+    }
     const pass = this.beginPass(frame);
+    if (opaque) frame.opaque = opaque;
     program.draw(
       pass,
       frame.surface!,
@@ -256,6 +268,7 @@ export class ScenePass {
       this.arena,
       this.data,
       this.offset,
+      opaque,
     );
     this.draws++;
     this.offset += program.stride;

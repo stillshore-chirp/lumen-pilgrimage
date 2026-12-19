@@ -284,6 +284,21 @@ if (process.env.WEBGPU_WORLDS === '1') {
         if (time === 'night') assert.equal(sample.quality, 'high');
         if (world === 'kasumi') assert.equal(sample.lightPreservesDepth, true);
         assert.ok(sample.output && sample.gpu > 60 && sample.indexed > 60 && sample.gl === 0);
+        // A quarter turn can expose new programs, including transmission glass
+        // outside the arrival view. Wait for preparation and verify each handoff.
+        if (time === 'night') {
+          for (let turn = 1; turn < 4; turn++) {
+            const before = await page.evaluate(async () => {
+              window.exploring.camera.rotation.y += Math.PI / 2;
+              for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+              return window.submissions.indexed;
+            });
+            await page.waitForFunction((previous) =>
+              window.exploring.presentation.disposed ||
+              (document.querySelector('.coast-output') && window.submissions.indexed > previous), before);
+            assert.equal(await page.locator('.coast-output').count(), 1, `${world} at turn ${turn}`);
+          }
+        }
       });
     }
   }

@@ -26,7 +26,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CompiledVariant } from './ShaderVariant';
-import type { Resources } from './Resources';
+import type { ImageBinding, Resources } from './Resources';
 
 export interface Draw {
   scene: Scene;
@@ -235,6 +235,7 @@ export class DrawProgram {
     arena: GPUBuffer,
     data: Float32Array,
     offset: number,
+    opaque?: ImageBinding,
   ) {
     const { object, geometry, material: m } = d,
       { device, renderer } = this.resources;
@@ -244,6 +245,7 @@ export class DrawProgram {
     data[base + 2] = target.height;
     for (const write of this.fields) write(data, base, d, renderer, props);
     const textures = this.textures.map(({ root, index }) => {
+      if (root === 'transmissionSamplerMap' && opaque) return opaque;
       const u = props.uniforms[root]?.value;
       const image =
         root === 'morphTargetsTexture'

@@ -134,7 +134,9 @@ export function transform(p: Variant): CompiledVariant {
       .replace(/(v\w+)\s*\[\s*0\s*\]/g, (m, n) => (arrays.has(n) ? n + '_0' : m));
     s = s.replace(/sampler2D envMap,/g, '').replace(/((?:textureCubeUV|bilinearCubeUV)\(\s*)envMap\s*,/g, '$1');
     const funcs = Array.from(s.matchAll(/\b(\w+)\s+(\w+)\s*\(\s*sampler2D(Shadow)?\s+(\w+)\s*,/g));
-    for (const [match, ret, fn, shadow, param] of funcs) {
+    // Three declares helpers before their callers. Specialize callers first so
+    // nested helpers (textureBicubic -> bicubic) see the actual texture name.
+    for (const [match, ret, fn, shadow, param] of [...funcs].reverse()) {
       const start = s.indexOf(match);
       let depth = 1,
         end = s.indexOf('{', start) + 1;

@@ -95,6 +95,7 @@ export class Resources {
     return t;
   }
   readonly white = new Texture();
+  private readonly transmissionCopies = new WeakMap<ImageBinding, ImageBinding>();
   private readonly images = new Map<Texture, ImageBinding>();
   private readonly buffers = new WeakMap<
     BufferGeometry,
@@ -112,7 +113,11 @@ export class Resources {
   }
   private readonly drop = (event: { target: Texture }) => {
     const t = event.target;
-    this.images.get(t)?.image.destroy();
+    const binding = this.images.get(t);
+    if (binding) {
+      this.transmissionCopies.get(binding)?.image.destroy();
+      binding.image.destroy();
+    }
     this.images.delete(t);
     t.removeEventListener('dispose', this.drop);
   };
@@ -167,6 +172,29 @@ export class Resources {
     entries.set(attribute, { version, buffer });
     return buffer;
   }
+  // The back of a transmissive mesh reads the resolved opaque layer while
+  // contributing to the same target. WebGPU requires distinct subresources.
+  copyOpaque(encoder: GPUCommandEncoder, texture: Texture): ImageBinding {
+    const source = this.image(texture, true);
+    const { width, height, format, mipLevelCount } = source.image;
+    let copy = this.transmissionCopies.get(source);
+    if (!copy) {
+      const image = this.device.createTexture({
+        size: [width, height], format, mipLevelCount,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      copy = { ...source, image, view: image.createView(), id: ++this.serial };
+      this.transmissionCopies.set(source, copy);
+    }
+    for (let mipLevel = 0; mipLevel < mipLevelCount; mipLevel++) {
+      encoder.copyTextureToTexture(
+        { texture: source.image, mipLevel }, { texture: copy.image, mipLevel },
+        [Math.max(1, width >> mipLevel), Math.max(1, height >> mipLevel)],
+      );
+    }
+    return copy;
+  }
+
   image(t: Texture, attachment = false): ImageBinding {
     const old = this.images.get(t);
     if (old && old.version === t.version) return old;
