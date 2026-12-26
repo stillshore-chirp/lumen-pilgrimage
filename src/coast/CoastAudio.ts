@@ -12,7 +12,7 @@ import {
   buildShorePatches, selectShorePatches, SHORE_RANGE, SHORE_REF_DISTANCE, SHORE_ROLLOFF, SHORE_VOICE_COUNT,
   shorePhase, shoreTransmission, shoreWavePoint, type ShorePatch,
 } from './coastShore';
-import { CoastFoley } from './CoastFoley';
+import { CoastFoley, type ContactBuffers } from './CoastFoley';
 import { connectExplorationOutput } from './explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from './explorationSound';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
@@ -418,6 +418,8 @@ export class CoastAudio {
   private master: GainNode | undefined;
   private medium: { input: BiquadFilterNode; level: GainNode } | undefined;
   private rockTail: { input: ConvolverNode; level: GainNode } | undefined;
+  // Keep completed contacts across a failed start, never across world departures.
+  private readonly contacts: ContactBuffers = new Map();
   private foley: CoastFoley | undefined;
   private readonly graphNodes: AudioNode[] = [];
   private readonly voices: SpatialVoice[] = [];
@@ -789,6 +791,7 @@ export class CoastAudio {
     if (this.disposed) return;
     this.disposed = true;
     this.assetRequest.abort();
+    this.contacts.clear();
     this.rejectPendingResume?.(new Error('CoastAudio has been disposed'));
     this.pendingStart = undefined;
     this.pendingPreparation = undefined;
@@ -882,7 +885,7 @@ export class CoastAudio {
     tail.buffer = this.createRockImpulse(context);
     tail.connect(level).connect(medium);
     this.rockTail = { input: tail, level };
-    this.foley = new CoastFoley(context, compressor, tail);
+    this.foley = new CoastFoley(context, compressor, tail, this.contacts);
     this.foley.setMix(this.mix);
     this.graphNodes.push(compressor, master, ...output, medium, mediumLevel, tail, level);
   }

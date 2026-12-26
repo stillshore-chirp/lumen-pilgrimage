@@ -6,6 +6,7 @@ import {
 } from './terrain';
 
 type Contact = 'sand' | 'gravel' | 'leaves' | 'wade' | 'stroke' | 'bubbles' | 'splash';
+export type ContactBuffers = Map<Contact, readonly AudioBuffer[]>;
 type ContactSound = 'water' | 'footsteps';
 type ContactVoice = {
   panner: PannerNode;
@@ -26,7 +27,6 @@ function contactSound(contact: Contact): ContactSound {
 export class CoastFoley {
   private readonly context: AudioContext;
   private readonly bank: SoundBank;
-  private readonly buffers = new Map<Contact, readonly AudioBuffer[]>();
   private readonly lastContact = new Map<Contact, number>();
   private readonly voices: ContactVoice[] = [];
   private readonly send: GainNode;
@@ -35,7 +35,8 @@ export class CoastFoley {
   private side = 1;
   private mix = DEFAULT_EXPLORATION_MIX;
 
-  constructor(context: AudioContext, output: AudioNode, reflections: AudioNode) {
+  constructor(context: AudioContext, output: AudioNode, reflections: AudioNode,
+    private readonly buffers: ContactBuffers = new Map()) {
     this.context = context;
     this.bank = new SoundBank(context);
     this.send = context.createGain();
@@ -56,11 +57,12 @@ export class CoastFoley {
 
   async load(): Promise<void> {
     const contacts = Object.keys(CONTACTS) as Contact[];
-    await this.bank.load(contacts);
-    for (const contact of contacts) {
+    await Promise.all(contacts.map(async contact => {
+      if (this.buffers.has(contact)) return;
+      await this.bank.load([contact]);
       const count = contact === 'stroke' || contact === 'splash' ? 3 : 4;
       this.buffers.set(contact, this.bank.split(contact, count));
-    }
+    }));
   }
 
   setMix(mix: ExplorationMix): void {
@@ -145,7 +147,6 @@ export class CoastFoley {
     }
     this.send.disconnect();
     this.bank.dispose();
-    this.buffers.clear();
   }
 
   private play(contact: Contact, x: number, y: number, z: number, now: number): void {

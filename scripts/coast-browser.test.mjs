@@ -189,7 +189,8 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
       const buffer = this.buffer;
       const material = soundFiles.get(buffer)?.split('/').at(-1);
       if (windowSample && !this.loop && buffer?.numberOfChannels === 1
-        && ['sand.flac', 'gravel.flac', 'leaves.flac', 'wade.flac', 'stone.flac'].includes(material)) {
+        && ['sand.flac', 'gravel.flac', 'leaves.flac', 'wade.flac', 'stone.flac',
+          'cedar.flac', 'tile.flac', 'carpet.flac', 'mat.flac'].includes(material)) {
         const data = buffer.getChannelData(0);
         let energy = 0, slope = 0;
         for (let i = 1201; i < data.length; ++i) {
@@ -1559,7 +1560,7 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
       assert.equal(await uiControl(workspace(page), 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
       await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
 
-      await restore({ master: 1.43, levels: { water: 0, birds: 0, traffic: 0.54 } });
+      await restore({ master: 1.43, levels: { water: 0, birds: 0, insects: 0, traffic: 0.54 } });
       assert.equal(await master.inputValue(), '143');
       assert.equal(await water.inputValue(), '0');
       assert.equal(await water.getAttribute('aria-valuetext'), '0%');
