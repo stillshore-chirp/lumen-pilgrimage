@@ -22,13 +22,15 @@ export function bindCoastSoundControls(
     ${volumeRow('coast-volume', '全体音量', 300, '<button type="button" class="coast-audio"></button>')}
     <details class="coast-sound-details"><summary>種類別の音量</summary>
       ${channels.map(({ kind, label }) => volumeRow(`coast-sound-${kind}`, label, 100,
-        kind === 'footsteps' ? '<button type="button" class="coast-footsteps-audio"></button>' : '')).join('')}
+        kind === 'footsteps' ? '<button type="button" class="coast-footsteps-audio"></button>'
+          : kind === 'music' ? '<button type="button" class="coast-music-audio"></button>' : '')).join('')}
     </details>
     <p class="coast-audio-message" role="status"></p>
     <button type="button" class="coast-audio-retry" hidden>音声を再開</button>
   </div>`);
   const environment = panel.querySelector<HTMLButtonElement>('.coast-audio')!;
   const footsteps = panel.querySelector<HTMLButtonElement>('.coast-footsteps-audio')!;
+  const music = panel.querySelector<HTMLButtonElement>('.coast-music-audio');
   const message = panel.querySelector<HTMLElement>('.coast-audio-message')!;
   const retry = panel.querySelector<HTMLButtonElement>('.coast-audio-retry')!;
   const listeners = new AbortController();
@@ -51,6 +53,7 @@ export function bindCoastSoundControls(
     const state = controller.read();
     environment.textContent = state.environmentLabel;
     footsteps.textContent = state.footstepsLabel;
+    if (music) music.textContent = state.musicOn ? '劇伴をオフ' : '劇伴をオン';
     retry.hidden = !state.resumeNeeded;
     message.textContent = state.status;
     showVolume('coast-volume', state.master);
@@ -64,7 +67,7 @@ export function bindCoastSoundControls(
     const activatesButton = event.type === 'click'
       || (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '));
     if (activatesButton && event.target instanceof Element
-      && event.target.closest('.coast-audio, .coast-footsteps-audio, .coast-audio-retry')) return;
+      && event.target.closest('.coast-audio, .coast-footsteps-audio, .coast-music-audio, .coast-audio-retry')) return;
     stopRestoreRetry();
     void controller.resume('gesture-restore').catch(() => undefined);
   }
@@ -84,6 +87,7 @@ export function bindCoastSoundControls(
     slider.addEventListener('input', () => controller.setLevel(kind, slider.valueAsNumber / 100), listen);
   }
   environment.addEventListener('click', () => controller.toggleEnvironment(), listen);
+  music?.addEventListener('click', () => controller.toggleMusic(), listen);
   footsteps.addEventListener('click', () => controller.toggleFootsteps(), listen);
   retry.addEventListener('click', () => { void controller.resume().catch(() => undefined); }, listen);
   window.addEventListener('pageshow', event => {

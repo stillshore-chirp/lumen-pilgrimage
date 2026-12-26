@@ -121,6 +121,7 @@ export class LakeAudio {
   private context?: AudioContext;
   private bank?: SoundBank;
   private koto?: LakeKoto;
+  private music?: GainNode;
   private kotoRequest = 0;
   private listenerPosition: LakePoint = { x: LAKE_SPAWN.x, y: EYE_HEIGHT, z: LAKE_SPAWN.z };
   private master?: GainNode;
@@ -153,7 +154,12 @@ export class LakeAudio {
     }
     await this.start();
     if (request !== this.kotoRequest || this.request.signal.aborted || !this.context || !this.master) return;
-    this.koto ??= new LakeKoto(this.context, this.master);
+    if (!this.music) {
+      this.music = this.context.createGain();
+      this.music.gain.value = this.mix.levels.koto;
+      this.music.connect(this.master);
+    }
+    this.koto ??= new LakeKoto(this.context, this.music);
     await this.koto.play(this.listenerPosition);
   }
 
@@ -292,6 +298,7 @@ export class LakeAudio {
       if (immediate) param.value = target;
       else param.setTargetAtTime(target, now, 0.04);
     };
+    if (this.music) setGain(this.music.gain, this.mix.levels.koto);
     setGain(this.master.gain, this.mix.master * LAKE_AUDIO_MASTER_GAIN);
     for (const kind of MIX_SOUNDS) {
       const activity = kind === 'birds' && this.time === 'night' ? 0.44 : 1;
@@ -434,6 +441,8 @@ export class LakeAudio {
     }
     this.koto?.dispose();
     this.koto = undefined;
+    this.music?.disconnect();
+    this.music = undefined;
     this.master?.disconnect();
     for (const node of this.output) node.disconnect();
     if (this.buses) for (const kind of MIX_SOUNDS) this.buses[kind].disconnect();

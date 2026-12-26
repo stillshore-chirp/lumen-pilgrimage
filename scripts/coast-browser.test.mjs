@@ -2140,3 +2140,36 @@ test('retired expedition URLs open exploration without exposing the old entry', 
     await page.close();
   }
 });
+
+test('music starts alone, releases its graph and remembers an independent level', { timeout }, async () => {
+  const page = await newPage();
+  const fetched = [];
+  try {
+    await page.addInitScript(installBrowserProbes);
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/sound/')) fetched.push(path);
+    });
+    await page.goto(url + '?world=sidereal', { waitUntil: 'commit' });
+    const shell = await openView(page, 'environment.sound');
+    const music = uiControl(shell, 'settings.sound.level.music');
+    assert.equal(await music.inputValue(), '50');
+    await music.focus();
+    await music.press('ArrowLeft');
+    assert.equal(await music.inputValue(), '49');
+    assert.deepEqual(fetched, []);
+    await toggleSound(page, 'music', { close: false, from: false });
+    await expectSoundState(page, 'environment', false);
+    await expectSoundState(page, 'footsteps', false);
+    await page.waitForFunction(() => window.coastProbe.sourceStarts === 1 && window.coastProbe.peak() > 0.0001);
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+    await music.fill('0');
+    await page.waitForFunction(() => window.coastProbe.peak() < 0.000001);
+    await toggleSound(page, 'music', { close: false, from: true });
+    await page.waitForFunction(() => window.coastProbe.snapshot().every(entry => entry.state === 'closed'));
+    await page.reload({ waitUntil: 'commit' });
+    await expectSoundState(page, 'music', false);
+    assert.equal(await music.inputValue(), '0');
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+  } finally { await page.close(); }
+});

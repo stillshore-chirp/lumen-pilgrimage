@@ -1,5 +1,5 @@
 export type ExplorationSound = 'water' | 'birds' | 'insects' | 'wind' | 'traffic' | 'doors'
-  | 'appliances' | 'preview' | 'footsteps' | 'crowd';
+  | 'appliances' | 'preview' | 'footsteps' | 'crowd' | 'music' | 'koto';
 
 export interface ExplorationMix {
   readonly master: number;
@@ -23,16 +23,20 @@ export const DEFAULT_EXPLORATION_MIX: ExplorationMix = {
     preview: 1,
     footsteps: 1,
     crowd: 1,
+    music: 0.5,
+    koto: 1,
   },
 };
 
 export function explorationSoundGain(mix: ExplorationMix, kind: ExplorationSound): number {
+  if (kind === 'music' || kind === 'koto') return mix.levels[kind];
   const on = kind === 'footsteps' ? mix.footstepsOn : mix.environmentOn;
   return on ? mix.levels[kind] : 0;
 }
 
 export interface ExplorationSoundSettings {
   readonly master: number;
+  readonly musicOn?: boolean;
   readonly environmentOn: boolean | null;
   readonly footstepsOn: boolean | null;
   readonly levels: ExplorationMix['levels'];
@@ -64,10 +68,12 @@ export function readExplorationSoundSettings(
     const savedLevels = asObject(saved.levels);
     const levels = { ...DEFAULT_EXPLORATION_MIX.levels };
     for (const kind of Object.keys(levels) as ExplorationSound[]) {
+      if (kind === 'music' && savedLevels[kind] === undefined) continue;
       levels[kind] = readGain(savedLevels[kind], 1);
     }
     return {
       master: readGain(saved.master, 3),
+      musicOn: saved.musicOn === true,
       environmentOn: typeof saved.environmentOn === 'boolean' ? saved.environmentOn : null,
       footstepsOn: typeof saved.footstepsOn === 'boolean' ? saved.footstepsOn : null,
       levels,

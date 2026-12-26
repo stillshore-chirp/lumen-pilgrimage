@@ -15,44 +15,44 @@
       {
         "worldId": "atrium",
         "registration": "runtime",
-        "operations": 126,
-        "registeredCommands": 113
+        "operations": 128,
+        "registeredCommands": 115
       },
       {
         "worldId": "cinema",
         "registration": "runtime",
-        "operations": 136,
-        "registeredCommands": 123
+        "operations": 138,
+        "registeredCommands": 125
       },
       {
         "worldId": "coast",
         "registration": "runtime",
-        "operations": 127,
-        "registeredCommands": 114
+        "operations": 129,
+        "registeredCommands": 116
       },
       {
         "worldId": "kasumi",
         "registration": "runtime",
-        "operations": 126,
-        "registeredCommands": 113
+        "operations": 128,
+        "registeredCommands": 115
       },
       {
         "worldId": "lake",
         "registration": "runtime",
-        "operations": 138,
-        "registeredCommands": 124
+        "operations": 139,
+        "registeredCommands": 125
       },
       {
         "worldId": "overlook",
         "registration": "runtime",
-        "operations": 127,
-        "registeredCommands": 114
+        "operations": 129,
+        "registeredCommands": 116
       },
       {
         "worldId": "residence",
         "registration": "runtime",
-        "operations": 361,
-        "registeredCommands": 288
+        "operations": 363,
+        "registeredCommands": 290
       },
       {
         "worldId": "sender",
@@ -63,8 +63,8 @@
       {
         "worldId": "sidereal",
         "registration": "runtime",
-        "operations": 126,
-        "registeredCommands": 113
+        "operations": 128,
+        "registeredCommands": 115
       }
     ],
     "runtimeRegistrationComplete": true
@@ -76,7 +76,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "b1c8f146f26c3c6df61737bd8e244e224ce619e3437c1624096d999b96e84411"
+      "sha256": "764444b2d979a331ed1f742c20f64d2e101631c3d922bbe478335cd7a7a3d8cb"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
@@ -84,7 +84,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "0fd3731011de036d74f1b737a505172fe4e009f8d27cd8d7d7d650840600f2ea"
+      "sha256": "815586d5f531f5440532bbb6b2cb1c2d0a6a0ff649b00fac97c7d57b4ab6e83b"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -92,7 +92,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "0073e53739973fceecdbdfd897ba817c2954ebf93e97622891c2d78e6deea35e"
+      "sha256": "42aa3759fb80e32f70771377b674eadf99f33c2a250904e3c0fc2fb8eb57f09d"
     },
     {
       "path": "src/coast/ResidenceControlPlan.ts",
@@ -124,11 +124,15 @@
     },
     {
       "path": "src/coast/explorationSound.ts",
-      "sha256": "7e777875309e286662f902cf222d118326940f9a38420282658b6f1844d74efa"
+      "sha256": "5012088e79f70fe33f535d1b414f8f43b24cc18ddf1ab85fc485cd5e381fde43"
     },
     {
       "path": "src/coast/floorGrabPosition.ts",
       "sha256": "38b30423d2230bb43c7a12e0daa648cf3a97795c3570cb7ef5f78518f3dbf71a"
+    },
+    {
+      "path": "src/coast/soundBank.ts",
+      "sha256": "2598b70dea9b134f62900d34662f5e43a41d3c0a9b7092da149ddecb3e67716f"
     },
     {
       "path": "src/coast/terrain.ts",
@@ -148,7 +152,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "ccfb8fb349ba906ccc5566a6d883d927dae99855717a37ec74d58b2f34ea0038"
+      "sha256": "60102a30c99e73d27537774d7dc9f80a28157f50fd1e9b1750470a33957810d6"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -280,7 +284,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceApplianceAudio.ts",
-      "sha256": "fd99da97852e7458c4415ac2c37a868520edf20fd60162d2a41424613bfc3221"
+      "sha256": "8cdd01229a44a6976772fc08f0f8aec7f66ee89f443f89d26ddb538d7816501d"
     },
     {
       "path": "src/coast/world/residence/residenceApplianceCycle.ts",
@@ -292,11 +296,11 @@
     },
     {
       "path": "src/coast/world/residence/residenceAudio.ts",
-      "sha256": "aaec05de61efe62f9787e324e1df22a5e6b7ec44da575137ea04044e7af1e9b9"
+      "sha256": "d805a376f823e25a7e0757e5508011c414e0f068ad5f78ffaa59dded4018cc0a"
     },
     {
       "path": "src/coast/world/residence/residenceAudioSamples.ts",
-      "sha256": "25270de1058cf0ba1c8242e9e6e935dd5b7e15e62201a37349cf2fc5ad5463c3"
+      "sha256": "8dc91a5bdb2efc670a25f61a8e57cc47f0667eea47b171c4864a22d473fac6bf"
     },
     {
       "path": "src/coast/world/residence/residenceCity.ts",
@@ -451,6 +455,10 @@
       "sha256": "4953e592ac19ce46848ec99b191e88b83956b5d3518484aac9e099b159312a6c"
     },
     {
+      "path": "src/coast/worldScore.ts",
+      "sha256": "f9dd978309e8180b1f8ee512e3d6324c1189b04e800cdec7a5c70a12b6f37755"
+    },
+    {
       "path": "src/monitor/monitorAudioNegotiation.ts",
       "sha256": "b2646e9108f1704128a4865ef5dc0bc672cd008b2448c2f07b641c19dfd69180"
     },
@@ -494,7 +502,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "0fd3731011de036d74f1b737a505172fe4e009f8d27cd8d7d7d650840600f2ea"
+      "sha256": "815586d5f531f5440532bbb6b2cb1c2d0a6a0ff649b00fac97c7d57b4ab6e83b"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -502,7 +510,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "0073e53739973fceecdbdfd897ba817c2954ebf93e97622891c2d78e6deea35e"
+      "sha256": "42aa3759fb80e32f70771377b674eadf99f33c2a250904e3c0fc2fb8eb57f09d"
     },
     {
       "path": "src/coast/ResidenceControlTypes.ts",
@@ -510,7 +518,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "ccfb8fb349ba906ccc5566a6d883d927dae99855717a37ec74d58b2f34ea0038"
+      "sha256": "60102a30c99e73d27537774d7dc9f80a28157f50fd1e9b1750470a33957810d6"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -18861,6 +18869,118 @@
       ]
     },
     {
+      "id": "settings.sound.level.koto",
+      "kind": "range",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationSoundController",
+      "source": "src/coast/ExplorationSoundController.ts#describeExplorationSoundOperations",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "lake",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings.sound.level.music",
+      "kind": "range",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationSoundController",
+      "source": "src/coast/ExplorationSoundController.ts#describeExplorationSoundOperations",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "settings.sound.level.preview",
       "kind": "range",
       "surface": "command",
@@ -19207,6 +19327,95 @@
             },
             {
               "kind": "watch",
+              "page": "sound"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings.sound.music",
+      "kind": "toggle",
+      "surface": "command",
+      "featureBindings": [],
+      "adapter": "ExplorationSoundController",
+      "source": "src/coast/ExplorationSoundController.ts#describeExplorationSoundOperations",
+      "invokes": true,
+      "classification": "additional",
+      "contexts": [
+        {
+          "worldId": "atrium",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "cinema",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "coast",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "kasumi",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "overlook",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "residence",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
+              "page": "sound"
+            }
+          ]
+        },
+        {
+          "worldId": "sidereal",
+          "registration": "runtime",
+          "commandRegistered": true,
+          "routes": [
+            {
+              "kind": "environment",
               "page": "sound"
             }
           ]
@@ -24112,8 +24321,8 @@
   "structuralIssues": [],
   "sourceDefinitionClosure": {
     "result": "matched",
-    "expectedOperations": 626,
-    "matchedOperations": 626,
+    "expectedOperations": 641,
+    "matchedOperations": 641,
     "issues": [],
     "evidenceBoundary": "Source-definition identity and static semantic closure only; no reader or operation is executed."
   }

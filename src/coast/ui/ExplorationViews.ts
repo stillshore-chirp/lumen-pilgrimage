@@ -167,6 +167,7 @@ export class ExplorationViews {
         ...select(this.context.lake ? ['nav.environment.sky', 'nav.environment.objects'] : []),
       ];
       else if (route.page === 'sound') controls = select(['settings.sound.master', 'settings.sound.environment', 'settings.sound.footsteps',
+        ...(this.context.worldId === 'lake' ? [] : ['settings.sound.music']),
         ...explorationSoundChannels(this.context.worldId).map(channel => `settings.sound.level.${channel.kind}`), 'settings.sound.resume']);
       else if (route.page === 'lighting') controls = select([...(this.context.cinema ? ['cinema.mode', ...cinemaScreenLightControls] : []),
         'settings.lighting.on', 'settings.lighting.off', 'settings.lighting.auto']);
@@ -389,6 +390,7 @@ export class ExplorationViews {
     const soundDescriptions = describeExplorationSoundOperations(c.worldId);
     this.toggle('settings.sound.environment', '環境音', () => c.sound.read().environmentOn, () => c.sound.toggleEnvironment(), [soundRoute]);
     this.toggle('settings.sound.footsteps', '歩行音', () => c.sound.read().footstepsOn, () => c.sound.toggleFootsteps(), [soundRoute]);
+    if (c.worldId !== 'lake') this.toggle('settings.sound.music', '劇伴', () => c.sound.read().musicOn, () => c.sound.toggleMusic(), [soundRoute]);
     this.range('settings.sound.master', '全体音量', 0, 300, 1, '%', () => c.sound.read().master * 100, value => c.sound.setMaster(value / 100), [soundRoute]);
     for (const channel of explorationSoundChannels(c.worldId)) this.range(`settings.sound.level.${channel.kind}`, channel.label, 0, 100, 1, '%',
       () => (c.sound.read().channels.find(item => item.kind === channel.kind)?.gain ?? 1) * 100, value => c.sound.setLevel(channel.kind, value / 100), [soundRoute]);
