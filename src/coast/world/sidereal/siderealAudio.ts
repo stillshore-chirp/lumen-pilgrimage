@@ -7,7 +7,7 @@ import { SoundBank } from '../../soundBank';
 import { coastRandom } from '../../terrain';
 import { HALL, siderealFloor } from './siderealLayout';
 
-const SOUNDS = ['shear', 'wake', 'tide', 'slip', 'stone'] as const;
+const LOOPS = ['shear', 'wake', 'tide', 'slip', 'pressure'] as const;
 
 function build(ctx: AudioContext, bank: SoundBank) {
   const master = ctx.createGain(),
@@ -29,15 +29,15 @@ function build(ctx: AudioContext, bank: SoundBank) {
   room.buffer = response;
   const send = ctx.createGain();
   feet.connect(send).connect(room).connect(master);
-  const voices = Array.from({ length: 4 }, (_, i) => {
+  const voices = LOOPS.map((name, i) => {
     const source = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
       gain = ctx.createGain();
     const panner = ctx.createPanner(),
-      position = HALL.sources[i];
+      position = HALL.sources[name === 'pressure' ? 2 : i];
     panner.panningModel = 'equalpower';
     panner.distanceModel = 'inverse';
-    panner.refDistance = i === 2 ? 88 : 18;
+    panner.refDistance = name === 'tide' || name === 'pressure' ? 88 : 18;
     panner.rolloffFactor = 0.91;
     if (position) {
       panner.positionX.value = position[0];
@@ -46,15 +46,15 @@ function build(ctx: AudioContext, bank: SoundBank) {
     }
     gain.gain.value = 0;
     filter.type = 'lowpass';
-    source.buffer = bank.get(SOUNDS[i]);
+    source.buffer = bank.get(name);
     source.loop = true;
     source
       .connect(filter)
       .connect(gain)
       .connect(panner)
-      .connect(i >= 2 ? wind : water);
+      .connect(name === 'shear' || name === 'wake' ? water : wind);
     source.start();
-    return { source, gain, panner, filter };
+    return { name, source, gain, panner, filter };
   });
   return { master, water, wind, feet, samples, voices, send, room };
 }
@@ -79,7 +79,7 @@ export class SiderealAudio {
     if (this.disposed) throw new Error('Scene closed');
     const ctx = (this.ctx ??= new AudioContext({ latencyHint: 'interactive' }));
     const bank = (this.bank ??= new SoundBank(ctx));
-    await Promise.all([ctx.resume(), bank.load(SOUNDS)]);
+    await Promise.all([ctx.resume(), bank.load([...LOOPS, 'stone'])]);
     if (this.disposed || this.ctx !== ctx) return;
     this.graph ??= build(ctx, bank);
     this.setMix(this.mix);
@@ -133,17 +133,24 @@ export class SiderealAudio {
       const swell = 0.5 + 0.32 * Math.sin(seconds * 0.81) + 0.18 * Math.sin(seconds * 1.93);
       const turbulence = (0.36 + 0.25 * approach ** 3 + 0.43 * outside) * (0.78 + 0.36 * swell);
       const opening = 450 + 920 * approach ** 3 + 5800 * outside;
-      g.voices.forEach(({ gain, filter, panner }, i) => {
-        if (i === 3) {
+      g.voices.forEach(({ name, gain, filter, panner }) => {
+        let energy = behind ? 0.22 : turbulence * 0.78;
+        let cutoff = behind ? 370 : opening;
+        if (name === 'slip') {
           panner.positionX.value = position.x;
           panner.positionY.value = -12;
           panner.positionZ.value = position.z - 4;
+          energy = (0.48 + 0.22 * swell) * outside;
+        } else if (name === 'tide') {
+          energy = 0.32 + 0.18 * approach + 0.24 * outside;
+          cutoff = 156 + 99 * outside;
+        } else if (name === 'pressure') {
+          // The faster moving resonances share the distant source of the sub-bass.
+          energy = 0.68 + 0.32 * approach + 0.38 * outside;
+          cutoff = behind ? 310 : 710 + 1310 * outside;
         }
-        let energy = behind ? 0.25 : turbulence;
-        if (i === 2) energy = 0.32 + 0.18 * approach + 0.24 * outside;
-        if (i === 3) energy = (0.8 + 0.36 * swell) * outside;
         gain.gain.setTargetAtTime(energy, now, 0.074);
-        filter.frequency.setTargetAtTime(i === 2 ? 156 + 99 * outside : behind ? 370 : opening, now, 0.07);
+        filter.frequency.setTargetAtTime(cutoff, now, 0.07);
       });
     }
     const last = this.previous;

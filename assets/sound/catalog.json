@@ -161,6 +161,11 @@
       "sha256": "322ad38387549389ef827270887b1871d64103b7624d276f617c171f34b30bd9",
       "description": "室内引き戸の開閉。背景音の少ない単発音、減衰を分離。"
     },
+    "pressure": {
+      "created": "2026-12-26",
+      "sha256": "9bcd4d4829ba659ae309f780381dd0f7c2b12450aaf4c4e4283d3d633cdf49eb",
+      "description": "低くうねる圧力波。高さの異なる共鳴が不規則に重なる持続音。"
+    },
     "reeds": {
       "created": "2026-12-26",
       "sha256": "46400695d5862281027548a2a60a4c241f951bc0e5c18424f1a0b107638b31cf",
@@ -898,6 +903,22 @@
       "channels": 1,
       "worlds": [
         "residence"
+      ]
+    },
+    "pressure": {
+      "source": "pressure",
+      "role": "星渦の圧力波",
+      "from": 0.65,
+      "to": 39.5,
+      "overlap": 3.05,
+      "rotation": 151391,
+      "gainDb": -0.01,
+      "frames": 1718400,
+      "bytes": 573665,
+      "sha256": "6c92d6ff23a1520c22b06d641b4025592f660ac8401ab406da7ccc11235b59ce",
+      "channels": 1,
+      "worlds": [
+        "sidereal"
       ]
     },
     "reeds": {
