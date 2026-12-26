@@ -268,7 +268,7 @@ class BreakingSurf {
   }
 }
 
-/** Crossfaded, randomly offset excerpts keep a local recording from repeating mechanically. */
+/** Crossfaded, randomly offset excerpts keep a local layer from repeating mechanically. */
 class VariationLoop {
   private cursor = 0;
   private endAt = 0;
@@ -979,7 +979,7 @@ export class CoastAudio {
     try {
       const surf = this.buffers.surf;
       const wash = this.buffers.waves;
-      if (!surf || !wash) throw new Error('The shoreline recordings are not decoded');
+      if (!surf || !wash) throw new Error('The shoreline assets are not decoded');
       this.shorePatches = buildShorePatches();
       // The two spare voices let neighbouring patches enter while the previous patch fades away.
       for (let i = 0; i < SHORE_VOICE_COUNT + 2; i += 1) this.createShoreVoice(context, surf, wash);
@@ -1023,7 +1023,7 @@ export class CoastAudio {
 
   private createShoreVoice(context: AudioContext, surf: AudioBuffer, wash: AudioBuffer): void {
     const { input, panner, voice } = this.createEmitter(context, {
-      asset: 'surf', position: [0, SEA_LEVEL + 0.44, 0], gain: 0.94,
+      asset: 'surf', position: [0, SEA_LEVEL + 0.44, 0], gain: 0.50,
       refDistance: SHORE_REF_DISTANCE, maxDistance: SHORE_RANGE, rolloff: SHORE_ROLLOFF, rockResponse: true,
       filters: [{ type: 'lowpass', frequency: 12_500 }],
     });

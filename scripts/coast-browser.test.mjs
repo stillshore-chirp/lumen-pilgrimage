@@ -158,7 +158,19 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
     if (source) source.stopped = true;
     return result;
   };
+  const soundFiles = new WeakMap();
   if (measureFootsteps) {
+    const responseBytes = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function () {
+      const bytes = await responseBytes.call(this);
+      if (this.url) soundFiles.set(bytes, new URL(this.url).pathname);
+      return bytes;
+    };
+    const copy = AudioBuffer.prototype.copyToChannel;
+    AudioBuffer.prototype.copyToChannel = function (data, ...args) {
+      if (soundFiles.has(data.buffer)) soundFiles.set(this, soundFiles.get(data.buffer));
+      return copy.call(this, data, ...args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     let windowSample;
     let timer;
@@ -173,10 +185,11 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
       return result;
     };
     AudioBufferSourceNode.prototype.start = function (...args) {
-      // Dry footfalls and shallow-water steps use short 24 kHz mono buffers.
+      // Trace the material through decode and splitting, independent of device sample rate.
       const buffer = this.buffer;
-      if (windowSample && !this.loop && buffer?.sampleRate === 24_000
-        && buffer.numberOfChannels === 1 && buffer.duration <= 0.35) {
+      const material = soundFiles.get(buffer)?.split('/').at(-1);
+      if (windowSample && !this.loop && buffer?.numberOfChannels === 1
+        && ['sand.flac', 'gravel.flac', 'leaves.flac', 'wade.flac', 'stone.flac'].includes(material)) {
         const data = buffer.getChannelData(0);
         let energy = 0, slope = 0;
         for (let i = 1201; i < data.length; ++i) {
@@ -184,7 +197,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
           slope += (data[i] - data[i - 1]) ** 2;
         }
         windowSample.steps.push({
-          time: this.context.currentTime, rate: this.playbackRate.value, duration: buffer.duration,
+          material, time: this.context.currentTime, rate: this.playbackRate.value, duration: buffer.duration,
           texture: Math.sqrt(slope / energy),
         });
       }
@@ -269,6 +282,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
     }
     async decodeAudioData(buffer, success, failure) {
       const decoded = await super.decodeAudioData(buffer, success, failure);
+      if (measureFootsteps && soundFiles.has(buffer)) soundFiles.set(decoded.getChannelData(0).buffer, soundFiles.get(buffer));
       probe.decoded++;
       records.get(this).decoded++;
       return decoded;
@@ -1088,7 +1102,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '浅瀬');
     await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳');
     const contacts = await page.evaluate(() => window.coastProbe.endFootstepWindow());
-    const wadingSteps = contacts.steps.filter(step => step.duration === 0.31).length;
+    const wadingSteps = contacts.steps.filter(step => step.material === 'wade.flac').length;
     assert.ok(wadingSteps > 0, 'grounded wading plays its shallow-water sample');
     t.diagnostic(`Shallow-water samples during approach: ${wadingSteps}`);
     reportStage('COAST_RENDER_STAGE=SWIMMING_AND_DIVING');

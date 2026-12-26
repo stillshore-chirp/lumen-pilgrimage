@@ -34,7 +34,7 @@ const BIRD_PHRASE_SECONDS = 2.5;
 const BIRD_PHRASE_COUNT = 4;
 // Source activity drops at night. The receiver-side spectrum follows propagation separately.
 const TRAFFIC_GAIN = { day: 0.33, night: 0.18 };
-const CRICKET_RECORDING_GAIN = 1.7;
+const CRICKET_GAIN = 1.7;
 const NOMINAL_MASTER_GAIN = 0.7;
 const MIX_SOUNDS = ['traffic', 'insects', 'birds', 'footsteps'] as const;
 type MixSound = typeof MIX_SOUNDS[number];
@@ -434,7 +434,7 @@ export class OverlookAudio {
     const distance = Math.hypot(point.x - listener.x, point.y - listener.y, point.z - listener.z);
     const screen = this.terrainScreen(listener, point, distance, 0, 8);
     const gain = (16 / Math.max(16, distance)) ** 1.3 * Math.exp(-distance / 150);
-    level.gain.setTargetAtTime(CRICKET_RECORDING_GAIN * patch.gain * gain * MathUtils.lerp(1, 0.22, screen), now, 0.14);
+    level.gain.setTargetAtTime(CRICKET_GAIN * patch.gain * gain * MathUtils.lerp(1, 0.22, screen), now, 0.14);
     filter.frequency.setTargetAtTime(MathUtils.lerp(11000 / (1 + distance / 190), 2800, screen), now, 0.14);
   }
 
@@ -442,8 +442,9 @@ export class OverlookAudio {
     const source = context.createBufferSource();
     const envelope = context.createGain();
     const rate = voice.patch.rate * (0.983 + 0.034 * Math.random());
-    const offset = voice.patch.clipStart + 3.3 * Math.random();
-    const duration = 1.7 + 2.5 * Math.random();
+    const duration = Math.min(buffer.duration, 1.7 + 2.5 * Math.random());
+    const span = buffer.duration - duration;
+    const offset = span > 0 ? (voice.patch.clipStart + 3.3 * Math.random()) % span : 0;
     const start = context.currentTime + 0.025;
     const end = start + duration / rate;
     source.buffer = buffer;
