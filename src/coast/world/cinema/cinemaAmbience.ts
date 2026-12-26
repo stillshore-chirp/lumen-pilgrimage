@@ -131,7 +131,8 @@ export class CinemaAmbience {
     listener.upY.value = up.y;
     listener.upZ.value = up.z;
     const previous = this.lastStepFrame;
-    const walking = grounded && (movement === 'walk' || movement === 'crouch');
+    const walking = grounded && (movement === 'walk' || movement === 'crouch')
+      && explorationSoundGain(this.mix, 'footsteps') > 0;
     this.lastStepFrame = walking ? { position: navigationPosition.clone(), elapsed } : undefined;
     if (!previous || !walking
       || elapsed <= previous.elapsed || elapsed - previous.elapsed > 0.26) {
