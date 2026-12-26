@@ -1,5 +1,7 @@
 # 十三弦箏音源の設計と評価
 
+> 旧方式の研究記録です。本文の配布版、測定値、制作コマンドは[当時の版](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/docs/lake/koto-instrument-design.md)に対応します。現行の独奏は[Soundの配布台帳](../../assets/sound/catalog.json)の `reeds` です。
+
 湖畔の広間の39秒の独自曲を対象に、音色モデル、演奏制御、空間再生を別々に評価する。要求と工程の記録は[研究開発計画](../../plans/koto-instrument-rd.md)と[Issue #275](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/275)に置く。本ページは採用設計と実装・検証への対応の正本とする。研究中の方式・素材や、未実施の人間の評価を完成品質の証拠にしない。
 
 ## 今回の区切りの採用方式
@@ -10,7 +12,7 @@
 
 [kotoExcitationColor.ts](../../src/coast/world/lake/kotoExcitationColor.ts)は、既存の接触幅モデルの強弱間の比を±3 dBへ制限した因果的FIRである。通常強度0.6は完全bypass、48 kHzで73 tap・0.75 msの遅延。測定されたvelocity layerや胴のIRとは呼ばない。元の音量差を保ち、44発音へ相対補正を適用、filter末尾の切捨ては0。押し手の到達窓と追加20 msに実エネルギーを保ち、消音も元音の自然終了だけで合格した扱いにしない。
 
-[現生成記録](../../assets/lake-audio/production.json)の出力は39秒、48 kHz/mono/24-bit、5,616,044 byte、SHA-256 `f03afd345cf9e24e20bdae9c266548a703126541be73b86e748ebea44e05bb0d`。全曲固定gainでRMS −24.000、peak −3.951 dBFS。オフライン生成は記録環境で1.654秒、保持PCMは7.488 MB。通常再生の12基経路とAPIは維持する。
+[現生成記録](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/production.json)の出力は39秒、48 kHz/mono/24-bit、5,616,044 byte、SHA-256 `f03afd345cf9e24e20bdae9c266548a703126541be73b86e748ebea44e05bb0d`。全曲固定gainでRMS −24.000、peak −3.951 dBFS。オフライン生成は記録環境で1.654秒、保持PCMは7.488 MB。通常再生の12基経路とAPIは維持する。
 
 最終版の人間による聴感、十三弦録音個体、実測velocity層、原録音の第三者音混入の人間確認、耳元較正は未確認。音色の一貫性や加工した余韻の自然さを、信号検査の成功から認定しない。今回の完了は所有者が指定した区切りの履行である。
 
@@ -50,7 +52,7 @@
 
 初回候補の内部生成は96 kHz、配布は48 kHz/mono/24-bit PCM、39秒とする。数値改良後の880 Hz単音の未整合波形差は48/96 kHzで−26.50 dB、96/192 kHzで−38.88 dBとなった。時間ずれを後から合わせた値を受け入れに使わず、分離診断と区別する。オフラインの約2倍の生成負荷を許容して離散化精度を上げ、通常再生は完成PCMをロードする。これは実録との一致や聴感を証明しない。
 
-初回候補の配布音は全曲に一つの固定gainを適用し、RMS −24 dBFS、sample peak上限−3 dBFSを設計値とした。実出力はRMS −24.000、peak −3.707 dBFS。量子化はseed固定のTPDFを用い、24-bit化の実誤差RMSは−144.50 dBFSだった。圧縮プレビュー由来の情報を24-bit化で復元したとは扱わない。[初回候補の保存記録](../../assets/lake-audio/history/hybrid96-production.json)に入力hash、元出典、配布hash、性能と未評価を残す。
+初回候補の配布音は全曲に一つの固定gainを適用し、RMS −24 dBFS、sample peak上限−3 dBFSを設計値とした。実出力はRMS −24.000、peak −3.707 dBFS。量子化はseed固定のTPDFを用い、24-bit化の実誤差RMSは−144.50 dBFSだった。圧縮プレビュー由来の情報を24-bit化で復元したとは扱わない。[初回候補の保存記録](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/history/hybrid96-production.json)に入力hash、元出典、配布hash、性能と未評価を残す。
 
 ## 再生成と比較の手順
 
@@ -58,16 +60,16 @@ Node.js 22.23.4とリポジトリの依存関係を用意する。配布音、6�
 
 ```sh
 # 現在の4根から48 kHz/24-bitの全曲を生成。記録した環境で約1.65秒。
-npm run prepare:koto
+旧版の prepare:koto
 
 # 旧新・方式・奏法・全曲の比較音声と測定JSONを生成。
-npm run research:koto
+旧版の research:koto
 
 # 開発用画面。表示されたローカルURLの /tools/koto-audition.html を開く。
 npm run audition:koto
 ```
 
-[生成CLI](../../scripts/prepare-koto-performance.mjs)は元出典の採用状態、入力hash、生成中の変更、有限値とheadroomを確認し、[配布WAV](../../public/lake-audio/koto-performance.wav)と生成記録を出力する。[比較CLI](../../scripts/koto-analysis.mjs)はraw float・音量整合PCM・波形/スペクトル・入力snapshot・未対応を `artifacts/koto-study/` へ出す。この比較音声群と試聴画面は通常のVite配布入口に含まれない。原録音から5単音を再作成する手順は[加工正本](koto-sample-processing.md)に分ける。
+[生成CLI](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/scripts/prepare-koto-performance.mjs)は元出典の採用状態、入力hash、生成中の変更、有限値とheadroomを確認し、[配布WAV](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/public/lake-audio/koto-performance.wav)と生成記録を出力する。[比較CLI](../../scripts/koto-analysis.mjs)はraw float・音量整合PCM・波形/スペクトル・入力snapshot・未対応を `artifacts/koto-study/` へ出す。この比較音声群と試聴画面は通常のVite配布入口に含まれない。原録音から5単音を再作成する手順は[加工正本](koto-sample-processing.md)に分ける。
 
 ## 本番への統合と空間の近似
 
@@ -79,7 +81,7 @@ npm run audition:koto
 
 ## 外部素材と再現経路
 
-恒久採用基準は[外部音声サンプルの規則](../assets.md)、今回の採否は[候補記録](koto-sample-selection.md)、個別の出典・ライセンスと加工/配布対応は[クレジット](../../public/lake-audio/ATTRIBUTION.md)と[台帳](../../assets/lake-audio/sample-manifest.json)を参照する。今回新たに取り込む外部音声だけをCC0 1.0に限定し、既存素材や他案件の条件は変更しない。
+恒久採用基準は[外部音声サンプルの規則](../assets.md)、今回の採否は[候補記録](koto-sample-selection.md)、個別の出典・ライセンスと加工/配布対応は[クレジット](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/public/lake-audio/ATTRIBUTION.md)と[台帳](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/sample-manifest.json)を参照する。今回新たに取り込む外部音声だけをCC0 1.0に限定し、既存素材や他案件の条件は変更しない。
 
 比較音声は再生成できる開発用成果物とし、通常ビルドは採用した同梱音源だけを使う。参照する録音やページの権利が、研究結果の再配布や図版の転載まで許すとは推定しない。原著PDF・ページ原文・未加工の長い録音を無断でリポジトリへ複製しない。
 
@@ -105,7 +107,7 @@ npm run audition:koto
 
 この比較を案内した後、所有者の所見は「安いエレキギター + テルミン + 琴 を３分割した印象」だった。対象manifestは `62e15d31efda74c4a9c8f4b3ce1c9ce990e2809bd5f5f86394e55472adfccb8f`。方式・条件ごとの選択履歴、機器・経路・音量・時間は未記録であり、どの成分が各印象を生んだかは断定しない。一つの箏としての一貫した音色が確認できていないため、この外挿方式は本番採用から外し、研究比較として保存する。全奏法・全39秒の聴感合格は未確認である。後続は実録のアタックから自然減衰までを保持する構成と、素材自体の一貫性を優先する。
 
-先に `npm run research:koto` で既存比較を生成し、次を実行する。
+旧版で先に ` research:koto` で既存比較を生成し、次を実行する。
 
 ```sh
 node --experimental-transform-types scripts/koto-recorded-modal-study.mjs artifacts/koto-recorded-modal-trial artifacts/koto-study

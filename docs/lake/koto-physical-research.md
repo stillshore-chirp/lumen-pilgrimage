@@ -1,5 +1,7 @@
 # 十三弦箏の縮約物理モデル
 
+> 旧方式の研究記録です。本文の配布版、測定値、制作コマンドは[当時の版](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/docs/lake/koto-physical-research.md)に対応します。現行の独奏は[Soundの配布台帳](../../assets/sound/catalog.json)の `reeds` です。
+
 対象は[湖畔の広間](lake-hall-design.md)の39秒の独自曲で使う単音の乾音です。楽器の生成、演奏と調弦、天井スピーカーを通る再生を分け、ここでは生成モデルの根拠、仮定、数値的な成立条件を扱います。主Issueは [#275](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/275) です。
 
 このモデルは実測済みの箏の複製ではありません。一次資料にある楽器構造と低域共鳴を使い、未入手の橋のアドミタンス、減衰、放射を設計値で補った縮約モデルです。人間の聴感による自然さの判定は独立した受け入れ条件です。

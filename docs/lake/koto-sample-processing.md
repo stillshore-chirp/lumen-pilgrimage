@@ -1,5 +1,7 @@
 # 箏の単音サンプルとハイブリッドの加工・制約
 
+> 旧方式の研究記録です。本文の配布版、測定値、制作コマンドは[当時の版](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/docs/lake/koto-sample-processing.md)に対応します。現行の独奏は[Soundの配布台帳](../../assets/sound/catalog.json)の `reeds` です。
+
 この文書は録音候補から単音を加工する方法と、物理モデルへ接続する設計の正本です。権利・倫理と原出典は[候補の採否](koto-sample-selection.md)、音源全体の実測は[比較測定](koto-measurements.md)、物理モデルの根拠は[物理音源の研究](koto-physical-research.md)を参照します。所有者による配布候補の初回試聴では箏の音色同定が未達でした。判定は[音源設計の聴感記録](koto-instrument-design.md#所有者による初回試聴と再設計の判断)を参照し、音高・波形の合格を自然さの合格へ読み替えません。
 
 現在の配布は、ここに残す初回5根/hybrid比較から変更した。[追加240 Hz・有限時間加工4根の採否](koto-sample-selection.md#追加240-hzと現在の配送)と[現採用方式](koto-instrument-design.md#今回の区切りの採用方式)を参照する。以下の初回処理・比較の数値は履歴として保持する。
@@ -16,7 +18,7 @@
 
 元入力は本人演奏として公開された公式MP3プレビューの取得可能部分を48 kHz/stereo/PCM16へdecodeしたものです。96 kHz/24 bitの原WAVではなく、プレビュー末尾の完全性も確認していません。採用cutは取得部分の末尾から離れています。十三弦の個体であるかは未確認です。
 
-[`prepare-koto-samples.py`](../../scripts/prepare-koto-samples.py) は既知のdecode SHA-256を必須とし、ネットワーク取得や認証を行いません。入力が異なれば停止します。公式プレビュー取得・decodeの証拠は[採否台帳](../../assets/lake-audio/sample-manifest.json)に対応付けます。
+[`prepare-koto-samples.py`](../../scripts/prepare-koto-samples.py) は既知のdecode SHA-256を必須とし、ネットワーク取得や認証を行いません。入力が異なれば停止します。公式プレビュー取得・decodeの証拠は[採否台帳](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/sample-manifest.json)に対応付けます。
 
 ```sh
 python3 scripts/prepare-koto-samples.py \
@@ -24,7 +26,7 @@ python3 scripts/prepare-koto-samples.py \
   --output-dir /tmp/koto-sample-rebuild
 ```
 
-実行済み環境はPython 3.14.5、NumPy 2.4.6です。これはオフライン加工用で、ブラウザー配布へPython/NumPyを追加しません。出力はmono PCM16 WAVと `bank.json` です。[配布比較用bank](../../public/lake-audio/samples/bank.json)にはsource hash、cutの秒・frame、root周波数、加工値、WAVのhash/bytesが入ります。別ディレクトリへの再生成で5 WAVとJSONがバイト単位で一致しました。
+実行済み環境はPython 3.14.5、NumPy 2.4.6です。これはオフライン加工用で、ブラウザー配布へPython/NumPyを追加しません。出力はmono PCM16 WAVと `bank.json` です。[配布比較用bank](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/public/lake-audio/samples/bank.json)にはsource hash、cutの秒・frame、root周波数、加工値、WAVのhash/bytesが入ります。別ディレクトリへの再生成で5 WAVとJSONがバイト単位で一致しました。
 
 | 単音ID | 元source | cut秒（終端は含まない） | root Hz | 長さ | 制約 |
 | --- | --- | --- | --- | --- | --- |

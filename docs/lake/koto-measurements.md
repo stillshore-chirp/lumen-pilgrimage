@@ -1,10 +1,12 @@
 # 十三弦箏の測定と比較試聴
 
+> 旧方式の研究記録です。本文の配布版、測定値、制作コマンドは[当時の版](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/docs/lake/koto-measurements.md)に対応します。現行の独奏は[Soundの配布台帳](../../assets/sound/catalog.json)の `reeds` です。
+
 この文書は乾音の測定条件・比較ファイル・数値の解釈の正本です。音色・演奏・室内伝搬を分け、数値の合格を人間の自然さ・美しさの合格へ読み替えません。設計上の要求は [Issue #275](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/275)、室内の音源配置は [広間の設計](lake-hall-design.md#生き物と音)、再生実装は [LakeKoto](../../src/coast/world/lake/lakeKoto.ts) を参照します。
 
 ## 今回の区切りの最終測定
 
-対象は [現生成記録](../../assets/lake-audio/production.json) の `sample-sustain-color`、SHA-256 `f03afd345cf9e24e20bdae9c266548a703126541be73b86e748ebea44e05bb0d`。以下の初回hybrid・64音声の測定は比較履歴であり、現在の配布音と混同しない。初回WAVと入力2ファイルのsnapshotは [history](../../assets/lake-audio/history/hybrid96-production.json) に保存し、元hashを維持する。
+対象は [現生成記録](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/production.json) の `sample-sustain-color`、SHA-256 `f03afd345cf9e24e20bdae9c266548a703126541be73b86e748ebea44e05bb0d`。以下の初回hybrid・64音声の測定は比較履歴であり、現在の配布音と混同しない。初回WAVと入力2ファイルのsnapshotは [history](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/assets/lake-audio/history/hybrid96-production.json) に保存し、元hashを維持する。
 
 | 条件 | 実測結果・範囲 |
 | --- | --- |
