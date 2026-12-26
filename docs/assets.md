@@ -48,6 +48,38 @@
 3. 候補ごとの採否と根拠、異音・権利・配布条件の確認、試聴と負荷測定の環境、未確認事項を台帳または関連する検証記録へ対応付けます。過去の録音素材の採用判断とクレジットは履歴として保持します。
 4. 配布時には、台帳にないファイル、実装が使わない中間音、既存の合成経路、ビルドに残った旧ファイルを点検します。検査と[検証ガイド](verification.md)の直接評価を両方実施します。
 
+### 初回移行の検証記録
+
+[統合課題](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/376)の比較元は `d500c4a`。以下の値は初回移行時点の記録です。現在の構成は[音源台帳](../assets/sound/catalog.json)で確認します。
+
+- 空間配置用48点と劇伴7点、計48,344,194バイト。生成した原音と継続用データは配布せず、採用した原音のSHA-256を照合しました。箏の長い空白を含む候補と、異音を含む乗用車の候補は除外しました。
+- 持続音は左右を等量で混合し、22 Hzのハイパスを適用。指定区間の先頭と末尾を正弦・余弦の重みで重ね、必要に応じて継ぎ目を移動しました。台帳の時間は秒、`rotation` は48 kHzでのフレーム数です。接地音は同じ長さの複数の区間に切り、各区間に3 msの立ち上がりと末尾の減衰を付けました。
+- 全55ファイルを復号。接地音などを分けた105区間の最大サンプルピークは−4.0 dBFS。持続音19点は継ぎ目の前後各1秒を試聴し、境界の段差は一次差分の実効値に対し最大3.44倍でした。自動検査は大きな段差を検出します。音色の不自然さや周期的な違和感は聴取でも確認します。
+
+#### 同じ条件での比較
+
+ヘッドレスChromiumの各ワールドの音響モジュールに位置・向き・時間帯・動作を入力し、出力直前のステレオ信号を44.1 kHzで取得しました。効果音の初期音量は等倍、任意の劇伴はオフ。各80秒で、12、24、36、50秒に位置を切り替え、60秒から歩行、63秒から低姿勢、66秒から非接地、68秒から接地音オフ、73秒から全体消音。その後に退出・再訪しました。ワールドにより対応する操作が異なります。箏は14〜59秒に再生。展望台では道路を線分で模擬しました。
+
+| ワールド | 主な比較場面 | 前 → 後のピーク dBFS | 初回取得 MB | 復号したPCM MB |
+| --- | --- | ---: | ---: | ---: |
+| 星渦 | 広間、欄干、柱背後、飛行 | −11.9 → −12.6 | 0 → 5.16 | 0 → 23.79 |
+| 湖畔 | 水辺、左右の窓、奥、独奏 | −16.1 → −21.6 | 5.97 → 5.05 | 14.91 → 23.99 |
+| 水都 | 水路、鐘楼側、茶屋、坂 | −17.2 → −15.1 | 0 → 3.48 | 0 → 14.88 |
+| 浜 | 岸、滝、林、水中 | −8.3 → −9.9 | 3.53 → 10.44 | 55.57 → 37.68 |
+| 展望台 | 展望地点、斜面、昼夜 | −18.8 → −17.9 | 1.08 → 2.81 | 30.16 → 11.93 |
+| 住戸 | 室内、開口、隣室、家電 | −11.2 → −14.2 | 0.71 → 3.12 | 18.87 → 13.76 |
+| アトリウム | 下階、上階、換気、設備 | −34.6 → −25.6 | 0 → 1.76 | 0 → 7.85 |
+| 映画館 | 客席、出入口、定位の合図 | −29.3 → −27.0 | 0 → 1.10 | 0 → 4.84 |
+
+容量は別の初回起動試験で観測。1 MBは100万バイト。取得した音源本文の合計と、`decodeAudioData` の戻り値のフレーム数×チャンネル数×4バイトです。住戸の比較は窓のみを接続し、湖畔は箏を含みます。旧版の0は復号対象の取得がないことを示します。合成時の確保、複製、残響、ブラウザー全体の占有量は含みません。負荷が一律に下がるわけではなく、特に浜は初回転送が約6.91 MB増えました。
+
+#### 採用の判断と限界
+
+- 星渦では左右の流体に埋もれた低域を補うため、天体に独立した圧力波を追加し、飛行時の気流を下げました。湖畔では新規の独奏から39秒を選び、既存の演奏周期を維持。12か所のスピーカーで4周し、取得・復号・再生開始は各1回でした。44.1 kHzでは復号時に1フレーム短い場合があり、再生前に長さをそろえます。
+- 水都では水音と離れた鐘、店先の風鈴を分けました。浜と斜面は水中、昼夜、森林を比較。住戸では開閉の6動作を各550 msとし、動き出す直前の開度を使って等速で再生します。家電は完了回数が増加する入力でも再検査しました。アトリウムと映画館では設備の連続音に対して接地が突出しないよう調整しました。
+- 8地点とも非接地時と足音オフ時の新しい接地音は0、全体消音後の最後の1秒は全標本が0。再訪時は全地点で再生を再開しました。劇伴7曲は別の試験で同時に2回開始を要求しても各1回だけ復号し、上映信号による消音と解除、終了後のコンテキスト解放を確認しました。
+- ピークはこの経路の測定値で、知覚音量や全場面の最大値を保証しません。位置の切替は連続歩行とは異なります。実機の装着感、個々の楽器の奏法の正確さ、長時間滞在での疲れは未確認です。
+
 ## 現行素材と編集元
 
 [音源台帳](../assets/sound/catalog.json)は `public/sound/<識別名>.flac` に対応します。原本は非公開で保管し、配布版とハッシュを分けます。FFmpegを用意し、`npm run validate:audio-samples` で検査します。
@@ -55,11 +87,11 @@
 | 対象 | 配布物と出典 | 実装の正本 |
 | --- | --- | --- |
 | XRコントローラー | [`public/xr-controllers/`](../public/xr-controllers/)の既知3種と汎用2種、左右10GLB。原bytes・registry・公式merged profile・MIT/W3C/商標noticeと加工差分は[出典と再現](../public/xr-controllers/ATTRIBUTION.md)へ集約します。 | [`prepare-xr-controller-assets.py`](../scripts/prepare-xr-controller-assets.py)が固定入力からruntime用profileをoffline再現・検査します。モデルを入力能力の根拠にせず、役割・追跡・表示の契約は[操作設計](interaction-design.md#vrへの投影)を参照します。 |
-| 海岸・森・参道 | [`public/coast-materials/`](../public/coast-materials/) の WebP と4つの GLB。出典・利用条件は[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)。 | 地形、植物、鳥、海、滝などは [`src/coast/world/`](../src/coast/world/) の TypeScript で生成。画像と3Dモデルの読込は [`coastSurface.ts`](../src/coast/world/coastSurface.ts)、[`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts)、[`coastVegetation.ts`](../src/coast/world/coastVegetation.ts)。 |
+| 海岸・森・参道 | [`public/coast-materials/`](../public/coast-materials/) の WebP と4つの GLB。出典・利用条件は[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)。 | 地形、植物、鳥、海、滝などの形状・動きは [`src/coast/world/`](../src/coast/world/) の TypeScript で生成。画像と3Dモデルの読込は [`coastSurface.ts`](../src/coast/world/coastSurface.ts)、[`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts)、[`coastVegetation.ts`](../src/coast/world/coastVegetation.ts)。 |
 | 全8ワールドの音源 | [配布素材](../public/sound/)と[台帳](../assets/sound/catalog.json)。48 kHz・16 bit、空間に配置する素材はモノラル、劇伴はステレオ。 | [共通読み込み](../src/coast/soundBank.ts)、[浜の伝搬](../src/coast/CoastAudio.ts)、各ワールドの音響モジュール。 |
 | 丘陵展望台と共有する街並み | [`public/coast-overlook/`](../public/coast-overlook/) の標高グリッド、街路画像、建物・街灯配置。取得元と利用条件は[展望台の出典](../public/coast-overlook/ATTRIBUTION.md)。 | 変換は [`prepare-overlook-elevation.py`](../scripts/prepare-overlook-elevation.py) と [`prepare-overlook-city.py`](../scripts/prepare-overlook-city.py)。地形・街路・建物の描画は [`overlookTerrain.ts`](../src/coast/world/overlook/overlookTerrain.ts) と [`overlookCity.ts`](../src/coast/world/overlook/overlookCity.ts)。 |
 | 都心70階の住戸 | [住戸の仕上げ材](../public/residence-materials/ATTRIBUTION.md)。交通・設備・建具は共通音源台帳を参照。 | [平面・壁・開口](../src/coast/world/residence/residencePlan.ts) · [材料](../src/coast/world/residence/residenceMaterials.ts) · [都市](../src/coast/world/residence/residenceCity.ts) · [音響](../src/coast/world/residence/residenceAudio.ts) |
-| 映画館と仮想モニター | 映画館の設計資料は[平面図](cinema/cinema-floor-plan.pdf)と[光・音の設計](cinema/cinema-light-sound-design.pdf)。仮想モニターの映像は接続した配信元から実行時に受け取ります。 | 映画館の形状・仕上げ・空調音は [`src/coast/world/cinema/`](../src/coast/world/cinema/) で生成。モニターの面と接続映像は [`monitorObject.ts`](../src/monitor/monitorObject.ts) で生成・表示します。 |
+| 映画館と仮想モニター | 映画館の設計資料は[平面図](cinema/cinema-floor-plan.pdf)と[光・音の設計](cinema/cinema-light-sound-design.pdf)。仮想モニターの映像は接続した配信元から実行時に受け取ります。 | 映画館の形状・仕上げと空調の音源配置は [`src/coast/world/cinema/`](../src/coast/world/cinema/) で生成。モニターの面と接続映像は [`monitorObject.ts`](../src/monitor/monitorObject.ts) で生成・表示します。 |
 | 映画館の生成仕上げ | [前板と黒い裏当て](cinema/cinema-speaker-mounts.md)、[壁・丸い張地の尺度](learning/modeling-materials.md#面の寸法と模様の周期を結び付ける)は独自の生成模様です。写真や製品素材を追加せず、壁の不透明模様と前板の透過coverageを区別します。 | [`cinemaSpeakerFinishes.ts`](../src/coast/world/cinema/cinemaSpeakerFinishes.ts)は共有512pxの色/coverageとheight、[`cinemaFinishes.ts`](../src/coast/world/cinema/cinemaFinishes.ts)は512px壁と128pxの織りを生成。8bit変換前に範囲をclampし、糸の明部が整数の折返しで黒点へ化けるのを防ぎます。張地と垂幕は画像を共有してUV変換を分け、床と垂幕の既存写像は保持します。 |
 | 映画館の測定済みHRTF | [`public/cinema-audio/`](../public/cinema-audio/) のMIT KEMAR由来48 kHz・144 tap配布表。出典・利用条件・加工・バイナリ表仕様は[HRTFのクレジット](../public/cinema-audio/ATTRIBUTION.md)に記録します。 | [`prepare-cinema-hrtf.py`](../scripts/prepare-cinema-hrtf.py) が公式compact archiveから規則的な角度表を再生成します。上映側の読込・畳み込みは映画館の音響実装が所有します。 |
 | 映画館の機器形状が使うソフトウェア | Three.js 0.184.0のMITライセンス全文と版・hashを[`public/licenses/`](../public/licenses/ATTRIBUTION.md)へ保存し、ビルドでは`dist/licenses/`へ同梱します。 | [`prepare-cinema-code-licenses.mjs`](../scripts/prepare-cinema-code-licenses.mjs)が実際のインストール済みpackageのLICENSEをバイト同一で転記。丸角筐体・支持・取付の[現行設計](cinema/cinema-speaker-mounts.md)から参照します。 |
@@ -70,7 +102,7 @@
 
 商業アトリウムの新設施設では、木・布・紙の模様を [`atriumFrontMaterials.ts`](../src/coast/world/atrium/atriumFrontMaterials.ts)、植物の形状を [`atriumFrontGarden.ts`](../src/coast/world/atrium/atriumFrontGarden.ts) から生成します。調査資料の図版・写真・製品意匠は転写せず、出典と適用条件は [施設設計](atrium/sofa-facing-facility-design.md)に記録します。 大型カフェの低振幅の木・布・鉱物肌と独自メニューは [`atriumCafeInterior.ts`](../src/coast/world/atrium/atriumCafeInterior.ts) で生成し、既存の許諾済み石材と組み合わせます。寸法・UV周期・接触AO・生成条件は[大型カフェの設計](atrium/cafe-interior-design.md#詳細造作素材の製作仕様)を参照します。
 
-### 画像・3Dモデル・録音の再作成
+### 画像・3Dモデルの再作成と音源の履歴
 
 - 海岸の4つの GLB は `GLTFLoader` で読み込み、各モデルのメッシュ名と `MeshStandardMaterial` を実行時に参照します。`moss.glb` は `moss01`〜`moss06`、`shelf.glb` は `rockShelf`、`boulder.glb` は `rockBoulder`、`ferns.glb` は `fernA`〜`fernD` を持ちます。差し替え時も [`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts) にある名前を保ち、メートル単位、X/Z 中央、Y=0 の底面ピボットを使います。現在のファイルでは `EXT_texture_webp` が必須です。メタデータの `glTF-Transform v4.5.1` は確認できますが、編集可能なモデル原本、利用アプリ、変換コマンドはリポジトリにありません。元モデルとライセンスは景観素材のクレジットから確認してください。
 - 石灰岩と積雲の画像は本プロジェクト向けに ImageGen で作成され、プロンプトは[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)に残っています。生成モデルの版とシードは記録されていないため、同じ画像の再生成は保証できません。Poly Haven 由来の画像も完成 WebP のみがリポジトリにあり、元のテクスチャ一式や画像編集コマンドはありません。
