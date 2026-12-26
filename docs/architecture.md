@@ -57,6 +57,8 @@ flowchart LR
 
 静的textureの転送は [SceneTexturePreparation](../src/coast/SceneTexturePreparation.ts) が別段階で進めます。Worldは到着地点・品質に対応する既存LODの候補だけを読取り、地形・樹皮のshader閉包にある参照も明示します。可視性・LOD履歴は変更しません。旧main/mirror後に実textureを最大1件ずつ `initTexture()` へ渡し、共有sampler/sourceとThreeのstate cacheを保持してactive unit/binding/UNPACKを復元します。動画・RT・Canvas等の非対象、未ロード、世代変更、上限超過はpartialとして通常描画へ残します。256MiBは型・mipmap込みの推定上限で、実VRAMの計測値ではありません。queueは参照を借用し、textureの解放は元Worldが所有します。準備のready/partial後にprogram段階へ移り、取消・終了・loss・品質変更は両方を退役します。
 
+ワールド間の移動中も同じ文書とcanvasを使います。クリック、キー操作、履歴、ページとWebGLのイベントは初回に登録し、移動先の確定時に配送先だけを変更します。候補の破棄時は表示中のワールドを維持し、文書の終了時に登録を解放します。通常画面の移動用リスナーはXR中に外し、復帰時に戻します。遅れて届くPointer Lockの完了と失敗は引き続き処理します。
+
 VR rigと保持中の浮遊モニターはhandoffで新Sceneへ移るため、Worldだけのinventoryでは初回programを取り逃します。これらの既存rootを `extraRoots` で借用し、元の親を保ったまま移動先Sceneのlight/fog条件で準備します。重複objectを一度だけ扱い、借用材・programを解放しません。foreign rootのLightは対象外として明示的に拒否し、遅延child/material変更時はresetが必要です。到着時の実移設は従来のbind/rebindが所有します。
 
 この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。

@@ -136,6 +136,7 @@ export class CoastApp {
   private readonly views: ExplorationViews;
   private readonly runtimeBindings: ReturnType<typeof createExplorationRuntimeBindings<CoastApp, PerspectiveCamera>>;
   private readonly events = new AbortController();
+  private nativeInput?: { current: CoastApp; lifetime: AbortController };
   private readonly travelStatus = document.createElement('p');
   private readonly xr: CoastXR;
   private readonly residenceShaders?: ResidenceShaderPreparation;
@@ -246,7 +247,7 @@ export class CoastApp {
         if (externalUnlock) this.openMenuAfterPointerUnlock();
       },
       onLockError: () => this.showTravelStatus('視点操作を開始できませんでした。メニューの「探索を再開」をもう一度押してください。'),
-    }, loaded.navigation);
+    }, loaded.navigation, !this.renderer.xr.isPresenting);
     this.controls.relocate(destination);
     this.desktopViewer;
     this.lockView = this.runtimeBindings.look;
@@ -351,6 +352,26 @@ export class CoastApp {
     } finally { requestSignal?.removeEventListener('abort', abort); }
   }
 
+  /** The canvas and document live across travel. Route their events to the
+   * committed world only; never retain a candidate or a retired world. */
+  private static bindNativeInput(canvas: HTMLCanvasElement, owner: NonNullable<CoastApp['nativeInput']>): void {
+    const listeners = { signal: owner.lifetime.signal };
+    const reset = () => {
+      const app = owner.current;
+      if (app.residenceShaders) { app.residenceShaders.reset(); app.uiHost.refresh(); }
+    };
+    canvas.addEventListener('click', () => owner.current.lockView(), listeners);
+    canvas.addEventListener('webglcontextlost', reset, listeners);
+    canvas.addEventListener('webglcontextrestored', reset, listeners);
+    window.addEventListener('keydown', event => owner.current.onSceneKey(event), listeners);
+    window.addEventListener('keydown', event => owner.current.onPlacementKey(event), { ...listeners, capture: true });
+    window.addEventListener('click', event => owner.current.onUserGesture(event), listeners);
+    window.addEventListener('keydown', event => owner.current.onUserGesture(event), listeners);
+    window.addEventListener('popstate', () => owner.current.runtimeBindings.history(), listeners);
+    window.addEventListener('pagehide', event => owner.current.onPageHide(event), listeners);
+    window.addEventListener('pageshow', event => owner.current.onPageShow(event), listeners);
+  }
+
   private commitStart(previous?: CoastApp): void {
     const canvas = this.renderer.domElement;
     this.mount.classList.add('coast');
@@ -398,6 +419,14 @@ export class CoastApp {
     });
     this.resize.observe(this.mount);
     this.applyQuality(previous?.quality ?? this.quality);
+    if (previous?.nativeInput) {
+      this.nativeInput = previous.nativeInput;
+      this.nativeInput.current = this;
+      previous.nativeInput = undefined;
+    } else {
+      this.nativeInput = { current: this, lifetime: new AbortController() };
+      CoastApp.bindNativeInput(canvas, this.nativeInput);
+    }
     if (previous) {
       this.monitor = previous.monitor;
       this.monitor?.rebind(this.monitorBinding(), this.world.theater ?? null);
@@ -405,16 +434,6 @@ export class CoastApp {
       this.subscribeMonitor(); previous.monitor = undefined;
       previous.disposeWorld(); this.controls.releaseInput(); canvas.focus({ preventScroll: true });
     }
-    const listeners = { signal: this.events.signal };
-    canvas.addEventListener('click', this.lockView, listeners);
-    if (this.residenceShaders) {
-      const reset = () => { this.residenceShaders?.reset(); this.uiHost.refresh(); };
-      canvas.addEventListener('webglcontextlost', reset, listeners); canvas.addEventListener('webglcontextrestored', reset, listeners);
-    }
-    window.addEventListener('keydown', this.onSceneKey, listeners);
-    window.addEventListener('keydown', this.onPlacementKey, { ...listeners, capture: true });
-    window.addEventListener('click', this.onUserGesture, listeners); window.addEventListener('keydown', this.onUserGesture, listeners);
-    window.addEventListener('popstate', this.runtimeBindings.history, listeners); window.addEventListener('pagehide', this.onPageHide, listeners); window.addEventListener('pageshow', this.onPageShow, listeners);
     this.renderer.xr.addEventListener('sessionend', this.onXRSessionEnd);
     void this.audioControls.resume('restore');
     if (this.renderer.xr.isPresenting) this.renderer.xr.setAnimationLoop(this.render); else this.renderer.setAnimationLoop(this.render);
@@ -931,6 +950,7 @@ export class CoastApp {
     this.retireTravelRequest();
     ++this.qualityRequest;
     // UI teardown needs no exception stack that could retain the replacement App.
+    this.nativeInput?.lifetime.abort(null);
     this.events.abort(null);
     this.unsubscribeXR?.();
     this.unsubscribeMonitor?.();

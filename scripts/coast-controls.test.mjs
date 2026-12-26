@@ -1458,6 +1458,28 @@ test('desktop posture view is continuous on reversal while body support and post
   } finally { f.cleanup(); }
 });
 
+test('XR travel does not mount desktop movement handlers until return or lose pending lock events', () => {
+  const browser = createBrowser();
+  const controls = new CoastControls(new PerspectiveCamera(), browser.canvas, {
+    onMovementChange() {}, onLockChange() {}, onLockError() {},
+  }, undefined, false);
+  const count = (host, key) => host.listeners.get(key)?.length ?? 0;
+  try {
+    assert.equal(count(browser.window, 'keydown'), 0);
+    assert.equal(count(browser.document, 'pointerlockchange'), 1);
+    for (const enabled of [true, true, false, false, true]) {
+      controls.setDesktopInputEnabled(enabled);
+      assert.equal(count(browser.window, 'keydown'), Number(enabled));
+      assert.equal(count(browser.canvas, 'mousemove'), Number(enabled));
+      assert.equal(count(browser.document, 'visibilitychange'), Number(enabled));
+    }
+    controls.dispose();
+    controls.setDesktopInputEnabled(true);
+    assert.equal(count(browser.window, 'keydown'), 0);
+    assert.equal(count(browser.document, 'pointerlockchange'), 0);
+  } finally { controls.dispose(); browser.cleanup(); }
+});
+
 test('desktop frame gaps preserve visible posture steps without replaying suspended time', () => {
   const f = createPostureViewFixture();
   try {
