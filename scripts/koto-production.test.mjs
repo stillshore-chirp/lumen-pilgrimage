@@ -1,3 +1,4 @@
+import { samples as clip } from './sound-samples.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -26,21 +27,15 @@ test('PCM24 preserves a known signal within two quantization steps with reproduc
   assert.throws(() => encodePcm24(Float32Array.of(NaN), 48000), /finite/);
 });
 
-test('the distributed performance matches its recorded inputs, hash, duration and signal gates', async () => {
-  const evidence = JSON.parse(await readFile(resolve(root, 'assets/lake-audio/production.json')));
-  assert.equal(evidence.qualityStatus, 'timeboxed-delivery-human-quality-not-certified');
-  assert.equal(evidence.method, 'sample-sustain-color');
-  assert.equal(evidence.diagnosticsSummary.notes, 48);
-  assert.equal(evidence.diagnosticsSummary.physicalFallbackNotes, 0);
-  assert.equal(evidence.diagnosticsSummary.clippedFilterTails, 0);
-  for (const [path, expected] of Object.entries(evidence.inputHashes)) {
-    assert.equal(hash(await readFile(resolve(root, path))), expected, `production input changed: ${path}`);
-  }
-  const bytes = await readFile(resolve(root, evidence.output.path));
-  assert.equal(hash(bytes), evidence.output.sha256);
-  assert.equal(bytes.length, evidence.output.bytes);
-  const { samples, sampleRate } = decodePcm24(bytes);
-  assert.equal(sampleRate, 48000);
+test('the delivered Sound performance matches its source record, duration and signal gates', async () => {
+  const catalog = JSON.parse(await readFile(resolve(root, 'assets/sound/catalog.json')));
+  const performance = catalog.files.reeds;
+  assert.equal(catalog.generator, 'OpenAI Sound');
+  assert.match(catalog.sources[performance.source].sha256, /^[a-f0-9]{64}$/);
+  const bytes = await readFile(resolve(root, 'public/sound/reeds.flac'));
+  assert.equal(hash(bytes), performance.sha256);
+  assert.equal(bytes.length, performance.bytes);
+  const samples = clip('reeds');
   assert.equal(samples.length, 39 * 48000);
   let peak = 0;
   let energy = 0;
@@ -50,6 +45,4 @@ test('the distributed performance matches its recorded inputs, hash, duration an
   assert.ok(Math.abs(10 * Math.log10(energy / samples.length) + 24) < 0.1);
   assert.ok(Math.abs(dc / samples.length) < 0.001);
   assert.ok(Math.abs(samples[0] - samples.at(-1)) < 0.0001);
-  assert.ok(evidence.quantization.maximumAbsoluteError <= 2 / 8388608);
-  assert.ok(evidence.quantization.rmsErrorDbfs < -140);
 });

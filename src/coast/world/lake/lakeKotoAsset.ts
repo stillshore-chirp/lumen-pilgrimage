@@ -1,4 +1,4 @@
-export const LAKE_KOTO_ASSET = 'lake-audio/koto-performance.wav';
+export const LAKE_KOTO_ASSET = 'sound/reeds.flac';
 export const LAKE_KOTO_ASSET_DURATION = 39;
 
 interface PendingAsset {
