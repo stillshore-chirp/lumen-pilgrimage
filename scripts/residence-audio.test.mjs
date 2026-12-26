@@ -19,7 +19,7 @@ const { RESIDENCE_AVENUE, RESIDENCE_BALCONY_REFLECTOR, RESIDENCE_CROSS_STREETS, 
 const { RESIDENCE_FLOOR_ABOVE_STREET } = await import('../src/coast/world/residence/residenceFloor.ts');
 const { traceResidenceWalls } = await import('../src/coast/world/residence/residencePortalAcoustics.ts');
 const { RESIDENCE_WALLS } = await import('../src/coast/world/residence/residencePlan.ts');
-const { RESIDENCE_ROOM_RESPONSES, createRoomImpulse } =
+const { RESIDENCE_ROOM_RESPONSES, createRoomImpulse, doorSampleOffset } =
   await import('../src/coast/world/residence/residenceAudioSamples.ts');
 hooks.deregister();
 
@@ -258,16 +258,24 @@ test('four clean attacks per floor retain the softer and harder floor textures',
   }
 });
 
+test('full door travel within one frame still plays the attack and reversals start in phase', () => {
+  for (const [before, after, fraction] of [[0, 1, 0], [1, 0, 0], [.25, .5, .25], [.25, 0, .75]]) {
+    assert.equal(doorSampleOffset(before, Math.sign(after - before), .55), fraction * .55);
+  }
+});
+
 test('slider rolls and settles without starting or ending in a click', () => {
   const data = clip('slider');
   const open = data.subarray(0, data.length / 2);
   const close = data.subarray(data.length / 2);
   for (const part of [open, close]) {
+    assert.equal(part.length, Math.round(0.55 * 48000), 'one native-speed action per slide');
     assert.equal(part[0], 0);
     assert.equal(part.at(-1), 0);
     assert.ok(energyOf(part.subarray(4800, 24000)) > 0);
   }
-  assert.ok(energyOf(open.subarray(48000)) > energyOf(close.subarray(48000)));
+  const settles = part => energyOf(part.subarray(-9600)) / energyOf(part);
+  assert.ok(settles(close) > 0.7 && settles(open) < 0.6, 'the stronger latch is on closing');
 });
 
 test('interior sash and hinged doors have distinct action sounds in both directions', () => {
@@ -276,6 +284,7 @@ test('interior sash and hinged doors have distinct action sounds in both directi
   assert.ok(brightnessOf(swing) > 2 * brightnessOf(slide));
   for (const data of [slide, swing]) {
     for (const samples of [data.subarray(0, data.length / 2), data.subarray(data.length / 2)]) {
+      assert.equal(samples.length, Math.round(0.55 * 48000));
       assert.equal(samples[0], 0);
       assert.equal(samples.at(-1), 0);
       assert.ok(energyOf(samples) > 0 && samples.every(value => Math.abs(value) < 0.3));

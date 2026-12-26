@@ -1,6 +1,11 @@
 import { coastRandom, smoothstep } from '../../terrain';
 import { RESIDENCE_ROOMS } from './residencePlan';
 
+/** The sound covers the motion that just started, even across a dropped frame. */
+export function doorSampleOffset(before: number, direction: number, duration: number): number {
+  return (direction > 0 ? before : 1 - before) * duration;
+}
+
 const SAMPLE_RATE = 24_000;
 const TAU = 2 * Math.PI;
 

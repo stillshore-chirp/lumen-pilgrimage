@@ -13,7 +13,7 @@ import {
 import { createResidenceApplianceAudio, equipmentSounds } from './residenceApplianceAudio';
 import type { ResidenceApplianceAudioSource } from './residenceAppliances';
 import {
-  RESIDENCE_ROOM_RESPONSES, createRoomImpulse,
+  RESIDENCE_ROOM_RESPONSES, createRoomImpulse, doorSampleOffset,
 } from './residenceAudioSamples';
 import type { ResidenceOpening } from './residencePlan';
 import { residenceDoorFraction, residenceOpeningPoint } from './residencePortalAcoustics';
@@ -388,17 +388,17 @@ export class ResidenceAudio {
   }
 
   private updateSlider(context: AudioContext, graph: Graph, openness: number, now: number): void {
-    const delta = openness - (this.previousDoor ?? openness);
+    const before = this.previousDoor ?? openness;
+    const delta = openness - before;
     this.previousDoor = openness;
     if (Math.abs(delta) < 0.001) return;
     const direction = Math.sign(delta);
     if (direction === this.doorDirection) return;
     this.doorDirection = direction;
     this.doorSource?.stop(now);
-    const remaining = direction > 0 ? 1 - openness : openness;
     const sample = graph.sliderSamples[Number(direction < 0)];
-    const offset = (1 - remaining) * sample.duration;
-    const source = this.play(context, sample, graph.slider, now, sample.duration / 0.55, offset,
+    const offset = doorSampleOffset(before, direction, sample.duration);
+    const source = this.play(context, sample, graph.slider, now, 1, offset,
       false, () => { if (this.doorSource === source) this.doorSource = undefined; });
     this.doorSource = source;
   }
@@ -433,7 +433,7 @@ export class ResidenceAudio {
         motion.source?.stop(now);
         motion.voice ??= spatialVoice(context, graph.roomBuses.doors.dry, graph.roomBuses.doors.wet);
         const sample = graph.doorSamples[Number(sliding)][Number(direction < 0)];
-        const offset = (direction > 0 ? before : 1 - before) * sample.duration;
+        const offset = doorSampleOffset(before, direction, sample.duration);
         const active = motion;
         const source = this.play(context, sample, motion.voice.propagation.input, now, 1, offset, false,
           () => { if (active.source === source) active.source = undefined; });
@@ -453,7 +453,8 @@ export class ResidenceAudio {
   private updateFootfalls(context: AudioContext, graph: Graph, position: Point, elapsed: number,
     movement: CoastMovement, now: number, grounded: boolean): void {
     const previous = this.previousStep;
-    const walking = grounded && (movement === 'walk' || movement === 'crouch');
+    const walking = grounded && (movement === 'walk' || movement === 'crouch')
+      && explorationSoundGain(this.mix, 'footsteps') > 0;
     this.previousStep = walking ? { ...position, elapsed } : undefined;
     if (!previous || !walking) {
       this.traveled = 0;
