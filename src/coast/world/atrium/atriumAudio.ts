@@ -1,3 +1,4 @@
+import { SoundBank } from '../../soundBank';
 import { Vector3 } from 'three';
 import { groundEyeHeight, type CoastMovement } from '../../CoastControls';
 import type { CoastBirdCue } from '../../coastBirdCue';
@@ -15,7 +16,7 @@ import {
   type AtriumPoint,
   type AtriumSurface,
 } from './atriumAcoustics';
-import { createAtriumEquipmentLoop, createAtriumFootfall, createAtriumRoomTail } from './atriumAudioSamples';
+import { createAtriumRoomTail } from './atriumAudioSamples';
 import { atriumSupportAt } from './atriumNavigation';
 
 type EnvironmentKind = 'air' | 'service';
@@ -58,7 +59,7 @@ type Graph = {
   readonly tails: Record<AtriumBusKind, Tail>;
   readonly voices: SpatialVoice[];
   readonly feet: FootVoice[];
-  readonly footfallSamples: Map<AtriumSurface, readonly AudioBuffer[]>;
+  readonly footfallSamples: Record<AtriumSurface, readonly AudioBuffer[]>;
 };
 
 const BUS_KINDS = ['service', 'air', 'footsteps'] as const;
@@ -178,6 +179,7 @@ export class AtriumAudio {
     };
   })();
   private readonly sources = new Set<AudioBufferSourceNode>();
+  private bank?: SoundBank;
   private context: AudioContext | undefined;
   private graph: Graph | undefined;
   private pendingStart: Promise<void> | undefined;
@@ -208,11 +210,13 @@ export class AtriumAudio {
         return this.pendingStart;
       }
       if (this.graph) return resume;
-      this.pendingStart = resume.then(() => {
+      const bank = this.bank ??= new SoundBank(context);
+      const sounds = ['air', 'service', 'stone', 'cedar', 'carpet', 'tile'];
+      this.pendingStart = Promise.all([resume, bank.load(sounds)]).then(() => {
         if (this.request.signal.aborted || this.context !== context) {
           throw new Error('AtriumAudio is no longer active');
         }
-        this.graph = this.buildGraph(context);
+        this.graph = this.buildGraph(context, bank);
       }).catch((error: unknown) => {
         if (!this.graph && this.context === context) this.releaseContext();
         throw error;
@@ -276,7 +280,7 @@ export class AtriumAudio {
     this.releaseContext();
   }
 
-  private buildGraph(context: AudioContext): Graph {
+  private buildGraph(context: AudioContext, bank: SoundBank): Graph {
     const master = context.createGain();
     master.gain.value = this.mix.master * NOMINAL_MASTER_GAIN;
     const outputNodes = connectExplorationOutput(context, master);
@@ -301,7 +305,7 @@ export class AtriumAudio {
     tails.footsteps.input.gain.value = FOOTFALL_ROOM_SEND;
     const voices: SpatialVoice[] = [];
     const addLoops = (kind: EnvironmentKind, positions: readonly AtriumPoint[], levels: readonly number[]): void => {
-      const buffer = createAtriumEquipmentLoop(context, kind === 'air' ? 3_811 : 1_731, kind);
+      const buffer = bank.get(kind);
       for (let index = 0; index < positions.length; index += 1) {
         const voice = this.createVoice(context, kind, positions[index], levels[index], tails[kind].input, buses[kind]);
         const source = context.createBufferSource();
@@ -327,7 +331,11 @@ export class AtriumAudio {
       return { panner, gain, arrival, availableAt: 0 };
     });
     this.nextPropagation = 0;
-    return { master, outputNodes, buses, tails, voices, feet, footfallSamples: new Map() };
+    const stone = bank.split('stone');
+    const footfallSamples = {
+      stone, wood: bank.split('cedar'), rug: bank.split('carpet'), stair: stone, gallery: bank.split('tile'),
+    };
+    return { master, outputNodes, buses, tails, voices, feet, footfallSamples };
   }
 
   private createVoice(
@@ -419,13 +427,13 @@ export class AtriumAudio {
     impact.y = floorY + 0.045;
     impact.z = position.z + dx * lateral;
     setPoint(foot.panner, impact, now);
-    const samples = this.footfallSamples(graph, context, surface);
+    const samples = graph.footfallSamples[surface];
     const sample = samples[Math.floor(this.random() * samples.length)];
     const source = context.createBufferSource();
     source.buffer = sample;
     const rate = (0.94 + this.random() * 0.12) * (movement === 'crouch' ? 0.93 : 1);
     source.playbackRate.value = rate;
-    const gain = FOOTFALL_GAINS[surface] * (0.88 + this.random() * 0.12);
+    const gain = 0.27 * FOOTFALL_GAINS[surface] * (0.88 + this.random() * 0.12);
     foot.gain.gain.setValueAtTime(gain, now);
     const [first, second] = atriumSoundPath(listener, impact, this.propagation).reflections;
     const reflection = first.delay >= 0.002 && first.gain > 0 ? first : second;
@@ -441,14 +449,6 @@ export class AtriumAudio {
     source.start(now);
   }
 
-  private footfallSamples(graph: Graph, context: AudioContext, surface: AtriumSurface): readonly AudioBuffer[] {
-    const existing = graph.footfallSamples.get(surface);
-    if (existing) return existing;
-    const samples = [81, 375, 1_019].map(seed => createAtriumFootfall(context, surface, seed));
-    graph.footfallSamples.set(surface, samples);
-    return samples;
-  }
-
   private disconnectVoice(voice: SpatialVoice): void {
     voice.input.disconnect();
     voice.directFilter.disconnect();
@@ -459,6 +459,8 @@ export class AtriumAudio {
   }
 
   private releaseContext(): void {
+    this.bank?.dispose();
+    this.bank = undefined;
     const graph = this.graph;
     for (const source of this.sources) {
       source.onended = null;

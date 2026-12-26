@@ -1,3 +1,4 @@
+import { samples as clip } from './sound-samples.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { extname } from 'node:path';
@@ -20,7 +21,7 @@ const {
   atriumSurfaceAt,
   createAtriumSoundPath,
 } = await import('../src/coast/world/atrium/atriumAcoustics.ts');
-const { createAtriumEquipmentLoop, createAtriumFootfall, createAtriumRoomTail } =
+const { createAtriumRoomTail } =
   await import('../src/coast/world/atrium/atriumAudioSamples.ts');
 const {
   ATRIUM_BOUNDS, ATRIUM_GALLERY_EDGE,
@@ -292,13 +293,11 @@ function relativeDerivativeEnergy(samples) {
 }
 
 test('equipment loops have steady, distinct spectra through their loop seams', () => {
-  const context = new AudioBuffers();
-  const air = createAtriumEquipmentLoop(context, 3_811, 'air').getChannelData(0);
-  const service = createAtriumEquipmentLoop(context, 1_731, 'service').getChannelData(0);
-  assert.deepEqual(air, createAtriumEquipmentLoop(context, 3_811, 'air').getChannelData(0));
+  const air = clip('air');
+  const service = clip('service');
   for (const samples of [air, service]) {
     const meanSquare = energy(samples) / samples.length;
-    const seamFrames = Math.round(context.sampleRate * 0.075);
+    const seamFrames = Math.round(48_000 * 0.075);
     const seamEnergy = energy(samples.subarray(0, seamFrames)) / seamFrames;
     assert.ok(seamEnergy > meanSquare * 0.65 && seamEnergy < meanSquare * 1.35);
     const jump = samples[0] - samples.at(-1);
@@ -351,11 +350,9 @@ test('late impulse responses shorten beneath a soffit, on galleries and near the
 });
 
 test('rug contact is softer and less bright than polished stone and stair treads', () => {
-  const context = new AudioBuffers();
-  const createFootfall = surface => createAtriumFootfall(context, surface, 81).getChannelData(0);
-  const stone = createFootfall('stone');
-  const rug = createFootfall('rug');
-  for (const samples of [stone, rug, createFootfall('stair'), createFootfall('gallery'), createFootfall('wood')]) {
+  const stone = clip('stone');
+  const rug = clip('carpet');
+  for (const samples of [stone, rug, clip('tile'), clip('cedar')]) {
     assert.equal(samples[0], 0);
     assert.equal(samples.at(-1), 0);
     assert.ok(energy(samples) > 0);
