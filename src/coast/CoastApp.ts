@@ -727,7 +727,7 @@ export class CoastApp {
     const travel = this.travelShaders;
     if (travel) {
       if (this.disposed || !this.travelShaderGenerationCurrent(travel)) this.retireTravelRequest();
-      else if (immersive && !travel.matricesReady) {
+      else if (immersive && !travel.matricesReady && (travel.textures.pending || travel.preparation?.pending)) {
         // Populate the static vegetation tile transforms on a separate callback.
         // The first real eye still performs the normal dynamic matrix update.
         try {
