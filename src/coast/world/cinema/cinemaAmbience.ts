@@ -151,7 +151,7 @@ export class CinemaAmbience {
     const foot = new Vector3(x - forward.z * offset, 0, z + forward.x * offset);
     foot.y = cinemaGroundHeight(foot.x, foot.z) + 0.05;
     const samples = this.graph.foot[stepSurface(foot)];
-    this.playAt('footsteps', samples[this.stepIndex % samples.length], foot, movement === 'crouch' ? 0.11 : 0.18, 0.11);
+    this.playAt('footsteps', samples[this.stepIndex % samples.length], foot, movement === 'crouch' ? 0.085 : 0.12, 0.11);
     this.stepIndex += 1;
   }
 

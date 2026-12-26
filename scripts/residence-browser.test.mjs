@@ -1775,7 +1775,7 @@ test('nearby appliances open individual controls and start localized audio', { t
     window.residenceProbe.completionStarts = 0;
     AudioBufferSourceNode.prototype.connect = function (target, ...args) {
       const duration = this.buffer?.duration ?? 0;
-      const completion = [3.44, .78].some(seconds => Math.abs(duration - seconds) < .01);
+      const completion = [1.45, 2.5].some(seconds => Math.abs(duration - seconds) < .01);
       if (!this.loop && completion && window.residenceProbe.firstFilters(target).length > 0) chimes.add(this);
       return connect.call(this, target, ...args);
     };

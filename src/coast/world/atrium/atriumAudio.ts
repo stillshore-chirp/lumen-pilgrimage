@@ -317,8 +317,8 @@ export class AtriumAudio {
         voices.push(voice);
       }
     };
-    addLoops('air', ATRIUM_AIR_SOURCES, [0.23, 0.22, 0.20]);
-    addLoops('service', ATRIUM_SERVICE_SOURCES, [0.17, 0.16]);
+    addLoops('air', ATRIUM_AIR_SOURCES, [0.46, 0.44, 0.40]);
+    addLoops('service', ATRIUM_SERVICE_SOURCES, [0.34, 0.32]);
 
     const feet = Array.from({ length: 4 }, (): FootVoice => {
       const origin = { x: 0, y: 0, z: 0 };
@@ -433,7 +433,7 @@ export class AtriumAudio {
     source.buffer = sample;
     const rate = (0.94 + this.random() * 0.12) * (movement === 'crouch' ? 0.93 : 1);
     source.playbackRate.value = rate;
-    const gain = 0.27 * FOOTFALL_GAINS[surface] * (0.88 + this.random() * 0.12);
+    const gain = 0.18 * FOOTFALL_GAINS[surface] * (0.88 + this.random() * 0.12);
     foot.gain.gain.setValueAtTime(gain, now);
     const [first, second] = atriumSoundPath(listener, impact, this.propagation).reflections;
     const reflection = first.delay >= 0.002 && first.gain > 0 ? first : second;

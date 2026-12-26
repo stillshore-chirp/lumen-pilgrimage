@@ -481,7 +481,7 @@ export class ResidenceAudio {
     const samples = this.footfalls.get(surface);
     if (!samples) return;
     pointAt(foot.panner, impact, now);
-    foot.gain.gain.setValueAtTime(0.115 + this.random() * 0.035, now);
+    foot.gain.gain.setValueAtTime(0.069 + this.random() * 0.021, now);
     const sample = samples[Math.floor(this.random() * samples.length)];
     this.play(context, sample, foot.gain, now, 0.93 + this.random() * 0.17, 0, false, () => { foot.busy = false; });
     foot.busy = true;
