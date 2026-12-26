@@ -1,4 +1,4 @@
-import { CubeUVReflectionMapping, Light, Object3D, WebGLRenderTarget, type Camera, type Material, type Scene,
+import { CubeUVReflectionMapping, InstancedMesh, Light, Object3D, WebGLRenderTarget, type Camera, type Material, type Scene,
   type Texture, type WebGLRenderer } from 'three';
 import { restoreRendererCaptureState, saveRendererCaptureState } from './world/PlanarReflectionPass';
 
@@ -11,6 +11,8 @@ export interface SceneShaderPreparationOptions {
   readonly budgetMs?: number;
   readonly idleTimeoutMs?: number;
   readonly includeOrdinaryReflection?: boolean;
+  /** Only for a fixed scene whose repeated instances cannot detach during preparation. */
+  readonly staticInstances?: boolean;
   /** Default 64; finite inputs are floored and clamped to 1..1024. */
   readonly maxBatchObjects?: number;
   /** Borrowed light-free roots that normal handoff attaches later. No ownership transfer.
@@ -201,7 +203,8 @@ export class SceneShaderPreparation {
   private inventory(): boolean {
     this.lights.length = 0; this.materials.clear(); this.drawables.length = 0;
     const visited = new Set<Object3D>();
-    const visit = (object: Object3D): void => {
+    const instances = new Map<Material, Map<number, number>>();
+    const visit = (object: Object3D, fixed = false): void => {
       if (visited.has(object)) return;
       visited.add(object);
       if (object instanceof Light) this.lights.push(object);
@@ -209,11 +212,22 @@ export class SceneShaderPreparation {
         isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
       if (!drawable.isMesh && !drawable.isPoints && !drawable.isLine && !drawable.isSprite) return;
       const material = drawable.material;
+      // r184 WebGLPrograms derives instancing variants from color and morph
+      // presence. Identical geometry and material preserve the other inputs.
+      if (fixed && object instanceof InstancedMesh && material && !Array.isArray(material)) {
+        let geometries = instances.get(material);
+        if (!geometries) { geometries = new Map(); instances.set(material, geometries); }
+        const variant = 1 << ((object.instanceColor ? 1 : 0) + (object.morphTexture ? 2 : 0));
+        const compiled = geometries.get(object.geometry.id) ?? 0;
+        if (compiled & variant) return;
+        geometries.set(object.geometry.id, compiled | variant);
+      }
       if (material) this.drawables.push(object);
       if (Array.isArray(material)) material.forEach(value => this.materials.add(value));
       else if (material) this.materials.add(material);
     };
-    this.scene.traverse(visit);
+    this.scene.traverse(object => visit(object, this.options.staticInstances));
+    // Borrowed rig and monitor nodes can detach independently. Keep each of them.
     let lightFree = true;
     for (const root of this.extraRoots) root.traverse(object => {
       if (visited.has(object)) return;

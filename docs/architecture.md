@@ -59,6 +59,8 @@ flowchart LR
 
 ワールド間の移動中も同じ文書とcanvasを使います。クリック、キー操作、履歴、ページとWebGLのイベントは初回に登録し、移動先の確定時に配送先だけを変更します。候補の破棄時は表示中のワールドを維持し、文書の終了時に登録を解放します。通常画面の移動用リスナーはXR中に外し、復帰時に戻します。遅れて届くPointer Lockの完了と失敗は引き続き処理します。
 
+浜の構築完了後、準備中に離脱しない単一材質のInstancedMeshについて、同一形状・同一材質・インスタンス色の有無・モーフテクスチャの有無が一致する場合だけ、代表をシェーダー準備に使います。[Three.js r184のプログラム選択](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLPrograms.js) に対応した条件です。複数材質、借用中のリグやモニターは個別に扱い、再準備時は代表を選び直します。実際の描画数やLODの選択は変えません。
+
 VR rigと保持中の浮遊モニターはhandoffで新Sceneへ移るため、Worldだけのinventoryでは初回programを取り逃します。これらの既存rootを `extraRoots` で借用し、元の親を保ったまま移動先Sceneのlight/fog条件で準備します。重複objectを一度だけ扱い、借用材・programを解放しません。foreign rootのLightは対象外として明示的に拒否し、遅延child/material変更時はresetが必要です。到着時の実移設は従来のbind/rebindが所有します。
 
 この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。

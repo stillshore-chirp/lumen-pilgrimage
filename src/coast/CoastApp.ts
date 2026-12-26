@@ -703,7 +703,7 @@ export class CoastApp {
     if (!['ready', 'partial'].includes(textures) || !this.travelShaderGenerationCurrent(record))
       throw new Error('Destination texture preparation failed');
     record.preparation = new SceneShaderPreparation(this.renderer, record.scene,
-      { signal: record.signal, includeOrdinaryReflection: true, budgetMs: 2, maxBatchObjects: 512,
+      { signal: record.signal, includeOrdinaryReflection: true, budgetMs: 2, maxBatchObjects: 512, staticInstances: true,
         extraRoots: [this.xr.rig, ...(this.monitor ? [this.monitor.grabTarget.object] : [])] });
     const state = await record.preparation.whenSettled();
     record.signal.throwIfAborted();
