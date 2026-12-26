@@ -1,0 +1,1295 @@
+{
+  "generator": "OpenAI Sound",
+  "sources": {
+    "air": {
+      "created": "2026-12-26",
+      "sha256": "e9c36711ad42b89d90763b772a8de5828a0a5799234bc9089fb1cfd354f52df0"
+    },
+    "arcade": {
+      "created": "2026-12-26",
+      "sha256": "196199a86ab55c58bf1a6d088efb332e45582dd737ef2aaf6b7fe6e9f95ff7b3"
+    },
+    "bell": {
+      "created": "2026-12-26",
+      "sha256": "c101896590c75577b1827057d15e5a9bd23056d9edd1cba968a76da24f1a8c4c"
+    },
+    "breeze": {
+      "created": "2026-12-26",
+      "sha256": "da3792922b1837f2bbaa9bd87991945e9673f2fe469f0f0aa8c0602c44e02416"
+    },
+    "bridges": {
+      "created": "2026-12-26",
+      "sha256": "6630125a5391a059d19d5e38d7d83404fdd0bd507425013af19885c64f68f22d"
+    },
+    "bubbles": {
+      "created": "2026-12-26",
+      "sha256": "54029fb121455712ed172373243fa5a4eb98e854d882d0f29403438d523e26ff"
+    },
+    "canal": {
+      "created": "2026-12-26",
+      "sha256": "f03e493cdbf6006a80263f4354e58eb270689126d249e42292e17824195bb65c"
+    },
+    "carpet": {
+      "created": "2026-12-26",
+      "sha256": "1f34e30e23451f645782ed2f0c778b0bac9bc3ed896c5b42d9dc3bf2d2d44352"
+    },
+    "cedar": {
+      "created": "2026-12-26",
+      "sha256": "34941c6bb09276255f961eeb2adc42f49100fccd4feb3bbb7107dac61d3a675b"
+    },
+    "chime": {
+      "created": "2026-12-26",
+      "sha256": "bc2131e00dae29b340641b6caa5b68e5fee57ec98f8771c7b33eea57b822cc13"
+    },
+    "crickets": {
+      "created": "2026-12-26",
+      "sha256": "2a3464e8b936e140432ac3281c8fe21f49a20dd0ff3555ddb39885f60a07d12e"
+    },
+    "cue": {
+      "created": "2026-12-26",
+      "sha256": "b8e33924056cf54e577939dd1e017adff79dbf82087eb8f68428cb873e92ca3c"
+    },
+    "done": {
+      "created": "2026-12-26",
+      "sha256": "6581aac669cc4930e14a627b330db49a81b0d6866f955994e548fea1f3dae57d"
+    },
+    "fall": {
+      "created": "2026-12-26",
+      "sha256": "39c4bb0b944c2f33d992bda1e8e9f69769f4ec4a4ccf78dc6eae731212ebf2fd"
+    },
+    "finch": {
+      "created": "2026-12-26",
+      "sha256": "c0c43f1227a2f3228345d44185f0c15a787959346a38543a26bd77f41bd98d92"
+    },
+    "foam": {
+      "created": "2026-12-26",
+      "sha256": "ae6abd3ae5016a39e3589eae6e8abec0ab7e9d776d5db0ee1d5e9ba976b6ae4e"
+    },
+    "glass": {
+      "created": "2026-12-26",
+      "sha256": "1766055781c5b2530face391eee6f54161ab104b78a8d0c120769df172799704"
+    },
+    "gravel": {
+      "created": "2026-12-26",
+      "sha256": "6d4075c27aa6d286f7f475e8d9e848207f93b054d136aaf784863358dcebd506"
+    },
+    "gull": {
+      "created": "2026-12-26",
+      "sha256": "da7669befe8bbe6a04d9db7e7fb0a7fc9967fd5e58d11629696dec05c0eeb46c"
+    },
+    "harbour": {
+      "created": "2026-12-26",
+      "sha256": "3a4f2bdac0ff6d3ca0637fd76e392622b92aa3efe3a9dff5d55cf960b318bccd"
+    },
+    "hinge": {
+      "created": "2026-12-26",
+      "sha256": "227b0a1c763e2dcee816e0c0b7d87c6b643204c3c8f552a91533d3d8cff95a5d"
+    },
+    "horizon": {
+      "created": "2026-12-26",
+      "sha256": "f853e18f9f2338570c05aabd96151b7688f3201e01790e97d6466a0a7ba87b78"
+    },
+    "lanterns": {
+      "created": "2026-12-26",
+      "sha256": "8e9b966d18e97006e64c1ba0246e6f208ff757b16b5137b1a396fb8f9c4fe18e"
+    },
+    "lapping": {
+      "created": "2026-12-26",
+      "sha256": "45b2e626c9e4d033146fa82841e36ef66328f95579cb3ecebc35917e19ca26de"
+    },
+    "leaves": {
+      "created": "2026-12-26",
+      "sha256": "eda7ccd0b3a2b8a165dc04e7a1aac3bb48dbbcdaddb96bdfe5d76ead69cebc1e"
+    },
+    "loft": {
+      "created": "2026-12-26",
+      "sha256": "6401d002c07bd4235d1825ff53dd841e051744424cea2e7e5e487f1f515364f5"
+    },
+    "mat": {
+      "created": "2026-12-26",
+      "sha256": "e653b7c878cf5654141e965ffaf148668d348a1ae16888a24b8f08c9102d3b36"
+    },
+    "orbit": {
+      "created": "2026-12-26",
+      "sha256": "9b5b884fdf57dadaa2b0d686219f31e60caa2baba633148a0e1d60fed1121e62"
+    },
+    "oven": {
+      "created": "2026-12-26",
+      "sha256": "7bf39ae68dc434ab94cd997b3065a313d047c017b59efffcbc24c57f366d11c5"
+    },
+    "overture": {
+      "created": "2026-12-26",
+      "sha256": "2df66273ded4f4f9528cca9e243d4ba491b26b25a2cfe2262379c7afd22ae7b4"
+    },
+    "pass": {
+      "created": "2026-12-26",
+      "sha256": "f28cc39ad7d3db4acef1b5fbbe7b714e790ed17005dc50906eb921aa76310e44"
+    },
+    "pocket": {
+      "created": "2026-12-26",
+      "sha256": "322ad38387549389ef827270887b1871d64103b7624d276f617c171f34b30bd9"
+    },
+    "reeds": {
+      "created": "2026-12-26",
+      "sha256": "46400695d5862281027548a2a60a4c241f951bc0e5c18424f1a0b107638b31cf"
+    },
+    "road": {
+      "created": "2026-12-26",
+      "sha256": "c4f2c57afae5c6de2a29eb7abd8a4575101941a32a56037f40c73869e500e0a2"
+    },
+    "sand": {
+      "created": "2026-12-26",
+      "sha256": "ca1d6f1015281e23929005adcc9fc212849291323dae63b3b5e99754640aba26"
+    },
+    "service": {
+      "created": "2026-12-26",
+      "sha256": "7fae0367fd1d42fdfa9a3a76f5ed728711008006f9a4f64b73ceda847b66a905"
+    },
+    "shear": {
+      "created": "2026-12-26",
+      "sha256": "29da71a931aac72b2424f2178b13168058858db57f5c4d4d16fae5bb732f2cfb"
+    },
+    "slider": {
+      "created": "2026-12-26",
+      "sha256": "009ad3e5164256909d0ebe331397be57da3a19a145b3ee1ce8c74ae1a0bf1473"
+    },
+    "slip": {
+      "created": "2026-12-26",
+      "sha256": "c8f512a9987747bc505f7bd2cd06e4bb38ffa97b2774ccca8197bfe16e7c71d7"
+    },
+    "splash": {
+      "created": "2026-12-26",
+      "sha256": "af8b312540740ea2eac5d0644cf002819ed38ee49ce56e48a10345ac0d7fa2e2"
+    },
+    "stone": {
+      "created": "2026-12-26",
+      "sha256": "5495f6ae769ae62a90c43b78ea4e448f31a037c55254def7f0465a950b40d117"
+    },
+    "stroke": {
+      "created": "2026-12-26",
+      "sha256": "e292ee4264af57f9c253c492c023968d943988458753e66d2fd3d02dfd00be13"
+    },
+    "swell": {
+      "created": "2026-12-26",
+      "sha256": "ab8eab9a99593de1d3ed5cb6536e1e7245f2aeac64e00d4e4e0b9fbc33068a7e"
+    },
+    "tap": {
+      "created": "2026-12-26",
+      "sha256": "1f9d8c62f40274dfca702403d5b9161181c25247f3ef73eeacd4aedc98a79256"
+    },
+    "thrush": {
+      "created": "2026-12-26",
+      "sha256": "bee8c4f0e916445ef65c625fd13009ef0efa2894bf28670b6719deb3fb3a2db4"
+    },
+    "tide": {
+      "created": "2026-12-26",
+      "sha256": "2c1925c69ce6a16dd237320a0d0af8415742a1e336cd4fdbc3bfea57200c46ed"
+    },
+    "tile": {
+      "created": "2026-12-26",
+      "sha256": "1102a5e5e33b6f0015cddb7ac03a535b62f24b3d6588b1a7139ce74596524bd1"
+    },
+    "truck": {
+      "created": "2026-12-26",
+      "sha256": "38e749821493631027ce2462524478e05f24c31b168e7589961ccde39322edf0"
+    },
+    "wade": {
+      "created": "2026-12-26",
+      "sha256": "eb6b1722257c277dcdee46399176922d7ef231f7feeaa4e0b633e07770c02438"
+    },
+    "wake": {
+      "created": "2026-12-26",
+      "sha256": "0d7bf4d081f0d982afb9923371201b8d4a0bd87edfd4f271a1973734a66cf66a"
+    },
+    "warbler": {
+      "created": "2026-12-26",
+      "sha256": "fcbeb18c5b10f1cb983bd8635493f8ea9df939c80495efa8737469f4d7237590"
+    },
+    "washer": {
+      "created": "2026-12-26",
+      "sha256": "4db5b4578c664228686e88133aff14754650b97c3e9c4b4246cbd8390fac70b5"
+    },
+    "whiteeye": {
+      "created": "2026-12-26",
+      "sha256": "31030e07defe84cf763da8bbf26ae31dc2280b1a896c9b1dd87f8a238b053cae"
+    },
+    "woods": {
+      "created": "2026-12-26",
+      "sha256": "fa54b8fe08ba0c0079742414abdceb98babb28266124b4f5b226ce2f0ad63d02"
+    }
+  },
+  "files": {
+    "air": {
+      "source": "air",
+      "role": "吹出口の気流",
+      "from": 1,
+      "to": 25,
+      "overlap": 2.7,
+      "rotation": 129600,
+      "gainDb": 10.82,
+      "frames": 1022400,
+      "bytes": 910942,
+      "sha256": "3f1d13c629db91cba66817e7a8d7c275a6938a5074f708bfe53479f94f98dfcc",
+      "channels": 1,
+      "worlds": [
+        "atrium",
+        "cinema"
+      ]
+    },
+    "arcade": {
+      "source": "arcade",
+      "role": "ギターと鍵盤",
+      "fromSeconds": 0,
+      "to": 58,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 1.5,
+      "frames": 2784000,
+      "bytes": 3893407,
+      "sha256": "709bf7c61ec22b411a471c4affbf270e1ad5269c90e68698d94c7b32c1958d6b",
+      "worlds": [
+        "atrium"
+      ],
+      "channels": 2
+    },
+    "bell": {
+      "source": "bell",
+      "role": "鐘",
+      "starts": [
+        0.1
+      ],
+      "len": 11.7,
+      "fade": 0.9,
+      "gainDb": [
+        -4.56
+      ],
+      "frames": 561600,
+      "bytes": 172459,
+      "sha256": "b9769da375506cf37f86874c9da02194171a1b320b65dcce1551dbcd867da152",
+      "channels": 1,
+      "worlds": [
+        "kasumi"
+      ]
+    },
+    "breeze": {
+      "source": "breeze",
+      "role": "木立や窓を抜ける風",
+      "from": 0.6,
+      "to": 22.6,
+      "overlap": 2.2,
+      "rotation": 105600,
+      "gainDb": 16.83,
+      "frames": 950400,
+      "bytes": 979698,
+      "sha256": "da14f0ef0b201e78dad1669374568584b5f56abb5567d0e98b0e6b01e7bac9b5",
+      "channels": 1,
+      "worlds": [
+        "kasumi",
+        "residence"
+      ]
+    },
+    "bridges": {
+      "source": "bridges",
+      "role": "笛と撥弦",
+      "fromSeconds": 0,
+      "to": 65,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 2,
+      "frames": 3120000,
+      "bytes": 3517113,
+      "sha256": "d5aad1dba4c4780461dd96acae38a0cc1647129266212f0b4b225cbdd7b9d4ad",
+      "worlds": [
+        "kasumi"
+      ],
+      "channels": 2
+    },
+    "bubbles": {
+      "source": "bubbles",
+      "role": "水中の気泡",
+      "starts": [
+        0.82,
+        2.22,
+        3.4,
+        5.05
+      ],
+      "len": 0.94,
+      "fade": 0.16,
+      "gainDb": [
+        6.47,
+        9.98,
+        9.98,
+        3.12
+      ],
+      "frames": 180480,
+      "bytes": 114239,
+      "sha256": "5dbfdde6670d2ea65870c3ba0ecf71a0e406539c5ba7cc0e70f0ca1cecf96d70",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "canal": {
+      "source": "canal",
+      "role": "水路の流れ",
+      "from": 1.2,
+      "to": 24.2,
+      "overlap": 2.5,
+      "gainDb": 12.62,
+      "frames": 984000,
+      "bytes": 1226615,
+      "sha256": "c843db14fccbadbe39d0aea1b2b927ba4ca348a256739a7913f45dd0f6f76e23",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "kasumi"
+      ]
+    },
+    "carpet": {
+      "source": "carpet",
+      "role": "絨毯の接地",
+      "starts": [
+        0.33,
+        1.31,
+        2.31,
+        4.35
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        -1.9,
+        2.9,
+        2.01,
+        -1.3
+      ],
+      "frames": 119040,
+      "bytes": 68053,
+      "sha256": "9f0cf80f9d564ef49cc24ccb676760ac60e5126a81aa401d46e6127917d5fc5c",
+      "channels": 1,
+      "worlds": [
+        "atrium",
+        "cinema",
+        "residence"
+      ]
+    },
+    "cedar": {
+      "source": "cedar",
+      "role": "木の接地",
+      "starts": [
+        0.115,
+        2.76,
+        4.28,
+        6.76
+      ],
+      "len": 0.52,
+      "fade": 0.07,
+      "gainDb": [
+        8.27,
+        15.51,
+        8.24,
+        13.29
+      ],
+      "frames": 99840,
+      "bytes": 67346,
+      "sha256": "d32bb640c65d2c55f196a11b45921aaf234b1c80640816a77f83c57366028075",
+      "channels": 1,
+      "worlds": [
+        "atrium",
+        "kasumi",
+        "lake",
+        "residence"
+      ]
+    },
+    "chime": {
+      "source": "chime",
+      "role": "洗濯完了",
+      "starts": [
+        0
+      ],
+      "len": 2.5,
+      "fade": 0.07,
+      "gainDb": [
+        -1.94
+      ],
+      "frames": 120000,
+      "bytes": 46896,
+      "sha256": "5be7508c8fdd779a900a0be72a729ee763f31802372442cc4e818a0b271624a9",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "crickets": {
+      "source": "crickets",
+      "role": "草むらの虫",
+      "from": 0.5,
+      "to": 23.6,
+      "overlap": 1.4,
+      "gainDb": 13.11,
+      "frames": 1041600,
+      "bytes": 942437,
+      "sha256": "0a15fcd2603b3bb9866a8cfbe774cd70c2c83158765daa0d0ceb8d5a9882485d",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "overlook"
+      ]
+    },
+    "cue": {
+      "source": "cue",
+      "role": "上映前の位置確認",
+      "starts": [
+        0
+      ],
+      "len": 1.6,
+      "fade": 0.07,
+      "gainDb": [
+        6.02
+      ],
+      "frames": 76800,
+      "bytes": 32872,
+      "sha256": "4d2ac0d2e6d39bbed170d94c41dd62c9f33eb0098b8a35c3ae9e262a5d4a6362",
+      "channels": 1,
+      "worlds": [
+        "cinema"
+      ]
+    },
+    "done": {
+      "source": "done",
+      "role": "電子レンジ完了",
+      "starts": [
+        0
+      ],
+      "len": 1.45,
+      "fade": 0.07,
+      "gainDb": [
+        1.02
+      ],
+      "frames": 69600,
+      "bytes": 38164,
+      "sha256": "99f2b33824fc39c28622823e12ad67ff8ea1756956c00aa0a303c883d99a11ea",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "fall": {
+      "source": "fall",
+      "role": "滝",
+      "from": 0.7,
+      "to": 29.8,
+      "overlap": 2.7,
+      "gainDb": 7.8,
+      "frames": 1267200,
+      "bytes": 1640103,
+      "sha256": "745a7534976f769d5b96529430eaacfb4641db7d5f6b94df22dc1ac51ec39b74",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "finch": {
+      "source": "finch",
+      "role": "斜面の小鳥",
+      "starts": [
+        0.07,
+        3.54,
+        7.2,
+        10.3
+      ],
+      "len": 2.5,
+      "fade": 0.2,
+      "gainDb": [
+        43.19,
+        13.54,
+        44.81,
+        17.15
+      ],
+      "frames": 480000,
+      "bytes": 438752,
+      "sha256": "b27da0d3ca438eb9151190b65d9bf3c9679a553791ade0e3a599bb16554620e2",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "overlook"
+      ]
+    },
+    "foam": {
+      "source": "foam",
+      "role": "砕波",
+      "starts": [
+        0.78,
+        11.3,
+        19.66
+      ],
+      "len": 4.2,
+      "fade": 0.55,
+      "gainDb": [
+        11.43,
+        15.27,
+        7.68
+      ],
+      "frames": 604800,
+      "bytes": 731939,
+      "sha256": "3b243dea9af53c1de3893e69c2055bb4da1e725f60d3dfcd509a6deb99d909da",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "glass": {
+      "source": "glass",
+      "role": "風鈴",
+      "starts": [
+        6.24
+      ],
+      "len": 2.8,
+      "fade": 0.07,
+      "gainDb": [
+        7.89
+      ],
+      "frames": 134400,
+      "bytes": 60208,
+      "sha256": "e93c01ac1e5ee1910bbd49a77cab378b5bd46d4d77686d5882e96ca4320885b5",
+      "channels": 1,
+      "worlds": [
+        "kasumi"
+      ]
+    },
+    "gravel": {
+      "source": "gravel",
+      "role": "砂利の接地",
+      "starts": [
+        1.57,
+        2.78,
+        4.12,
+        6.48
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        16.96,
+        1.26,
+        5.07,
+        6.34
+      ],
+      "frames": 119040,
+      "bytes": 86223,
+      "sha256": "9f935e7f74f96b7f37d2ee44b0adae04b44e0828df0463a5a8b4cf43461baf81",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "overlook"
+      ]
+    },
+    "gull": {
+      "source": "gull",
+      "role": "海鳥",
+      "starts": [
+        0.19,
+        3.74,
+        11.04
+      ],
+      "len": 3.5,
+      "fade": 0.2,
+      "gainDb": [
+        11.1,
+        11.8,
+        2.19
+      ],
+      "frames": 504000,
+      "bytes": 350609,
+      "sha256": "7cb0daf10bf39f14bfe70436d8bd9c51683cfdc92816fd5ece485ec779b471b1",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "lake"
+      ]
+    },
+    "harbour": {
+      "source": "harbour",
+      "role": "橋から聞く運河",
+      "from": 0.4,
+      "to": 28.9,
+      "overlap": 3.1,
+      "gainDb": 21.58,
+      "frames": 1219200,
+      "bytes": 892402,
+      "sha256": "fb0fb989a7733fbaa552b5580d9ec337ad99ab09608bb9078b86d7c516fb6855",
+      "channels": 1,
+      "worlds": [
+        "kasumi",
+        "lake"
+      ]
+    },
+    "hinge": {
+      "source": "hinge",
+      "role": "開き戸の開閉",
+      "starts": [
+        0.42,
+        3.75
+      ],
+      "len": 1.28,
+      "fade": 0.07,
+      "gainDb": [
+        11.71,
+        0.36
+      ],
+      "frames": 122880,
+      "bytes": 64134,
+      "sha256": "84ac5c9a97591fa908611838c2a6202c514fac7f46ff5da43b1dc86f3ff962f5",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "horizon": {
+      "source": "horizon",
+      "role": "波間のピアノと弦",
+      "fromSeconds": 0,
+      "to": 68,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 7,
+      "frames": 3264000,
+      "bytes": 2909941,
+      "sha256": "4be6a84c35cfe90cebb5e2e4a6c9a056177403ce8c9eae2abd938db215efcd08",
+      "worlds": [
+        "coast"
+      ],
+      "channels": 2
+    },
+    "lanterns": {
+      "source": "lanterns",
+      "role": "夜景の電子音",
+      "fromSeconds": 0,
+      "to": 30,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 0,
+      "frames": 1440000,
+      "bytes": 1017539,
+      "sha256": "c6d146f9bc05b0224c84c9902b0012dca912f85ed46742237eca6dd817894a9d",
+      "worlds": [
+        "overlook"
+      ],
+      "channels": 2
+    },
+    "lapping": {
+      "source": "lapping",
+      "role": "湖面と岸の波",
+      "from": 0.6,
+      "to": 27.7,
+      "overlap": 2.05,
+      "gainDb": 5.55,
+      "frames": 1202400,
+      "bytes": 1244559,
+      "sha256": "b7909e236aa152616ac0f18608150ccc7a0ecddb002204aa4a21cb08bb1f5508",
+      "channels": 1,
+      "worlds": [
+        "lake"
+      ]
+    },
+    "leaves": {
+      "source": "leaves",
+      "role": "落葉の接地",
+      "starts": [
+        0.73,
+        2.32,
+        3.85,
+        5.24
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        10.4,
+        9.25,
+        20.94,
+        3.77
+      ],
+      "frames": 119040,
+      "bytes": 123315,
+      "sha256": "395cef06645f2bff9b8ae8ac1e20916025f1661e86b33a71bf392f18106da934",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "overlook"
+      ]
+    },
+    "loft": {
+      "source": "loft",
+      "role": "ピアノトリオ",
+      "fromSeconds": 0,
+      "to": 63,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 6,
+      "frames": 3024000,
+      "bytes": 4013125,
+      "sha256": "4779921aac6222889a2abe74cc5329f73b9327520fb799588ac807fa03bb77d9",
+      "worlds": [
+        "residence"
+      ],
+      "channels": 2
+    },
+    "mat": {
+      "source": "mat",
+      "role": "畳の接地",
+      "starts": [
+        0.2,
+        1.31,
+        5.2,
+        6.39
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        21.99,
+        12.92,
+        12.68,
+        24.3
+      ],
+      "frames": 119040,
+      "bytes": 95544,
+      "sha256": "b03552e5770a5afdbd30ab8fbe05229c69958b08f4353d38c2293a6d1b8b29a9",
+      "channels": 1,
+      "worlds": [
+        "lake",
+        "residence"
+      ]
+    },
+    "orbit": {
+      "source": "orbit",
+      "role": "低弦とオルガン",
+      "fromSeconds": 0,
+      "to": 72,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 4,
+      "frames": 3456000,
+      "bytes": 3369367,
+      "sha256": "847ef0401f75cd110b0e80dc678fe0bc3696c3f2cfad7789ee087f5a216140b2",
+      "worlds": [
+        "sidereal"
+      ],
+      "channels": 2
+    },
+    "oven": {
+      "source": "oven",
+      "role": "電子レンジのファン",
+      "from": 1.3,
+      "to": 13.7,
+      "overlap": 1.6,
+      "rotation": 76800,
+      "gainDb": 45.97,
+      "frames": 518400,
+      "bytes": 730671,
+      "sha256": "dce287f0fe6d2c6ed9a0468dfcd58ce3b54ea940a9b80ec1a0b1f3c5056cd5f3",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "overture": {
+      "source": "overture",
+      "role": "開幕前の室内楽",
+      "fromSeconds": 0,
+      "to": 54,
+      "fadeIn": 0.25,
+      "fadeOut": 4,
+      "gainDb": 19,
+      "frames": 2592000,
+      "bytes": 3576470,
+      "sha256": "628d7596670466f12b1a77ca48af27145d0f082244afdb5b781d20b3cb1483f1",
+      "worlds": [
+        "cinema"
+      ],
+      "channels": 2
+    },
+    "pass": {
+      "source": "pass",
+      "role": "乗用車の通過",
+      "starts": [
+        1
+      ],
+      "len": 10.6,
+      "fade": 0.9,
+      "gainDb": [
+        -0.93
+      ],
+      "frames": 508800,
+      "bytes": 313952,
+      "sha256": "8d835eb6f3b26752142e91746023a0f3bf027ebed3c893e8c36b100acd3d4ce0",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "pocket": {
+      "source": "pocket",
+      "role": "室内引き戸の開閉",
+      "starts": [
+        2.04,
+        4.39
+      ],
+      "len": 1.7,
+      "fade": 0.07,
+      "gainDb": [
+        26.92,
+        6.94
+      ],
+      "frames": 163200,
+      "bytes": 114682,
+      "sha256": "fa91c10c110d51e1a549de18a3f1536717d40493aacb03910409114b0017e57d",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "reeds": {
+      "source": "reeds",
+      "role": "湖畔の箏・独奏",
+      "from": 0,
+      "to": 39,
+      "fadeIn": 0.1,
+      "fadeOut": [
+        37.87,
+        38.95,
+        1.5
+      ],
+      "gainDb": 4.06,
+      "frames": 1872000,
+      "bytes": 1443343,
+      "sha256": "3a0c70c27ca6d3cd8dc64b82d740647974bae6343f3536cc572495bf15c7ef04",
+      "channels": 1,
+      "worlds": [
+        "lake"
+      ]
+    },
+    "road": {
+      "source": "road",
+      "role": "遠景の交通",
+      "from": 0.7,
+      "to": 32.4,
+      "overlap": 2.8,
+      "gainDb": 11.86,
+      "frames": 1387200,
+      "bytes": 1135929,
+      "sha256": "593e5383e89f4ed9f0b10311f6d6470f60c9d84e54772fb7fc65a366e92d6f44",
+      "channels": 1,
+      "worlds": [
+        "overlook",
+        "residence"
+      ]
+    },
+    "sand": {
+      "source": "sand",
+      "role": "砂浜の接地",
+      "starts": [
+        0.18,
+        1.75,
+        4.47,
+        6.83
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        22.16,
+        22.58,
+        36.56,
+        32.07
+      ],
+      "frames": 119040,
+      "bytes": 146264,
+      "sha256": "94965244d58f60a5d52afba96e99bfaeebde8b8f49d5b4a6491a6477806fdcf8",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "service": {
+      "source": "service",
+      "role": "設備室の送風機",
+      "from": 1.6,
+      "to": 18,
+      "overlap": 2.3,
+      "rotation": 119297,
+      "gainDb": 14.67,
+      "frames": 676800,
+      "bytes": 546956,
+      "sha256": "e39c28bc30eb352a06ddf1c824e7d7bb3ad0a23136c0db9c86efbd2275b24fcc",
+      "channels": 1,
+      "worlds": [
+        "atrium"
+      ]
+    },
+    "shear": {
+      "source": "shear",
+      "role": "左の流体",
+      "from": 1.1,
+      "to": 30.6,
+      "overlap": 2.65,
+      "gainDb": 5.78,
+      "frames": 1288800,
+      "bytes": 1723586,
+      "sha256": "813428be7be0f1c3582b15ae11b31077b4b46fb007e62af65327a2372e3a0fd5",
+      "channels": 1,
+      "worlds": [
+        "sidereal"
+      ]
+    },
+    "slider": {
+      "source": "slider",
+      "role": "バルコニー窓の開閉",
+      "starts": [
+        4.04,
+        0.63
+      ],
+      "len": 2.3,
+      "fade": 0.07,
+      "gainDb": [
+        11.61,
+        -3.95
+      ],
+      "frames": 220800,
+      "bytes": 167591,
+      "sha256": "5de7128511d8fb97190d7fb7857df8dd3b72d898d7a6c5119f6ce3d42156b9f2",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "slip": {
+      "source": "slip",
+      "role": "飛行時の気流",
+      "from": 0.85,
+      "to": 18.6,
+      "overlap": 2.3,
+      "gainDb": 12.62,
+      "frames": 741600,
+      "bytes": 759996,
+      "sha256": "202cf5733c45bd124013fac522f323f82d7bee959f3f3bba527528b707969559",
+      "channels": 1,
+      "worlds": [
+        "sidereal"
+      ]
+    },
+    "splash": {
+      "source": "splash",
+      "role": "入水",
+      "starts": [
+        0.88,
+        4.37,
+        7.88
+      ],
+      "len": 1.6,
+      "fade": 0.24,
+      "gainDb": [
+        0.88,
+        -2.74,
+        4.18
+      ],
+      "frames": 230400,
+      "bytes": 192626,
+      "sha256": "22de79b53e71e3a1ec524c54ade27a744eff92a6fc89949b54649610c60d52d5",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "stone": {
+      "source": "stone",
+      "role": "石の接地",
+      "starts": [
+        1.94,
+        3.96,
+        5,
+        8.15
+      ],
+      "len": 0.52,
+      "fade": 0.07,
+      "gainDb": [
+        11.26,
+        17.98,
+        15.34,
+        14.83
+      ],
+      "frames": 99840,
+      "bytes": 83241,
+      "sha256": "962be16a3eab57bd6e24abf4a89155bcefcca3ae23f236447e1bb43a89f15a81",
+      "channels": 1,
+      "worlds": [
+        "atrium",
+        "cinema",
+        "kasumi",
+        "overlook",
+        "residence",
+        "sidereal"
+      ]
+    },
+    "stroke": {
+      "source": "stroke",
+      "role": "水をかく音",
+      "starts": [
+        0.28,
+        3.6,
+        5.11
+      ],
+      "len": 1.36,
+      "fade": 0.23,
+      "gainDb": [
+        13.69,
+        6.43,
+        10.92
+      ],
+      "frames": 195840,
+      "bytes": 210925,
+      "sha256": "b60802ca3823b7d26fe5773e594b81d46af2348194573fece525d45c973594ce",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "swell": {
+      "source": "swell",
+      "role": "沖のうねり",
+      "from": 0.7,
+      "to": 33.3,
+      "overlap": 2.8,
+      "gainDb": 27.74,
+      "frames": 1430400,
+      "bytes": 1617303,
+      "sha256": "bf130da83e15f567ece610b4c092993aaa3407e2338374912acf8726722f1cff",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "tap": {
+      "source": "tap",
+      "role": "流し台の水",
+      "from": 3.15,
+      "to": 11.7,
+      "overlap": 0.85,
+      "rotation": 178378,
+      "gainDb": 10.69,
+      "frames": 369600,
+      "bytes": 580486,
+      "sha256": "31c89d5cab83d2c451452d8304918f89c957c8c56ccb102fb48f0df504804d04",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "thrush": {
+      "source": "thrush",
+      "role": "森のさえずり",
+      "starts": [
+        0.9,
+        4.31,
+        7.96
+      ],
+      "len": 3.5,
+      "fade": 0.2,
+      "gainDb": [
+        -0.96,
+        -1.11,
+        0.7
+      ],
+      "frames": 504000,
+      "bytes": 326665,
+      "sha256": "ff4bc6cacf07b9ec749e1abf4c8689ca1cfd98490f51ea1a6e777eaddd5e3a39",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "lake"
+      ]
+    },
+    "tide": {
+      "source": "tide",
+      "role": "星渦の重低音",
+      "from": 1.3,
+      "to": 35.4,
+      "overlap": 3.1,
+      "gainDb": -3.48,
+      "frames": 1488000,
+      "bytes": 476067,
+      "sha256": "baaedf4fc90f3b1a6ab75a6a649d4db42d226b10fab27df11c83d69e9885103b",
+      "channels": 1,
+      "worlds": [
+        "sidereal"
+      ]
+    },
+    "tile": {
+      "source": "tile",
+      "role": "タイルの接地",
+      "starts": [
+        0.18,
+        1.15,
+        3.22,
+        5.26
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        5.68,
+        8.41,
+        16.21,
+        11.45
+      ],
+      "highShelf": [
+        1200,
+        7
+      ],
+      "frames": 119040,
+      "bytes": 88405,
+      "sha256": "b15468dabda518db9bc7147c9f6552ed0298baaebb24e9c14eb3a181988433ce",
+      "channels": 1,
+      "worlds": [
+        "atrium",
+        "residence"
+      ]
+    },
+    "truck": {
+      "source": "truck",
+      "role": "大型車の通過",
+      "starts": [
+        0.2
+      ],
+      "len": 6,
+      "fade": 0.85,
+      "gainDb": [
+        -3.95
+      ],
+      "frames": 288000,
+      "bytes": 236612,
+      "sha256": "8c6523e5005a845b34835585d22b19aa2089214cdaaf90f4cd417cfcd02645ce",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "wade": {
+      "source": "wade",
+      "role": "浅瀬の接地",
+      "starts": [
+        0.25,
+        1.33,
+        2.93,
+        5.7
+      ],
+      "len": 0.62,
+      "fade": 0.07,
+      "gainDb": [
+        22.67,
+        1.62,
+        27.96,
+        23.22
+      ],
+      "frames": 119040,
+      "bytes": 131776,
+      "sha256": "1b8a51fc19d3d757a91d7983c87efa4615e71013b7de2bef439ebc45523ebff4",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    },
+    "wake": {
+      "source": "wake",
+      "role": "右の乱流",
+      "from": 1.4,
+      "to": 27.2,
+      "overlap": 2.1,
+      "gainDb": -3.37,
+      "frames": 1137600,
+      "bytes": 1539599,
+      "sha256": "5bae5a16dc656e0683a29a0ea34ff4dc18cf039c97abc05b63f5ad3d71d62616",
+      "channels": 1,
+      "worlds": [
+        "sidereal"
+      ]
+    },
+    "warbler": {
+      "source": "warbler",
+      "role": "茂みのさえずり",
+      "starts": [
+        0.54,
+        6.95
+      ],
+      "len": 3.5,
+      "fade": 0.2,
+      "gainDb": [
+        0.92,
+        1.84
+      ],
+      "frames": 336000,
+      "bytes": 85418,
+      "sha256": "d09215df5fdbfb018d73e0c1ff3f7b33609bb0e4206ad1929946ffd348d040e1",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "lake"
+      ]
+    },
+    "washer": {
+      "source": "washer",
+      "role": "洗濯槽の回転",
+      "from": 1.3,
+      "to": 15.4,
+      "overlap": 1.4,
+      "rotation": 71757,
+      "gainDb": 13.24,
+      "frames": 609600,
+      "bytes": 627046,
+      "sha256": "a3c3cea3eceedb6a33e671b28c6435b701e7291090cf32dc3809b2f7a9978bf6",
+      "channels": 1,
+      "worlds": [
+        "residence"
+      ]
+    },
+    "whiteeye": {
+      "source": "whiteeye",
+      "role": "梢の小鳥",
+      "starts": [
+        1.43,
+        5.54,
+        9.19,
+        11.57
+      ],
+      "len": 3.5,
+      "fade": 0.2,
+      "gainDb": [
+        -1.2,
+        8.32,
+        8.09,
+        7.09
+      ],
+      "frames": 672000,
+      "bytes": 541072,
+      "sha256": "803b363c0e0160ff10950f3c828a895e82966f2ef20d2848506616fcc1688586",
+      "channels": 1,
+      "worlds": [
+        "coast",
+        "lake"
+      ]
+    },
+    "woods": {
+      "source": "woods",
+      "role": "森の鳥",
+      "from": 0.3,
+      "to": 29.8,
+      "overlap": 1.45,
+      "gainDb": 16.06,
+      "frames": 1346400,
+      "bytes": 1537390,
+      "sha256": "e767b6420caf056e5c5bbeca8abb3d3d02fbd01d4d21abcc8d01e5b16f940e28",
+      "channels": 1,
+      "worlds": [
+        "coast"
+      ]
+    }
+  },
+  "format": "FLAC",
+  "sampleRate": 48000,
+  "bits": 16
+}
