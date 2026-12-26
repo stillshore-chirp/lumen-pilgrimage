@@ -1,3 +1,4 @@
+import { SoundBank } from '../../soundBank';
 import { CINEMA_PREVIEW_DURATION } from './cinemaPreview';
 import { CINEMA_CHANNELS, CINEMA_SAMPLE_RATE, type CinemaAudioAsset, type CinemaObjectKey } from './cinemaProgram';
 
@@ -10,35 +11,37 @@ const movement: readonly CinemaObjectKey[] = [
   { sample: 19.3 * rate, position: [6.655, 20.381, 50], gainDb: 0 },
 ];
 
-function strike(sample: number, from: number, pitch: number): number {
-  const time = sample / rate - from;
-  if (time < 0 || time >= 0.65) return 0;
-  const attack = Math.min(1, time / 0.018, (0.65 - time) / 0.06);
-  const noise = ((Math.imul(sample ^ (sample >>> 5), 747_796_405) >>> 8) / 8_388_608 - 1);
-  const phase = time * pitch * Math.PI * 2;
-  return attack * (0.42 * Math.sin(phase) * Math.exp(-9 * time)
-    + 0.21 * Math.sin(phase * 2.13) * Math.exp(-20 * time)
-    + noise * 0.1 * Math.exp(-22 * time));
-}
+// Track, start (seconds), playback rate and gain. Use the same contact as the simple preview.
+const cues = [
+  [2, .6, 1, 1], [0, 5.6, 1.13, .65], [1, 10.6, 1.28, 1], [6, 20.6, .75, 1],
+  [7, 21.5, .88, 1], [3, 22.3, .115, .3],
+  [12, 6.8, 1, .8], [12, 7.6, 1.08, .8], [12, 8.4, 1.22, .8], [12, 15.6, 1.68, .8],
+  [12, 16.5, 1.51, .8], [12, 17.4, 1.37, .8], [12, 18.4, 1.22, .8],
+] as const;
 
-/** The built-in preview uses the same bed and moving-object inputs as an imported film. */
-export const cinemaDemo: CinemaAudioAsset = {
-  durationSamples: CINEMA_PREVIEW_DURATION * rate,
-  program: { bed, lfeGainDb: 0, objects: [{ keys: movement }] },
-  async read(start, count) {
-    const tracks = Array.from({ length: bed.length + 1 }, () => new Float32Array(count));
-    for (let index = 0; index < count; ++index) {
-      const sample = start + index;
-      tracks[2][index] = strike(sample, 0.6, 403);
-      tracks[0][index] = strike(sample, 5.6, 458) * 0.65;
-      tracks[1][index] = strike(sample, 10.6, 519);
-      tracks[6][index] = strike(sample, 20.6, 301);
-      tracks[7][index] = strike(sample, 21.5, 354);
-      tracks[3][index] = strike(sample, 22.3, 46) * 0.3;
-      tracks[12][index] = 0.8 * (strike(sample, 6.8, 407) + strike(sample, 7.6, 435)
-        + strike(sample, 8.4, 490) + strike(sample, 15.6, 680) + strike(sample, 16.5, 610)
-        + strike(sample, 17.4, 554) + strike(sample, 18.4, 490));
-    }
-    return tracks;
-  },
-};
+/** Read arbitrary blocks, including seeks through tails, without restarting the cue. */
+export function createCinemaDemo(context: BaseAudioContext): CinemaAudioAsset & { dispose(): void } {
+  const bank = new SoundBank(context);
+  return {
+    durationSamples: CINEMA_PREVIEW_DURATION * rate,
+    program: { bed, lfeGainDb: 0, objects: [{ keys: movement }] },
+    dispose: () => bank.dispose(),
+    async read(start, count) {
+      await bank.load(['cue']);
+      const buffer = bank.get('cue');
+      const pcm = buffer.getChannelData(0);
+      const tracks = Array.from({ length: bed.length + 1 }, () => new Float32Array(count));
+      for (const [track, time, speed, gain] of cues) {
+        const first = Math.round(time * rate) - start;
+        const step = speed * buffer.sampleRate / rate;
+        for (let i = Math.max(0, first); i < count; i++) {
+          const offset = (i - first) * step;
+          const j = Math.floor(offset);
+          if (j >= pcm.length - 1) break;
+          tracks[track][i] += (pcm[j] + (pcm[j + 1] - pcm[j]) * (offset - j)) * gain;
+        }
+      }
+      return tracks;
+    },
+  };
+}

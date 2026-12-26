@@ -3,7 +3,7 @@ import type { ExplorationScene } from '../../CoastApp';
 import type { CoastQuality } from '../../CoastWorld';
 import { CinemaAmbience } from './cinemaAmbience';
 import { createCinemaAuditorium } from './cinemaAuditorium';
-import { cinemaDemo } from './cinemaDemo';
+import { createCinemaDemo } from './cinemaDemo';
 import { createCinemaLighting, type CinemaLightingMode } from './cinemaLighting';
 import { cinemaOperationAvailability, type CinemaControls, type CinemaOperation, type CinemaScreeningPublicState } from './CinemaControls';
 import { openCinemaMovieVideo } from './cinemaMovieVideo';
@@ -40,6 +40,7 @@ export function loadCinemaScene(): ExplorationScene {
   lighting.setScreenLightStrength(screenLightStrength);
   const audio = new CinemaAmbience();
   const simplePreview = createCinemaPreview();
+  let demo: ReturnType<typeof createCinemaDemo> | undefined;
   let preview: CinemaScreeningPlayer | undefined;
   let local: CinemaScreeningPlayer | undefined;
   let selection = bookmark;
@@ -112,6 +113,8 @@ export function loadCinemaScene(): ExplorationScene {
   function stopPreview(): void {
     preview?.dispose();
     preview = undefined;
+    demo?.dispose();
+    demo = undefined;
     simplePreview.stop();
     audio.stopDemoCue();
   }
@@ -203,7 +206,8 @@ export function loadCinemaScene(): ExplorationScene {
           const activeContext = screeningContext();
           if (!activeContext.audioWorklet || /OculusBrowser|Quest/i.test(navigator.userAgent)) startSimplePreview();
           else {
-            preview = new CinemaScreeningPlayer(cinemaDemo, createCinemaPreview());
+            demo ??= createCinemaDemo(activeContext);
+            preview = new CinemaScreeningPlayer(demo, createCinemaPreview());
             preview.seek(0);
             void preview.play(activeContext);
           }

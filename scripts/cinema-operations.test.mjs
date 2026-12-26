@@ -128,7 +128,7 @@ test('CinemaWorld exposes safe live state and owns pending, projection, close an
     './cinemaPlayback': 'export function createCinemaPlayback(){}',
     './cinemaPreview': 'export function createCinemaPreview(){return {playing:false,start(){this.playing=true},stop(){this.playing=false},update(){},dispose(){}}}',
     './cinemaNavigation': 'export const cinemaNavigation={};',
-    './cinemaDemo': 'export const cinemaDemo={};',
+    './cinemaDemo': 'export const createCinemaDemo=()=>({dispose(){}});',
     './cinemaProgram': 'export const CINEMA_SAMPLE_RATE=48000;',
     './cinemaSource': prefix+'export async function openCinemaScreening(files){return f.open(files)}',
     './cinemaScreening': prefix+`export class CinemaScreeningPlayer {
