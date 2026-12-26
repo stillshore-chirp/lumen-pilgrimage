@@ -31,7 +31,7 @@ const hooks = registerHooks({
     return nextLoad(url, context);
   },
 });
-const { CoastControls, describeCoastInputOperations } = await import(controlsUrl);
+const { CoastControls, describeCoastInputOperations, desktopPostureFrameSeconds } = await import(controlsUrl);
 const { CoastApp } = await import('../src/coast/CoastApp.ts');
 const { bindCoastSoundControls } = await import(soundControlsUrl);
 const { createOverlookDeck } = await import('../src/coast/world/overlook/overlookDeck.ts');
@@ -1455,6 +1455,37 @@ test('desktop posture view is continuous on reversal while body support and post
     assert.ok(f.view.quaternion.equals(f.camera.quaternion), 'event-time copy uses the latest look rotation');
     assert.ok(f.view.projectionMatrix.equals(f.camera.projectionMatrix));
     assert.ok(f.view.getWorldPosition(new Vector3()).equals(f.view.position));
+  } finally { f.cleanup(); }
+});
+
+test('desktop frame gaps preserve visible posture steps without replaying suspended time', () => {
+  const f = createPostureViewFixture();
+  try {
+    const advance = seconds => {
+      f.controls.updateDesktopView(desktopPostureFrameSeconds(seconds));
+      return f.read();
+    };
+    f.controls.requestPosture('crouch');
+    const start = advance(.0166);
+    const delayed = advance(.1666);
+    assert.ok(start > 1.63 && delayed < 1.63 && delayed > 1.17);
+    assert.equal(f.controls.requestPosture('standing').changed, true);
+    assert.equal(f.read(), delayed);
+    const heights = [.2, .1, .3, .08].map(advance);
+    assert.ok(heights.every((height, i) => height > (heights[i - 1] ?? delayed)));
+    assert.equal(heights.at(-1), 1.65);
+    f.controls.requestPosture('crouch');
+    assert.ok(advance(2) > 1.15, 'a visible stall is not a tab suspension');
+    f.browser.document.visibilityState = 'hidden';
+    f.browser.document.dispatch('visibilitychange');
+    assert.equal(f.read(), 1.15);
+    f.browser.document.visibilityState = 'visible';
+    f.browser.document.dispatch('visibilitychange');
+    f.controls.requestPosture('standing');
+    assert.equal(advance(.03), advance(NaN));
+    assert.equal(advance(Infinity), advance(-1));
+    for (let i = 0; i < 5; ++i) advance(.03);
+    assert.equal(f.read(), 1.65);
   } finally { f.cleanup(); }
 });
 

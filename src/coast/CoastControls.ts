@@ -93,6 +93,13 @@ const XR_FLIGHT_SPEED = 6;
 // A short desktop presentation transition, independent of body posture and XR tracking.
 const POSTURE_VIEW_SECONDS = 0.18;
 
+/** Keep a transient rendering stall from consuming the whole camera movement.
+ * Actual document suspension is handled separately by handleFocusChange. */
+export function desktopPostureFrameSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(seconds, POSTURE_VIEW_SECONDS / 4);
+}
+
 // Input identity lives beside the bindings and movement rules consumed below.
 // Catalog generation reads these definitions, never a controller or scene state.
 const coastInputDefinitions = {
@@ -324,7 +331,7 @@ export class CoastControls {
     this.releaseInput();
   }
 
-  /** Advance presentation even while menus pause movement. dt is uncapped frame time in seconds. */
+  /** Advance by the presentation interval, even while menus pause movement. */
   updateDesktopView(dt: number, reducedMotion = false): void {
     if (reducedMotion || !this.canAnimatePostureView()) {
       this.cancelPostureView();
@@ -515,6 +522,7 @@ export class CoastControls {
   };
 
   private readonly handleFocusChange = (): void => {
+    if (document.visibilityState === 'hidden') this.cancelPostureView();
     if (this.pointerLocked && (document.visibilityState === 'hidden' || !document.hasFocus())) this.pointerLockFocusLost = true;
     this.clearInput();
     this.syncGamepadButtons();

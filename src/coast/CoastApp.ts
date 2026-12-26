@@ -7,7 +7,8 @@ import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { yieldPresentationFrames } from '../xr/presentationYield';
-import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, type CoastMovement, type CoastNavigation } from './CoastControls';
+import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, desktopPostureFrameSeconds,
+  type CoastMovement, type CoastNavigation } from './CoastControls';
 import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
 import type { MonitorTheater } from '../monitor/monitorObject';
@@ -861,7 +862,7 @@ export class CoastApp {
     this.uiHost.tick(now);
     const immersive = this.renderer.xr.isPresenting;
     if (!immersive && !this.sceneInputBlocked()) this.controls.update(dt);
-    this.controls.updateDesktopView(frameSeconds, immersive || this.reducedMotionQuery.matches);
+    this.controls.updateDesktopView(desktopPostureFrameSeconds(frameSeconds), immersive || this.reducedMotionQuery.matches);
     this.seatTransition?.update(dt);
     const xrViewer = this.xr.update(frame, dt);
     const viewer = immersive ? xrViewer : this.desktopViewer;

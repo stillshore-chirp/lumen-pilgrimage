@@ -142,7 +142,7 @@ XRでスティック等により身体位置を動かす際は、追跡された
 
 立位・しゃがみの論理的な `eyeHeight`、`CoastControls.camera` と `PostureResult.eyeHeightDelta` は即時に切り替え、足元の高さと既存の支持・天井判定を維持します。通常画面の表示だけ、論理cameraとは別のpresentation cameraへY方向のoffsetを加えます。許可された姿勢変更の論理変位を `dY` mとすると、残っているoffsetから `dY` を引いて表示位置を連続させ、0.18秒でoffsetを0へ戻します。途中の反転も現在のoffsetから再始動します。補間は経過時間を0〜1へ制限した `t` に対する `t²(3−2t)` です。この時間は製品上の経験値で、普遍的な知覚・安全基準ではありません。[smoothstepの数学的定義](https://raw.githubusercontent.com/KhronosGroup/OpenGL-Refpages/main/gl4/smoothstep.xml)
 
-[CoastApp](../src/coast/CoastApp.ts) はphysics用に上限を付ける `dt` と別に、実frame間隔を秒へ換算して `updateDesktopView` へ渡します。有限で非負の経過時間を使い、長いframeでも補間の終端へ到達させます。`copyDesktopView` は論理cameraの投影・view offset・位置・回転をコピーし、表示offsetとworld matrixを更新します。同じ表示cameraを通常画面のray、モニター、DesktopGrab、視点依存の音響listener、描画準備と主描画に使い、イベント時も更新して表示と操作の原点をそろえます。身体移動・支持とナビゲーション用の音響位置は論理cameraを使い続けます。
+[CoastApp](../src/coast/CoastApp.ts) はphysics用に上限を付ける `dt` と別に、通常画面では [表示用の経過時間](../src/coast/CoastControls.ts) を `updateDesktopView` へ渡します。通常はフレーム間の実時間を使い、単発の描画遅延で姿勢移行が飛ばないよう、1回に進む時間を移行時間の1/4（45ミリ秒）までにします。遅延時には実時間での移行が長くなります。タブが非表示になった場合は移行を打ち切り、復帰時は現在の姿勢に合わせます。`copyDesktopView` は論理cameraの投影・view offset・位置・回転をコピーし、表示offsetとworld matrixを更新します。同じ表示cameraを通常画面のray、モニター、DesktopGrab、視点依存の音響listener、描画準備と主描画に使い、イベント時も更新して表示と操作の原点をそろえます。身体移動・支持とナビゲーション用の音響位置は論理cameraを使い続けます。
 
 低い開口へ向かう各水平移動候補では、天井領域の選択に論理上の足元を使い、まだ高い表示頭部の余裕も検査します。表示頭部が通れない間だけ進入を保留し、offsetの解消後に通常の移動へ戻ります。静止中に表示頭部の余裕が失われた場合は、offsetを破棄して有効な論理姿勢へ戻します。姿勢変更自体が頭上判定で拒否された場合は補間を始めません。跳躍・落下、入水・潜水、飛行、着地先の変更・着席、ワールド退役、XRへの移行とXR姿勢要求では残りのoffsetを取消します。メニューが移動入力を止めている間は補間だけを進め、OSの `prefers-reduced-motion: reduce` は途中の変更も含め即時切替にします。追加の保存設定は設けません。[動きを減らす選択の根拠](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
 
