@@ -75,17 +75,17 @@ function grovePosition(grove: { x: number; z: number }, elevation: number): [num
 }
 
 const ASSETS: Record<AudioAsset, { file: string; sound: 'water' | 'birds' | 'insects' }> = {
-  waves: { file: 'waves.ogg', sound: 'water' },
-  surf: { file: 'surf.ogg', sound: 'water' },
-  waterfall: { file: 'waterfall.ogg', sound: 'water' },
-  forestBirds: { file: 'forest-birds.ogg', sound: 'birds' },
-  shelterBirds: { file: 'shelter-birds.ogg', sound: 'birds' },
-  insects: { file: 'insects.ogg', sound: 'insects' },
-  rivulet: { file: 'rivulet.ogg', sound: 'water' },
-  gull: { file: 'gull-calls.ogg', sound: 'birds' },
-  whiteEye: { file: 'white-eye-calls.ogg', sound: 'birds' },
-  bushWarbler: { file: 'bush-warbler-calls.ogg', sound: 'birds' },
-  thrush: { file: 'thrush-calls.ogg', sound: 'birds' },
+  waves: { file: 'swell.flac', sound: 'water' },
+  surf: { file: 'foam.flac', sound: 'water' },
+  waterfall: { file: 'fall.flac', sound: 'water' },
+  forestBirds: { file: 'woods.flac', sound: 'birds' },
+  shelterBirds: { file: 'finch.flac', sound: 'birds' },
+  insects: { file: 'crickets.flac', sound: 'insects' },
+  rivulet: { file: 'canal.flac', sound: 'water' },
+  gull: { file: 'gull.flac', sound: 'birds' },
+  whiteEye: { file: 'whiteeye.flac', sound: 'birds' },
+  bushWarbler: { file: 'warbler.flac', sound: 'birds' },
+  thrush: { file: 'thrush.flac', sound: 'birds' },
 };
 
 const NOMINAL_MASTER_GAIN = 0.7 * 0.68;
@@ -97,8 +97,8 @@ const BIRD_CALLS: Record<CoastBirdSpecies, {
   lengths: readonly number[]; gain: number; refDistance: number; highpass: number;
 }> = {
   gull: { lengths: [1.65, 2.35, 1.85], gain: 0.75, refDistance: 25, highpass: 340 },
-  whiteEye: { lengths: [1.75, 1.55, 2.0, 1.85], gain: 0.68, refDistance: 16, highpass: 1550 },
-  bushWarbler: { lengths: [1.45, 2.1, 1.65], gain: 0.79, refDistance: 22, highpass: 840 },
+  whiteEye: { lengths: [2.95, 1.55, 2.0, 1.85], gain: 0.68, refDistance: 16, highpass: 1550 },
+  bushWarbler: { lengths: [1.45, 2.1], gain: 0.79, refDistance: 22, highpass: 840 },
   thrush: { lengths: [2.65, 3.2, 2.75], gain: 0.69, refDistance: 19, highpass: 660 },
 };
 const BIRD_SPECIES = Object.keys(BIRD_CALLS) as CoastBirdSpecies[];
@@ -108,7 +108,7 @@ const SCHEDULE_AHEAD_SECONDS = 2;
 const SCHEDULER_INTERVAL_MS = 500;
 const SURF_EXCERPT_SECONDS = 4.2;
 const SURF_START_PHASE = 0.285;
-const SHELTER_PHRASE_SECONDS = 2;
+const SHELTER_PHRASE_SECONDS = 2.5;
 const SHELTER_PHRASE_COUNT = 4;
 const BIRD_ACTIVITY = { day: 1, night: 0 };
 const INSECT_ACTIVITY = { day: 0.14, night: 0.65 };
@@ -502,10 +502,11 @@ export class CoastAudio {
         Promise.resolve(preparation).catch(() => undefined).then(() => {
           this.assertContext(context);
           this.ensureGraph(context);
-          return Promise.all((Object.keys(ASSETS) as AudioAsset[]).map(asset => {
+          const layers = (Object.keys(ASSETS) as AudioAsset[]).map(asset => {
             const load = this.loadAsset(asset, context);
             return asset in BIRD_CALLS ? load.catch(() => undefined) : load;
-          }));
+          });
+          return Promise.all([this.foley?.load(), ...layers]);
         }),
       ]).then(() => {
         this.assertContext(context);
@@ -923,7 +924,7 @@ export class CoastAudio {
     const base = import.meta.env.BASE_URL.endsWith('/')
       ? import.meta.env.BASE_URL
       : `${import.meta.env.BASE_URL}/`;
-    const request = fetch(`${base}coast-audio/${ASSETS[asset].file}`, { signal: this.assetRequest.signal })
+    const request = fetch(`${base}sound/${ASSETS[asset].file}`, { signal: this.assetRequest.signal })
       .then(response => {
         if (!response.ok) throw new Error(`Unable to load local ${asset} audio (${response.status})`);
         return response.arrayBuffer();

@@ -131,7 +131,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
   window.fetch = function (input, ...args) {
     const address = input instanceof Request ? input.url : String(input);
     const pathname = new URL(address, location.href).pathname;
-    if (/^\/(?:coast|residence|cinema|atrium|lake)-audio\//.test(pathname)
+    if (pathname.startsWith('/sound/') || /^\/(?:coast|residence|cinema|atrium|lake)-audio\//.test(pathname)
       || /^\/coast-overlook\/.*\.(?:ogg|wav)$/.test(pathname)) {
       probe.audioFetches++;
       if (current()) current().audioFetches++;
@@ -906,7 +906,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
   });
   page.on('response', response => {
     const path = new URL(response.url()).pathname;
-    if (path.includes('/coast-audio/') && response.ok()) recordings.add(path.split('/').at(-1));
+    if (path.includes('/sound/') && response.ok()) recordings.add(path.split('/').at(-1));
   });
   page.on('request', request => {
     const target = new URL(request.url());
@@ -953,7 +953,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     let failWaveOnce = true;
     let releaseWaveFailure;
     const blockedWaveFailure = new Promise(resolve => { releaseWaveFailure = resolve; });
-    await page.route('**/coast-audio/waves.ogg', async route => {
+    await page.route('**/sound/swell.flac', async route => {
       if (failWaveOnce) {
         failWaveOnce = false;
         await blockedWaveFailure;
@@ -1007,9 +1007,9 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(beforeSwitch.contexts, 1);
     assert.equal(beforeSwitch.contextState, 'running');
     assert.deepEqual([...recordings].sort(), [
-      'bush-warbler-calls.ogg', 'forest-birds.ogg', 'gull-calls.ogg', 'insects.ogg', 'rivulet.ogg',
-      'shelter-birds.ogg', 'surf.ogg', 'thrush-calls.ogg', 'waterfall.ogg', 'waves.ogg', 'white-eye-calls.ogg',
-    ]);
+      'bubbles', 'canal', 'crickets', 'fall', 'finch', 'foam', 'gravel', 'gull', 'leaves',
+      'sand', 'splash', 'stroke', 'swell', 'thrush', 'wade', 'warbler', 'whiteeye', 'woods',
+    ].map(name => name + '.flac'));
     assert.equal(beforeSwitch.decoded, recordings.size);
     assert.ok(await page.evaluate(() => window.coastProbe.panners.filter(node =>
       node.positionY.value > 18 && node.maxDistance >= 700 && node.panningModel === 'HRTF').length >= 3));
@@ -1984,7 +1984,7 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
     assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
     await toggleSound(page, 'environment', { close: false, from: false });
     await expectSoundState(page, 'environment', true);
-    await page.waitForFunction(() => window.coastProbe.decoded === 3
+    await page.waitForFunction(() => window.coastProbe.decoded === 6
       && window.coastProbe.panners.filter(panner => panner.panningModel === 'HRTF').length >= 6
       && window.coastProbe.peak() > 0.001 && window.coastProbe.peak() < 0.24);
 

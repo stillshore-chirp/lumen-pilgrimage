@@ -1,7 +1,8 @@
+import { SoundBank } from './soundBank';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from './explorationSound';
 import { groundEyeHeight, type CoastMovement } from './CoastControls';
 import {
-  coastBedrock, coastRandom, coastTrailDistance, coastWaterLevel, groundHeight, groundSlope, type CoastPoint,
+  coastBedrock, coastTrailDistance, coastWaterLevel, groundHeight, groundSlope, type CoastPoint,
 } from './terrain';
 
 type Contact = 'sand' | 'gravel' | 'leaves' | 'wade' | 'stroke' | 'bubbles' | 'splash';
@@ -13,62 +14,20 @@ type ContactVoice = {
   hit?: { source: AudioBufferSourceNode; sound: ContactSound; strength: number };
 };
 
-const CONTACTS: Record<Contact, {
-  duration: number; body: number; grit: number; color: number; decay: number; gain: number;
-}> = {
-  sand: { duration: 0.23, body: 0.55, grit: 0.38, color: 890, decay: 27, gain: 0.68 },
-  gravel: { duration: 0.26, body: 0.35, grit: 0.91, color: 3_200, decay: 27, gain: 0.56 },
-  leaves: { duration: 0.34, body: 0.26, grit: 0.78, color: 1_700, decay: 13, gain: 0.62 },
-  wade: { duration: 0.31, body: 0.62, grit: 0.72, color: 2_300, decay: 13, gain: 0.44 },
-  stroke: { duration: 0.36, body: 0.70, grit: 0.48, color: 1_480, decay: 12, gain: 0.36 },
-  bubbles: { duration: 0.39, body: 0.34, grit: 0.29, color: 610, decay: 9, gain: 0.31 },
-  splash: { duration: 0.61, body: 0.72, grit: 0.97, color: 3_750, decay: 10, gain: 0.44 },
+const CONTACTS: Record<Contact, number> = {
+  sand: 0.68, gravel: 0.56, leaves: 0.62, wade: 0.44, stroke: 0.36, bubbles: 0.31, splash: 0.44,
 };
 
 function contactSound(contact: Contact): ContactSound {
   return contact === 'sand' || contact === 'gravel' || contact === 'leaves' ? 'footsteps' : 'water';
 }
 
-function contactBuffer(context: AudioContext, contact: Contact, seed: number): AudioBuffer {
-  const { duration, body, grit, color, decay } = CONTACTS[contact];
-  const wet = contactSound(contact) === 'water';
-  const random = coastRandom(seed);
-  const rate = 24_000;
-  const buffer = context.createBuffer(1, Math.ceil(duration * rate), rate);
-  const data = buffer.getChannelData(0);
-  let low = 0;
-  let filtered = 0;
-  const coefficient = 1 - Math.exp(-2 * Math.PI * color / rate);
-  const grains = Array.from({ length: wet ? 6 : 9 }, (_, index) => ({
-    start: index * duration * 0.073 + random() * duration * 0.12,
-    pitch: wet ? 185 + random() * 730 : 860 + random() * 3000,
-    strength: 0.3 + random() * 0.7,
-  }));
-  for (let frame = 0; frame < data.length; frame += 1) {
-    const t = frame / rate;
-    const noise = random() * 2 - 1;
-    low += (noise - low) * 0.032;
-    filtered += (noise - filtered) * coefficient;
-    const impact = Math.exp(-t * (wet ? 23 : 50)) * (low + Math.sin(t * 2 * Math.PI * (wet ? 86 : 61)) * 0.16);
-    let droplets = 0;
-    for (const grain of grains) {
-      const age = t - grain.start;
-      if (age < 0 || age > 0.08) continue;
-      const attack = Math.min(1, age * 520);
-      const tone = wet ? Math.sin(2 * Math.PI * age * (grain.pitch + age * 2900)) : noise;
-      droplets += tone * attack * grain.strength * Math.exp(-age * (wet ? 81 : 126));
-    }
-    const texture = filtered * Math.exp(-t * decay) * 0.52 + droplets * (wet ? 0.12 : 0.11);
-    const envelope = Math.min(1, t * (wet ? 78 : 390), (duration - t) * 75);
-    data[frame] = (body * impact + grit * texture) * envelope;
-  }
-  return buffer;
-}
-
 /** Short contacts follow actual displacement and stay at their world position through each hit. */
 export class CoastFoley {
   private readonly context: AudioContext;
-  private readonly buffers = new Map<Contact, AudioBuffer>();
+  private readonly bank: SoundBank;
+  private readonly buffers = new Map<Contact, readonly AudioBuffer[]>();
+  private readonly lastContact = new Map<Contact, number>();
   private readonly voices: ContactVoice[] = [];
   private readonly send: GainNode;
   private previous: (CoastPoint & { movement: CoastMovement; elapsed: number; grounded?: boolean }) | undefined;
@@ -78,6 +37,7 @@ export class CoastFoley {
 
   constructor(context: AudioContext, output: AudioNode, reflections: AudioNode) {
     this.context = context;
+    this.bank = new SoundBank(context);
     this.send = context.createGain();
     this.send.gain.value = 0.35;
     this.send.connect(reflections);
@@ -91,6 +51,15 @@ export class CoastFoley {
       gain.connect(panner).connect(output);
       gain.connect(this.send);
       this.voices.push({ gain, panner, next: 0 });
+    }
+  }
+
+  async load(): Promise<void> {
+    const contacts = Object.keys(CONTACTS) as Contact[];
+    await this.bank.load(contacts);
+    for (const contact of contacts) {
+      const count = contact === 'stroke' || contact === 'splash' ? 3 : 4;
+      this.buffers.set(contact, this.bank.split(contact, count));
     }
   }
 
@@ -175,6 +144,7 @@ export class CoastFoley {
       voice.gain.disconnect();
     }
     this.send.disconnect();
+    this.bank.dispose();
     this.buffers.clear();
   }
 
@@ -184,18 +154,19 @@ export class CoastFoley {
     if (channelGain === 0) return;
     const voice = this.voices.find(candidate => !candidate.hit && candidate.next <= now);
     if (!voice) return;
-    let buffer = this.buffers.get(contact);
-    if (!buffer) {
-      buffer = contactBuffer(this.context, contact, 91 + this.buffers.size * 79);
-      this.buffers.set(contact, buffer);
-    }
+    const samples = this.buffers.get(contact);
+    if (!samples) return;
+    const previous = this.lastContact.get(contact) ?? -1;
+    const index = (previous + 1 + Math.floor(Math.random() * (samples.length - 1))) % samples.length;
+    this.lastContact.set(contact, index);
+    const buffer = samples[index];
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = 0.89 + Math.random() * 0.25;
     voice.panner.positionX.setValueAtTime(x, now);
     voice.panner.positionY.setValueAtTime(y, now);
     voice.panner.positionZ.setValueAtTime(z, now);
-    const strength = CONTACTS[contact].gain * (0.82 + Math.random() * 0.18);
+    const strength = CONTACTS[contact] * (0.82 + Math.random() * 0.18);
     voice.gain.gain.setValueAtTime(strength * channelGain, now);
     source.connect(voice.gain);
     voice.hit = { source, sound, strength };
