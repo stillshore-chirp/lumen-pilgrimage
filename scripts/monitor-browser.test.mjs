@@ -1280,15 +1280,22 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
   const sender = await newPage(t), viewer = await newPage(t);
   viewer.setDefaultTimeout(25_000);
   const evidence = { scope: 'Synthetic capture over native RTC; actual stereo uniforms and final-destination PCM during cold Coast construction; no physical headset or hearing measurement',
-    clockScope: 'Existing simulated XR callbacks while Window RAF is withheld; 250ms construction gap is a gross-stall regression bound, not an FPS or physical comfort guarantee; first-new-world gap is separate',
+    clockScope: 'Existing simulated XR callbacks while Window RAF is withheld; 250ms covers construction, preparation and first-world handoff, not FPS or physical comfort',
     bundles: [], observerErrors: [], errors: [] };
   sender.on('pageerror', () => evidence.errors.push('SENDER_PAGE_ERROR'));
   viewer.on('pageerror', () => evidence.errors.push('VIEWER_PAGE_ERROR'));
   function installConstructionObservation() {
     const probe = window.cooperativeAV = { phase: 'idle', rows: [], overflow: false, world: null,
       buildStart: null, buildEnd: null, firstCoastDraw: null, buildingCallbacks: 0, moving: false };
+    const gl = WebGL2RenderingContext.prototype, bufferData = gl.bufferData;
+    probe.bytes = 0;
+    gl.bufferData = function (...args) {
+      if (probe.moving && ArrayBuffer.isView(args[1])) probe.bytes += args[1].byteLength;
+      return bufferData.apply(this, args);
+    };
     probe.observeWorld = app => {
       probe.world = app.worldId;
+      probe.beforeDraw = performance.now();
       const preparation = app.travelShaders;
       if (preparation) {
         // Numeric metadata only, immediately before the existing main render.
@@ -1347,6 +1354,7 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
           const supplied = { x: fixture.head.x, y: fixture.head.y, z: fixture.head.z, yaw: fixture.head.yaw };
           const phase = probe.phase, draws = fixture.xrDraws;
           if (phase === 'building') ++probe.buildingCallbacks;
+          const callbackStart = performance.now(), bytes = probe.bytes;
           callback(time, frame);
           const world = probe.world;
           // The fixture commits actual view-uniform observations after the callback returns.
@@ -1361,7 +1369,7 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
               for (const sample of samples) energy += sample * sample;
               pcm = { rms: Math.sqrt(energy / samples.length), time: context.currentTime, running: context.state === 'running' };
             }
-            const row = { at, xrTime: time, phase, world, frame: fixture.frames,
+            const row = { at, callbackStart, bufferBytes: probe.bytes - bytes, beforeDraw: probe.beforeDraw, xrTime: time, phase, world, frame: fixture.frames,
               head: supplied, eyes: [0, 320].map(key => {
                 const eye = fixture.eyePoses[key];
                 return eye ? { x: eye.x, y: eye.y, z: eye.z, yaw: eye.yaw } : null;
@@ -1472,6 +1480,14 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
     const journeyBoundaries = [result.buildStart, ...untilCommit.map(row => row.at)];
     const journeyGaps = journeyBoundaries.slice(1).map((at, i) => at - journeyBoundaries[i]);
     const previousWorldDraw = untilCommit.findLast(row => row.world === 'residence');
+    const firstDraw = untilCommit.at(-1);
+    const handoff = previousWorldDraw && firstDraw?.world === 'coast' ? {
+      firstDrawBufferBytes: firstDraw.bufferBytes,
+      betweenCallbacksMs: firstDraw.callbackStart - previousWorldDraw.at,
+      updateMs: firstDraw.beforeDraw - firstDraw.callbackStart,
+      drawAndMirrorMs: firstDraw.at - firstDraw.beforeDraw,
+    } : null;
+    t.diagnostic(`XRFRAME ${JSON.stringify(handoff)}`);
     evidence.summary = { buildMs: result.buildEnd - result.buildStart, buildFrames: building.length,
       buildingCallbacks: result.buildingCallbacks,
       buildRenderGapsMs: gaps, maximumBuildRenderGapMs: Math.max(...gaps),
@@ -1480,7 +1496,7 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
       firstNewWorldRenderAfterFactoryMs: result.firstCoastDraw - result.buildEnd,
       // Factory-to-first-world is loading duration; old-world frames may continue throughout it.
       journeyRenderGapsMs: journeyGaps, maximumJourneyRenderGapMs: Math.max(...journeyGaps),
-      handoffRenderGapMs: previousWorldDraw ? result.firstCoastDraw - previousWorldDraw.at : null,
+      handoff, handoffRenderGapMs: previousWorldDraw ? result.firstCoastDraw - previousWorldDraw.at : null,
       identities: result.identities, videoAdvance: result.videoAdvance, audioAdvance: result.audioAdvance, windowClock: result.windowClock };
     await save();
     assert.equal(result.overflow, false);
@@ -1510,9 +1526,15 @@ test('cooperative Coast construction preserves moving stereo XR and one live sha
         centre[1] - initialCentre[1] - (-Math.sin(originYaw) * dx + Math.cos(originYaw) * dz)) < .003,
       'The stereo midpoint follows the supplied head translation through the unchanged old-world rig');
     }
-    const pcm = building.filter(row => row.pcm).map(row => row.pcm);
+    assert.ok(handoff && Object.values(handoff).every(value => Number.isFinite(value) && value >= 0));
+    assert.ok(building.filter(row => row.pcm).length >= 3);
+    assert.ok(untilCommit.every(row => row.sameSession && row.sameInputs && row.eyes.every(eye =>
+      eye && Object.values(eye).every(Number.isFinite))
+      && Math.abs(Math.hypot(row.eyes[0].x - row.eyes[1].x, row.eyes[0].z - row.eyes[1].z) - .064) < .002),
+    'Stereo rendering continues through resource preparation and the first new frame');
+    const pcm = untilCommit.filter(row => row.pcm).map(row => row.pcm);
     assert.ok(pcm.length >= 3 && pcm.every(row => row.running && row.rms > .001)
-      && pcm.at(-1).time > pcm[0].time + .1, 'The same final-destination PCM remains nonzero and its audio clock advances during construction');
+      && pcm.at(-1).time > pcm[0].time + .1, 'The same final-destination PCM remains nonzero and its audio clock advances through handoff');
     assert.ok(Object.values(result.identities).every(Boolean), 'Commit preserves the live session, peer, stream, tracks, source and context');
     assert.equal(result.requests, 1); assert.equal(result.ends, 0);
     assert.ok(result.videoAdvance > .1 && result.audioAdvance > .1);

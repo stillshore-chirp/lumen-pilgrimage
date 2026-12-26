@@ -32,6 +32,7 @@ import { disposeSceneDrawables } from './disposeSceneDrawables';
 import type { WorldLightingControl } from './WorldLightingControl';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
 import { SceneShaderPreparation } from './SceneShaderPreparation';
+import { ArrivalGeometry } from './ArrivalGeometry';
 import { SceneTexturePreparation } from './SceneTexturePreparation';
 import { groundHeight } from './terrain';
 import { ExplorationUIHost, handleSceneEditingEscape } from './ui/ExplorationUIHost';
@@ -110,6 +111,8 @@ function readHistoryIndex(state: unknown): number {
 }
 
 type TravelShaderPreparation = {
+  matricesReady?: boolean;
+  geometry?: ArrivalGeometry;
   preparation?: SceneShaderPreparation;
   readonly textures: SceneTexturePreparation;
   readonly scene: Scene;
@@ -724,8 +727,22 @@ export class CoastApp {
     const travel = this.travelShaders;
     if (travel) {
       if (this.disposed || !this.travelShaderGenerationCurrent(travel)) this.retireTravelRequest();
-      else if (travel.textures.pending) travel.textures.advance();
-      else if (travel.preparation && ['pending', 'ready'].includes(travel.preparation.state)) travel.preparation.advance(travel.camera);
+      else if (immersive && !travel.matricesReady) {
+        // Populate the static vegetation tile transforms on a separate callback.
+        // The first real eye still performs the normal dynamic matrix update.
+        try {
+          travel.scene.updateMatrixWorld();
+          travel.matricesReady = true;
+          travel.geometry = new ArrivalGeometry(travel.scene, travel.camera);
+        } catch { this.travelBuildAbort?.abort(); }
+      } else if (travel.textures.pending) travel.textures.advance();
+      else if (travel.preparation && ['pending', 'ready'].includes(travel.preparation.state)) {
+        if (immersive && travel.geometry?.pending && travel.preparation.pending) {
+          try { travel.geometry.advance(this.renderer); }
+          catch { travel.preparation.dispose(); return; }
+        }
+        travel.preparation.advance(travel.camera);
+      }
     }
     if (this.residenceShaders && this.xrSupported) {
       const state = this.residenceShaders.state;
@@ -811,7 +828,7 @@ export class CoastApp {
     } finally {
       if (shaders) {
         if (this.travelShaders === shaders) this.travelShaders = undefined;
-        shaders.preparation?.dispose(); shaders.textures.dispose();
+        shaders.preparation?.dispose(); shaders.textures.dispose(); shaders.geometry?.dispose();
       }
       this.events.signal.removeEventListener('abort', abortBuild);
       if (this.travelBuildAbort === build) this.travelBuildAbort = undefined;

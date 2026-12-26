@@ -2,7 +2,8 @@ import './immersive-test-loader.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, Object3D, PerspectiveCamera, Scene, Vector3, Vector4, WebGLRenderTarget } from 'three';
-const { beginRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState, saveRendererCaptureState, updatePlanarReflectionCamera } = await import('../src/coast/world/PlanarReflectionPass.ts');
+const { beginRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState,
+  saveRendererCaptureState, updatePlanarReflectionCamera } = await import('../src/coast/world/PlanarReflectionPass.ts');
 
 function eye(x = -.032) {
   const camera = new PerspectiveCamera(72, 1, .1, 1000); camera.position.set(x, 1.65, 0);
@@ -43,6 +44,44 @@ function renderer() {
   return { r, snapshot, gl, initialTarget, queryKeys,
     setEye(viewport, scissor = viewport) { currentViewport.copy(viewport); actualViewport.copy(viewport); actualScissor.copy(scissor); } };
 }
+const { ArrivalGeometry } = await import('../src/coast/ArrivalGeometry.ts');
+
+test('arrival geometry uploads once per visible geometry and restores the active XR eye even on failure', () => {
+  for (const fail of [false, true]) {
+    const { r, snapshot, initialTarget } = renderer();
+    const before = snapshot(), scene = new Scene(), camera = eye();
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1, 48, 48, 48));
+    mesh.position.set(0, 1.65, -3);
+    const outside = new Mesh(mesh.geometry.clone());
+    outside.position.set(0, 0, 10);
+    scene.add(mesh, mesh.clone(), outside);
+    scene.updateMatrixWorld();
+    const batch = new ArrivalGeometry(scene, camera);
+    let released = 0;
+    r.fail = fail;
+    r.shadowMap.needsUpdate = true;
+    r.during = () => {
+      const target = r.getRenderTarget();
+      assert.notEqual(target, initialTarget);
+      assert.deepEqual([target.width, target.height], [1, 1]);
+      target.addEventListener('dispose', () => ++released);
+      assert.equal(r.calls.at(-1).visible.length, 1);
+      assert.equal(mesh.parent, scene);
+      assert.equal(r.xr.enabled, false);
+      r.shadowMap.needsUpdate = false;
+    };
+    const run = () => batch.advance(r);
+    if (fail) assert.throws(run, /synthetic capture failure/);
+    else run();
+    assert.equal(batch.pending, false);
+    batch.dispose();
+    assert.equal(released, 1);
+    assert.equal(scene.children.length, 3);
+    assert.equal(r.shadowMap.needsUpdate, true);
+    assert.deepEqual(snapshot(), before);
+  }
+});
+
 test('mirror pose and oblique clipping retain each eye asymmetric projection without mutating inputs', () => {
   const plane = surface().matrixWorld, outputs = [];
   for (const source of [eye(-.032), eye(.032)]) {
