@@ -1,3 +1,4 @@
+import type { SoundBank } from '../../soundBank';
 import { coastRandom, type CoastPoint } from '../../terrain';
 import type { ResidenceApplianceAudioSource } from './residenceAppliances';
 import { createResidencePropagationDelay } from './residencePropagationDelay';
@@ -8,85 +9,13 @@ type SoundPath = (listener: Point, source: Point) => {
   gain: number; cutoff: number; arrival: Point; diffuseGain: number; delay?: number;
 };
 
-const sampleRate = 24000;
 const loopLevels: Record<ApplianceKind, number> = { water: .30, washer: .30, microwave: .16 };
 const quietGain = .0008;
-const tau = 2 * Math.PI;
+const motors = { water: 'tap', washer: 'washer', microwave: 'oven' } as const;
 
-function operatingLoop(context: BaseAudioContext, kind: ApplianceKind): AudioBuffer {
-  const count = 4 * sampleRate;
-  const blend = .18 * sampleRate;
-  const buffer = context.createBuffer(1, count, sampleRate);
-  const channel = buffer.getChannelData(0);
-  const start = new Float32Array(blend);
-  const random = coastRandom({ water: 15739, washer: 5349, microwave: 5813 }[kind]);
-  let slow = 0;
-  let fast = 0;
-  let nextDrop = 0;
-  let drop = 0;
-  let dropPhase = 0;
-  let dropPitch = 0;
-  for (let i = 0; i < count + blend; i++) {
-    const seconds = i / sampleRate;
-    const noise = 2 * random() - 1;
-    slow += (noise - slow) * .067;
-    fast += (noise - fast) * .53;
-    let value: number;
-    if (kind === 'water') {
-      if (seconds >= nextDrop) {
-        nextDrop = seconds + .019 + random() * .052;
-        drop = .28 + random() * .61;
-        dropPitch = 920 + random() * 2300;
-        dropPhase = 0;
-      }
-      dropPhase += dropPitch * tau / sampleRate;
-      dropPitch *= .99942;
-      value = (fast - slow) * (.40 + .084 * Math.sin(tau * seconds * 2.37))
-        + drop * (.14 * Math.sin(dropPhase) + .38 * (fast - slow));
-      drop *= .9965;
-    } else if (kind === 'washer') {
-      const turn = tau * seconds * 1.23;
-      const motor = .19 * Math.sin(tau * seconds * 59 + .55 * Math.sin(turn));
-      const belt = .10 * Math.sin(tau * seconds * 118 + .27 * Math.cos(turn * .5));
-      value = (motor + belt) * (.66 + .25 * Math.sin(turn)) + slow * (.18 + .09 * Math.cos(turn));
-    } else {
-      const blades = Math.sin(tau * seconds * 177 + .41 * Math.sin(tau * seconds * 1.13));
-      value = .15 * Math.sin(tau * seconds * 60) + .092 * blades + .22 * slow + .062 * (fast - slow);
-    }
-    if (i < blend) start[i] = value;
-    if (i < count) channel[i] = value;
-    else {
-      const index = i - count;
-      const fade = .5 - .5 * Math.cos(Math.PI * index / (blend - 1));
-      channel[index] = value * (1 - fade) + start[index] * fade;
-    }
-  }
-  return buffer;
-}
-
-function washerCompletionTone(context: BaseAudioContext): AudioBuffer {
-  const notes = [
-    { frequency: 659, onset: 0, duration: .23 },
-    { frequency: 587, onset: .21, duration: .24 },
-    { frequency: 523, onset: .43, duration: .35 },
-  ];
-  const last = notes[notes.length - 1];
-  const buffer = context.createBuffer(1, Math.ceil(sampleRate * (last.onset + last.duration)), sampleRate);
-  const channel = buffer.getChannelData(0);
-  const attack = .021;
-  const release = .068;
-  const level = .235;
-  for (const { frequency, onset, duration } of notes) {
-    const start = Math.round(sampleRate * onset);
-    for (let i = 0; i < Math.round(sampleRate * duration); i++) {
-      const time = i / sampleRate;
-      const edge = Math.min(time / attack, (duration - time) / release, 1);
-      const envelope = (.5 - .5 * Math.cos(Math.PI * edge)) * Math.exp(-time * 4.1);
-      const phase = tau * time * frequency;
-      channel[start + i] += level * envelope * (Math.sin(phase) + .12 * Math.sin(phase * 2));
-    }
-  }
-  return buffer;
+export function equipmentSounds(sources: readonly ResidenceApplianceAudioSource[]): string[] {
+  return sources.flatMap(({ kind }) => kind === 'water' ? [motors.water]
+    : [motors[kind], kind === 'microwave' ? 'done' : 'chime']);
 }
 
 function createVoice(context: BaseAudioContext, dry: AudioNode, wet: AudioNode) {
@@ -132,11 +61,9 @@ function release(voice: Voice): void {
 }
 
 export function createResidenceApplianceAudio(context: BaseAudioContext, dry: AudioNode, wet: AudioNode,
-  sources: readonly ResidenceApplianceAudioSource[], microwaveCompletion?: AudioBuffer) {
+  sources: readonly ResidenceApplianceAudioSource[], bank: SoundBank) {
   const emitters = sources.map(source => ({ source, completed: source.completionCount?.() ?? 0,
     voice: undefined as Voice | undefined }));
-  const loops = new Map<ApplianceKind, AudioBuffer>();
-  let washerChime: AudioBuffer | undefined;
   const random = coastRandom(4687);
 
   return {
@@ -170,11 +97,7 @@ export function createResidenceApplianceAudio(context: BaseAudioContext, dry: Au
         voice.direct.gain.setTargetAtTime(route.gain, time, .07);
         voice.diffuse.gain.setTargetAtTime(route.diffuseGain * .76, time, .09);
         if (audible && level > 0 && !voice.loop) {
-          let buffer = loops.get(source.kind);
-          if (!buffer) {
-            buffer = operatingLoop(context, source.kind);
-            loops.set(source.kind, buffer);
-          }
+          const buffer = bank.get(motors[source.kind]);
           const loop = context.createBufferSource();
           loop.buffer = buffer;
           loop.loop = true;
@@ -183,7 +106,7 @@ export function createResidenceApplianceAudio(context: BaseAudioContext, dry: Au
           voice.loop = loop;
         }
         if (audible && chime) {
-          const buffer = source.kind === 'microwave' ? microwaveCompletion : (washerChime ??= washerCompletionTone(context));
+          const buffer = source.kind === 'water' ? undefined : bank.get(source.kind === 'microwave' ? 'done' : 'chime');
           if (buffer) {
             const tone = context.createBufferSource();
             tone.buffer = buffer;
@@ -213,8 +136,6 @@ export function createResidenceApplianceAudio(context: BaseAudioContext, dry: Au
         if (emitter.voice) release(emitter.voice);
         emitter.voice = undefined;
       }
-      loops.clear();
-      washerChime = undefined;
     },
   };
 }

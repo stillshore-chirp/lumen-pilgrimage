@@ -162,7 +162,7 @@ test('production catalog preserves the legacy bindings and separates additional 
   const migration = validateMigration(merged, legacyIds);
   assert.equal(migration.result, 'matched'); assert.equal(migration.covered, 315);
   assert.deepEqual(migration.missing, []); assert.deepEqual(migration.orphans, []); assert.deepEqual(migration.duplicates, []);
-  for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'cinema.screen-light.strength', 'cinema.screen-light.reset']) {
+  for (const id of ['xr.menu.hand', 'xr.menu.motion', 'xr.input.guide', 'settings.sound.music', 'settings.sound.level.music', 'cinema.screen-light.strength', 'cinema.screen-light.reset']) {
     assert.ok(migration.additionalOperations.includes(id));
     assert.equal(merged.operations.find(operation => operation.id === id).classification, 'additional');
     assert.equal(legacyIds.includes(id), false);

@@ -263,6 +263,13 @@ test('Chromium OfflineAudioContext verifies cinema signals at representative sea
   const server = await createServer({
     configFile: false, logLevel: 'error', optimizeDeps: { include: ['three'], noDiscovery: true },
     server: { host: '127.0.0.1', port: 0, watch: null },
+    plugins: [{ name: 'cinema-audio-document', configureServer(server) {
+      server.middlewares.use('/__cinema-audio.html', (_request, response) => {
+        response.setHeader('Content-Type', 'text/html');
+        response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin allow-scripts');
+        response.end('<!doctype html><title>Cinema audio study</title><link rel="icon" href="data:,">');
+      });
+    } }],
   });
   await server.listen();
   t.after(() => server.close());
@@ -270,7 +277,7 @@ test('Chromium OfflineAudioContext verifies cinema signals at representative sea
   t.after(() => browser.close());
   const page = await browser.newPage();
   const address = server.httpServer.address();
-  await page.goto(`http://127.0.0.1:${address.port}/@vite/client`);
+  await page.goto(`http://127.0.0.1:${address.port}/__cinema-audio.html`);
   mark('browser-ready');
   // Initialize Playwright's main-world observer separately from AudioParam convergence.
   await page.waitForFunction(() => true, undefined, { timeout: 15000, polling: 50 });
@@ -279,8 +286,13 @@ test('Chromium OfflineAudioContext verifies cinema signals at representative sea
     const evaluationStarted = performance.now();
     const responseTimings = [];
     const clarityTimings = [];
-    const { PerspectiveCamera } = await import('/node_modules/three/build/three.module.js');
-    const { createCinemaPlayback } = await import('/src/coast/world/cinema/cinemaPlayback.ts');
+    // Warm the shared module graph together, without starting any audio before the button click.
+    const [{ PerspectiveCamera }, { createCinemaPlayback }] = await Promise.all([
+      import('/node_modules/three/build/three.module.js'),
+      import('/src/coast/world/cinema/cinemaPlayback.ts'),
+      import('/src/coast/world/cinema/cinemaAmbience.ts'),
+      import('/src/coast/world/cinema/cinemaNavigation.ts'),
+    ]);
     const importMs = performance.now() - evaluationStarted;
     const rate = 48_000;
     const time = 0.16;

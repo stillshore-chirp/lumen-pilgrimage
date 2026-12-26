@@ -1,3 +1,4 @@
+import { samples } from './sound-samples.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -224,7 +225,11 @@ test('the final peak ceiling preserves normal sample levels and retains output h
   assert.ok(curve.every((sample, index) => Math.abs(sample) < 0.97 && (index === 0 || sample >= curve[index - 1])));
 });
 
-function createFoleyFixture() {
+async function createFoleyFixture(t) {
+  t.mock.method(globalThis, 'fetch', async path => {
+    assert.match(path, /^\/sound\/[a-z]+\.flac$/);
+    return new Response(samples(path.slice(7, -5)));
+  });
   const param = () => ({
     value: 1,
     setValueAtTime(value) { this.value = value; },
@@ -235,9 +240,17 @@ function createFoleyFixture() {
     currentTime: 0,
     createGain: () => mockAudioNode({ gain: param() }),
     createPanner: () => mockAudioNode({ positionX: param(), positionY: param(), positionZ: param() }),
-    createBuffer: (_channels, frames, rate) => ({
-      duration: frames / rate, getChannelData: () => new Float32Array(frames),
-    }),
+    createBuffer: (_channels, frames, rate) => {
+      const data = new Float32Array(frames);
+      return { length: frames, sampleRate: rate, numberOfChannels: 1, duration: frames / rate,
+        getChannelData: () => data, copyToChannel: source => data.set(source) };
+    },
+    async decodeAudioData(bytes) {
+      const data = new Float32Array(bytes);
+      const buffer = this.createBuffer(1, data.length, 48000);
+      buffer.copyToChannel(data);
+      return buffer;
+    },
     createBufferSource() {
       const source = mockAudioNode({ playbackRate: param(), start() {}, stop() {} });
       sources.push(source);
@@ -247,11 +260,12 @@ function createFoleyFixture() {
   const direct = mockAudioNode();
   const reflected = mockAudioNode();
   const foley = new CoastFoley(context, direct, reflected);
+  await foley.load();
   return { context, sources, direct, reflected, foley };
 }
 
-test('walking and diving contacts follow separate mix controls in direct sound and reflections', () => {
-  const { sources, direct, reflected, foley } = createFoleyFixture();
+test('walking and diving contacts follow separate mix controls in direct sound and reflections', async t => {
+  const { sources, direct, reflected, foley } = await createFoleyFixture(t);
   const walk = (x, elapsed, grounded) => {
     const z = SPAWN.z;
     const y = groundHeight(x, z) + groundEyeHeight('walk');
@@ -292,8 +306,8 @@ test('walking and diving contacts follow separate mix controls in direct sound a
   foley.dispose();
 });
 
-test('wading follows grounded navigation while the listener can move independently', () => {
-  const { context, sources, foley } = createFoleyFixture();
+test('wading follows grounded navigation while the listener can move independently', async t => {
+  const { context, sources, foley } = await createFoleyFixture(t);
   foley.setMix({ ...DEFAULT_EXPLORATION_MIX, footstepsOn: false });
   const x = SPAWN.x, z = 64;
   const point = x => ({ x, y: groundHeight(x, z) + groundEyeHeight('wade'), z });
@@ -312,7 +326,7 @@ test('wading follows grounded navigation while the listener can move independent
 
   for (let i = 0; i <= 4; i++) frame(start, point(x + i * 0.32), true);
   assert.equal(sources.length, 1, 'the navigation step is audible with only the water category on');
-  assert.equal(sources[0].buffer.duration, 0.31);
+  assert.equal(sources[0].buffer.duration, 0.62);
   const contact = sources[0].connections[0];
   assert.ok(contact.gain.value > 0);
   assert.equal(contact.connections[0].positionY.value, SEA_LEVEL + 0.16);

@@ -4,12 +4,11 @@ import { BIRD_CALL_RANGE, type CoastBirdCue, type CoastBirdSpecies } from '../..
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
-import { createFootfall } from '../residence/residenceAudioSamples';
+import { SoundBank } from '../../soundBank';
 import {
   createLakeSoundPaths, lakeSoundPaths, lakeSurfaceAt, LAKE_MAX_VENT_DELAY,
   type LakePoint, type LakeSoundPaths, type LakeSurface,
 } from './lakeAudioAcoustics';
-import { createLakeWater } from './lakeAudioSamples';
 import { LakeKoto } from './lakeKoto';
 import { LAKE_HALL, LAKE_SPAWN, LAKE_WATER_Y, LAKE_WINDOW_VIEW_X } from './lakeLayout';
 
@@ -19,18 +18,18 @@ export const LAKE_AUDIO_MASTER_GAIN = 0.66;
 const PROPAGATION_INTERVAL = 0.05;
 const PROPAGATION_SMOOTHING = 0.075;
 const BIRD_ASSETS = {
-  gull: { file: 'gull-calls.ogg', lengths: [1.65, 2.35, 1.85], gain: 0.70 },
-  whiteEye: { file: 'white-eye-calls.ogg', lengths: [1.75, 1.55, 2, 1.85], gain: 0.96 },
-  bushWarbler: { file: 'bush-warbler-calls.ogg', lengths: [1.45, 2.1, 1.65], gain: 0.92 },
-  thrush: { file: 'thrush-calls.ogg', lengths: [2.65, 3.2, 2.75], gain: 1.12 },
+  gull: { file: 'gull.flac', lengths: [1.65, 2.35, 1.85], gain: 0.70 },
+  whiteEye: { file: 'whiteeye.flac', lengths: [2.95, 1.55, 2, 1.85], gain: 0.96 },
+  bushWarbler: { file: 'warbler.flac', lengths: [1.45, 2.1], gain: 0.92 },
+  thrush: { file: 'thrush.flac', lengths: [2.65, 3.2, 2.75], gain: 1.12 },
 } satisfies Record<CoastBirdSpecies, { file: string; lengths: number[]; gain: number }>;
 const DISTANT_BIRDS = [
   { species: 'whiteEye', x: -44, y: 14.8, z: -49 },
   { species: 'thrush', x: 41.5, y: 6.2, z: -52.5 },
 ] as const;
 const FOOTSTEPS = {
-  tatami: { sample: 'tatami', gain: 0.58, rate: 0.96 },
-  wood: { sample: 'balcony', gain: 0.70, rate: 1.04 },
+  tatami: { gain: 0.58, rate: 0.96 },
+  wood: { gain: 0.70, rate: 1.04 },
 } as const;
 
 interface ArrivalNodes {
@@ -120,7 +119,9 @@ export class LakeAudio {
   private readonly footfalls = new Map<LakeSurface, readonly AudioBuffer[]>();
   private readonly footsteps = new Set<AudioBufferSourceNode>();
   private context?: AudioContext;
+  private bank?: SoundBank;
   private koto?: LakeKoto;
+  private music?: GainNode;
   private kotoRequest = 0;
   private listenerPosition: LakePoint = { x: LAKE_SPAWN.x, y: EYE_HEIGHT, z: LAKE_SPAWN.z };
   private master?: GainNode;
@@ -153,7 +154,12 @@ export class LakeAudio {
     }
     await this.start();
     if (request !== this.kotoRequest || this.request.signal.aborted || !this.context || !this.master) return;
-    this.koto ??= new LakeKoto(this.context, this.master);
+    if (!this.music) {
+      this.music = this.context.createGain();
+      this.music.gain.value = this.mix.levels.koto;
+      this.music.connect(this.master);
+    }
+    this.koto ??= new LakeKoto(this.context, this.music);
     await this.koto.play(this.listenerPosition);
   }
 
@@ -163,14 +169,16 @@ export class LakeAudio {
       this.context ??= new AudioContext({ latencyHint: 'interactive' });
       const context = this.context;
       const resume = context.state === 'running' ? Promise.resolve() : context.resume();
-      try {
-        if (!this.buses) this.beginLayers(context);
-      } catch (error) {
-        void resume.catch(() => undefined);
-        this.release();
-        return Promise.reject(error);
-      }
-      return resume;
+      const bank = this.bank ??= new SoundBank(context);
+      return Promise.all([resume, bank.load(['lapping', 'harbour', 'mat', 'cedar'])]).then(() => {
+        if (this.context !== context || this.buses) return;
+        try {
+          this.beginLayers(context, bank);
+        } catch (error) {
+          this.release();
+          throw error;
+        }
+      });
     } catch (error) {
       return Promise.reject(error);
     }
@@ -231,7 +239,7 @@ export class LakeAudio {
     this.release();
   }
 
-  private beginLayers(context: AudioContext): void {
+  private beginLayers(context: AudioContext, bank: SoundBank): void {
     const master = context.createGain();
     this.master = master;
     this.output = connectExplorationOutput(context, master);
@@ -243,6 +251,8 @@ export class LakeAudio {
     };
     const buses = { water: createBus(), birds: createBus(), footsteps: createBus() };
     this.buses = buses;
+    this.footfalls.set('wood', bank.split('cedar'));
+    this.footfalls.set('tatami', bank.split('mat'));
     this.updateMix(context.currentTime, true);
     for (const [index, side] of [-1, 1].entries()) {
       const point = {
@@ -252,7 +262,7 @@ export class LakeAudio {
       };
       const voice = this.addExteriorVoice(context, buses.water);
       const source = context.createBufferSource();
-      source.buffer = createLakeWater(context, 4583 + index * 727);
+      source.buffer = bank.get(index ? 'lapping' : 'harbour');
       source.loop = true;
       source.playbackRate.value = 0.986 + 0.027 * index;
       source.connect(voice.input);
@@ -272,13 +282,13 @@ export class LakeAudio {
 
   private async loadBird(context: AudioContext, species: CoastBirdSpecies): Promise<void> {
     try {
-      const asset = `${import.meta.env.BASE_URL}coast-audio/${BIRD_ASSETS[species].file}`;
+      const asset = `${import.meta.env.BASE_URL}sound/${BIRD_ASSETS[species].file}`;
       const response = await fetch(asset, { signal: this.request.signal });
       if (!response.ok || this.context !== context) return;
       const buffer = await context.decodeAudioData(await response.arrayBuffer());
       if (this.context === context) this.birdBuffers.set(species, buffer);
     } catch {
-      // Water and footsteps remain available if a local recording cannot be decoded.
+      // Water and footsteps remain available if a bird cue cannot be decoded.
     }
   }
 
@@ -288,6 +298,7 @@ export class LakeAudio {
       if (immediate) param.value = target;
       else param.setTargetAtTime(target, now, 0.04);
     };
+    if (this.music) setGain(this.music.gain, this.mix.levels.koto);
     setGain(this.master.gain, this.mix.master * LAKE_AUDIO_MASTER_GAIN);
     for (const kind of MIX_SOUNDS) {
       const activity = kind === 'birds' && this.time === 'night' ? 0.44 : 1;
@@ -330,7 +341,7 @@ export class LakeAudio {
     const previous = this.lastPhrase.get(species);
     const phrase = previous === undefined ? Math.floor(Math.random() * count)
       : (previous + 1 + Math.floor(Math.random() * (count - 1))) % count;
-    // Prepared local recordings place the start of each phrase 3.5 seconds apart.
+    // Edited Sound files place the start of each phrase 3.5 seconds apart.
     const offset = phrase * 3.5;
     const length = Math.min(profile.lengths[phrase], buffer.duration - offset);
     if (length <= 0) return;
@@ -384,11 +395,8 @@ export class LakeAudio {
     const surface = lakeSurfaceAt(point.x, point.z) ?? lakeSurfaceAt(x, z);
     if (!surface) return;
     const profile = FOOTSTEPS[surface];
-    let samples = this.footfalls.get(surface);
-    if (!samples) {
-      samples = [347, 589, 1093, 2053, 4177].map(seed => createFootfall(context, profile.sample, seed));
-      this.footfalls.set(surface, samples);
-    }
+    const samples = this.footfalls.get(surface);
+    if (!samples) return;
     const source = context.createBufferSource();
     source.buffer = samples[this.stepIndex % samples.length];
     source.playbackRate.value = profile.rate * (0.97 + 0.06 * Math.random());
@@ -411,6 +419,8 @@ export class LakeAudio {
   }
 
   private release(): void {
+    this.bank?.dispose();
+    this.bank = undefined;
     const context = this.context;
     this.context = undefined;
     for (const { source } of this.water) {
@@ -431,6 +441,8 @@ export class LakeAudio {
     }
     this.koto?.dispose();
     this.koto = undefined;
+    this.music?.disconnect();
+    this.music = undefined;
     this.master?.disconnect();
     for (const node of this.output) node.disconnect();
     if (this.buses) for (const kind of MIX_SOUNDS) this.buses[kind].disconnect();

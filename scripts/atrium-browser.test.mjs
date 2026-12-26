@@ -91,7 +91,7 @@ function observeAtriumAudio() {
   AudioBufferSourceNode.prototype.start = function (...args) {
     const buffer = this.buffer;
     if (probe.capture && !this.loop && buffer?.numberOfChannels === 1
-      && buffer.duration >= 0.19 && buffer.duration <= 0.245) {
+      && [0.52, 0.62].some(seconds => Math.abs(buffer.duration - seconds) < 0.001)) {
       probe.capture.footfalls++;
     }
     return start.apply(this, args);

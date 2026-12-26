@@ -250,6 +250,12 @@ export class CoastApp {
     this.desktopViewer;
     this.lockView = this.runtimeBindings.look;
     this.audioControls = createExplorationSoundController({ worldId: this.worldId, audio: this.audio,
+      screening: () => {
+        const cinema = this.cinemaControls;
+        if (!cinema) return false;
+        const screening = cinema.localScreening;
+        return cinema.samplePlaying || screening.playing || screening.blocked;
+      },
       onMasterVolume: master => this.monitor?.setMasterVolume(master) });
     const koto = loaded.lakeKoto ? createLakeKotoTransport(loaded.lakeKoto) : undefined;
     this.views = new ExplorationViews({
@@ -416,7 +422,7 @@ export class CoastApp {
   private readonly onUserGesture = (event: Event): void => {
     if (!event.isTrusted || navigator.userActivation?.isActive === false || (event instanceof KeyboardEvent && event.repeat)) return;
     const id = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ui-control]')?.dataset.uiControl : '';
-    if (id === 'settings.sound.environment' || id === 'settings.sound.footsteps' || id === 'settings.sound.resume') return;
+    if (id === 'settings.sound.environment' || id === 'settings.sound.footsteps' || id === 'settings.sound.music' || id === 'settings.sound.resume') return;
     if (this.audioControls.read().resumeNeeded) void this.audioControls.resume('gesture-restore');
   };
 

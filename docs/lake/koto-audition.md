@@ -1,5 +1,7 @@
 # 箏の比較試聴
 
+> 旧方式の研究記録です。本文の配布版、測定値、制作コマンドは[当時の版](https://github.com/stillshore-chirp/lumen-pilgrimage/blob/d500c4a7f5749f21dbd24b797500ef9c9e0ecd71/docs/lake/koto-audition.md)に対応します。現行の独奏は[Soundの配布台帳](../../assets/sound/catalog.json)の `reeds` です。
+
 このページは、所有者が研究中の箏音源を同じ条件で比較し、所見を残すための開発用試聴室の使い方と実装契約をまとめます。音源のモデル・採否・測定方法は、[箏の測定設計](koto-measurements.md)を参照してください。
 
 ## 開く

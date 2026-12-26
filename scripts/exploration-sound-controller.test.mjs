@@ -136,10 +136,10 @@ test('sound catalogs enumerate real world channels without calling a controller 
       assert.ok(descriptor.source.startsWith('src/coast/ExplorationSoundController.ts#'));
       assert.equal(descriptor.invokes, true);
       for (const forbidden of ['value','status','read','invoke','availability','label']) assert.equal(forbidden in descriptor, false);
-      assert.deepEqual(descriptor.featureBindings, [{ featureId: descriptor.id }]);
+      assert.deepEqual(descriptor.featureBindings, descriptor.id.endsWith('.music') || descriptor.id.endsWith('.koto') ? [] : [{ featureId: descriptor.id }]);
       union.set(descriptor.id, descriptor);
     }
   }
-  assert.equal(union.size, 14);
+  assert.equal(union.size, 17);
   assert.equal(union.get('settings.sound.level.crowd').kind, 'range');
 });

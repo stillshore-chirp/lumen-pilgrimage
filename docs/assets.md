@@ -4,9 +4,9 @@
 
 ## 素材の選定・採用・加工
 
-録音、画像、3Dモデル、地理・計測データ、ライブラリ、既製アセットと、独自に生成・制作する素材の選定には、個別に調査を依頼されていなくても[専門分野の業務工程](agent-harness.md#専門分野の業務工程)を適用します。外部採用の権限と権利確認は[外部素材と技術方式の採用](agent-harness.md#外部素材と技術方式の採用)、受け入れの設計と評価は[検証手順](verification.md#制作前の検証設計)に従います。
+音声、画像、3Dモデル、地理・計測データ、ライブラリ、既製アセットと、独自に生成・制作する素材の選定には、個別に調査を依頼されていなくても[専門分野の業務工程](agent-harness.md#専門分野の業務工程)を適用します。外部採用の権限と権利確認は[外部素材と技術方式の採用](agent-harness.md#外部素材と技術方式の採用)、受け入れの設計と評価は[検証手順](verification.md#制作前の検証設計)に従います。
 
-1. **用途と候補を照合する** 対象の設計正本から、必要な形状・信号・表面特性、利用距離・視点・聴取位置、配置、処理、対象環境を確認します。録音は音源の内容と収録条件だけでなくループ・空間配置・残響との組合せ、3Dモデルや仕上げ材は寸法・輪郭・材質と照明・移動境界との整合も比較します。独自制作と外部採用の候補は、科学技術上の妥当性、知覚品質、機能、性能、権利、保守、再現性、検証可能性で比較し、対象の設計資料またはIssueに採否と理由を記録します。
+1. **用途と候補を照合する** 対象の設計正本から、必要な形状・信号・表面特性、利用距離・視点・聴取位置、配置、処理、対象環境を確認します。音声は生成した素材の内容と聴取条件だけでなくループ・空間配置・残響との組合せ、3Dモデルや仕上げ材は寸法・輪郭・材質と照明・移動境界との整合も比較します。独自制作と外部採用の候補は、科学技術上の妥当性、知覚品質、機能、性能、権利、保守、再現性、検証可能性で比較し、対象の設計資料またはIssueに採否と理由を記録します。
 2. **予定する取得・加工・配布の経路を確認する** 提供元の一次情報と利用条件の該当箇所を、下記の受け入れ記録へ残します。参照だけか、改変して取り込むか、ビルドに同梱するか、実行時に取得するかを明記し、配布されるファイルと必要な表示・ライセンス文・添付物の配置を決めます。技術方式の権利情報、遵守可能性・管理負担、懸念がある候補の扱いは、[外部素材と技術方式の採用](agent-harness.md#外部素材と技術方式の採用)に従って判断します。
 3. **加工して実装へ組み込む** 編集元や取得物を保持し、座標・寸法・ピボット、色や材質の扱い、音声のチャンネル・サンプルレート、データの座標系など、実装側が要求する契約へ合わせます。使用ツール・版・設定・コマンドと、設計した配置・処理の実装箇所を記録し、編集元から配布物までたどれる状態にします。
 4. **同じ利用条件で成果物を確認する** 加工後のファイルと実装上の配置・処理を、制作前に定めた受け入れ条件で評価します。[差し替え後の確認](#差し替え後の確認)に加え、素材固有の見え方・聞こえ方・操作・性能を確認し、採用時の期待と実際の結果、残る制約を記録します。
@@ -29,77 +29,84 @@
 | 出力・実行条件 | 生成物の形式・配置、実行時の依存や制約、対象ブラウザー・品質設定などの条件。編集元・取得物・加工後の配布ファイルの対応を記録します。 |
 | 検証・証拠 | 制作前に定めた受け入れ条件、代表的な手順、入力・機器・利用条件、期待結果と実結果、確認用画像・音声・測定値・ログの参照先、確認できた範囲と未確認事項・制約。 |
 
-## 外部音声の採用基準
+## ゲーム音源の制作基準
 
-本節は新たに採用・差し替える外部音声の恒久ルールです。[専門分野の業務工程](agent-harness.md#専門分野の業務工程)と併せて適用し、録音の採用後も原典調査、物理・演奏・信号処理の設計、実装、実音の測定・知覚評価を継続します。条件を満たす音声の調査・取得・加工・組み込みは依頼の範囲で自律的に進め、プロジェクト所有者の事前承認を通常工程に追加しません。第三者から必要な許諾と、認証・権限・ツールの境界は守ります。
+新設・既存を問わず、ゲームが提供する環境音、接触音、設備音、合図、演奏、劇伴を **OpenAI Sound** で制作します。一般の外部素材の採用手順より、この音源固有の条件を優先します。[生成機能の仕様](https://help.openai.com/en/articles/20001764-generating-sound-in-chatgpt-and-codex)と利用条件を制作時に確認し、開発時に書き出した音を同梱します。ゲームの実行中に生成サービスへの接続や認証を求めません。
 
-### 採用の10原則
-
-1. **一次出典を確認する** 公式配布ページ、制作元、提供者、権利者、ライセンスの本文と対象ファイルを調査します。検索結果、転載サイト、ライブラリ全体の表示だけで個別音声を認定しません。
-2. **CC0を優先して比較する** 予定用途に適合するCC0音声を優先候補にします。CC0以外のライセンスを恒久的に一律禁止せず、既存素材の撤去も自動で要求しません。案件限定の条件は対象と期間を採用記録へ明記します。
-3. **CC0表示を保証と扱わない** 適用主体が持つ権利の範囲、表示の信頼性と矛盾を確認します。CC0は権利保有・非侵害・品質を保証せず、他者の権利を消しません。
-4. **権利の層を分ける** 録音物、実演、楽曲・編曲、取り込まれた第三者サンプルと、人格・プライバシー等の権利を別々に調べます。録音者によるCC0だけで作曲者や別の実演家まで許諾済みにしません。
-5. **実際の利用経路を照合する** 切り出し、調音、加工、音源生成、ゲームへの組み込み、ビルド同梱、公開リポジトリでの再配布を区別し、各経路が利用条件に合うことを確かめます。楽曲利用可を単音集の再配布可に読み替えません。
-6. **品質と運用を評価する** 楽器種・奏法・音域・強弱、マイク・収録空間・残響、雑音・混入音・圧縮、音響処理との適合を比較します。音高・立ち上がり・倍音と減衰・消音・ループ・性能を対象用途で測り、取得・加工の再現性、容量、保守を評価します。数値と人間の聴感評価は別に記録します。
-7. **実演家の表現を尊重する** 特定の実演家の創作的な演奏・フレーズ・編曲や個性的表現を、権利根拠なく複製・模倣しません。単音採取と特徴的な演奏の再現を区別し、本人の関与・推薦・共同制作を誤認させません。
-8. **制作者の意思と目的を確認する** 法的条件とは区別して、クレジットの希望、無加工販売への意向、文化的・人格的文脈と予定用途の倫理上の懸念を調べます。法的に必須でない希望も、合理的な範囲で設計・配布へ反映します。
-9. **解消できない候補を採らない** 合理的な調査で解消できない権利・倫理上の懸念が残る素材は不採用にし、別候補または独自合成を進めます。不明な候補を所有者承認待ちへ移すことで採用根拠を代替しません。取得・再配布が未確定の音声は公開・配布ツリーに置きません。
-10. **根拠と必要な表示を残す** 下記の素材台帳、採否比較、ライセンス確認記録、加工・配布対応、必要なクレジットを同じ変更へ含めます。確認済み事実、推論、未確認、未実施を分け、絶対的な法的安全や未実施の聴取を宣言しません。
-
-音高を割り当てる録音・楽器サンプルでは、根音を最大スペクトルピークだけで決めないでください。複数の時間窓で倍音系列と時間周期を照合し、オクターブ候補、減衰・混入・測定限界を記録します。基音推定の成立を、単一弦・楽器種・奏法の証明へ広げません。bankとして使う場合は、個々の素材に加えて音域境界と強弱を実際の割当・加工後の音で比較し、音量だけの変化を音色の強弱表現と認定しないでください。根拠・結果・未確定事項は台帳13と設計正本から追跡できるようにします。
-
-### 音声台帳の14項目
-
-素材単位の権利・配布条件は `public/**/ATTRIBUTION.md`、機械的に照合するファイル対応は素材ディレクトリのmanifest、候補比較と音響設計判断は対象の設計資料を正本にします。長い原文の無断再配布や同じ事実の多重転記を避け、URL・参照箇所・短い表示記録で結びます。値が不明なら空欄でなく未確認と理由を記し、採用可否への影響を示します。
-
-| 項目 | 必要な記録 |
+| 境界 | 判断 |
 | --- | --- |
-| 1. 素材名・ファイル名 | 一意な素材ID、原ファイルと加工物の名前、楽器種・弦数等の確認範囲。 |
-| 2. 制作者・録音者・演奏者 | 役割を分けた氏名・公開名と一次根拠。役割を本人と推定した場合は推定と明記。 |
-| 3. 公式出典 | 原配布ページURL、素材ID・版、制作元との対応。 |
-| 4. ライセンス明示先 | 個別音声の表示URL、ライセンス名・版、法文URL、対象外部分・追加条件の有無。 |
-| 5. ライセンス確認日 | CC0等の表示と法文を確認した日付。過去記録の再利用なら今回の再照合範囲。 |
-| 6. 確認時刻・表示証拠 | タイムゾーン付き時刻、確認した節・リンク・短い表示、確認方法。後日の変更と区別できる記録。 |
-| 7. 適用主体・権利範囲 | CC0等を適用した主体、録音・実演・楽曲等どこまで権利を合理的に確認できたか。 |
-| 8. 第三者権利・倫理 | 楽曲・編曲・実演・録音・第三者音源・人格等の調査、制作者の意思と用途、矛盾や懸念への判断。 |
-| 9. 元ファイルの同一性 | 取得物のSHA-256とバイト数。原WAVか公式の圧縮プレビューかも区別。 |
-| 10. 取得・加工 | 合法な取得URL・取得時刻、ツールと版、切出し範囲・フィルター・調音・変換・正規化等の設定とコマンド。 |
-| 11. 配布物への対応 | 元ファイルから各配布物への対応、出力形式・SHA-256、公開範囲、必要な表示・添付物。 |
-| 12. 実使用箇所 | 読み込み・音源生成・演奏・空間処理のコード、ビルドへの取り込み先。未採用候補は使用なしと明記。 |
-| 13. 音響品質の評価 | 同条件の比較対象、計測・試聴の方法と結果、採用・限定利用・不採用の理由。聴感未評価は明記。 |
-| 14. 残る不確実性 | 解消できない事項と影響、必須の未検証、採否・使用制限・代替策。 |
+| 音の起源 | 実録音、自前・第三者の素材集、CC0、既存の楽器サンプル、他の生成器、波形や雑音をコードで作る音色合成は禁止。旧素材との混合や障害時の代用にも使いません。 |
+| 編集 | Sound 由来の素材同士の重ね合わせ、切り出し、フェード、濾波、音量・速度・チャンネル数の調整、形式変換を認めます。元の音源と編集条件を対応付けます。 |
+| 空間と時間 | 距離・方向、動作同期、遮蔽、残響用の応答計算は維持します。応答を単体で鳴らしたり、独立した発音を効果処理として加えたりしません。 |
+| 利用者の媒体 | 映画館の上映ファイルと仮想モニターの共有音声は入力のまま扱います。制作音源へ流用せず、台帳や試聴資料に収録しません。 |
+| 失敗 | 候補を採用できない場合は理由を記録し、新しい素材が用意できるまで未達とします。読み込み不能な素材を別方式の音で補わず、復帰と退出を確認します。 |
 
-CC0の解釈は [CC0 1.0 Legal Code](https://creativecommons.org/publicdomain/zero/1.0/legalcode) §1–4 と [CC0 FAQ](https://wiki.creativecommons.org/CC0_FAQ) の権利範囲・隣接権・表示・保証に関する項目を参照します。CC0は適用主体自身の著作権・関連権を法の許す範囲で放棄し、無効な範囲にはライセンスの仕組みを置きます。実演家・録音製作者等の隣接権を含み得ますが、別の作曲者等の権利、放棄できない人格権、他者の権利、商標・特許まで一括で消去する仕組みではありません。帰属表示はCC0の法的条件ではありませんが、出典追跡と倫理上の希望に応じて表示します。
+### 制作と採用の記録
 
-案件例は[箏実録音の採否](lake/koto-sample-selection.md)を参照してください。新規素材の探索開始、Ready、レビュー、完了では、台帳と実ファイル・実装・検証を照合し、採用したという事実だけで音質や全体の完了を認定しません。
+1. 発音体、聴取位置、長さ、動作、無音区間を定め、[音環境の評価手順](learning/acoustics.md#生成素材を空間に置く前後の評価)で比較します。独自曲には楽器、テンポ、展開と休止を指定します。特定の作品・演奏の模倣や第三者音声の取り込みを避けます。
+2. 原本と継続用データを非公開で保全します。公開台帳には生成元、制作日、生成条件の要約、原本の識別用ハッシュ、編集区間・加工、配布先、形式・長さ・容量・ハッシュ、用途と再生箇所を記録します。生成の非決定性を考慮し、同じ説明文からの再生成を原本の復元と扱いません。署名付きリンク、継続用データ、内部の識別子は公開しません。
+3. 候補ごとの採否と根拠、異音・権利・配布条件の確認、試聴と負荷測定の環境、未確認事項を台帳または関連する検証記録へ対応付けます。過去の録音素材の採用判断とクレジットは履歴として保持します。
+4. 配布時には、台帳にないファイル、実装が使わない中間音、既存の合成経路、ビルドに残った旧ファイルを点検します。検査と[検証ガイド](verification.md)の直接評価を両方実施します。
+
+### 初回移行の検証記録
+
+[統合課題](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/376)の比較元は `d500c4a`。以下の値は初回移行時点の記録です。現在の構成は[音源台帳](../assets/sound/catalog.json)で確認します。
+
+- 空間配置用48点と劇伴7点、計48,344,194バイト。生成した原音と継続用データは配布せず、採用した原音のSHA-256を照合しました。箏の長い空白を含む候補と、異音を含む乗用車の候補は除外しました。
+- 持続音は左右を等量で混合し、22 Hzのハイパスを適用。指定区間の先頭と末尾を正弦・余弦の重みで重ね、必要に応じて継ぎ目を移動しました。台帳の時間は秒、`rotation` は48 kHzでのフレーム数です。接地音は同じ長さの複数の区間に切り、各区間に3 msの立ち上がりと末尾の減衰を付けました。
+- 全55ファイルを復号。接地音などを分けた105区間の最大サンプルピークは−4.0 dBFS。持続音19点は継ぎ目の前後各1秒を試聴し、境界の段差は一次差分の実効値に対し最大3.44倍でした。自動検査は大きな段差を検出します。音色の不自然さや周期的な違和感は聴取でも確認します。
+
+#### 同じ条件での比較
+
+ヘッドレスChromiumの各ワールドの音響モジュールに位置・向き・時間帯・動作を入力し、出力直前のステレオ信号を44.1 kHzで取得しました。効果音の初期音量は等倍、任意の劇伴はオフ。各80秒で、12、24、36、50秒に位置を切り替え、60秒から歩行、63秒から低姿勢、66秒から非接地、68秒から接地音オフ、73秒から全体消音。その後に退出・再訪しました。ワールドにより対応する操作が異なります。箏は14〜59秒に再生。展望台では道路を線分で模擬しました。
+
+| ワールド | 主な比較場面 | 前 → 後のピーク dBFS | 初回取得 MB | 復号したPCM MB |
+| --- | --- | ---: | ---: | ---: |
+| 星渦 | 広間、欄干、柱背後、飛行 | −11.9 → −12.6 | 0 → 5.16 | 0 → 23.79 |
+| 湖畔 | 水辺、左右の窓、奥、独奏 | −16.1 → −21.6 | 5.97 → 5.05 | 14.91 → 23.99 |
+| 水都 | 水路、鐘楼側、茶屋、坂 | −17.2 → −15.1 | 0 → 3.48 | 0 → 14.88 |
+| 浜 | 岸、滝、林、水中 | −8.3 → −9.9 | 3.53 → 10.44 | 55.57 → 37.68 |
+| 展望台 | 展望地点、斜面、昼夜 | −18.8 → −17.9 | 1.08 → 2.81 | 30.16 → 11.93 |
+| 住戸 | 室内、開口、隣室、家電 | −11.2 → −14.2 | 0.71 → 3.12 | 18.87 → 13.76 |
+| アトリウム | 下階、上階、換気、設備 | −34.6 → −25.6 | 0 → 1.76 | 0 → 7.85 |
+| 映画館 | 客席、出入口、定位の合図 | −29.3 → −27.0 | 0 → 1.10 | 0 → 4.84 |
+
+容量は別の初回起動試験で観測。1 MBは100万バイト。取得した音源本文の合計と、`decodeAudioData` の戻り値のフレーム数×チャンネル数×4バイトです。住戸の比較は窓のみを接続し、湖畔は箏を含みます。旧版の0は復号対象の取得がないことを示します。合成時の確保、複製、残響、ブラウザー全体の占有量は含みません。負荷が一律に下がるわけではなく、特に浜は初回転送が約6.91 MB増えました。
+
+#### 採用の判断と限界
+
+- 星渦では左右の流体に埋もれた低域を補うため、天体に独立した圧力波を追加し、飛行時の気流を下げました。湖畔では新規の独奏から39秒を選び、既存の演奏周期を維持。12か所のスピーカーで4周し、取得・復号・再生開始は各1回でした。44.1 kHzでは復号時に1フレーム短い場合があり、再生前に長さをそろえます。
+- 水都では水音と離れた鐘、店先の風鈴を分けました。浜と斜面は水中、昼夜、森林を比較。住戸では開閉の6動作を各550 msとし、動き出す直前の開度を使って等速で再生します。家電は完了回数が増加する入力でも再検査しました。アトリウムと映画館では設備の連続音に対して接地が突出しないよう調整しました。
+- 8地点とも非接地時と足音オフ時の新しい接地音は0、全体消音後の最後の1秒は全標本が0。再訪時は全地点で再生を再開しました。劇伴7曲は別の試験で同時に2回開始を要求しても各1回だけ復号し、上映信号による消音と解除、終了後のコンテキスト解放を確認しました。
+- ピークはこの経路の測定値で、知覚音量や全場面の最大値を保証しません。位置の切替は連続歩行とは異なります。実機の装着感、個々の楽器の奏法の正確さ、長時間滞在での疲れは未確認です。
 
 ## 現行素材と編集元
 
-外部音声の台帳と配布物の機械的な対応は `npm run validate:audio-samples` で検査します。[検査実装](../scripts/validate-audio-samples.mjs)は採用状態、必要欄、案件固有ライセンス、配布hash/bytes、使用パス、管理対象音声の未記録を扱います。個別の法的・倫理的妥当性や人間の聴感は合格にしません。新しい音声群では、台帳へ配布物と生成物・入力source IDを登録し、元音声を公開しない場合も実取得物のhashと再現経路を保持します。
+[音源台帳](../assets/sound/catalog.json)は `public/sound/<識別名>.flac` に対応します。原本は非公開で保管し、配布版とハッシュを分けます。FFmpegを用意し、`npm run validate:audio-samples` で検査します。
 
 | 対象 | 配布物と出典 | 実装の正本 |
 | --- | --- | --- |
 | XRコントローラー | [`public/xr-controllers/`](../public/xr-controllers/)の既知3種と汎用2種、左右10GLB。原bytes・registry・公式merged profile・MIT/W3C/商標noticeと加工差分は[出典と再現](../public/xr-controllers/ATTRIBUTION.md)へ集約します。 | [`prepare-xr-controller-assets.py`](../scripts/prepare-xr-controller-assets.py)が固定入力からruntime用profileをoffline再現・検査します。モデルを入力能力の根拠にせず、役割・追跡・表示の契約は[操作設計](interaction-design.md#vrへの投影)を参照します。 |
-| 海岸・森・参道 | [`public/coast-materials/`](../public/coast-materials/) の WebP と4つの GLB。出典・利用条件は[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)。 | 地形、植物、鳥、海、滝などは [`src/coast/world/`](../src/coast/world/) の TypeScript で生成。画像と3Dモデルの読込は [`coastSurface.ts`](../src/coast/world/coastSurface.ts)、[`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts)、[`coastVegetation.ts`](../src/coast/world/coastVegetation.ts)。 |
-| 海岸の環境音 | [`public/coast-audio/`](../public/coast-audio/) の録音。出典・ライセンス・記録された編集内容は[環境音素材のクレジット](../public/coast-audio/ATTRIBUTION.md)。 | 再生・配置・音響処理は [`CoastAudio.ts`](../src/coast/CoastAudio.ts) と各ワールドの音響モジュール。録音ファイルはビルド時に同梱し、実行時に外部サービスから取得しません。 |
-| 丘陵展望台と共有する街並み | [`public/coast-overlook/`](../public/coast-overlook/) の標高グリッド、街路画像、建物・街灯配置、録音。取得元と利用条件は[展望台の出典](../public/coast-overlook/ATTRIBUTION.md)。 | 変換は [`prepare-overlook-elevation.py`](../scripts/prepare-overlook-elevation.py) と [`prepare-overlook-city.py`](../scripts/prepare-overlook-city.py)。地形・街路・建物の描画は [`overlookTerrain.ts`](../src/coast/world/overlook/overlookTerrain.ts) と [`overlookCity.ts`](../src/coast/world/overlook/overlookCity.ts)。 |
-| 都心70階の住戸 | [`public/residence-materials/`](../public/residence-materials/) の仕上げ材と [`public/residence-audio/`](../public/residence-audio/) の電子レンジ完了音。出典と条件は[住戸の仕上げ材](../public/residence-materials/ATTRIBUTION.md)・[住戸の録音](../public/residence-audio/ATTRIBUTION.md)。交通音は展望台と同じ `distant-traffic.ogg` を使います。 | 平面・壁・開口は [`residencePlan.ts`](../src/coast/world/residence/residencePlan.ts)、材料は [`residenceMaterials.ts`](../src/coast/world/residence/residenceMaterials.ts)、都市と交通音は [`residenceCity.ts`](../src/coast/world/residence/residenceCity.ts)・[`residenceAudio.ts`](../src/coast/world/residence/residenceAudio.ts)。 |
-| 映画館と仮想モニター | 映画館の設計資料は[平面図](cinema/cinema-floor-plan.pdf)と[光・音の設計](cinema/cinema-light-sound-design.pdf)。仮想モニターの映像は接続した配信元から実行時に受け取ります。 | 映画館の形状・仕上げ・空調音は [`src/coast/world/cinema/`](../src/coast/world/cinema/) で生成。モニターの面と接続映像は [`monitorObject.ts`](../src/monitor/monitorObject.ts) で生成・表示します。 |
+| 海岸・森・参道 | [`public/coast-materials/`](../public/coast-materials/) の WebP と4つの GLB。出典・利用条件は[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)。 | 地形、植物、鳥、海、滝などの形状・動きは [`src/coast/world/`](../src/coast/world/) の TypeScript で生成。画像と3Dモデルの読込は [`coastSurface.ts`](../src/coast/world/coastSurface.ts)、[`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts)、[`coastVegetation.ts`](../src/coast/world/coastVegetation.ts)。 |
+| 全8ワールドの音源 | [配布素材](../public/sound/)と[台帳](../assets/sound/catalog.json)。48 kHz・16 bit、空間に配置する素材はモノラル、劇伴はステレオ。 | [共通読み込み](../src/coast/soundBank.ts)、[浜の伝搬](../src/coast/CoastAudio.ts)、各ワールドの音響モジュール。 |
+| 丘陵展望台と共有する街並み | [`public/coast-overlook/`](../public/coast-overlook/) の標高グリッド、街路画像、建物・街灯配置。取得元と利用条件は[展望台の出典](../public/coast-overlook/ATTRIBUTION.md)。 | 変換は [`prepare-overlook-elevation.py`](../scripts/prepare-overlook-elevation.py) と [`prepare-overlook-city.py`](../scripts/prepare-overlook-city.py)。地形・街路・建物の描画は [`overlookTerrain.ts`](../src/coast/world/overlook/overlookTerrain.ts) と [`overlookCity.ts`](../src/coast/world/overlook/overlookCity.ts)。 |
+| 都心70階の住戸 | [住戸の仕上げ材](../public/residence-materials/ATTRIBUTION.md)。交通・設備・建具は共通音源台帳を参照。 | [平面・壁・開口](../src/coast/world/residence/residencePlan.ts) · [材料](../src/coast/world/residence/residenceMaterials.ts) · [都市](../src/coast/world/residence/residenceCity.ts) · [音響](../src/coast/world/residence/residenceAudio.ts) |
+| 映画館と仮想モニター | 映画館の設計資料は[平面図](cinema/cinema-floor-plan.pdf)と[光・音の設計](cinema/cinema-light-sound-design.pdf)。仮想モニターの映像は接続した配信元から実行時に受け取ります。 | 映画館の形状・仕上げと空調の音源配置は [`src/coast/world/cinema/`](../src/coast/world/cinema/) で生成。モニターの面と接続映像は [`monitorObject.ts`](../src/monitor/monitorObject.ts) で生成・表示します。 |
 | 映画館の生成仕上げ | [前板と黒い裏当て](cinema/cinema-speaker-mounts.md)、[壁・丸い張地の尺度](learning/modeling-materials.md#面の寸法と模様の周期を結び付ける)は独自の生成模様です。写真や製品素材を追加せず、壁の不透明模様と前板の透過coverageを区別します。 | [`cinemaSpeakerFinishes.ts`](../src/coast/world/cinema/cinemaSpeakerFinishes.ts)は共有512pxの色/coverageとheight、[`cinemaFinishes.ts`](../src/coast/world/cinema/cinemaFinishes.ts)は512px壁と128pxの織りを生成。8bit変換前に範囲をclampし、糸の明部が整数の折返しで黒点へ化けるのを防ぎます。張地と垂幕は画像を共有してUV変換を分け、床と垂幕の既存写像は保持します。 |
 | 映画館の測定済みHRTF | [`public/cinema-audio/`](../public/cinema-audio/) のMIT KEMAR由来48 kHz・144 tap配布表。出典・利用条件・加工・バイナリ表仕様は[HRTFのクレジット](../public/cinema-audio/ATTRIBUTION.md)に記録します。 | [`prepare-cinema-hrtf.py`](../scripts/prepare-cinema-hrtf.py) が公式compact archiveから規則的な角度表を再生成します。上映側の読込・畳み込みは映画館の音響実装が所有します。 |
 | 映画館の機器形状が使うソフトウェア | Three.js 0.184.0のMITライセンス全文と版・hashを[`public/licenses/`](../public/licenses/ATTRIBUTION.md)へ保存し、ビルドでは`dist/licenses/`へ同梱します。 | [`prepare-cinema-code-licenses.mjs`](../scripts/prepare-cinema-code-licenses.mjs)が実際のインストール済みpackageのLICENSEをバイト同一で転記。丸角筐体・支持・取付の[現行設計](cinema/cinema-speaker-mounts.md)から参照します。 |
-| 商業アトリウム | [床材の取得と加工](../public/atrium-materials/ATTRIBUTION.md) · [合成環境音の内訳](../public/atrium-audio/ATTRIBUTION.md)。 | [建築・展示と音の編集先](worlds.md#商業アトリウム)。環境音の生成は [`atriumAudioSamples.ts`](../src/coast/world/atrium/atriumAudioSamples.ts)。 |
-| 星渦の大広間 | [実行時に生成する星渦と共用の石材](../public/sidereal-materials/ATTRIBUTION.md)。音は実行時に合成。 | [建築・流体・音の編集先](worlds.md#星渦の大広間) |
-| 水都・霞ノ宮 | 建築、植生、船体、面の模様と音を実行時に生成。参照画像や外部録音の配布なし。 | [制作方法](kasumi/town.md#立体化と表示) · [音と照明](worlds.md#水都霞ノ宮) |
-| 湖畔の広間 | [雲と植生の出典・生成と変換](../public/lake-materials/ATTRIBUTION.md)。小葉の[編集元PNG](../assets/lake-materials/lake-broadleaf-clusters.png)を保持。箏の加工単音と39秒生成曲は[音声クレジット](../public/lake-audio/ATTRIBUTION.md)・[採否台帳](../assets/lake-audio/sample-manifest.json)へ対応付け。木材と岩は既存の仕上げ材・景観素材を使用。 | [植生の形態と配置](lake/lake-hall-design.md#植生の形態と配置)、[樹木・低木・地被](../src/coast/world/lake/lakeVegetation.ts)、[卓上の有花枝](../src/coast/world/lake/lakeHallArrangement.ts) · [ワールドの編集先](worlds.md#湖畔の広間)。 |
+| 商業アトリウム | [床材の取得と加工](../public/atrium-materials/ATTRIBUTION.md)。 | [建築・展示と音の編集先](worlds.md#商業アトリウム)。[室内応答](../src/coast/world/atrium/atriumAudioSamples.ts)は残響処理に使用。 |
+| 星渦の大広間 | [実行時に生成する星渦と共用の石材](../public/sidereal-materials/ATTRIBUTION.md)。音源は共通音源台帳に記載。 | [建築・流体・音の編集先](worlds.md#星渦の大広間) |
+| 水都・霞ノ宮 | 建築、植生、船体、面の模様を実行時に生成。参照画像や外部録音の配布なし。 | [制作方法](kasumi/town.md#立体化と表示) · [音と照明](worlds.md#水都霞ノ宮) |
+| 湖畔の広間 | [雲と植生の出典・生成と変換](../public/lake-materials/ATTRIBUTION.md)。小葉の[編集元PNG](../assets/lake-materials/lake-broadleaf-clusters.png)を保持。箏独奏は[音源台帳](../assets/sound/catalog.json)の `reeds`。木材と岩は既存の仕上げ材・景観素材を使用。 | [植生の形態と配置](lake/lake-hall-design.md#植生の形態と配置)、[樹木・低木・地被](../src/coast/world/lake/lakeVegetation.ts)、[卓上の有花枝](../src/coast/world/lake/lakeHallArrangement.ts) · [ワールドの編集先](worlds.md#湖畔の広間)。 |
 
 商業アトリウムの新設施設では、木・布・紙の模様を [`atriumFrontMaterials.ts`](../src/coast/world/atrium/atriumFrontMaterials.ts)、植物の形状を [`atriumFrontGarden.ts`](../src/coast/world/atrium/atriumFrontGarden.ts) から生成します。調査資料の図版・写真・製品意匠は転写せず、出典と適用条件は [施設設計](atrium/sofa-facing-facility-design.md)に記録します。 大型カフェの低振幅の木・布・鉱物肌と独自メニューは [`atriumCafeInterior.ts`](../src/coast/world/atrium/atriumCafeInterior.ts) で生成し、既存の許諾済み石材と組み合わせます。寸法・UV周期・接触AO・生成条件は[大型カフェの設計](atrium/cafe-interior-design.md#詳細造作素材の製作仕様)を参照します。
 
-### 画像・3Dモデル・録音の再作成
+### 画像・3Dモデルの再作成と音源の履歴
 
 - 海岸の4つの GLB は `GLTFLoader` で読み込み、各モデルのメッシュ名と `MeshStandardMaterial` を実行時に参照します。`moss.glb` は `moss01`〜`moss06`、`shelf.glb` は `rockShelf`、`boulder.glb` は `rockBoulder`、`ferns.glb` は `fernA`〜`fernD` を持ちます。差し替え時も [`coastSceneryAssets.ts`](../src/coast/world/coastSceneryAssets.ts) にある名前を保ち、メートル単位、X/Z 中央、Y=0 の底面ピボットを使います。現在のファイルでは `EXT_texture_webp` が必須です。メタデータの `glTF-Transform v4.5.1` は確認できますが、編集可能なモデル原本、利用アプリ、変換コマンドはリポジトリにありません。元モデルとライセンスは景観素材のクレジットから確認してください。
 - 石灰岩と積雲の画像は本プロジェクト向けに ImageGen で作成され、プロンプトは[景観素材のクレジット](../public/coast-materials/ATTRIBUTION.md)に残っています。生成モデルの版とシードは記録されていないため、同じ画像の再生成は保証できません。Poly Haven 由来の画像も完成 WebP のみがリポジトリにあり、元のテクスチャ一式や画像編集コマンドはありません。
-- 海岸・展望台・住戸の従来の録音は、原出典とライセンス、記録された切り出し・フィルター処理を各音声クレジットへ残しています。配布用はOgg Opusの完成品で、元録音や再変換コマンドは含まれていません。箏の加工単音は[編集元と再現](lake/koto-sample-processing.md#編集元と再現)を参照してください。元プレビューの再ダウンロードは未再現、保持したhash固定入力からの加工再生成は一致、という範囲を区別します。
+- 旧音源の出典とライセンスは[浜](../public/coast-audio/ATTRIBUTION.md)、[展望台](../public/coast-overlook/ATTRIBUTION.md#環境音)、[住戸](../public/residence-audio/ATTRIBUTION.md)、[湖畔](../public/lake-audio/ATTRIBUTION.md)から追跡できます。旧版の録音、単音表、制作CLIを配布経路から外しました。
 
 3Dモデルを差し替えるときは次の順で進めます。
 

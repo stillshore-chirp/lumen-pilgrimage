@@ -1,3 +1,4 @@
+import { validateSound } from './validate-sound.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, readdir } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -11,7 +12,7 @@ const webUrl = value => {
   try { return ['https:', 'http:'].includes(new URL(value).protocol); } catch { return false; }
 };
 
-/** Checks provenance record structure and file correspondence, never legal or perceptual validity. */
+/** Legacy research fixtures only. Checks provenance record structure and file correspondence, never legal or perceptual validity. */
 export async function validateAudioSamples(root, manifest) {
   const errors = [];
   const inventory = new Map();
@@ -129,9 +130,8 @@ export async function validateAudioSamples(root, manifest) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   try {
-    const manifest = JSON.parse(await readFile(resolve(root, 'assets/lake-audio/sample-manifest.json'), 'utf8'));
-    const result = await validateAudioSamples(root, manifest);
+    const result = await validateSound(root);
     if (result.errors.length) { for (const error of result.errors) console.error(error); process.exitCode = 1; }
-    else console.log(`Audio sample correspondence: ${result.adoptedSources} adopted sources, ${result.files} files checked. Rights and listening require substantive review.`);
-  } catch { console.error('Audio sample correspondence check could not read its inputs.'); process.exitCode = 1; }
+    else console.log('Validated ' + result.count + ' Sound assets. Authorship and listening require separate review.');
+  } catch { console.error('Sound audit could not read the catalog, sources or media.'); process.exitCode = 1; }
 }

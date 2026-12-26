@@ -1,3 +1,4 @@
+import { samples as clip, brightnessOf, energyOf } from './sound-samples.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
@@ -18,7 +19,7 @@ const { RESIDENCE_AVENUE, RESIDENCE_BALCONY_REFLECTOR, RESIDENCE_CROSS_STREETS, 
 const { RESIDENCE_FLOOR_ABOVE_STREET } = await import('../src/coast/world/residence/residenceFloor.ts');
 const { traceResidenceWalls } = await import('../src/coast/world/residence/residencePortalAcoustics.ts');
 const { RESIDENCE_WALLS } = await import('../src/coast/world/residence/residencePlan.ts');
-const { RESIDENCE_ROOM_RESPONSES, createFootfall, createInteriorDoorSound, createRoomImpulse, createSlider } =
+const { RESIDENCE_ROOM_RESPONSES, createRoomImpulse, doorSampleOffset } =
   await import('../src/coast/world/residence/residenceAudioSamples.ts');
 hooks.deregister();
 
@@ -231,63 +232,62 @@ test('room decay and footprint materials follow the floor plan and the audio dev
   assert.ok(livingFirst > 0.001 && bedroomFirst > livingFirst && bedroomFirst < 0.02);
 });
 
-test('footfalls ease into a quiet brush and retain softer and harder floor textures', () => {
-  const context = new AudioBuffers();
-  const wood = createFootfall(context, 'oak', 81);
-  const tile = createFootfall(context, 'tile', 81);
-  assert.equal(tile.sampleRate, 24_000);
-  const brilliance = audio => {
-    const samples = audio.getChannelData(0);
-    let delta = 0;
-    let energy = 0;
-    for (let i = 1; i < samples.length; i += 1) {
-      delta += (samples[i] - samples[i - 1]) ** 2;
-      energy += samples[i] ** 2;
-    }
-    return delta / energy;
-  };
-  assert.ok(brilliance(tile) > brilliance(wood) * 1.3);
-  assert.ok(brilliance(tile) < 0.3);
-  const energy = samples => samples.reduce((sum, sample) => sum + sample ** 2, 0);
-  const woodEnergy = energy(wood.getChannelData(0));
-  const tatami = createFootfall(context, 'tatami', 81);
-  const wool = createFootfall(context, 'wool', 81);
-  assert.ok(energy(tatami.getChannelData(0)) < woodEnergy * .60);
-  assert.ok(energy(wool.getChannelData(0)) < woodEnergy * .55);
-  assert.ok(brilliance(wool) < brilliance(wood) * .65);
-  for (const surface of ['oak', 'stone', 'tile', 'balcony', 'tatami', 'wool']) {
-    for (const seed of [81, 375, 1019]) {
-      const samples = createFootfall(context, surface, seed).getChannelData(0);
-      const peak = samples.reduce((value, sample) => Math.max(value, Math.abs(sample)), 0);
-      assert.ok(peak > 0.009 && peak < 0.09, `${surface} ${seed}: peak ${peak}`);
-      assert.ok(energy(samples.slice(0, 480)) < energy(samples) * 0.025, `${surface} ${seed}: attack`);
-      assert.equal(Math.abs(samples[0]), 0);
-      assert.ok(Math.abs(samples.at(-1)) < 1e-6);
+test('four clean attacks per floor retain the softer and harder floor textures', () => {
+  const wood = clip('cedar');
+  const tile = clip('tile');
+  assert.ok(brightnessOf(tile) > brightnessOf(wood) * 1.3);
+  assert.ok(brightnessOf(tile) < 0.3);
+  const tatami = clip('mat');
+  const wool = clip('carpet');
+  assert.ok(energyOf(tatami) < energyOf(wood) * .60);
+  assert.ok(energyOf(wool) < energyOf(wood) * .55);
+  assert.ok(brightnessOf(wool) < brightnessOf(wood) * .65);
+  for (const data of [wood, tile, tatami, wool, clip('stone')]) {
+    const length = data.length / 4;
+    let last;
+    for (let start = 0; start < data.length; start += length) {
+      const samples = data.subarray(start, start + length);
+      const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      assert.ok(peak > 0.035 && peak < 0.6);
+      assert.ok(energyOf(samples.subarray(0, 480)) < energyOf(samples) * 0.025);
+      assert.equal(samples[0], 0);
+      assert.equal(samples.at(-1), 0);
+      assert.notDeepEqual(last, samples);
+      last = samples;
     }
   }
-  assert.notDeepEqual(wood.getChannelData(0), createFootfall(context, 'oak', 375).getChannelData(0));
+});
+
+test('full door travel within one frame still plays the attack and reversals start in phase', () => {
+  for (const [before, after, fraction] of [[0, 1, 0], [1, 0, 0], [.25, .5, .25], [.25, 0, .75]]) {
+    assert.equal(doorSampleOffset(before, Math.sign(after - before), .55), fraction * .55);
+  }
 });
 
 test('slider rolls and settles without starting or ending in a click', () => {
-  const context = new AudioBuffers();
-  const open = createSlider(context, false).getChannelData(0);
-  const close = createSlider(context, true).getChannelData(0);
-  const peak = samples => samples.reduce((level, value) => Math.max(Math.abs(value), level), 0);
-  assert.equal(open[0], 0);
-  assert.ok(Math.abs(close[close.length - 1]) < 1e-6);
-  assert.ok(peak(open.slice(4_000, 9_000)) > 0.015);
-  assert.ok(peak(close.slice(11_520)) > peak(open.slice(11_520)) * 1.4);
+  const data = clip('slider');
+  const open = data.subarray(0, data.length / 2);
+  const close = data.subarray(data.length / 2);
+  for (const part of [open, close]) {
+    assert.equal(part.length, Math.round(0.55 * 48000), 'one native-speed action per slide');
+    assert.equal(part[0], 0);
+    assert.equal(part.at(-1), 0);
+    assert.ok(energyOf(part.subarray(4800, 24000)) > 0);
+  }
+  const settles = part => energyOf(part.subarray(-9600)) / energyOf(part);
+  assert.ok(settles(close) > 0.7 && settles(open) < 0.6, 'the stronger latch is on closing');
 });
 
-test('interior sash and hinged doors have quiet, distinct action sounds', () => {
-  const context = new AudioBuffers();
-  const swing = createInteriorDoorSound(context, false, true).getChannelData(0);
-  const slide = createInteriorDoorSound(context, true, true).getChannelData(0);
-  const middlePower = samples => samples.slice(4_800, 9_600).reduce((sum, value) => sum + value ** 2, 0);
-  assert.ok(middlePower(slide) > middlePower(swing) * 2);
-  for (const samples of [slide, swing]) {
-    assert.equal(Math.abs(samples[0]), 0);
-    assert.ok(Math.abs(samples.at(-1)) < 1e-6);
-    assert.ok(samples.every(value => Math.abs(value) < 0.10));
+test('interior sash and hinged doors have distinct action sounds in both directions', () => {
+  const swing = clip('hinge');
+  const slide = clip('pocket');
+  assert.ok(brightnessOf(swing) > 2 * brightnessOf(slide));
+  for (const data of [slide, swing]) {
+    for (const samples of [data.subarray(0, data.length / 2), data.subarray(data.length / 2)]) {
+      assert.equal(samples.length, Math.round(0.55 * 48000));
+      assert.equal(samples[0], 0);
+      assert.equal(samples.at(-1), 0);
+      assert.ok(energyOf(samples) > 0 && samples.every(value => Math.abs(value) < 0.3));
+    }
   }
 });

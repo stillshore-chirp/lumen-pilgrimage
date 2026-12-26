@@ -1,3 +1,4 @@
+import { SoundBank } from '../../soundBank';
 import { MathUtils, type Vector3 } from 'three';
 import type { CoastMovement, CoastNavigation } from '../../CoastControls';
 import type { CoastBirdCue } from '../../coastBirdCue';
@@ -5,7 +6,6 @@ import { REFRACTION_SHELF_HZ, thermalLowShelfDb, thermalRayLift } from '../../co
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
-import { createFootfall } from '../residence/residenceAudioSamples';
 import { isMainDeckPaving } from './overlookDeck';
 import { isOverlookStairTread, isUpperDeck, overlookDeckGround, overlookStairSupport } from './overlookUpperDeck';
 import { DECK_LEVEL, type OverlookSurfaceHeight } from './overlookTerrain';
@@ -30,20 +30,19 @@ type CricketVoice = {
   playing: boolean;
 };
 
-const ASSET_DIRECTORY = `${import.meta.env.BASE_URL}coast-overlook/`;
 const BIRD_PHRASE_SECONDS = 2.5;
 const BIRD_PHRASE_COUNT = 4;
 // Source activity drops at night. The receiver-side spectrum follows propagation separately.
 const TRAFFIC_GAIN = { day: 0.33, night: 0.18 };
-const CRICKET_RECORDING_GAIN = 1.7;
+const CRICKET_GAIN = 1.7;
 const NOMINAL_MASTER_GAIN = 0.7;
 const MIX_SOUNDS = ['traffic', 'insects', 'birds', 'footsteps'] as const;
 type MixSound = typeof MIX_SOUNDS[number];
 const FOOTSTEP_PROFILES = {
   deck: { material: 'stone', stride: 0.72, interval: 0.40, gain: 0.34, rate: 0.95 },
   stair: { material: 'stone', stride: 0.59, interval: 0.36, gain: 0.38, rate: 1.13 },
-  path: { material: 'balcony', stride: 0.72, interval: 0.40, gain: 0.32, rate: 0.96 },
-  ground: { material: 'balcony', stride: 0.66, interval: 0.39, gain: 0.25, rate: 0.80 },
+  path: { material: 'gravel', stride: 0.72, interval: 0.40, gain: 0.32, rate: 0.96 },
+  ground: { material: 'leaves', stride: 0.66, interval: 0.39, gain: 0.25, rate: 0.80 },
 } as const;
 type FootstepSurface = keyof typeof FOOTSTEP_PROFILES;
 type FootstepMaterial = typeof FOOTSTEP_PROFILES[FootstepSurface]['material'];
@@ -90,6 +89,7 @@ export class OverlookAudio {
   private readonly request = new AbortController();
   private readonly traffic: TrafficVoice[] = [];
   private readonly crickets: CricketVoice[] = [];
+  private bank?: SoundBank;
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
   private output: readonly AudioNode[] = [];
@@ -143,14 +143,14 @@ export class OverlookAudio {
       const resume = context.state === 'running' ? Promise.resolve() : context.resume();
       if (this.pendingStart) return Promise.all([resume, this.pendingStart]).then(() => undefined);
       if (this.master) return resume;
-      this.pendingStart = Promise.all([
-        resume,
-        this.load(context, 'distant-traffic.ogg'),
-        this.load(context, 'hillside-crickets.ogg'),
-        this.load(context, 'hillside-towhee-calls.ogg'),
-      ]).then(([, traffic, crickets, birds]) => {
+      const bank = this.bank ??= new SoundBank(context);
+      const sounds = ['road', 'crickets', 'finch', 'stone', 'gravel', 'leaves'];
+      this.pendingStart = Promise.all([resume, bank.load(sounds)]).then(() => {
         if (this.request.signal.aborted) throw new Error('OverlookAudio is no longer active');
-        this.beginLayers(context, traffic, crickets, birds);
+        for (const material of ['stone', 'gravel', 'leaves'] as const) {
+          this.footstepSamples.set(material, bank.split(material));
+        }
+        this.beginLayers(context, bank.get('road'), bank.get('crickets'), bank.get('finch'));
       }).finally(() => { this.pendingStart = undefined; });
       return this.pendingStart;
     } catch (error) {
@@ -243,12 +243,8 @@ export class OverlookAudio {
     this.crickets.length = 0;
     this.birdPerches.length = 0;
     this.footstepSamples.clear();
-  }
-
-  private async load(context: AudioContext, file: string): Promise<AudioBuffer> {
-    const response = await fetch(ASSET_DIRECTORY + file, { signal: this.request.signal });
-    if (!response.ok) throw new Error(`Unable to load local overlook audio (${response.status})`);
-    return context.decodeAudioData(await response.arrayBuffer());
+    this.bank?.dispose();
+    this.bank = undefined;
   }
 
   private beginLayers(context: AudioContext, traffic: AudioBuffer, crickets: AudioBuffer, birds: AudioBuffer): void {
@@ -386,11 +382,8 @@ export class OverlookAudio {
     panner.rolloffFactor = 0.72;
     const level = context.createGain();
     level.gain.value = gain * (crouching ? 0.64 : 1);
-    let samples = this.footstepSamples.get(material);
-    if (!samples) {
-      samples = [439, 887, 1237, 547, 2027].map(seed => createFootfall(context, material, seed));
-      this.footstepSamples.set(material, samples);
-    }
+    const samples = this.footstepSamples.get(material);
+    if (!samples) return;
     const source = context.createBufferSource();
     source.buffer = samples[this.stepIndex % samples.length];
     source.playbackRate.value = rate * (0.96 + 0.08 * Math.random());
@@ -441,7 +434,7 @@ export class OverlookAudio {
     const distance = Math.hypot(point.x - listener.x, point.y - listener.y, point.z - listener.z);
     const screen = this.terrainScreen(listener, point, distance, 0, 8);
     const gain = (16 / Math.max(16, distance)) ** 1.3 * Math.exp(-distance / 150);
-    level.gain.setTargetAtTime(CRICKET_RECORDING_GAIN * patch.gain * gain * MathUtils.lerp(1, 0.22, screen), now, 0.14);
+    level.gain.setTargetAtTime(CRICKET_GAIN * patch.gain * gain * MathUtils.lerp(1, 0.22, screen), now, 0.14);
     filter.frequency.setTargetAtTime(MathUtils.lerp(11000 / (1 + distance / 190), 2800, screen), now, 0.14);
   }
 
@@ -449,8 +442,9 @@ export class OverlookAudio {
     const source = context.createBufferSource();
     const envelope = context.createGain();
     const rate = voice.patch.rate * (0.983 + 0.034 * Math.random());
-    const offset = voice.patch.clipStart + 3.3 * Math.random();
-    const duration = 1.7 + 2.5 * Math.random();
+    const duration = Math.min(buffer.duration, 1.7 + 2.5 * Math.random());
+    const span = buffer.duration - duration;
+    const offset = span > 0 ? (voice.patch.clipStart + 3.3 * Math.random()) % span : 0;
     const start = context.currentTime + 0.025;
     const end = start + duration / rate;
     source.buffer = buffer;

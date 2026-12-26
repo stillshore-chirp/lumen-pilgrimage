@@ -3,85 +3,13 @@ import type { CoastBirdCue } from '../../coastBirdCue';
 import type { CoastMovement } from '../../CoastControls';
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
+import { SoundBank } from '../../soundBank';
 import { coastRandom } from '../../terrain';
 import { BELL, CHIME, CHIME_POSITION, floorFinish, interiorAt, street, townFloor } from './kasumiLayout';
 
-function lapping(ctx: AudioContext, index: number) {
-  const duration = 9 + index * 2;
-  const water = index !== 2,
-    random = coastRandom(801 + index);
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * duration, ctx.sampleRate);
-  const samples = buffer.getChannelData(0);
-  let bass = 0,
-    medium = 0,
-    air = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const t = i / ctx.sampleRate,
-      f = (2 * Math.PI * t) / duration,
-      n = random() * 2 - 1;
-    bass += 0.032 * (n - bass);
-    medium += 0.247 * (n - medium);
-    air += 0.007 * (n - air);
-    const lobe = 0.5 + 0.31 * Math.sin(f * 4 + 0.88 * Math.cos(f * 2)) + 0.19 * Math.sin(f * 7);
-    const splash = Math.max(0, Math.cos(f * 11 + Math.sin(f * 7))) ** 4;
-    samples[i] = water
-      ? (0.056 + 0.23 * lobe) * bass + (0.022 + 0.052 * splash) * (medium - bass)
-      : (0.18 + 0.38 * lobe) * air + 0.014 * (medium - bass);
-  }
-  // Short falling drops interrupt the continuous current at different times on each bank.
-  if (water)
-    for (let n = 0; n < duration * 11; n++) {
-      const start = Math.floor(random() * samples.length),
-        base = 403 + random() * 1170;
-      const amplitude = 0.004 + 0.038 * random() ** 3;
-      for (let j = 0; j < 0.112 * ctx.sampleRate; j++) {
-        const t = j / ctx.sampleRate;
-        samples[(start + j) % samples.length] +=
-          amplitude * Math.sin(6.283 * base * (t + 2.2 * t * t)) * (1 - Math.exp(-t * 880)) * Math.exp(-t * 58);
-      }
-    }
-  return buffer;
-}
+const SOUNDS = ['canal', 'harbour', 'breeze', 'bell', 'glass', 'cedar', 'stone'] as const;
 
-function strike(ctx: AudioContext, bronze: boolean) {
-  const sample = ctx.createBuffer(1, ctx.sampleRate * (bronze ? 9 : 2), ctx.sampleRate);
-  const data = sample.getChannelData(0),
-    base = bronze ? 131.4 : 1542.5;
-  const ratios = bronze ? [1, 1.007, 2.06, 2.76, 4.12, 5.33, 7.24] : [1, 1.004, 2.61, 3.39, 4.62];
-  for (let j = 0; j < ratios.length; j++) {
-    const decay = (bronze ? 0.69 : 3.81) * (1 + 0.22 * j * j),
-      level = (bronze ? 0.164 : 0.041) / (1 + j * 0.63);
-    for (let i = 0; i < data.length; i++) {
-      const t = i / ctx.sampleRate;
-      data[i] += level * Math.sin(t * 2 * Math.PI * base * ratios[j]) * Math.exp(-decay * t) * (1 - Math.exp(-t * 258));
-    }
-  }
-  return sample;
-}
-
-function step(ctx: AudioContext, timber: boolean, index: number) {
-  const sample = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.279), ctx.sampleRate);
-  const data = sample.getChannelData(0),
-    random = coastRandom(907 + index);
-  let low = 0,
-    mid = 0;
-  for (let i = 0; i < data.length; i++) {
-    const t = i / ctx.sampleRate,
-      n = random() * 2 - 1;
-    low += 0.064 * (n - low);
-    mid += 0.43 * (n - mid);
-    const heel = Math.exp(-t * (30 + index * 1.5)) * (1 - Math.exp(-t * 690));
-    const toe = Math.exp(-Math.abs(t - (0.073 + index * 0.008)) * (40 + index * 3));
-    const thump = Math.sin(6.283 * t * (95 + index * 3 - 140 * t));
-    const ring = timber
-      ? 0.102 * Math.sin(6.283 * t * (165 + index * 8)) + 0.026 * Math.sin(6.283 * t * 414)
-      : 0.023 * Math.sin(6.283 * t * (629 + index * 22));
-    data[i] = (0.64 * low + 0.128 * thump + ring) * heel + (0.21 * low + (timber ? 0.043 : 0.127) * mid) * toe;
-  }
-  return sample;
-}
-
-function build(ctx: AudioContext) {
+function build(ctx: AudioContext, bank: SoundBank) {
   const master = ctx.createGain(),
     water = ctx.createGain(),
     wind = ctx.createGain(),
@@ -97,7 +25,7 @@ function build(ctx: AudioContext) {
       filter = ctx.createBiquadFilter(),
       gain = ctx.createGain(),
       pan = ctx.createPanner();
-    source.buffer = lapping(ctx, i);
+    source.buffer = bank.get(SOUNDS[i]);
     source.loop = true;
     pan.refDistance = i === 2 ? 13 : 9;
     filter.type = 'lowpass';
@@ -113,7 +41,7 @@ function build(ctx: AudioContext) {
   });
   const notes = [BELL, CHIME].map((h, i) => {
     const pan = ctx.createPanner(),
-      sample = strike(ctx, i === 0),
+      sample = bank.get(i === 0 ? 'bell' : 'glass'),
       filter = ctx.createBiquadFilter();
     pan.positionX.value = i === 0 ? h.x + h.depth * 0.5 : CHIME_POSITION.x;
     pan.positionY.value = street(h.s) + (i === 0 ? 15.5 : CHIME_POSITION.height);
@@ -121,15 +49,18 @@ function build(ctx: AudioContext) {
     pan.refDistance = i === 0 ? 31 : 6;
     pan.distanceModel = 'inverse';
     filter.Q.value = 0.38;
-    filter.connect(pan).connect(wind);
+    const level = ctx.createGain();
+    level.gain.value = i === 0 ? 2.2 : 1.65;
+    filter.connect(level).connect(pan).connect(wind);
     return { sample, filter, next: ctx.currentTime + (i === 0 ? 1.14 : 0.51) };
   });
-  const steps = [false, true].map((timber) => Array.from({ length: 4 }, (_, i) => step(ctx, timber, i)));
+  const steps = [bank.split('stone'), bank.split('cedar')];
   return { water, wind, feet, master, notes, steps, voices, returnLevel };
 }
 
 export class KasumiAudio {
   private ctx?: AudioContext;
+  private bank?: SoundBank;
   private graph?: ReturnType<typeof build>;
   private disposed = false;
   private mix = DEFAULT_EXPLORATION_MIX;
@@ -151,9 +82,10 @@ export class KasumiAudio {
   async start() {
     if (this.disposed) throw new Error('Scene closed');
     const ctx = (this.ctx ??= new AudioContext({ latencyHint: 'interactive' }));
-    await ctx.resume();
+    const bank = (this.bank ??= new SoundBank(ctx));
+    await Promise.all([ctx.resume(), bank.load(SOUNDS)]);
     if (this.disposed || this.ctx !== ctx) return;
-    this.graph ??= build(ctx);
+    this.graph ??= build(ctx, bank);
     this.setMix(this.mix);
   }
 
@@ -206,7 +138,7 @@ export class KasumiAudio {
         pan.positionX.value = wind ? position.x - 6 : i === 0 ? -5 : 3;
         pan.positionY.value = wind ? position.y + 7 : 0.46;
         pan.positionZ.value = wind ? position.z + 4 : -Math.min(166, s + (i === 0 ? -9 : 10));
-        const level = wind ? (this.night ? 0.62 : 0.82) : 0.81;
+        const level = wind ? (this.night ? 0.62 : 0.82) : i === 0 ? 0.25 : 0.65;
         gain.gain.setTargetAtTime(level * (1 - absorbed * 0.73), now, 0.092);
         filter.frequency.setTargetAtTime((wind ? 1790 : 5300) * (1 - absorbed * 0.85), now, 0.087);
       });
@@ -269,6 +201,8 @@ export class KasumiAudio {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.bank?.dispose();
+    this.bank = undefined;
     this.graph?.voices.forEach(({ source }) => {
       source.stop();
       source.disconnect();

@@ -131,7 +131,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
   window.fetch = function (input, ...args) {
     const address = input instanceof Request ? input.url : String(input);
     const pathname = new URL(address, location.href).pathname;
-    if (/^\/(?:coast|residence|cinema|atrium|lake)-audio\//.test(pathname)
+    if (pathname.startsWith('/sound/') || /^\/(?:coast|residence|cinema|atrium|lake)-audio\//.test(pathname)
       || /^\/coast-overlook\/.*\.(?:ogg|wav)$/.test(pathname)) {
       probe.audioFetches++;
       if (current()) current().audioFetches++;
@@ -158,7 +158,19 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
     if (source) source.stopped = true;
     return result;
   };
+  const soundFiles = new WeakMap();
   if (measureFootsteps) {
+    const responseBytes = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function () {
+      const bytes = await responseBytes.call(this);
+      if (this.url) soundFiles.set(bytes, new URL(this.url).pathname);
+      return bytes;
+    };
+    const copy = AudioBuffer.prototype.copyToChannel;
+    AudioBuffer.prototype.copyToChannel = function (data, ...args) {
+      if (soundFiles.has(data.buffer)) soundFiles.set(this, soundFiles.get(data.buffer));
+      return copy.call(this, data, ...args);
+    };
     const start = AudioBufferSourceNode.prototype.start;
     let windowSample;
     let timer;
@@ -173,10 +185,12 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
       return result;
     };
     AudioBufferSourceNode.prototype.start = function (...args) {
-      // Dry footfalls and shallow-water steps use short 24 kHz mono buffers.
+      // Trace the material through decode and splitting, independent of device sample rate.
       const buffer = this.buffer;
-      if (windowSample && !this.loop && buffer?.sampleRate === 24_000
-        && buffer.numberOfChannels === 1 && buffer.duration <= 0.35) {
+      const material = soundFiles.get(buffer)?.split('/').at(-1);
+      if (windowSample && !this.loop && buffer?.numberOfChannels === 1
+        && ['sand.flac', 'gravel.flac', 'leaves.flac', 'wade.flac', 'stone.flac',
+          'cedar.flac', 'tile.flac', 'carpet.flac', 'mat.flac'].includes(material)) {
         const data = buffer.getChannelData(0);
         let energy = 0, slope = 0;
         for (let i = 1201; i < data.length; ++i) {
@@ -184,7 +198,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
           slope += (data[i] - data[i - 1]) ** 2;
         }
         windowSample.steps.push({
-          time: this.context.currentTime, rate: this.playbackRate.value, duration: buffer.duration,
+          material, time: this.context.currentTime, rate: this.playbackRate.value, duration: buffer.duration,
           texture: Math.sqrt(slope / energy),
         });
       }
@@ -269,6 +283,7 @@ function installBrowserProbes({ blockAudioUntilGesture = false, measureFootsteps
     }
     async decodeAudioData(buffer, success, failure) {
       const decoded = await super.decodeAudioData(buffer, success, failure);
+      if (measureFootsteps && soundFiles.has(buffer)) soundFiles.set(decoded.getChannelData(0).buffer, soundFiles.get(buffer));
       probe.decoded++;
       records.get(this).decoded++;
       return decoded;
@@ -906,7 +921,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
   });
   page.on('response', response => {
     const path = new URL(response.url()).pathname;
-    if (path.includes('/coast-audio/') && response.ok()) recordings.add(path.split('/').at(-1));
+    if (path.includes('/sound/') && response.ok()) recordings.add(path.split('/').at(-1));
   });
   page.on('request', request => {
     const target = new URL(request.url());
@@ -953,7 +968,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     let failWaveOnce = true;
     let releaseWaveFailure;
     const blockedWaveFailure = new Promise(resolve => { releaseWaveFailure = resolve; });
-    await page.route('**/coast-audio/waves.ogg', async route => {
+    await page.route('**/sound/swell.flac', async route => {
       if (failWaveOnce) {
         failWaveOnce = false;
         await blockedWaveFailure;
@@ -1007,9 +1022,9 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     assert.equal(beforeSwitch.contexts, 1);
     assert.equal(beforeSwitch.contextState, 'running');
     assert.deepEqual([...recordings].sort(), [
-      'bush-warbler-calls.ogg', 'forest-birds.ogg', 'gull-calls.ogg', 'insects.ogg', 'rivulet.ogg',
-      'shelter-birds.ogg', 'surf.ogg', 'thrush-calls.ogg', 'waterfall.ogg', 'waves.ogg', 'white-eye-calls.ogg',
-    ]);
+      'bubbles', 'canal', 'crickets', 'fall', 'finch', 'foam', 'gravel', 'gull', 'leaves',
+      'sand', 'splash', 'stroke', 'swell', 'thrush', 'wade', 'warbler', 'whiteeye', 'woods',
+    ].map(name => name + '.flac'));
     assert.equal(beforeSwitch.decoded, recordings.size);
     assert.ok(await page.evaluate(() => window.coastProbe.panners.filter(node =>
       node.positionY.value > 18 && node.maxDistance >= 700 && node.panningModel === 'HRTF').length >= 3));
@@ -1088,7 +1103,7 @@ test('the coast renders, wades, dives, flies, spatializes audio, and resets rend
     await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '浅瀬');
     await page.waitForFunction(() => document.querySelector('[data-ui-movement]')?.textContent === '遊泳');
     const contacts = await page.evaluate(() => window.coastProbe.endFootstepWindow());
-    const wadingSteps = contacts.steps.filter(step => step.duration === 0.31).length;
+    const wadingSteps = contacts.steps.filter(step => step.material === 'wade.flac').length;
     assert.ok(wadingSteps > 0, 'grounded wading plays its shallow-water sample');
     t.diagnostic(`Shallow-water samples during approach: ${wadingSteps}`);
     reportStage('COAST_RENDER_STAGE=SWIMMING_AND_DIVING');
@@ -1545,7 +1560,7 @@ test('a simulated persisted pageshow reapplies saved sound without rebuilding th
       assert.equal(await uiControl(workspace(page), 'settings.sound.footsteps').getAttribute('aria-pressed'), 'false');
       await page.waitForFunction(() => window.coastProbe.peak() < 0.00001);
 
-      await restore({ master: 1.43, levels: { water: 0, birds: 0, traffic: 0.54 } });
+      await restore({ master: 1.43, levels: { water: 0, birds: 0, insects: 0, traffic: 0.54 } });
       assert.equal(await master.inputValue(), '143');
       assert.equal(await water.inputValue(), '0');
       assert.equal(await water.getAttribute('aria-valuetext'), '0%');
@@ -1984,7 +1999,7 @@ test('the overlook plays quiet spatial audio and its upper deck can be reached a
     assert.equal(await page.evaluate(() => window.coastProbe.contexts), 0);
     await toggleSound(page, 'environment', { close: false, from: false });
     await expectSoundState(page, 'environment', true);
-    await page.waitForFunction(() => window.coastProbe.decoded === 3
+    await page.waitForFunction(() => window.coastProbe.decoded === 6
       && window.coastProbe.panners.filter(panner => panner.panningModel === 'HRTF').length >= 6
       && window.coastProbe.peak() > 0.001 && window.coastProbe.peak() < 0.24);
 
@@ -2125,4 +2140,37 @@ test('retired expedition URLs open exploration without exposing the old entry', 
   } finally {
     await page.close();
   }
+});
+
+test('music starts alone, releases its graph and remembers an independent level', { timeout }, async () => {
+  const page = await newPage();
+  const fetched = [];
+  try {
+    await page.addInitScript(installBrowserProbes);
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/sound/')) fetched.push(path);
+    });
+    await page.goto(url + '?world=sidereal', { waitUntil: 'commit' });
+    const shell = await openView(page, 'environment.sound');
+    const music = uiControl(shell, 'settings.sound.level.music');
+    assert.equal(await music.inputValue(), '50');
+    await music.focus();
+    await music.press('ArrowLeft');
+    assert.equal(await music.inputValue(), '49');
+    assert.deepEqual(fetched, []);
+    await toggleSound(page, 'music', { close: false, from: false });
+    await expectSoundState(page, 'environment', false);
+    await expectSoundState(page, 'footsteps', false);
+    await page.waitForFunction(() => window.coastProbe.sourceStarts === 1 && window.coastProbe.peak() > 0.0001);
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+    await music.fill('0');
+    await page.waitForFunction(() => window.coastProbe.peak() < 0.000001);
+    await toggleSound(page, 'music', { close: false, from: true });
+    await page.waitForFunction(() => window.coastProbe.snapshot().every(entry => entry.state === 'closed'));
+    await page.reload({ waitUntil: 'commit' });
+    await expectSoundState(page, 'music', false);
+    assert.equal(await music.inputValue(), '0');
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+  } finally { await page.close(); }
 });

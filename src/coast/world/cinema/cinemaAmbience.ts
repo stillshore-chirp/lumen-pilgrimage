@@ -1,10 +1,9 @@
+import { SoundBank } from '../../soundBank';
 import { Vector3 } from 'three';
 import type { CoastMovement } from '../../CoastControls';
 import type { CoastBirdCue } from '../../coastBirdCue';
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
-import { coastRandom } from '../../terrain';
-import { createFootfall } from '../residence/residenceAudioSamples';
 import {
   CINEMA_AISLES, CINEMA_BOUNDS, CINEMA_CROSS_AISLES, CINEMA_DESTINATIONS, CINEMA_TREADS, cinemaGroundHeight,
 } from './cinemaLayout';
@@ -46,50 +45,6 @@ interface PreviewGraph {
   cleanup?: ReturnType<typeof setTimeout>;
 }
 
-function fanLoop(context: BaseAudioContext, seed: number): AudioBuffer {
-  const rate = context.sampleRate;
-  const duration = 6;
-  const buffer = context.createBuffer(1, duration * rate, rate);
-  const samples = buffer.getChannelData(0);
-  const random = coastRandom(seed);
-  const lowPole = 1 - Math.exp(-2 * Math.PI * 70 / rate);
-  const highPole = 1 - Math.exp(-2 * Math.PI * 320 / rate);
-  let low = 0;
-  let air = 0;
-  const overlap = Math.floor(rate * 0.2);
-  for (let i = 0; i < samples.length; i += 1) {
-    const noise = random() * 2 - 1;
-    low += (noise - low) * lowPole;
-    air += (noise - air) * highPole;
-    samples[i] = (air - low) * 0.23 + Math.sin(2 * Math.PI * (44 + (seed % 7) / 6) * i / rate) * 0.015;
-  }
-  for (let i = 0; i < overlap; i += 1) {
-    const index = samples.length - overlap + i;
-    const mix = i / (overlap - 1);
-    samples[index] = (1 - mix) * samples[index] + mix * samples[i];
-  }
-  return buffer;
-}
-
-function cueTone(context: BaseAudioContext): AudioBuffer {
-  const rate = context.sampleRate;
-  const buffer = context.createBuffer(1, Math.ceil(rate * 0.7), rate);
-  const values = buffer.getChannelData(0);
-  const random = coastRandom(81_412);
-  let low = 0;
-  for (let i = 0; i < values.length; i += 1) {
-    const t = i / rate;
-    const early = Math.min(1, t / 0.014);
-    const end = Math.max(0, Math.min(1, (0.70 - t) * 22));
-    const noise = random() * 2 - 1;
-    low += (noise - low) * 0.28;
-    // A short soft strike with enough bandwidth for the elevation cues in the HRTF.
-    values[i] = early * end * (0.23 * Math.sin(2 * Math.PI * 458 * t) * Math.exp(-13 * t)
-      + 0.11 * Math.sin(2 * Math.PI * 935 * t) * Math.exp(-18 * t) + (noise - low) * 0.19 * Math.exp(-31 * t));
-  }
-  return buffer;
-}
-
 function stepSurface(position: Vector3): 'wool' | 'stone' {
   if (position.z < CINEMA_CROSS_AISLES[0].z - 1) return 'stone';
   const onStair = CINEMA_AISLES.some(aisle => Math.abs(aisle.x - position.x) < aisle.width * 0.5)
@@ -101,6 +56,7 @@ const defaultSeat = CINEMA_DESTINATIONS[0];
 const FOOTFALL_INTERVAL = 0.48;
 
 export class CinemaAmbience {
+  private bank?: SoundBank;
   private context?: AudioContext;
   private graph?: CinemaAmbienceGraph;
   private pendingStart?: Promise<void>;
@@ -136,9 +92,11 @@ export class CinemaAmbience {
         void resume.catch(() => undefined);
         return this.pendingStart;
       }
-      this.pendingStart = resume.then(() => {
+      const bank = this.bank ??= new SoundBank(context);
+      const sounds = ['air', 'cue', 'carpet', 'stone'];
+      this.pendingStart = Promise.all([resume, bank.load(sounds)]).then(() => {
         if (this.disposed || this.context !== context) return;
-        if (!this.graph) this.begin(context);
+        if (!this.graph) this.begin(context, bank);
       }).finally(() => { this.pendingStart = undefined; });
       return this.pendingStart;
     } catch (error) {
@@ -173,7 +131,8 @@ export class CinemaAmbience {
     listener.upY.value = up.y;
     listener.upZ.value = up.z;
     const previous = this.lastStepFrame;
-    const walking = grounded && (movement === 'walk' || movement === 'crouch');
+    const walking = grounded && (movement === 'walk' || movement === 'crouch')
+      && explorationSoundGain(this.mix, 'footsteps') > 0;
     this.lastStepFrame = walking ? { position: navigationPosition.clone(), elapsed } : undefined;
     if (!previous || !walking
       || elapsed <= previous.elapsed || elapsed - previous.elapsed > 0.26) {
@@ -193,7 +152,7 @@ export class CinemaAmbience {
     const foot = new Vector3(x - forward.z * offset, 0, z + forward.x * offset);
     foot.y = cinemaGroundHeight(foot.x, foot.z) + 0.05;
     const samples = this.graph.foot[stepSurface(foot)];
-    this.playAt('footsteps', samples[this.stepIndex % samples.length], foot, movement === 'crouch' ? 0.34 : 0.55, 0.11);
+    this.playAt('footsteps', samples[this.stepIndex % samples.length], foot, movement === 'crouch' ? 0.085 : 0.12, 0.11);
     this.stepIndex += 1;
   }
 
@@ -217,6 +176,8 @@ export class CinemaAmbience {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.bank?.dispose();
+    this.bank = undefined;
     for (const sound of this.voices) {
       sound.source.onended = null;
       sound.source.stop();
@@ -236,7 +197,7 @@ export class CinemaAmbience {
     this.context = undefined;
   }
 
-  private begin(context: AudioContext): void {
+  private begin(context: AudioContext, bank: SoundBank): void {
     const master = context.createGain();
     master.gain.value = 0;
     const outputNodes = connectExplorationOutput(context, master);
@@ -254,14 +215,14 @@ export class CinemaAmbience {
     this.graph = {
       master, outputNodes, buses, reverb,
       foot: {
-        wool: [601, 731, 947, 211, 6019].map(seed => createFootfall(context, 'wool', seed)),
-        stone: [461, 317, 199, 827, 367].map(seed => createFootfall(context, 'stone', seed)),
+        wool: bank.split('carpet'),
+        stone: bank.split('stone'),
       },
-      cue: cueTone(context),
+      cue: bank.get('cue'),
     };
     this.setMix(this.mix);
     CINEMA_RETURN_OUTLETS.forEach((position, i) =>
-      this.playAt('wind', fanLoop(context, 2_173 + i * 977), new Vector3(...position), 0.17, 0, 0.5 + 0.95 * i, 7));
+      this.playAt('wind', bank.get('air'), new Vector3(...position), 0.17, 0, 0.5 + 0.95 * i, 7));
   }
 
   private beginPreview(context: AudioContext, graph: CinemaAmbienceGraph): PreviewGraph {

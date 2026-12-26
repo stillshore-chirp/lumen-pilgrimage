@@ -1341,7 +1341,7 @@ for (const rejectStart of [false, true]) {
   test(`sound controls retire UI subscriptions without a stack reason and ignore late ${rejectStart ? 'rejection' : 'resolution'}`, async () => {
     const f = createSoundControlsFixture({ rejectStart });
     try {
-      assert.equal(f.events(), 8, 'same sound input/button/pageshow registrations');
+      assert.equal(f.events(), 10, 'music and existing sound input/button/pageshow registrations');
       f.controls.get('.coast-audio').dispatchEvent(new Event('click'));
       assert.equal(f.audio.starts, 1);
       const signal = f.controllers[0].signal;
@@ -1366,7 +1366,7 @@ test('sound control retirement preserves the distinct restore-retry cancellation
   const f = createSoundControlsFixture({ initialOn: true });
   try {
     assert.equal(f.controllers.length, 2);
-    assert.equal(f.events(), 10, 'restore retry adds its two global subscriptions');
+    assert.equal(f.events(), 12, 'restore retry adds its two global subscriptions');
     f.sound.dispose();
     assert.equal(f.controllers[0].signal.reason, null);
     assert.equal(f.controllers[1].signal.aborted, true);

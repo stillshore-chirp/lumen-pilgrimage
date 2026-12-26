@@ -344,7 +344,7 @@ test('Chromium renders the performance excerpt at each reference position and tw
   await mkdir(directory, { recursive: true });
   const fixture = process.env.KOTO_AUDIO_ASSET;
   const fixtureBytes = fixture ? await readFile(fixture) : undefined;
-  const inputBytes = fixtureBytes || await readFile(new URL('../public/lake-audio/koto-performance.wav', import.meta.url));
+  const inputBytes = fixtureBytes || await readFile(new URL('../public/sound/reeds.flac', import.meta.url));
   const sourceHashes = {};
   for (const path of ['src/coast/world/lake/lakeKoto.ts', 'src/coast/world/lake/lakeKotoAsset.ts',
     'src/coast/world/lake/lakeKotoSpeakers.ts', 'src/coast/world/lake/lakeAudio.ts',
@@ -358,10 +358,11 @@ test('Chromium renders the performance excerpt at each reference position and tw
       name: 'koto-measurement-bootstrap',
       configureServer(server) {
         server.middlewares.use('/__koto-playback-study.html', (_request, response) => {
+          response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin allow-scripts');
           response.setHeader('Content-Type', 'text/html');
           response.end('<!doctype html><title>Koto playback study</title>');
         });
-        if (fixtureBytes) server.middlewares.use('/lake-audio/koto-performance.wav', (_request, response) => {
+        if (fixtureBytes) server.middlewares.use('/sound/reeds.flac', (_request, response) => {
           response.setHeader('Content-Type', 'audio/wav');
           response.end(fixtureBytes);
         });
@@ -405,7 +406,7 @@ test('Chromium renders the performance excerpt at each reference position and tw
     ...LAKE_DESTINATIONS.map(({ id, x, z }) => ({ name: id === 'hall' ? 'center' : id, x, y: 1.65, z })),
     { name: 'rear', x: 0, y: 1.65, z: LAKE_HALL.rearZ - 2 },
   ];
-  const metrics = { input: fixture || 'public/lake-audio/koto-performance.wav', sampleRate: 48_000,
+  const metrics = { input: fixture || 'public/sound/reeds.flac', sampleRate: 48_000,
     inputSha256: createHash('sha256').update(inputBytes).digest('hex'), sourceHashes, complete: false,
     spatialExcerptSeconds: [0, 3], loopRenderSeconds: 79,
     bootstrap: 'Minimal HTML document; application/WebGL rendering is excluded.',
