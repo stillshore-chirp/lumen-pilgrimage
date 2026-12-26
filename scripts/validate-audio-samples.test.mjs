@@ -91,3 +91,54 @@ test('managed audio inventory rejects an unrecorded file and unadopted derivativ
   assert.match(errors.join('\n'), /no distribution/);
   assert.match(errors.join('\n'), /unadopted source/);
 });
+
+import { auditCatalog, auditDelivery, inspectPlayer } from './validate-sound.mjs';
+
+test('delivery requires Sound provenance, complete edits and an exact lossless file inventory', async t => {
+  const { readFile } = await import('node:fs/promises');
+  const catalog = JSON.parse(await readFile(new URL('../assets/sound/catalog.json', import.meta.url)));
+  assert.deepEqual(auditCatalog(catalog), []);
+  for (const corrupt of [
+    c => { c.generator = 'recording'; },
+    c => { delete c.sources.air.sha256; },
+    c => { c.sources.air.description = ''; },
+    c => { c.files.air.frames++; },
+    c => { c.files.air.source = 'unlisted'; },
+    c => { c.files.tile.starts[0] = -1; },
+    c => { c.files.air.worlds = ['unknown']; },
+  ]) {
+    const broken = structuredClone(catalog);
+    corrupt(broken);
+    assert.ok(auditCatalog(broken).length);
+  }
+  const root = await mkdtemp(join(tmpdir(), 'sound-delivery-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = { cue: catalog.files.cue };
+  assert.match((await auditDelivery(root, files)).join(), /missing asset/);
+  await mkdir(join(root, 'sound'));
+  const bytes = await readFile(new URL('../public/sound/cue.flac', import.meta.url));
+  const path = join(root, 'sound/cue.flac');
+  await writeFile(path, bytes);
+  assert.deepEqual(await auditDelivery(root, files), []);
+  await writeFile(join(root, 'hidden.bin'), bytes);
+  await writeFile(join(root, 'foreign.ogg'), 'untracked');
+  bytes[19] ^= 1;
+  await writeFile(path, bytes);
+  const errors = await auditDelivery(root, files);
+  for (const expected of ['hidden.bin', 'foreign.ogg', 'mismatch', 'stream format']) {
+    assert.ok(errors.some(message => message.includes(expected)), expected);
+  }
+  await symlink(path, join(root, 'link'));
+  await assert.rejects(auditDelivery(root, files), /Symbolic link/);
+});
+
+test('sound policy distinguishes response processing from fallback tone generation', () => {
+  const inspect = source => inspectPlayer('coast/CoastAudio.ts', source, new Set(['stone'])).errors;
+  assert.deepEqual(inspect('function createRockImpulse(ctx) { return ctx.createBuffer(2, n, rate) }'), []);
+  assert.deepEqual(inspect("// ctx.createOscillator()\nbank.load(['stone'])"), []);
+  for (const code of ["ctx['createOscillator']()", "bank.load(['other'])", 'new AudioBuffer(opts)',
+    "fetch('https://media.invalid/track.mp3')", "new Audio('data:audio/ogg,...')",
+    'function fallback(ctx) { return ctx.createBuffer(1, n, rate) }', "import './kotoPhysicalModel'"]) {
+    assert.ok(inspect(code).length, code);
+  }
+});

@@ -3,219 +3,273 @@
   "sources": {
     "air": {
       "created": "2026-12-26",
-      "sha256": "e9c36711ad42b89d90763b772a8de5828a0a5799234bc9089fb1cfd354f52df0"
+      "sha256": "e9c36711ad42b89d90763b772a8de5828a0a5799234bc9089fb1cfd354f52df0",
+      "description": "吹出口の気流。持続する単一の音場、音量変動を小さくする。"
     },
     "arcade": {
       "created": "2026-12-26",
-      "sha256": "196199a86ab55c58bf1a6d088efb332e45582dd737ef2aaf6b7fe6e9f95ff7b3"
+      "sha256": "196199a86ab55c58bf1a6d088efb332e45582dd737ef2aaf6b7fe6e9f95ff7b3",
+      "description": "ギターと鍵盤。独立したステレオ器楽曲。"
     },
     "bell": {
       "created": "2026-12-26",
-      "sha256": "c101896590c75577b1827057d15e5a9bd23056d9edd1cba968a76da24f1a8c4c"
+      "sha256": "c101896590c75577b1827057d15e5a9bd23056d9edd1cba968a76da24f1a8c4c",
+      "description": "鐘。背景音の少ない単発音、減衰を分離。"
     },
     "breeze": {
       "created": "2026-12-26",
-      "sha256": "da3792922b1837f2bbaa9bd87991945e9673f2fe469f0f0aa8c0602c44e02416"
+      "sha256": "da3792922b1837f2bbaa9bd87991945e9673f2fe469f0f0aa8c0602c44e02416",
+      "description": "木立や窓を抜ける風。持続する単一の音場、音量変動を小さくする。"
     },
     "bridges": {
       "created": "2026-12-26",
-      "sha256": "6630125a5391a059d19d5e38d7d83404fdd0bd507425013af19885c64f68f22d"
+      "sha256": "6630125a5391a059d19d5e38d7d83404fdd0bd507425013af19885c64f68f22d",
+      "description": "笛と撥弦。独立したステレオ器楽曲。"
     },
     "bubbles": {
       "created": "2026-12-26",
-      "sha256": "54029fb121455712ed172373243fa5a4eb98e854d882d0f29403438d523e26ff"
+      "sha256": "54029fb121455712ed172373243fa5a4eb98e854d882d0f29403438d523e26ff",
+      "description": "水中の気泡。背景音の少ない単発音、減衰を分離。"
     },
     "canal": {
       "created": "2026-12-26",
-      "sha256": "f03e493cdbf6006a80263f4354e58eb270689126d249e42292e17824195bb65c"
+      "sha256": "f03e493cdbf6006a80263f4354e58eb270689126d249e42292e17824195bb65c",
+      "description": "水路の流れ。持続する単一の音場、音量変動を小さくする。"
     },
     "carpet": {
       "created": "2026-12-26",
-      "sha256": "1f34e30e23451f645782ed2f0c778b0bac9bc3ed896c5b42d9dc3bf2d2d44352"
+      "sha256": "1f34e30e23451f645782ed2f0c778b0bac9bc3ed896c5b42d9dc3bf2d2d44352",
+      "description": "絨毯の接地。背景音の少ない単発音、減衰を分離。"
     },
     "cedar": {
       "created": "2026-12-26",
-      "sha256": "34941c6bb09276255f961eeb2adc42f49100fccd4feb3bbb7107dac61d3a675b"
+      "sha256": "34941c6bb09276255f961eeb2adc42f49100fccd4feb3bbb7107dac61d3a675b",
+      "description": "木の接地。背景音の少ない単発音、減衰を分離。"
     },
     "chime": {
       "created": "2026-12-26",
-      "sha256": "bc2131e00dae29b340641b6caa5b68e5fee57ec98f8771c7b33eea57b822cc13"
+      "sha256": "bc2131e00dae29b340641b6caa5b68e5fee57ec98f8771c7b33eea57b822cc13",
+      "description": "洗濯完了。背景音の少ない単発音、減衰を分離。"
     },
     "crickets": {
       "created": "2026-12-26",
-      "sha256": "2a3464e8b936e140432ac3281c8fe21f49a20dd0ff3555ddb39885f60a07d12e"
+      "sha256": "2a3464e8b936e140432ac3281c8fe21f49a20dd0ff3555ddb39885f60a07d12e",
+      "description": "草むらの虫。持続する単一の音場、音量変動を小さくする。"
     },
     "cue": {
       "created": "2026-12-26",
-      "sha256": "b8e33924056cf54e577939dd1e017adff79dbf82087eb8f68428cb873e92ca3c"
+      "sha256": "b8e33924056cf54e577939dd1e017adff79dbf82087eb8f68428cb873e92ca3c",
+      "description": "上映前の位置確認。背景音の少ない単発音、減衰を分離。"
     },
     "done": {
       "created": "2026-12-26",
-      "sha256": "6581aac669cc4930e14a627b330db49a81b0d6866f955994e548fea1f3dae57d"
+      "sha256": "6581aac669cc4930e14a627b330db49a81b0d6866f955994e548fea1f3dae57d",
+      "description": "電子レンジ完了。背景音の少ない単発音、減衰を分離。"
     },
     "fall": {
       "created": "2026-12-26",
-      "sha256": "39c4bb0b944c2f33d992bda1e8e9f69769f4ec4a4ccf78dc6eae731212ebf2fd"
+      "sha256": "39c4bb0b944c2f33d992bda1e8e9f69769f4ec4a4ccf78dc6eae731212ebf2fd",
+      "description": "滝。持続する単一の音場、音量変動を小さくする。"
     },
     "finch": {
       "created": "2026-12-26",
-      "sha256": "c0c43f1227a2f3228345d44185f0c15a787959346a38543a26bd77f41bd98d92"
+      "sha256": "c0c43f1227a2f3228345d44185f0c15a787959346a38543a26bd77f41bd98d92",
+      "description": "斜面の小鳥。背景音の少ない単発音、減衰を分離。"
     },
     "foam": {
       "created": "2026-12-26",
-      "sha256": "ae6abd3ae5016a39e3589eae6e8abec0ab7e9d776d5db0ee1d5e9ba976b6ae4e"
+      "sha256": "ae6abd3ae5016a39e3589eae6e8abec0ab7e9d776d5db0ee1d5e9ba976b6ae4e",
+      "description": "砕波。背景音の少ない単発音、減衰を分離。"
     },
     "glass": {
       "created": "2026-12-26",
-      "sha256": "1766055781c5b2530face391eee6f54161ab104b78a8d0c120769df172799704"
+      "sha256": "1766055781c5b2530face391eee6f54161ab104b78a8d0c120769df172799704",
+      "description": "風鈴。背景音の少ない単発音、減衰を分離。"
     },
     "gravel": {
       "created": "2026-12-26",
-      "sha256": "6d4075c27aa6d286f7f475e8d9e848207f93b054d136aaf784863358dcebd506"
+      "sha256": "6d4075c27aa6d286f7f475e8d9e848207f93b054d136aaf784863358dcebd506",
+      "description": "砂利の接地。背景音の少ない単発音、減衰を分離。"
     },
     "gull": {
       "created": "2026-12-26",
-      "sha256": "da7669befe8bbe6a04d9db7e7fb0a7fc9967fd5e58d11629696dec05c0eeb46c"
+      "sha256": "da7669befe8bbe6a04d9db7e7fb0a7fc9967fd5e58d11629696dec05c0eeb46c",
+      "description": "海鳥。背景音の少ない単発音、減衰を分離。"
     },
     "harbour": {
       "created": "2026-12-26",
-      "sha256": "3a4f2bdac0ff6d3ca0637fd76e392622b92aa3efe3a9dff5d55cf960b318bccd"
+      "sha256": "3a4f2bdac0ff6d3ca0637fd76e392622b92aa3efe3a9dff5d55cf960b318bccd",
+      "description": "橋から聞く運河。持続する単一の音場、音量変動を小さくする。"
     },
     "hinge": {
       "created": "2026-12-26",
-      "sha256": "227b0a1c763e2dcee816e0c0b7d87c6b643204c3c8f552a91533d3d8cff95a5d"
+      "sha256": "227b0a1c763e2dcee816e0c0b7d87c6b643204c3c8f552a91533d3d8cff95a5d",
+      "description": "開き戸の開閉。背景音の少ない単発音、減衰を分離。"
     },
     "horizon": {
       "created": "2026-12-26",
-      "sha256": "f853e18f9f2338570c05aabd96151b7688f3201e01790e97d6466a0a7ba87b78"
+      "sha256": "f853e18f9f2338570c05aabd96151b7688f3201e01790e97d6466a0a7ba87b78",
+      "description": "波間のピアノと弦。独立したステレオ器楽曲。"
     },
     "lanterns": {
       "created": "2026-12-26",
-      "sha256": "8e9b966d18e97006e64c1ba0246e6f208ff757b16b5137b1a396fb8f9c4fe18e"
+      "sha256": "8e9b966d18e97006e64c1ba0246e6f208ff757b16b5137b1a396fb8f9c4fe18e",
+      "description": "夜景の電子音。独立したステレオ器楽曲。"
     },
     "lapping": {
       "created": "2026-12-26",
-      "sha256": "45b2e626c9e4d033146fa82841e36ef66328f95579cb3ecebc35917e19ca26de"
+      "sha256": "45b2e626c9e4d033146fa82841e36ef66328f95579cb3ecebc35917e19ca26de",
+      "description": "湖面と岸の波。持続する単一の音場、音量変動を小さくする。"
     },
     "leaves": {
       "created": "2026-12-26",
-      "sha256": "eda7ccd0b3a2b8a165dc04e7a1aac3bb48dbbcdaddb96bdfe5d76ead69cebc1e"
+      "sha256": "eda7ccd0b3a2b8a165dc04e7a1aac3bb48dbbcdaddb96bdfe5d76ead69cebc1e",
+      "description": "落葉の接地。背景音の少ない単発音、減衰を分離。"
     },
     "loft": {
       "created": "2026-12-26",
-      "sha256": "6401d002c07bd4235d1825ff53dd841e051744424cea2e7e5e487f1f515364f5"
+      "sha256": "6401d002c07bd4235d1825ff53dd841e051744424cea2e7e5e487f1f515364f5",
+      "description": "ピアノトリオ。独立したステレオ器楽曲。"
     },
     "mat": {
       "created": "2026-12-26",
-      "sha256": "e653b7c878cf5654141e965ffaf148668d348a1ae16888a24b8f08c9102d3b36"
+      "sha256": "e653b7c878cf5654141e965ffaf148668d348a1ae16888a24b8f08c9102d3b36",
+      "description": "畳の接地。背景音の少ない単発音、減衰を分離。"
     },
     "orbit": {
       "created": "2026-12-26",
-      "sha256": "9b5b884fdf57dadaa2b0d686219f31e60caa2baba633148a0e1d60fed1121e62"
+      "sha256": "9b5b884fdf57dadaa2b0d686219f31e60caa2baba633148a0e1d60fed1121e62",
+      "description": "低弦とオルガン。独立したステレオ器楽曲。"
     },
     "oven": {
       "created": "2026-12-26",
-      "sha256": "7bf39ae68dc434ab94cd997b3065a313d047c017b59efffcbc24c57f366d11c5"
+      "sha256": "7bf39ae68dc434ab94cd997b3065a313d047c017b59efffcbc24c57f366d11c5",
+      "description": "電子レンジのファン。持続する単一の音場、音量変動を小さくする。"
     },
     "overture": {
       "created": "2026-12-26",
-      "sha256": "2df66273ded4f4f9528cca9e243d4ba491b26b25a2cfe2262379c7afd22ae7b4"
+      "sha256": "2df66273ded4f4f9528cca9e243d4ba491b26b25a2cfe2262379c7afd22ae7b4",
+      "description": "開幕前の室内楽。独立したステレオ器楽曲。"
     },
     "pass": {
       "created": "2026-12-26",
-      "sha256": "f28cc39ad7d3db4acef1b5fbbe7b714e790ed17005dc50906eb921aa76310e44"
+      "sha256": "f28cc39ad7d3db4acef1b5fbbe7b714e790ed17005dc50906eb921aa76310e44",
+      "description": "乗用車の通過。背景音の少ない単発音、減衰を分離。"
     },
     "pocket": {
       "created": "2026-12-26",
-      "sha256": "322ad38387549389ef827270887b1871d64103b7624d276f617c171f34b30bd9"
+      "sha256": "322ad38387549389ef827270887b1871d64103b7624d276f617c171f34b30bd9",
+      "description": "室内引き戸の開閉。背景音の少ない単発音、減衰を分離。"
     },
     "reeds": {
       "created": "2026-12-26",
-      "sha256": "46400695d5862281027548a2a60a4c241f951bc0e5c18424f1a0b107638b31cf"
+      "sha256": "46400695d5862281027548a2a60a4c241f951bc0e5c18424f1a0b107638b31cf",
+      "description": "湖畔の箏・独奏。環境音を含めない箏の独奏。"
     },
     "road": {
       "created": "2026-12-26",
-      "sha256": "c4f2c57afae5c6de2a29eb7abd8a4575101941a32a56037f40c73869e500e0a2"
+      "sha256": "c4f2c57afae5c6de2a29eb7abd8a4575101941a32a56037f40c73869e500e0a2",
+      "description": "遠景の交通。持続する単一の音場、音量変動を小さくする。"
     },
     "sand": {
       "created": "2026-12-26",
-      "sha256": "ca1d6f1015281e23929005adcc9fc212849291323dae63b3b5e99754640aba26"
+      "sha256": "ca1d6f1015281e23929005adcc9fc212849291323dae63b3b5e99754640aba26",
+      "description": "砂浜の接地。背景音の少ない単発音、減衰を分離。"
     },
     "service": {
       "created": "2026-12-26",
-      "sha256": "7fae0367fd1d42fdfa9a3a76f5ed728711008006f9a4f64b73ceda847b66a905"
+      "sha256": "7fae0367fd1d42fdfa9a3a76f5ed728711008006f9a4f64b73ceda847b66a905",
+      "description": "設備室の送風機。持続する単一の音場、音量変動を小さくする。"
     },
     "shear": {
       "created": "2026-12-26",
-      "sha256": "29da71a931aac72b2424f2178b13168058858db57f5c4d4d16fae5bb732f2cfb"
+      "sha256": "29da71a931aac72b2424f2178b13168058858db57f5c4d4d16fae5bb732f2cfb",
+      "description": "左の流体。持続する単一の音場、音量変動を小さくする。"
     },
     "slider": {
       "created": "2026-12-26",
-      "sha256": "009ad3e5164256909d0ebe331397be57da3a19a145b3ee1ce8c74ae1a0bf1473"
+      "sha256": "009ad3e5164256909d0ebe331397be57da3a19a145b3ee1ce8c74ae1a0bf1473",
+      "description": "バルコニー窓の開閉。背景音の少ない単発音、減衰を分離。"
     },
     "slip": {
       "created": "2026-12-26",
-      "sha256": "c8f512a9987747bc505f7bd2cd06e4bb38ffa97b2774ccca8197bfe16e7c71d7"
+      "sha256": "c8f512a9987747bc505f7bd2cd06e4bb38ffa97b2774ccca8197bfe16e7c71d7",
+      "description": "飛行時の気流。持続する単一の音場、音量変動を小さくする。"
     },
     "splash": {
       "created": "2026-12-26",
-      "sha256": "af8b312540740ea2eac5d0644cf002819ed38ee49ce56e48a10345ac0d7fa2e2"
+      "sha256": "af8b312540740ea2eac5d0644cf002819ed38ee49ce56e48a10345ac0d7fa2e2",
+      "description": "入水。背景音の少ない単発音、減衰を分離。"
     },
     "stone": {
       "created": "2026-12-26",
-      "sha256": "5495f6ae769ae62a90c43b78ea4e448f31a037c55254def7f0465a950b40d117"
+      "sha256": "5495f6ae769ae62a90c43b78ea4e448f31a037c55254def7f0465a950b40d117",
+      "description": "石の接地。背景音の少ない単発音、減衰を分離。"
     },
     "stroke": {
       "created": "2026-12-26",
-      "sha256": "e292ee4264af57f9c253c492c023968d943988458753e66d2fd3d02dfd00be13"
+      "sha256": "e292ee4264af57f9c253c492c023968d943988458753e66d2fd3d02dfd00be13",
+      "description": "水をかく音。背景音の少ない単発音、減衰を分離。"
     },
     "swell": {
       "created": "2026-12-26",
-      "sha256": "ab8eab9a99593de1d3ed5cb6536e1e7245f2aeac64e00d4e4e0b9fbc33068a7e"
+      "sha256": "ab8eab9a99593de1d3ed5cb6536e1e7245f2aeac64e00d4e4e0b9fbc33068a7e",
+      "description": "沖のうねり。持続する単一の音場、音量変動を小さくする。"
     },
     "tap": {
       "created": "2026-12-26",
-      "sha256": "1f9d8c62f40274dfca702403d5b9161181c25247f3ef73eeacd4aedc98a79256"
+      "sha256": "1f9d8c62f40274dfca702403d5b9161181c25247f3ef73eeacd4aedc98a79256",
+      "description": "流し台の水。持続する単一の音場、音量変動を小さくする。"
     },
     "thrush": {
       "created": "2026-12-26",
-      "sha256": "bee8c4f0e916445ef65c625fd13009ef0efa2894bf28670b6719deb3fb3a2db4"
+      "sha256": "bee8c4f0e916445ef65c625fd13009ef0efa2894bf28670b6719deb3fb3a2db4",
+      "description": "森のさえずり。背景音の少ない単発音、減衰を分離。"
     },
     "tide": {
       "created": "2026-12-26",
-      "sha256": "2c1925c69ce6a16dd237320a0d0af8415742a1e336cd4fdbc3bfea57200c46ed"
+      "sha256": "2c1925c69ce6a16dd237320a0d0af8415742a1e336cd4fdbc3bfea57200c46ed",
+      "description": "星渦の重低音。持続する単一の音場、音量変動を小さくする。"
     },
     "tile": {
       "created": "2026-12-26",
-      "sha256": "1102a5e5e33b6f0015cddb7ac03a535b62f24b3d6588b1a7139ce74596524bd1"
+      "sha256": "1102a5e5e33b6f0015cddb7ac03a535b62f24b3d6588b1a7139ce74596524bd1",
+      "description": "タイルの接地。背景音の少ない単発音、減衰を分離。"
     },
     "truck": {
       "created": "2026-12-26",
-      "sha256": "38e749821493631027ce2462524478e05f24c31b168e7589961ccde39322edf0"
+      "sha256": "38e749821493631027ce2462524478e05f24c31b168e7589961ccde39322edf0",
+      "description": "大型車の通過。背景音の少ない単発音、減衰を分離。"
     },
     "wade": {
       "created": "2026-12-26",
-      "sha256": "eb6b1722257c277dcdee46399176922d7ef231f7feeaa4e0b633e07770c02438"
+      "sha256": "eb6b1722257c277dcdee46399176922d7ef231f7feeaa4e0b633e07770c02438",
+      "description": "浅瀬の接地。背景音の少ない単発音、減衰を分離。"
     },
     "wake": {
       "created": "2026-12-26",
-      "sha256": "0d7bf4d081f0d982afb9923371201b8d4a0bd87edfd4f271a1973734a66cf66a"
+      "sha256": "0d7bf4d081f0d982afb9923371201b8d4a0bd87edfd4f271a1973734a66cf66a",
+      "description": "右の乱流。持続する単一の音場、音量変動を小さくする。"
     },
     "warbler": {
       "created": "2026-12-26",
-      "sha256": "fcbeb18c5b10f1cb983bd8635493f8ea9df939c80495efa8737469f4d7237590"
+      "sha256": "fcbeb18c5b10f1cb983bd8635493f8ea9df939c80495efa8737469f4d7237590",
+      "description": "茂みのさえずり。背景音の少ない単発音、減衰を分離。"
     },
     "washer": {
       "created": "2026-12-26",
-      "sha256": "4db5b4578c664228686e88133aff14754650b97c3e9c4b4246cbd8390fac70b5"
+      "sha256": "4db5b4578c664228686e88133aff14754650b97c3e9c4b4246cbd8390fac70b5",
+      "description": "洗濯槽の回転。持続する単一の音場、音量変動を小さくする。"
     },
     "whiteeye": {
       "created": "2026-12-26",
-      "sha256": "31030e07defe84cf763da8bbf26ae31dc2280b1a896c9b1dd87f8a238b053cae"
+      "sha256": "31030e07defe84cf763da8bbf26ae31dc2280b1a896c9b1dd87f8a238b053cae",
+      "description": "梢の小鳥。背景音の少ない単発音、減衰を分離。"
     },
     "woods": {
       "created": "2026-12-26",
-      "sha256": "fa54b8fe08ba0c0079742414abdceb98babb28266124b4f5b226ce2f0ad63d02"
+      "sha256": "fa54b8fe08ba0c0079742414abdceb98babb28266124b4f5b226ce2f0ad63d02",
+      "description": "森の鳥。持続する単一の音場、音量変動を小さくする。"
     }
   },
   "files": {
@@ -239,7 +293,6 @@
     "arcade": {
       "source": "arcade",
       "role": "ギターと鍵盤",
-      "fromSeconds": 0,
       "to": 58,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -250,7 +303,8 @@
       "worlds": [
         "atrium"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "bell": {
       "source": "bell",
@@ -291,7 +345,6 @@
     "bridges": {
       "source": "bridges",
       "role": "笛と撥弦",
-      "fromSeconds": 0,
       "to": 65,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -302,7 +355,8 @@
       "worlds": [
         "kasumi"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "bubbles": {
       "source": "bubbles",
@@ -646,7 +700,6 @@
     "horizon": {
       "source": "horizon",
       "role": "波間のピアノと弦",
-      "fromSeconds": 0,
       "to": 68,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -657,12 +710,12 @@
       "worlds": [
         "coast"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "lanterns": {
       "source": "lanterns",
       "role": "夜景の電子音",
-      "fromSeconds": 0,
       "to": 30,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -673,7 +726,8 @@
       "worlds": [
         "overlook"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "lapping": {
       "source": "lapping",
@@ -719,7 +773,6 @@
     "loft": {
       "source": "loft",
       "role": "ピアノトリオ",
-      "fromSeconds": 0,
       "to": 63,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -730,7 +783,8 @@
       "worlds": [
         "residence"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "mat": {
       "source": "mat",
@@ -761,7 +815,6 @@
     "orbit": {
       "source": "orbit",
       "role": "低弦とオルガン",
-      "fromSeconds": 0,
       "to": 72,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -772,7 +825,8 @@
       "worlds": [
         "sidereal"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "oven": {
       "source": "oven",
@@ -793,7 +847,6 @@
     "overture": {
       "source": "overture",
       "role": "開幕前の室内楽",
-      "fromSeconds": 0,
       "to": 54,
       "fadeIn": 0.25,
       "fadeOut": 4,
@@ -804,7 +857,8 @@
       "worlds": [
         "cinema"
       ],
-      "channels": 2
+      "channels": 2,
+      "from": 0
     },
     "pass": {
       "source": "pass",

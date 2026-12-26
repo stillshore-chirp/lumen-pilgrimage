@@ -98,7 +98,7 @@ test('offline koto synthesis and production tools do not acquire world or browse
 });
 
 test('distributed audio reaches the loader and audition consumers; samples retain provenance checks', async () => {
-  const output = await planAffected({ root: repository, changedPaths: ['public/lake-audio/koto-performance.wav'] });
+  const output = await planAffected({ root: repository, changedPaths: ['public/sound/reeds.flac'] });
   assert.deepEqual(output.fallbackReasons, []);
   assert.ok(selected(output).includes('koto') && selected(output).includes('audio-samples'));
   assert.deepEqual(browser(output), ['lake-browser', 'koto-browser', 'xr-ui-browser']);

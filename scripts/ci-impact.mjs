@@ -76,7 +76,7 @@ const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
 const sharedSources = new Set([
   'CoastApp.ts', 'DesktopPresentation.ts', 'CoastControls.ts', 'CoastSoundControls.ts', 'ExplorationSoundController.ts', 'CoastTravelPanel.ts', 'CoastXR.ts', 'DesktopGrab.ts',
   'WorldLightingControl.ts', 'WorldXRGrab.ts', 'SceneShaderPreparation.ts', 'SceneTexturePreparation.ts', 'coast.css', 'coastDestinations.ts', 'desktopGrabOcclusion.ts',
-  'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
+  'worldScore.ts', 'soundBank.ts', 'disposeSceneDrawables.ts', 'explorationOutput.ts', 'explorationRoute.ts', 'explorationSound.ts', 'floorGrabPosition.ts',
 ].map(name => `src/coast/${name}`));
 sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
@@ -270,7 +270,7 @@ async function previousSnapshot(root, base) {
   });
   const files = new Set(inventory.map(entry => entry.path));
   const blobs = inventory.filter(entry => entry.type === 'blob' && (/^(?:src|scripts|server)\//.test(entry.path) && codeExtension.test(entry.path)
-    || entry.path === 'assets/lake-audio/sample-manifest.json' || entry.path === controllerManifestPath));
+    || entry.path === 'assets/sound/catalog.json' || entry.path === 'assets/lake-audio/sample-manifest.json' || entry.path === controllerManifestPath));
   if (!blobs.length) return { sources: new Map(), files };
   const bytes = await new Promise((resolveOutput, reject) => {
     const child = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -362,7 +362,7 @@ function dependencies(path, source, files, fallbacks) {
       if (value && !value.includes('\n')) {
         const asset = value.replace(/^\//, '');
         if (files.has(`public/${asset}`)) add(`public/${asset}`);
-        else if (/^[^/]+\.(?:wav|ogg|webp|glb|bin)$/.test(asset)) {
+        else if (/^[^/]+\.(?:wav|ogg|flac|webp|glb|bin)$/.test(asset)) {
           for (const file of files) if (file.startsWith('public/') && posix.basename(file) === asset) add(file);
         }
       }
@@ -430,6 +430,7 @@ export async function planAffected(options = {}) {
   let files = new Set();
   const graph = new Map();
   const audioInputs = new Set();
+  const soundWorlds = new Map();
   const managedAudioDirectories = new Set();
   let executionHead = null;
   try {
@@ -454,6 +455,16 @@ export async function planAffected(options = {}) {
     const snapshot = comparison.base ? await previousSnapshot(root, comparison.base) : { sources: new Map(), files: new Set() };
     const previous = snapshot.sources;
     const allFiles = new Set([...files, ...snapshot.files]);
+    const catalog = 'assets/sound/catalog.json';
+    for (const text of [previous.get(catalog), files.has(catalog) && await readFile(resolve(root, catalog), 'utf8')]) {
+      if (!text) continue;
+      for (const [key, record] of Object.entries(JSON.parse(text).files)) {
+        const path = 'public/sound/' + key + '.flac';
+        const owners = soundWorlds.get(path) ?? new Set();
+        for (const world of record.worlds) owners.add(world === 'overlook' ? 'coast' : world);
+        soundWorlds.set(path, owners);
+      }
+    }
     const manifestPath = 'assets/lake-audio/sample-manifest.json';
     const manifests = [];
     if (files.has(manifestPath)) manifests.push(await readFile(resolve(root, manifestPath), 'utf8'));
@@ -526,6 +537,20 @@ export async function planAffected(options = {}) {
       classified = true;
       select('build', `Distributed software notice or generator: ${path}`);
       select('harness', `Software notice documentation or link target: ${path}`);
+    }
+    if (path === 'assets/sound/catalog.json' || path === 'scripts/validate-sound.mjs'
+      || path.startsWith('public/sound/') || /^public\/.*\.(?:wav|flac|mp3|ogg|opus|m4a|aac|pcm)$/i.test(path)) {
+      select('audio-samples', 'Sound delivery or audit: ' + path);
+      select('build', 'Verify built audio inventory: ' + path);
+      classified = true;
+      for (const world of soundWorlds.get(path) ?? []) {
+        select(world, 'Sound consumer: ' + path);
+        select(world + '-browser', 'Spatial playback: ' + path);
+      }
+      if (path === 'public/sound/reeds.flac') {
+        select('koto', 'Positional koto delivery');
+        select('koto-browser', 'Koto audition tools');
+      }
     }
     if (audioInputs.has(path) || [...managedAudioDirectories].some(directory => path === directory || path.startsWith(`${directory}/`))) {
       select('audio-samples', `Declared audio provenance input: ${path}`); classified = true;
