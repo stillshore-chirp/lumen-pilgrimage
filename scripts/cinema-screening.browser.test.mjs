@@ -186,8 +186,10 @@ test('main screening loads PCM and AVC files, renders and plays them, seeks, pau
   const { page, errors } = await openCinema(t, true);
   const previewDialog = await openView(page, 'watch.screening');
   await button(previewDialog, '試映を再生').click();
+  // The first centre cue is the native-rate take from cue.flac (dominant band near 260 Hz).
+  // The independent screening fixture below still carries its own 997 Hz reference.
   await page.waitForFunction(() => window.cinemaScreeningTest.live === 1
-    && window.cinemaScreeningTest.readFrequency(403) > -70);
+    && window.cinemaScreeningTest.readFrequency(260) > -70);
   await ensureDialogOpen(page, previewDialog);
   await button(previewDialog, '試映を停止').click();
   const { dialog, slider } = await loadProgram(page, fixture.files);
