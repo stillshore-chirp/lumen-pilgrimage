@@ -3,58 +3,20 @@ import type { CoastBirdCue } from '../../coastBirdCue';
 import type { CoastMovement } from '../../CoastControls';
 import { connectExplorationOutput } from '../../explorationOutput';
 import { DEFAULT_EXPLORATION_MIX, explorationSoundGain, type ExplorationMix } from '../../explorationSound';
+import { SoundBank } from '../../soundBank';
 import { coastRandom } from '../../terrain';
 import { HALL, siderealFloor } from './siderealLayout';
 
-function fieldBuffer(ctx: AudioContext, index: number) {
-  const seconds = 13 + index * 2;
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
-  const data = buffer.getChannelData(0),
-    random = coastRandom(5492 + index);
-  let slow = 0,
-    medium = 0;
-  const low = 1 - Math.exp((-2 * Math.PI * 85) / ctx.sampleRate);
-  const high = 1 - Math.exp((-2 * Math.PI * 1560) / ctx.sampleRate);
-  for (let i = 0; i < data.length; i++) {
-    const t = (i / data.length) * 2 * Math.PI;
-    const n = random() * 2 - 1;
-    slow += low * (n - slow);
-    medium += high * (n - medium);
-    const roll = 0.5 + 0.31 * Math.sin(t * 3 + index) + 0.16 * Math.sin(t * 7);
-    const rip = Math.max(0, Math.sin(t * 11 + 1.91 * Math.sin(t * 4))) ** 4;
-    const tone =
-      Math.sin(t * seconds * 49 + Math.sin(3 * t) * 2) + 0.47 * Math.sin(t * seconds * 73 + 2 * Math.cos(t * 2));
-    data[i] =
-      index === 2
-        ? 0.35 * slow + 0.042 * tone * (0.55 + roll)
-        : slow * (0.45 + roll) + (0.068 + roll * 0.18 + 0.29 * rip) * (medium - slow) + 0.011 * n * rip;
-  }
-  return buffer;
-}
+const SOUNDS = ['shear', 'wake', 'tide', 'slip', 'stone'] as const;
 
-function footSample(ctx: AudioContext, index: number) {
-  const buffer = ctx.createBuffer(1, Math.ceil(0.29 * ctx.sampleRate), ctx.sampleRate);
-  const data = buffer.getChannelData(0),
-    random = coastRandom(1981 + index);
-  let body = 0;
-  for (let i = 0; i < data.length; i++) {
-    const t = i / ctx.sampleRate,
-      noise = 2 * random() - 1;
-    body += (noise - body) * 0.13;
-    const strike = Math.exp(-t * 43) + 0.4 * Math.exp(-Math.abs(t - 0.064) * 68);
-    data[i] = (0.19 * noise + 0.87 * body + 0.24 * Math.sin((1030 + index * 17) * t)) * strike;
-  }
-  return buffer;
-}
-
-function build(ctx: AudioContext) {
+function build(ctx: AudioContext, bank: SoundBank) {
   const master = ctx.createGain(),
     water = ctx.createGain(),
     wind = ctx.createGain(),
     feet = ctx.createGain();
   connectExplorationOutput(ctx, master);
   for (const bus of [water, wind, feet]) bus.connect(master);
-  const samples = [0, 1, 2, 3].map((i) => footSample(ctx, i));
+  const samples = bank.split('stone');
   const room = ctx.createConvolver();
   const response = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 2.6), ctx.sampleRate);
   for (const channel of [0, 1]) {
@@ -84,13 +46,13 @@ function build(ctx: AudioContext) {
     }
     gain.gain.value = 0;
     filter.type = 'lowpass';
-    source.buffer = fieldBuffer(ctx, i);
+    source.buffer = bank.get(SOUNDS[i]);
     source.loop = true;
     source
       .connect(filter)
       .connect(gain)
       .connect(panner)
-      .connect(i === 2 ? wind : water);
+      .connect(i >= 2 ? wind : water);
     source.start();
     return { source, gain, panner, filter };
   });
@@ -99,6 +61,7 @@ function build(ctx: AudioContext) {
 
 export class SiderealAudio {
   private ctx?: AudioContext;
+  private bank?: SoundBank;
   private graph?: ReturnType<typeof build>;
   private disposed = false;
   private mix = DEFAULT_EXPLORATION_MIX;
@@ -115,9 +78,10 @@ export class SiderealAudio {
   async start() {
     if (this.disposed) throw new Error('Scene closed');
     const ctx = (this.ctx ??= new AudioContext({ latencyHint: 'interactive' }));
-    await ctx.resume();
+    const bank = (this.bank ??= new SoundBank(ctx));
+    await Promise.all([ctx.resume(), bank.load(SOUNDS)]);
     if (this.disposed || this.ctx !== ctx) return;
-    this.graph ??= build(ctx);
+    this.graph ??= build(ctx, bank);
     this.setMix(this.mix);
   }
 
@@ -222,6 +186,8 @@ export class SiderealAudio {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.bank?.dispose();
+    this.bank = undefined;
     this.graph?.voices.forEach(({ source }) => {
       source.stop();
       source.disconnect();
