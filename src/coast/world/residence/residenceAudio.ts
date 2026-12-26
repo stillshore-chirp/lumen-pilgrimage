@@ -1,3 +1,4 @@
+import { SoundBank } from '../../soundBank';
 import { groundEyeHeight, type CoastMovement } from '../../CoastControls';
 import type { CoastBirdCue } from '../../coastBirdCue';
 import { connectExplorationOutput } from '../../explorationOutput';
@@ -9,11 +10,10 @@ import {
   residenceReceiver, residenceSoundPath, residenceSurfaceAt, residenceTrafficPath,
   type ResidenceDoorOpenness, type ResidenceSurface,
 } from './residenceAcoustics';
-import { createResidenceApplianceAudio } from './residenceApplianceAudio';
+import { createResidenceApplianceAudio, equipmentSounds } from './residenceApplianceAudio';
 import type { ResidenceApplianceAudioSource } from './residenceAppliances';
 import {
-  RESIDENCE_ROOM_RESPONSES, createBreeze, createFootfall, createInteriorDoorSound, createRoomImpulse, createSlider,
-  createVehicleSample,
+  RESIDENCE_ROOM_RESPONSES, createRoomImpulse,
 } from './residenceAudioSamples';
 import type { ResidenceOpening } from './residencePlan';
 import { residenceDoorFraction, residenceOpeningPoint } from './residencePortalAcoustics';
@@ -56,8 +56,6 @@ type Graph = {
 };
 
 // The existing CC0 loop and its editing history are credited in public/coast-overlook/ATTRIBUTION.md.
-const TRAFFIC_FILE = `${import.meta.env?.BASE_URL ?? '/'}coast-overlook/distant-traffic.ogg`;
-const MICROWAVE_COMPLETION_FILE = `${import.meta.env?.BASE_URL ?? '/'}residence-audio/microwave-completion.wav`;
 const OFFSET_SECONDS = [3.5, 30.1, 53.4, 78.7, 15.8, 96.5] as const;
 const LISTENER_PERIOD = 0.05;
 const FOOTFALL_INTERVAL = 0.52;
@@ -109,6 +107,7 @@ export class ResidenceAudio {
   private readonly sources = new Set<AudioBufferSourceNode>();
   private readonly footfalls = new Map<ResidenceSurface, AudioBuffer[]>();
   private readonly doorMotions = new Map<ResidenceOpening, DoorMotion>();
+  private bank?: SoundBank;
   private context: AudioContext | undefined;
   private graph: Graph | undefined;
   private pendingStart: Promise<void> | undefined;
@@ -147,13 +146,13 @@ export class ResidenceAudio {
         void resume.catch(() => undefined);
         return this.pendingStart;
       }
-      const completion = !this.graph && this.options.appliances?.some(source => source.kind === 'microwave')
-        ? this.load(context, MICROWAVE_COMPLETION_FILE, 'microwave completion') : undefined;
-      this.pendingStart = (this.graph ? resume : Promise.all([
-        resume, this.load(context, TRAFFIC_FILE, 'traffic'), completion,
-      ]).then(([, buffer, microwaveCompletion]) => {
+      const bank = this.bank ??= new SoundBank(context);
+      const sounds = ['road', 'pass', 'truck', 'breeze', 'slider', 'stone', 'cedar', 'tile', 'mat', 'carpet',
+        ...equipmentSounds(this.options.appliances ?? [])];
+      if (this.options.doorOpenness) sounds.push('hinge', 'pocket');
+      this.pendingStart = (this.graph ? resume : Promise.all([resume, bank.load(sounds)]).then(() => {
         if (this.request.signal.aborted || this.context !== context) throw new Error('The residence audio is inactive');
-        this.graph = this.buildGraph(context, buffer, microwaveCompletion);
+        this.graph = this.buildGraph(context, bank);
       })).catch((error: unknown) => {
         if (!this.graph && this.context === context) this.releaseContext();
         throw error;
@@ -253,13 +252,8 @@ export class ResidenceAudio {
     return this.mix.master * (0.7 * 0.86);
   }
 
-  private async load(context: AudioContext, file: string, description: string): Promise<AudioBuffer> {
-    const response = await fetch(file, { signal: this.request.signal });
-    if (!response.ok) throw new Error(`The residence ${description} recording could not be loaded`);
-    return context.decodeAudioData(await response.arrayBuffer());
-  }
-
-  private buildGraph(context: AudioContext, buffer: AudioBuffer, microwaveCompletion?: AudioBuffer): Graph {
+  private buildGraph(context: AudioContext, bank: SoundBank): Graph {
+    const buffer = bank.get('road');
     const now = context.currentTime;
     const master = context.createGain();
     master.gain.value = this.masterLevel();
@@ -304,7 +298,7 @@ export class ResidenceAudio {
     reflectionDelay.delayTime.value = 0.015;
     reflectionDelay.connect(reflected.propagation.input);
     const vehicles = Array.from({ length: 2 }, () => ({ voice: trafficVoice() }));
-    const vehicleSamples = [createVehicleSample(context, 711), createVehicleSample(context, 198)];
+    const vehicleSamples = [bank.get('pass'), bank.get('truck')];
     const breeze = context.createGain();
     breeze.gain.value = 0;
     const breezePoint = context.createPanner();
@@ -312,14 +306,17 @@ export class ResidenceAudio {
     breezePoint.rolloffFactor = 0;
     pointAt(breezePoint, { x: 24.2, y: 1.62, z: -13.48 }, now);
     breeze.connect(breezePoint).connect(windBus);
-    const breezeSample = createBreeze(context);
+    const breezeSample = bank.get('breeze');
     const slider = context.createGain();
     slider.gain.value = 0.24;
     const sliderVoice = spatialVoice(context, roomBuses.doors.dry, roomBuses.doors.wet);
     slider.connect(sliderVoice.propagation.input);
-    const sliderSamples = [createSlider(context, false), createSlider(context, true)];
-    const doorSamples = this.options.doorOpenness ? [false, true].map(sliding =>
-      [false, true].map(closing => createInteriorDoorSound(context, sliding, closing))) : [];
+    const sliderSamples = bank.split('slider', 2);
+    const doorSamples = this.options.doorOpenness ? [bank.split('hinge', 2), bank.split('pocket', 2)] : [];
+    const surfaces = { oak: 'cedar', balcony: 'tile', wool: 'carpet', tatami: 'mat', stone: 'stone', tile: 'tile' };
+    for (const surface of Object.keys(surfaces) as ResidenceSurface[]) {
+      this.footfalls.set(surface, bank.split(surfaces[surface]));
+    }
     const feet = Array.from({ length: 3 }, (): FootVoice => {
       const panner = context.createPanner();
       panner.panningModel = 'HRTF';
@@ -339,7 +336,7 @@ export class ResidenceAudio {
     this.nextBreeze = now + 24 + this.random() * 18;
     const appliances = this.options.appliances?.length
       ? createResidenceApplianceAudio(context, roomBuses.appliances.dry, roomBuses.appliances.wet,
-        this.options.appliances, microwaveCompletion) : undefined;
+        this.options.appliances, bank) : undefined;
     return { master, outputNodes, roomBuses, windBus, roomLevels, traffic, reflected, reflectionDelay, vehicles,
       vehicleSamples, breeze, breezeSample, slider, sliderVoice, sliderSamples, doorSamples, feet, appliances };
   }
@@ -481,13 +478,10 @@ export class ResidenceAudio {
     const lateral = this.side * 0.17 / distance;
     const impact = { x: position.x - dz * lateral, y: 0.035, z: position.z + dx * lateral };
     const surface = residenceSurfaceAt(position);
-    let samples = this.footfalls.get(surface);
-    if (!samples) {
-      samples = [81, 375, 1019].map(seed => createFootfall(context, surface, seed));
-      this.footfalls.set(surface, samples);
-    }
+    const samples = this.footfalls.get(surface);
+    if (!samples) return;
     pointAt(foot.panner, impact, now);
-    foot.gain.gain.setValueAtTime(0.24 + this.random() * 0.07, now);
+    foot.gain.gain.setValueAtTime(0.115 + this.random() * 0.035, now);
     const sample = samples[Math.floor(this.random() * samples.length)];
     this.play(context, sample, foot.gain, now, 0.93 + this.random() * 0.17, 0, false, () => { foot.busy = false; });
     foot.busy = true;
@@ -511,6 +505,8 @@ export class ResidenceAudio {
   }
 
   private releaseContext(): void {
+    this.bank?.dispose();
+    this.bank = undefined;
     for (const source of this.sources) {
       source.onended = null;
       try { source.stop(); } catch { /* The source may have failed to start. */ }
