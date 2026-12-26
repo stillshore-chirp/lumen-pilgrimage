@@ -127,6 +127,7 @@ export async function runSpatialStudy(directory) {
       configureServer(server) {
         server.middlewares.use('/__koto-spatial-study.html', (_request, response) => {
           response.setHeader('Content-Type', 'text/html');
+          response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin allow-scripts');
           response.end('<!doctype html><title>Koto spatial study</title>');
         });
       },
@@ -242,11 +243,17 @@ export async function runDecodeStudy(origin, directory) {
   const browser = await chromium.launch({ channel: process.env.COAST_CHROME_CHANNEL || undefined });
   try {
     const page = await browser.newPage();
-    await page.goto(new URL('lake-audio/ATTRIBUTION.md', base).href);
+    const document = new URL('__koto-decode-study.html', base).href;
+    await page.route(document, route => route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': 'sandbox allow-same-origin allow-scripts' },
+      body: '<!doctype html><title>Koto decode study</title>',
+    }));
+    await page.goto(document);
     const started = performance.now();
     const result = await page.evaluate(async base => {
       const start = performance.now();
-      const response = await fetch(new URL('lake-audio/koto-performance.wav', base), { cache: 'no-store' });
+      const response = await fetch(new URL('sound/reeds.flac', base), { cache: 'no-store' });
       const headersAt = performance.now();
       if (!response.ok) throw new Error('The audio timing asset is unavailable.');
       const encoded = await response.arrayBuffer();
@@ -274,7 +281,7 @@ export async function runDecodeStudy(origin, directory) {
     result.browser = browser.version();
     result.method = 'Native decode only; no playback, speaker graph or real-time audio-thread CPU measurement.';
     result.scriptSha256 = createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex');
-    await writeFile(join(directory, 'native-wav-timings.json'), `${JSON.stringify(result, null, 2)}\n`);
+    await writeFile(join(directory, 'native-flac-timings.json'), `${JSON.stringify(result, null, 2)}\n`);
     return { measured: true, directory };
   } finally {
     await browser.close();
@@ -287,7 +294,7 @@ export async function runRealtimeStudy(directory) {
   const paths = ['src/coast/world/lake/lakeKoto.ts', 'src/coast/world/lake/lakeKotoAsset.ts',
     'src/coast/world/lake/lakeKotoSpeakers.ts', 'src/coast/world/lake/lakeAudio.ts',
     'src/coast/world/lake/lakeLayout.ts', 'src/coast/explorationOutput.ts',
-    'public/lake-audio/koto-performance.wav', 'scripts/koto-spatial-study.mjs'];
+    'public/sound/reeds.flac', 'scripts/koto-spatial-study.mjs'];
   const hashes = async () => {
     const result = {};
     for (const path of paths) result[path] = createHash('sha256').update(await readFile(join(ROOT, path))).digest('hex');
@@ -310,6 +317,7 @@ export async function runRealtimeStudy(directory) {
     plugins: [{ name: 'koto-realtime-bootstrap', configureServer(server) {
       server.middlewares.use('/__koto-realtime-study.html', (_request, response) => {
         response.setHeader('Content-Type', 'text/html');
+        response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin allow-scripts');
         response.end('<!doctype html><title>Koto realtime study</title>');
       });
     } }],
