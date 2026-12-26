@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { validateAudioSamples } from './validate-audio-samples.mjs';
+import { samples } from './sound-samples.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'audio-ledger-'));
@@ -105,6 +106,8 @@ test('delivery requires Sound provenance, complete edits and an exact lossless f
     c => { c.files.air.frames++; },
     c => { c.files.air.source = 'unlisted'; },
     c => { c.files.tile.starts[0] = -1; },
+    c => { c.files.tile.fade = 90; },
+    c => { c.files.air.rotation = c.files.air.frames; },
     c => { c.files.air.worlds = ['unknown']; },
   ]) {
     const broken = structuredClone(catalog);
@@ -137,8 +140,41 @@ test('sound policy distinguishes response processing from fallback tone generati
   assert.deepEqual(inspect('function createRockImpulse(ctx) { return ctx.createBuffer(2, n, rate) }'), []);
   assert.deepEqual(inspect("// ctx.createOscillator()\nbank.load(['stone'])"), []);
   for (const code of ["ctx['createOscillator']()", "bank.load(['other'])", 'new AudioBuffer(opts)',
+    "const cues = ['other'] as const; bank.load([...cues, 'stone'])",
+    "const sounds = ['stone', 'other']; bank.load(sounds)",
+    "bank.get(isNight ? 'stone' : 'other')", "fetch('voice.flac?v=3')",
     "fetch('https://media.invalid/track.mp3')", "new Audio('data:audio/ogg,...')",
     'function fallback(ctx) { return ctx.createBuffer(1, n, rate) }', "import './kotoPhysicalModel'"]) {
     assert.ok(inspect(code).length, code);
+  }
+});
+
+test('distributed takes decode completely, without silent cuts, clipping or isolated jumps at loop seams', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const catalog = JSON.parse(await readFile(new URL('../assets/sound/catalog.json', import.meta.url)));
+  for (const [name, entry] of Object.entries(catalog.files)) {
+    const pcm = samples(name);
+    const width = entry.channels;
+    assert.equal(pcm.length, entry.frames * width, name);
+    const frames = entry.frames / (entry.starts?.length ?? 1);
+    assert.ok(Number.isSafeInteger(frames) && frames > 1 && [1, 2].includes(width), name);
+    for (let channel = 0; channel < width; channel++) {
+      for (let start = channel; start < pcm.length; start += frames * width) {
+        let peak = 0;
+        let differences = 0;
+        for (let frame = 0; frame < frames; frame++) {
+          const i = start + frame * width;
+          peak = Math.max(peak, Math.abs(pcm[i]));
+          if (frame) differences += (pcm[i] - pcm[i - width]) ** 2;
+        }
+        assert.ok(peak > 0 && peak < 32767 / 32768, name + ' peak at ' + start);
+        if (entry.overlap) {
+          const jump = Math.abs(pcm[start] - pcm[start + (frames - 1) * width]);
+          // Screen large discontinuities against the signal's own first differences.
+          // Listening across repeated joins remains a separate acceptance step.
+          assert.ok(jump <= 6 * Math.sqrt(differences / (frames - 1)) + 1 / 32768, name + ' loop');
+        }
+      }
+    }
   }
 });

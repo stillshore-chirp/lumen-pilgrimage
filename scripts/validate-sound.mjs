@@ -28,6 +28,35 @@ export function inspectPlayer(path, source, names) {
   const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const errors = [], uses = new Set();
   const fail = (node, what) => errors.push(path + ':' + (tree.getLineAndCharacterOfPosition(node.getStart()).line + 1) + ' ' + what);
+  function checkNames(node, seen = new Set()) {
+    if (!node || seen.has(node)) return;
+    seen.add(node);
+    if (ts.isStringLiteralLike(node)) {
+      if (!names.has(node.text)) fail(node, 'unknown bank identifier');
+    } else if (ts.isArrayLiteralExpression(node)) {
+      for (const item of node.elements) checkNames(item, seen);
+    } else if (ts.isSpreadElement(node) || ts.isAsExpression(node) || ts.isParenthesizedExpression(node)
+      || ts.isSatisfiesExpression(node)) {
+      checkNames(node.expression, seen);
+    } else if (ts.isConditionalExpression(node)) {
+      checkNames(node.whenTrue, seen);
+      checkNames(node.whenFalse, seen);
+    } else if (ts.isIdentifier(node)) {
+      // Resolve local literal lists, including as-const lists spread into another bank.
+      for (let scope = node.parent; scope; scope = scope.parent) {
+        if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
+        for (const statement of scope.statements) {
+          if (!ts.isVariableStatement(statement)) continue;
+          for (const binding of statement.declarationList.declarations) {
+            if (ts.isIdentifier(binding.name) && binding.name.text === node.text) {
+              if (binding.initializer) checkNames(binding.initializer, seen);
+              return;
+            }
+          }
+        }
+      }
+    }
+  }
   function visit(node, scope) {
     if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) scope = node.name?.getText(tree);
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateTail(node)) {
@@ -36,7 +65,7 @@ export function inspectPlayer(path, source, names) {
         || !/^coast\/world\/lake\/(?:kotoSampleModel|lakeKotoScore)\.ts$/.test(path) && /(?:kotoPhysicalModel|kotoSampleModel|kotoExcitationColor|kotoPerformance|lakeKotoScore)(?:\.ts)?$/.test(value)) {
         fail(node, 'external, embedded or retired audio input');
       }
-      if (value.endsWith('.flac') && !(path === 'coast/soundBank.ts' && value === '.flac')) {
+      if (/\.flac(?:[?#]|$)/i.test(value) && !(path === 'coast/soundBank.ts' && value === '.flac')) {
         const key = value.replace(/^sound\//, '').slice(0, -5);
         if (!names.has(key) || !decoders.has(path)) fail(node, 'unregistered audio reference');
         else uses.add(key);
@@ -61,9 +90,7 @@ export function inspectPlayer(path, source, names) {
       if (method === 'decodeAudioData' && !decoders.has(path)) fail(node, 'unreviewed decoder');
       if (['load', 'get', 'split'].includes(method) && /(?:^|\.)bank$/i.test(target.expression.getText(tree))) {
         const arg = node.arguments[0];
-        for (const item of arg && ts.isArrayLiteralExpression(arg) ? arg.elements : [arg]) {
-          if (item && ts.isStringLiteralLike(item) && !names.has(item.text)) fail(item, 'unknown bank identifier');
-        }
+        checkNames(arg);
       }
     }
     ts.forEachChild(node, child => visit(child, scope));
@@ -134,10 +161,13 @@ export function auditCatalog(catalog) {
     sources.delete(item.source);
     const valid = t => Number.isFinite(t) && t >= 0;
     if (item.starts) {
-      if (!Array.isArray(item.starts) || !item.starts.every(valid) || !valid(item.fade)
+      if (!Array.isArray(item.starts) || !item.starts.length || !item.starts.every(valid)
+        || !valid(item.fade) || item.fade > item.len
         || !Array.isArray(item.gainDb) || !item.gainDb.every(Number.isFinite) || item.gainDb.length !== item.starts.length
         || !valid(item.len) || Math.round(item.len * 48000) * item.starts.length !== item.frames) errors.push(key + ': invalid cuts');
     } else if (!valid(item.from) || !valid(item.to) || !valid(item.overlap ?? 0) || !Number.isFinite(item.gainDb)
+      || (item.overlap ?? 0) * 2 > item.to - item.from
+      || !Number.isSafeInteger(item.rotation ?? 0) || (item.rotation ?? 0) < 0 || (item.rotation ?? 0) >= item.frames
       || Math.round((item.to - item.from - (item.overlap ?? 0)) * 48000) !== item.frames) errors.push(key + ': invalid edit');
   }
   if (sources.size) errors.push('unused sources present');
