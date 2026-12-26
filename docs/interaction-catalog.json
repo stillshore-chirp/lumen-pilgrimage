@@ -296,11 +296,11 @@
     },
     {
       "path": "src/coast/world/residence/residenceAudio.ts",
-      "sha256": "d805a376f823e25a7e0757e5508011c414e0f068ad5f78ffaa59dded4018cc0a"
+      "sha256": "dce627256abe44fc74945778df4c3ef95f82d90a79124a60f3e1247318eab7f7"
     },
     {
       "path": "src/coast/world/residence/residenceAudioSamples.ts",
-      "sha256": "8dc91a5bdb2efc670a25f61a8e57cc47f0667eea47b171c4864a22d473fac6bf"
+      "sha256": "fc1bf4a4a14e27e99848603ad9407e696445c48b2881715f943b0f3ad5c905d4"
     },
     {
       "path": "src/coast/world/residence/residenceCity.ts",
