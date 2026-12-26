@@ -358,6 +358,7 @@ test('Chromium renders the performance excerpt at each reference position and tw
       name: 'koto-measurement-bootstrap',
       configureServer(server) {
         server.middlewares.use('/__koto-playback-study.html', (_request, response) => {
+          response.setHeader('Content-Security-Policy', 'sandbox allow-same-origin allow-scripts');
           response.setHeader('Content-Type', 'text/html');
           response.end('<!doctype html><title>Koto playback study</title>');
         });
