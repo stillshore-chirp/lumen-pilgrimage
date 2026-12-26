@@ -93,6 +93,13 @@ const XR_FLIGHT_SPEED = 6;
 // A short desktop presentation transition, independent of body posture and XR tracking.
 const POSTURE_VIEW_SECONDS = 0.18;
 
+/** Keep a transient rendering stall from consuming the whole camera movement.
+ * Actual document suspension is handled separately by handleFocusChange. */
+export function desktopPostureFrameSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(seconds, POSTURE_VIEW_SECONDS / 4);
+}
+
 // Input identity lives beside the bindings and movement rules consumed below.
 // Catalog generation reads these definitions, never a controller or scene state.
 const coastInputDefinitions = {
@@ -155,14 +162,14 @@ export class CoastControls {
   private pointerLocked = false;
   private releasingPointerLock = false;
   private pointerLockFocusLost = false;
-  private desktopInputEnabled = true;
+  private desktopInputEnabled: boolean;
   private postureViewOffset = 0;
   private postureViewFrom = 0;
   private postureViewTime = 0;
   private disposed = false;
 
   constructor(camera: PerspectiveCamera, canvas: HTMLCanvasElement, callbacks: CoastControlCallbacks,
-    navigation: CoastNavigation = coastNavigation) {
+    navigation: CoastNavigation = coastNavigation, desktopInputEnabled = true) {
     this.camera = camera;
     this.canvas = canvas;
     this.callbacks = callbacks;
@@ -172,17 +179,33 @@ export class CoastControls {
     this.placeCamera(navigation.spawn);
     this.updateMovementMode();
 
+    this.desktopInputEnabled = desktopInputEnabled;
+    if (desktopInputEnabled) this.attachDesktopListeners();
+    // A pending lock/unlock may still complete after switching to XR.
+    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.addEventListener('pointerlockerror', this.handlePointerLockError);
+    this.pointerLocked = document.pointerLockElement === this.canvas;
+    this.callbacks.onLockChange(this.pointerLocked);
+  }
+
+  private attachDesktopListeners(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
     window.addEventListener('focus', this.handleFocusChange);
     document.addEventListener('visibilitychange', this.handleFocusChange);
-    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
-    document.addEventListener('pointerlockerror', this.handlePointerLockError);
     this.canvas.addEventListener('mousemove', this.handleMouseMove);
     this.canvas.addEventListener('blur', this.handleCanvasBlur);
-    this.pointerLocked = document.pointerLockElement === this.canvas;
-    this.callbacks.onLockChange(this.pointerLocked);
+  }
+
+  private detachDesktopListeners(): void {
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('focus', this.handleFocusChange);
+    document.removeEventListener('visibilitychange', this.handleFocusChange);
+    this.canvas.removeEventListener('mousemove', this.handleMouseMove);
+    this.canvas.removeEventListener('blur', this.handleCanvasBlur);
   }
 
   get currentMovement(): CoastMovement {
@@ -320,11 +343,16 @@ export class CoastControls {
 
   setDesktopInputEnabled(enabled: boolean): void {
     this.cancelPostureView();
-    this.desktopInputEnabled = enabled;
+    if (this.disposed) return;
+    if (this.desktopInputEnabled !== enabled) {
+      if (enabled) this.attachDesktopListeners();
+      else this.detachDesktopListeners();
+      this.desktopInputEnabled = enabled;
+    }
     this.releaseInput();
   }
 
-  /** Advance presentation even while menus pause movement. dt is uncapped frame time in seconds. */
+  /** Advance by the presentation interval, even while menus pause movement. */
   updateDesktopView(dt: number, reducedMotion = false): void {
     if (reducedMotion || !this.canAnimatePostureView()) {
       this.cancelPostureView();
@@ -441,16 +469,9 @@ export class CoastControls {
     this.cancelPostureView();
     this.clearInput();
 
-    window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('blur', this.handleWindowBlur);
-    window.removeEventListener('focus', this.handleFocusChange);
-    document.removeEventListener('visibilitychange', this.handleFocusChange);
+    if (this.desktopInputEnabled) this.detachDesktopListeners();
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     document.removeEventListener('pointerlockerror', this.handlePointerLockError);
-    this.canvas.removeEventListener('mousemove', this.handleMouseMove);
-    this.canvas.removeEventListener('blur', this.handleCanvasBlur);
-
     this.pointerLockRequestPending = false;
     if (document.pointerLockElement === this.canvas) {
       document.exitPointerLock();
@@ -515,6 +536,7 @@ export class CoastControls {
   };
 
   private readonly handleFocusChange = (): void => {
+    if (document.visibilityState === 'hidden') this.cancelPostureView();
     if (this.pointerLocked && (document.visibilityState === 'hidden' || !document.hasFocus())) this.pointerLockFocusLost = true;
     this.clearInput();
     this.syncGamepadButtons();

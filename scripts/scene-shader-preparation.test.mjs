@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { CubeUVReflectionMapping, DirectionalLight, Group, Mesh, Texture } from 'three';
+import { Color, CubeUVReflectionMapping, DirectionalLight, Group, InstancedMesh, Mesh, Texture } from 'three';
 import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
 const src = new URL('../src/', import.meta.url).href;
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
@@ -20,6 +20,31 @@ function fixture(t, options = {}, rendererOptions = {}) {
 }
 function submit(f) { f.preparation.advance(f.camera); f.preparation.advance(f.camera); }
 function finish(f) { submit(f); f.probe.complete = true; for (let i = 0; i < 8 && f.preparation.pending; i++) f.preparation.advance(f.camera); }
+
+test('fixed instance grouping preserves variants, extra roots and all original scene objects', t => {
+  const extra = new Group();
+  const f = fixture(t, { staticInstances: true, extraRoots: [extra] });
+  const { geometry, material } = f.mesh;
+  const make = () => new InstancedMesh(geometry, material, 1);
+  const instance = make(), same = make(), colored = make(), morph = make();
+  colored.setColorAt(0, new Color());
+  morph.morphTexture = new Texture();
+  const otherGeometry = new InstancedMesh(geometry.clone(), material, 1);
+  const otherMaterial = new InstancedMesh(geometry, material.clone(), 1);
+  const multiple = new InstancedMesh(geometry, [material], 1);
+  f.scene.add(instance, same, colored, morph, otherGeometry, otherMaterial, multiple);
+  extra.add(make(), make());
+  f.preparation.reset();
+  submit(f);
+  const expected = [f.mesh, instance, colored, morph, otherGeometry, otherMaterial, multiple, ...extra.children];
+  assert.equal(f.probe.submissions.length, 2);
+  for (const { objects } of f.probe.submissions) assert.deepEqual(objects, expected);
+  assert.equal(same.parent, f.scene);
+  instance.removeFromParent();
+  f.preparation.reset();
+  submit(f);
+  assert.equal(f.probe.submissions.at(-1).objects[1], same);
+});
 
 test('all cached side programs wait for KHR, then reflect once each across callbacks', t => {
   const f = fixture(t); submit(f);

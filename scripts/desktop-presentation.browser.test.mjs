@@ -168,28 +168,51 @@ test(
         const { camera, time, quality } = window.exploring;
         return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, time, quality };
       });
-    // Observe the camera passed to the desktop scene only on indexed WebGPU draws.
+    // Count one submitted desktop frame, not hundreds of indexed draws at the same height.
     const standing = await page.evaluate(() => {
-      window.postureSamples = [];
-      const prototype = GPURenderPassEncoder.prototype;
-      const draw = prototype.drawIndexed;
-      prototype.drawIndexed = function (...args) {
-        const y = window.exploring.desktopCamera.position.y;
-        if (window.postureSamples.at(-1) !== y) window.postureSamples.push(y);
-        return draw.apply(this, args);
+      const app = window.exploring;
+      const presentation = app.presentation, present = presentation.present;
+      const samples = window.postureSamples = { inputs: [], frames: [] };
+      const onKey = event => {
+        if (event.code === 'KeyC') samples.inputs.push(performance.now());
       };
-      window.restoreDraw = () => { prototype.drawIndexed = draw; };
-      return window.exploring.desktopCamera.position.y;
+      window.addEventListener('keydown', onKey, true);
+      presentation.present = function (...args) {
+        const before = window.submissions.indexed;
+        present.apply(this, args);
+        if (window.submissions.indexed > before && document.querySelector('.coast-output')) {
+          samples.frames.push({ at: app.lastFrame, end: performance.now(), y: app.desktopCamera.position.y,
+            input: samples.inputs.length });
+        }
+      };
+      window.restoreDraw = () => {
+        presentation.present = present;
+        window.removeEventListener('keydown', onKey, true);
+      };
+      return app.desktopCamera.position.y;
     });
+    const endpoint = y => page.waitForFunction(
+      target => Math.abs(window.postureSamples.frames.at(-1)?.y - target) < 0.001, y);
     await page.keyboard.press('c');
-    await page.waitForFunction((y) => Math.abs(window.postureSamples.at(-1) - y) < 0.001, standing - 0.5);
+    await endpoint(standing - 0.5);
     await page.keyboard.press('c');
-    await page.waitForFunction((y) => Math.abs(window.postureSamples.at(-1) - y) < 0.001, standing);
-    const heights = await page.evaluate(() => {
+    await endpoint(standing);
+    const { inputs, frames } = await page.evaluate(() => {
       window.restoreDraw();
       return window.postureSamples;
     });
-    assert.ok(heights.some((y) => y > standing - 0.48 && y < standing - 0.02));
+    assert.equal(inputs.length, 2);
+    for (const [index, input] of inputs.entries()) {
+      const path = frames.filter(row => row.input === index + 1);
+      const direction = index === 0 ? -1 : 1;
+      const evidence = path.slice(0, 24).map(row => [row.at - input, row.end - input, row.y].map(v => +v.toFixed(4)));
+      t.diagnostic(`FRAME ${JSON.stringify(evidence)}`);
+      assert.ok(path.some(({ y }) => y > standing - 0.48 && y < standing - 0.02),
+        'Each direction presents a distinct intermediate height');
+      assert.ok(path.every((row, i) => row.y >= standing - 0.501 && row.y <= standing + 0.001 &&
+        (!i || (row.at > path[i - 1].at && direction * (row.y - path[i - 1].y) >= -0.0001))),
+        'Indexed WebGPU frames move monotonically without overshoot');
+    }
     const start = await pose();
     await page.keyboard.down('w');
     await page.waitForFunction(

@@ -57,6 +57,14 @@ flowchart LR
 
 静的textureの転送は [SceneTexturePreparation](../src/coast/SceneTexturePreparation.ts) が別段階で進めます。Worldは到着地点・品質に対応する既存LODの候補だけを読取り、地形・樹皮のshader閉包にある参照も明示します。可視性・LOD履歴は変更しません。旧main/mirror後に実textureを最大1件ずつ `initTexture()` へ渡し、共有sampler/sourceとThreeのstate cacheを保持してactive unit/binding/UNPACKを復元します。動画・RT・Canvas等の非対象、未ロード、世代変更、上限超過はpartialとして通常描画へ残します。256MiBは型・mipmap込みの推定上限で、実VRAMの計測値ではありません。queueは参照を借用し、textureの解放は元Worldが所有します。準備のready/partial後にprogram段階へ移り、取消・終了・loss・品質変更は両方を退役します。
 
+ワールド間の移動中も同じ文書とcanvasを使います。クリック、キー操作、履歴、ページとWebGLのイベントは初回に登録し、移動先の確定時に配送先だけを変更します。候補の破棄時は表示中のワールドを維持し、文書の終了時に登録を解放します。通常画面の移動用リスナーはXR中に外し、復帰時に戻します。遅れて届くPointer Lockの完了と失敗は引き続き処理します。
+
+浜の構築完了後、準備中に離脱しない単一材質のInstancedMeshについて、同一形状・同一材質・インスタンス色の有無・モーフテクスチャの有無が一致する場合だけ、代表をシェーダー準備に使います。[Three.js r184のプログラム選択](https://github.com/mrdoob/three.js/blob/r184/src/renderers/webgl/WebGLPrograms.js) に対応した条件です。複数材質、借用中のリグやモニターは個別に扱い、再準備時は代表を選び直します。実際の描画数やLODの選択は変えません。
+
+XRで浜に移る際は、移動元を両眼とミラーへ描画した後に、候補シーンの行列を先に更新します。[ArrivalGeometry](../src/coast/ArrivalGeometry.ts) は到着カメラから見える候補のうち、属性が64 KiB以上の形状を重複なく大きい順に最大64 MiBまで選び、program準備中の各コールバックで最大1件を転送します。これは転送候補の上限で、VRAM使用量ではありません。
+
+Three.js r184の [projectObject](https://github.com/mrdoob/three.js/blob/r184/src/renderers/WebGLRenderer.js) はマテリアルの可視性を調べる前に形状属性を更新します。専用の1画素の描画先と非表示マテリアルを使うため、実シーンの水面反射や影、音、シミュレーションは進めません。描画先とXRの状態を毎回復元し、終了時に一時資源だけを解放します。索引、インスタンス固有の属性、移動後の実視野との差、残った候補は通常の初回描画で扱います。
+
 VR rigと保持中の浮遊モニターはhandoffで新Sceneへ移るため、Worldだけのinventoryでは初回programを取り逃します。これらの既存rootを `extraRoots` で借用し、元の親を保ったまま移動先Sceneのlight/fog条件で準備します。重複objectを一度だけ扱い、借用材・programを解放しません。foreign rootのLightは対象外として明示的に拒否し、遅延child/material変更時はresetが必要です。到着時の実移設は従来のbind/rebindが所有します。
 
 この準備はshadow/depth、private AO、background、render callback固有variant、texture uploadを網羅しません。compileのsubmission自体は同期処理で上限時間は保証しません。既存住戸のVR開始前の準備も同じprogram処理を使い、native開始の要求は追加しません。
