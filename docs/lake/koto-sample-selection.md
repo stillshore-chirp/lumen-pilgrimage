@@ -1,6 +1,6 @@
 # 箏実録音の候補比較と採用条件
 
-本書は[Issue #275](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/275)の実録音探索、候補ごとの事実と不確実性、加工・配布の判断を記録します。恒久ルールは[外部音声の採用基準](../assets.md#外部音声の採用基準)、ファイル単位の記録は[音声台帳](../../assets/lake-audio/sample-manifest.json)、配布条件は[音声クレジット](../../public/lake-audio/ATTRIBUTION.md)を参照してください。
+本書は[Issue #275](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/275)の実録音探索、候補ごとの事実と不確実性、加工・配布の判断を記録します。旧制作の経緯を示す資料です。現行の恒久ルールは[ゲーム音源の制作基準](../assets.md#ゲーム音源の制作基準)、ファイル単位の記録は[音声台帳](../../assets/lake-audio/sample-manifest.json)、配布条件は[音声クレジット](../../public/lake-audio/ATTRIBUTION.md)を参照してください。
 
 ## 今回の要件と判定範囲
 

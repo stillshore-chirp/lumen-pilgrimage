@@ -1,6 +1,6 @@
 # 湖畔の箏音声の出典と配布条件
 
-[音声採用基準](../../docs/assets.md#外部音声の採用基準)を適用します。権利・倫理と候補の判断は[実録音の採否](../../docs/lake/koto-sample-selection.md)、素材ごとの14項目、hash、元・中間・配布物の対応は[音声台帳](../../assets/lake-audio/sample-manifest.json)を正本とします。
+[音声採用基準](../../docs/assets.md#ゲーム音源の制作基準)が現行の基準です。以下は旧制作の記録です。権利・倫理と候補の判断は[実録音の採否](../../docs/lake/koto-sample-selection.md)、素材ごとの14項目、hash、元・中間・配布物の対応は[音声台帳](../../assets/lake-audio/sample-manifest.json)を正本とします。
 
 ## 現在同梱する39秒曲
 
