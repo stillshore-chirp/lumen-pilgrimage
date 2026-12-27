@@ -2,33 +2,33 @@
 
 Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごすブラウザー向けの景観探索プロトタイプです。自然の散策路、街を望む展望台や住戸、映画館、商業アトリウム、湖畔の広間、星渦の大広間、水都・霞ノ宮を巡ります。
 
-[![入り江の浜から海と対岸の岩壁を望む昼景](docs/gallery/images/coast-inlet-day.webp)](docs/gallery/coast.md)
+[<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/coast-inlet-day.webp"><img src="docs/gallery/motion/coast.gif" width="100%" alt="浜に寄せる波と対岸の滝"></picture>](docs/gallery/coast.md)
 
 昼夜、照明、環境音を切り替えながら探索できます。仮想モニターには端末の画面共有を表示できます。Three.js と TypeScript で開発し、開発サーバーとプレビューに Vite を使います。
 
 ## 過ごせる空間
 
-写真はデスクトップブラウザーの実描画です。「高品質」で撮影しています。
+気になる景色を選ぶと、別の角度や時間帯の写真も見られます。[静止画で一覧を見る](docs/gallery/README.md)
 
 | 自然と眺望 | 建築と室内 |
 | --- | --- |
-| [![入り江と山道](docs/gallery/images/coast-inlet-day-thumb.webp)](docs/gallery/coast.md)<br>**[入り江と山道](docs/gallery/coast.md)**<br>浜から密林、山中の湖、朱の参道、稜線へ続く散策路。 | [![清掃照明で見る映画館の客席と通路](docs/gallery/images/cinema-rear-service-thumb.webp)](docs/gallery/cinema.md)<br>**[映画館シアター](docs/gallery/cinema.md)**<br>大型スクリーンの前に座り、館内を歩いて席を選ぶ。 |
-| [![丘陵展望台](docs/gallery/images/overlook-main-night-thumb.webp)](docs/gallery/overlook.md)<br>**[丘陵展望台](docs/gallery/overlook.md)**<br>高さと方角を変えて、街並みと夜の灯りを眺める。 | [![商業アトリウム](docs/gallery/images/atrium-concourse-day-thumb.webp)](docs/gallery/atrium.md)<br>**[商業アトリウム](docs/gallery/atrium.md)**<br>曲階段と回廊を巡り、店先とガラス越しの光庭を眺める。 |
-| [![湖畔の広間](docs/gallery/images/lake-hall-day-thumb.webp)](docs/gallery/lake.md)<br>**[湖畔の広間](docs/gallery/lake.md)**<br>畳の広間から湖と石の環を望み、昼夜の景色の中で過ごす。 | [![都心の70階住戸](docs/gallery/images/residence-living-day-thumb.webp)](docs/gallery/residence.md)<br>**[都心の70階住戸](docs/gallery/residence.md)**<br>窓外の街を眺め、リビング、茶室、書斎を行き来する。 |
+| [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/coast-inlet-day-thumb.webp"><img src="docs/gallery/motion/coast.gif" width="384" alt="浜に寄せる波と対岸の滝"></picture>](docs/gallery/coast.md)<br>**[入り江と山道](docs/gallery/coast.md)**<br>浜から密林、山中の湖、朱の参道、稜線へ続く散策路。 | [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/cinema-rear-service-thumb.webp"><img src="docs/gallery/motion/cinema.gif" width="384" alt="後方の通路から見渡す客席とスクリーン"></picture>](docs/gallery/cinema.md)<br>**[映画館シアター](docs/gallery/cinema.md)**<br>大型スクリーンの前に座り、館内を歩いて席を選ぶ。 |
+| [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/overlook-main-night-thumb.webp"><img src="docs/gallery/motion/overlook.gif" width="384" alt="中央デッキから見下ろす街の灯り"></picture>](docs/gallery/overlook.md)<br>**[丘陵展望台](docs/gallery/overlook.md)**<br>高さと方角を変えて、街並みと夜の灯りを眺める。 | [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/atrium-concourse-day-thumb.webp"><img src="docs/gallery/motion/atrium.gif" width="384" alt="吹き抜けを囲む回廊と曲階段"></picture>](docs/gallery/atrium.md)<br>**[商業アトリウム](docs/gallery/atrium.md)**<br>曲階段と回廊を巡り、店先とガラス越しの光庭を眺める。 |
+| [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/lake-hall-day-thumb.webp"><img src="docs/gallery/motion/lake.gif" width="384" alt="低卓越しに見える湖と石の環"></picture>](docs/gallery/lake.md)<br>**[湖畔の広間](docs/gallery/lake.md)**<br>畳の広間から湖と石の環を望み、昼夜の景色の中で過ごす。 | [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/residence-living-day-thumb.webp"><img src="docs/gallery/motion/residence.gif" width="384" alt="高層の窓辺から見渡すリビング"></picture>](docs/gallery/residence.md)<br>**[都心の70階住戸](docs/gallery/residence.md)**<br>窓外の街を眺め、リビング、茶室、書斎を行き来する。 |
 
 ### [水都・霞ノ宮](docs/gallery/kasumi.md)
 
-[![見晴らし橋から眺める水路と太鼓橋、山上の石環](docs/gallery/images/kasumi-wharf-day-thumb.webp)](docs/gallery/kasumi.md)
+[<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/kasumi-wharf-day-thumb.webp"><img src="docs/gallery/motion/kasumi.gif" width="512" alt="見晴らし橋から望む水路と太鼓橋"></picture>](docs/gallery/kasumi.md)
 
 川沿いの茶屋で囲炉裏をのぞき、朱の太鼓橋を渡って大鳥居の先まで歩けます。23棟の戸口から、文庫や陶工の作業場、湯屋に立ち寄れます。
 
 ### [星渦の大広間](docs/gallery/sidereal.md)
 
-[![大アーチ越しのブラックホールと流体](docs/gallery/images/sidereal-nave-day-thumb.webp)](docs/gallery/sidereal.md)
+[<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/images/sidereal-nave-day-thumb.webp"><img src="docs/gallery/motion/sidereal.gif" width="512" alt="大アーチの先でブラックホールへ巻き上がる流体"></picture>](docs/gallery/sidereal.md)
 
 大アーチを額縁に、白い流れが空へ巻き上がり、ブラックホールの縁で金色に変わる様子を見渡せます。欄干へ歩くと、足音の残響に低い轟きが重なります。
 
-[すべてのスクリーンショットを見る](docs/gallery/README.md)
+[全8ワールドのギャラリー](docs/gallery/README.md)
 
 ## 起動と操作
 
