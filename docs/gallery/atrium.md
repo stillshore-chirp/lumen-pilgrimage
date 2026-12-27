@@ -4,6 +4,14 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#商業アトリウム)
 
+## 曲階段を見上げて
+
+曲階段の向こうに、吹き抜けを囲む回廊が見えます。広い館内には、空気の流れる音が静かに響きます。
+
+https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d) · 12秒 · ステレオ · MP4 8.22 MB
+
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
 ## 正面通路から吹抜けと大階段

@@ -4,6 +4,14 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#都心の70階住戸)
 
+## 窓辺からリビングへ
+
+窓の外の高層ビルから、ソファと食卓へ視線を移します。室内には街の低い音がかすかに届きます。
+
+https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813) · 12秒 · ステレオ · MP4 4.50 MB
+
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
 ## 70階の南窓から街路を見下ろす
