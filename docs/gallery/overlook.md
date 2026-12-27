@@ -4,6 +4,14 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#散策路とファストトラベル)
 
+## 街明かりと夜の虫の声
+
+中央デッキから、街を横切る光の筋をたどります。遠くの車の音に、近くで鳴く虫の声が交じります。
+
+https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac) · 12秒 · ステレオ · MP4 8.69 MB
+
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
 ## 中央デッキから盆地の街

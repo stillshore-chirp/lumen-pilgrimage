@@ -4,6 +4,14 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#映画館シアター)
 
+## 上映のない客席で
+
+清掃照明の下、後方の通路からスクリーンを見渡します。静かな客席に聞こえるのは、空調のかすかな音です。
+
+https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74) · 12秒 · ステレオ · MP4 2.64 MB
+
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
 ## 中段中央からスクリーンと客席

@@ -4,6 +4,14 @@
 
 [ギャラリー一覧](README.md) · [撮影点と散策路](../exploration.md#星渦の大広間)
 
+## 大アーチに響く低い轟き
+
+白い流れが渦の中へ引き込まれ、床に光が揺れます。低い轟きの奥で、流体の音がゆっくりとうねります。
+
+https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614) · 12秒 · ステレオ · MP4 7.86 MB
+
 通常画面の高品質、縦視野角48°で撮影しました。画像を選ぶと1920×1080で開きます。
 
 ## 大広間の撮影点

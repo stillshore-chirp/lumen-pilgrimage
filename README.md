@@ -8,7 +8,7 @@ Lumen Pilgrimage は、景色の中を歩き、気に入った場所で過ごす
 
 ## 過ごせる空間
 
-気になる景色を選ぶと、別の角度や時間帯の写真も見られます。[静止画で一覧を見る](docs/gallery/README.md)
+景色を選ぶと、**音声付きの映像（各12秒）**と昼夜の写真を楽しめます。[静止画で一覧を見る](docs/gallery/README.md)
 
 | 自然と眺望 | 建築と室内 |
 | --- | --- |
@@ -69,7 +69,7 @@ Windows PCで描画してQuest 3で遊ぶ場合は、Meta Horizon Linkで接続�
 
 | 知りたいこと | 読む文書 |
 | --- | --- |
-| 各ワールドの景色と昼夜・別視点 | [ワールドギャラリー](docs/gallery/README.md) |
+| 各ワールドの音声付き映像と昼夜・別視点の写真 | [ワールドギャラリー](docs/gallery/README.md) |
 | キー操作、散策路、視野角、描画・環境音の設定、仮想モニター | [探索ガイド](docs/exploration.md) |
 | 通常画面・VRの操作体系、状態と復帰、4Kと応答の設計 | [探索の操作設計](docs/interaction-design.md) |
 | ワールド切替、地形、描画、音響の設計 | [設計](docs/architecture.md) |

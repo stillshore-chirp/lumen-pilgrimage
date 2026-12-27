@@ -2,6 +2,14 @@
 
 [ギャラリー一覧](README.md) · [町の歩き方と撮影点](../exploration.md#水都霞ノ宮) · [全23棟の散策図](../kasumi/walk.svg) · [撮影記録](capture.md)
 
+## 見晴らし橋の下を流れる水
+
+灯籠の光が水面にほどけます。太鼓橋を正面に、足元を流れる水の音を聴けます。
+
+https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213
+
+[音声付き動画を開く](https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213) · 12秒 · ステレオ · MP4 8.31 MB
+
 ## 見晴らし橋で
 
 [![桜と紅葉の間に見える太鼓橋、大鳥居、山上の石環](images/kasumi-wharf-day.webp)](images/kasumi-wharf-day.webp)
