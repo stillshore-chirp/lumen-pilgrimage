@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#水都霞ノ宮) · [全23棟の散策図](../kasumi/walk.svg)
 
-## 見晴らし橋の下を流れる水
+## 水辺の茶屋から大鳥居へ
 
-灯籠の光が水面にほどけます。太鼓橋を正面に、足元を流れる水の音を聴けます。
+川面の灯りを眺めてから、のれんの奥へ進みます。朱の橋に立って川筋をたどり、石段を上がって大鳥居の注連縄を見上げます。
 
-https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213
+https://github.com/user-attachments/assets/0943b70c-5759-450e-9fc5-21e8ca47b765
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213) · 12秒 · ステレオ · MP4 8.31 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/0943b70c-5759-450e-9fc5-21e8ca47b765) · 1分 · ステレオ · MP4 50.66 MB
+
+0秒 見晴らし橋 → 11秒 花見茶屋 → 22秒 朱の太鼓橋 → 32秒 鐘楼を望む踊り場 → 40秒 大鳥居 → 50秒 夜の川
 
 通常画面の高品質、縦視野角40°で撮影しました。画像を選ぶと1920×1080で開きます。
 

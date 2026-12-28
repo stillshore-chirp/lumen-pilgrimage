@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#映画館シアター)
 
-## 上映のない客席で
+## 客席を巡り、試映が始まるまで
 
-清掃照明の下、後方の通路からスクリーンを見渡します。静かな客席に聞こえるのは、空調のかすかな音です。
+後方の側席からスクリーンへ近づき、最前列で客席を振り返ります。中段に移ると場内灯が落ち、スクリーンの光が客席に届きます。
 
-https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74
+https://github.com/user-attachments/assets/90d26a05-6c04-4f7d-9e48-3f57da7f9fd6
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74) · 12秒 · ステレオ · MP4 2.64 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/90d26a05-6c04-4f7d-9e48-3f57da7f9fd6) · 1分 · ステレオ · MP4 12.81 MB
+
+0秒 後方の側席 → 14秒 前方から見た段床 → 26秒 車いす席 → 37秒 中段の減光と試映
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
