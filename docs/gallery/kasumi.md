@@ -1,6 +1,8 @@
 # 水都・霞ノ宮
 
-[ギャラリー一覧](README.md) · [町の歩き方と撮影点](../exploration.md#水都霞ノ宮) · [全23棟の散策図](../kasumi/walk.svg) · [撮影記録](capture.md)
+見晴らし橋から朱の太鼓橋を渡り、川沿いの茶屋や舟文庫を巡ります。23棟の戸口から町の暮らしをのぞけます。
+
+[ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#水都霞ノ宮) · [全23棟の散策図](../kasumi/walk.svg)
 
 ## 見晴らし橋の下を流れる水
 
@@ -9,6 +11,8 @@
 https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213
 
 [音声付き動画を開く](https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213) · 12秒 · ステレオ · MP4 8.31 MB
+
+通常画面の高品質、縦視野角40°で撮影しました。画像を選ぶと1920×1080で開きます。
 
 ## 見晴らし橋で
 
@@ -60,8 +64,10 @@ https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213
 
 帰りは東の石段から。湯屋や灯りの店を過ぎ、見晴らし橋で足を止めると、山上に残った灯と水面の金色がよく見えます。
 
-## 操作画面
+## 撮影版の操作画面
 
 [![右上のメニュー入口を表示した見晴らし橋](images/kasumi-wharf-day-ui.webp)](images/kasumi-wharf-day-ui.webp)
 
-通常画面を高品質、縦視野角40°で撮影しました。写真を選ぶと1920×1080で開きます。[昼の撮影点に戻る手順](../exploration.md#水都霞ノ宮)
+[昼の撮影点に戻る手順](../exploration.md#水都霞ノ宮)
+
+[撮影条件・出典・再取得](capture.md)

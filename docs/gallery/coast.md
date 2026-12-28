@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/1f57554b-6790-4209-b4f7-24e33790c3d9
 
 ## 撮影版の操作画面
 
-![入り江と山道の操作パネルを含む画面](images/coast-inlet-day-ui.webp)
+[![入り江と山道の操作パネルを含む画面](images/coast-inlet-day-ui.webp)](images/coast-inlet-day-ui.webp)
 
 [操作の説明](../exploration.md#散策路とファストトラベル)を参照してください。
 
