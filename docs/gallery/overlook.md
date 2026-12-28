@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac
 
 ## 撮影版の操作画面
 
-![丘陵展望台の操作パネルを含む画面](images/overlook-main-day-ui.webp)
+[![丘陵展望台の操作パネルを含む画面](images/overlook-main-day-ui.webp)](images/overlook-main-day-ui.webp)
 
 [操作の説明](../exploration.md#散策路とファストトラベル)を参照してください。
 

@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d
 
 ## 撮影版の操作画面
 
-![商業アトリウムの操作パネルを含む画面](images/atrium-concourse-day-ui.webp)
+[![商業アトリウムの操作パネルを含む画面](images/atrium-concourse-day-ui.webp)](images/atrium-concourse-day-ui.webp)
 
 [操作の説明](../exploration.md#商業アトリウム)を参照してください。
 

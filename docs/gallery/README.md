@@ -2,26 +2,139 @@
 
 景色の中を歩き、気に入った場所で過ごす。Lumen Pilgrimage の8つの空間を、実際のブラウザー描画で紹介します。
 
-景観写真は撮影時だけ操作UIを非表示にしたデスクトップ画面です。すべて「高品質」で撮影しています。各ページに別視点、昼夜や設定例、操作画面を掲載しています。各ワールドの紹介ページでは、12秒の音声付き映像も再生できます。
+各12秒の映像をここで再生できます。音を聴くにはミュートを解除してください。**写真**で各地の案内を、**MP4**で動画だけを開けます。
 
-UIを含む6枚は[撮影記録](capture.md)に記載した旧版の画面です。現在は目的別の共通UIへ移行しており、入口と手順は[探索ガイド](../exploration.md)を参照してください。
+<table>
+<tr>
+<td width="50%" valign="top">
 
-| 自然と眺望 | 建築と室内 |
-| --- | --- |
-| [![入り江と山道](images/coast-inlet-day-thumb.webp)](coast.md)<br>**[入り江と山道](coast.md)**<br>浜から密林、山中の湖、朱の参道、稜線へ続く散策路。 | [![清掃照明で見る映画館の客席と通路](images/cinema-rear-service-thumb.webp)](cinema.md)<br>**[映画館シアター](cinema.md)**<br>大型スクリーンの前に座り、館内を歩いて席を選ぶ。 |
-| [![丘陵展望台](images/overlook-main-night-thumb.webp)](overlook.md)<br>**[丘陵展望台](overlook.md)**<br>高さと方角を変えて、街並みと夜の灯りを眺める。 | [![商業アトリウム](images/atrium-concourse-day-thumb.webp)](atrium.md)<br>**[商業アトリウム](atrium.md)**<br>曲階段と回廊を巡り、店先とガラス越しの光庭を眺める。 |
-| [![湖畔の広間](images/lake-hall-day-thumb.webp)](lake.md)<br>**[湖畔の広間](lake.md)**<br>畳の広間から湖と石の環を望み、昼夜の景色の中で過ごす。 | [![都心の70階住戸](images/residence-living-day-thumb.webp)](residence.md)<br>**[都心の70階住戸](residence.md)**<br>窓外の街を眺め、リビング、茶室、書斎を行き来する。 |
+**[入り江と山道](coast.md)**
 
-### [水都・霞ノ宮](kasumi.md)
+<sub>
 
-[![見晴らし橋から眺める水路と太鼓橋、山上の石環](images/kasumi-wharf-day-thumb.webp)](kasumi.md)
+https://github.com/user-attachments/assets/1f57554b-6790-4209-b4f7-24e33790c3d9
 
-川沿いの茶屋で囲炉裏をのぞき、朱の太鼓橋を渡って大鳥居の先まで歩けます。23棟の戸口から、文庫や陶工の作業場、湯屋に立ち寄れます。
+</sub>
 
-### [星渦の大広間](sidereal.md)
+波打ち際から入り江の滝を望み、浜から稜線へ続く山道を歩けます。
 
-[![大アーチ越しのブラックホールと流体](images/sidereal-nave-day-thumb.webp)](sidereal.md)
+[写真](coast.md) · [MP4](https://github.com/user-attachments/assets/1f57554b-6790-4209-b4f7-24e33790c3d9)
 
-大アーチを額縁に、白い流れが空へ巻き上がり、ブラックホールの縁で金色に変わる様子を見渡せます。欄干へ歩くと、足音の残響に低い轟きが重なります。
+</td>
+<td width="50%" valign="top">
+
+**[映画館シアター](cinema.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74
+
+</sub>
+
+空調の音が響く客席を巡り、大きなスクリーンの前で席を選べます。
+
+[写真](cinema.md) · [MP4](https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**[丘陵展望台](overlook.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac
+
+</sub>
+
+虫の声を聞きながら、展望デッキから夜の街に連なる光を追えます。
+
+[写真](overlook.md) · [MP4](https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac)
+
+</td>
+<td width="50%" valign="top">
+
+**[商業アトリウム](atrium.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d
+
+</sub>
+
+光庭に面した吹き抜けを見上げ、曲階段を上って店先を巡れます。
+
+[写真](atrium.md) · [MP4](https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**[湖畔の広間](lake.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/72c843df-41b0-4a73-9442-df59039821ba
+
+</sub>
+
+箏の余韻に耳を澄ませ、畳の広間から湖に浮かぶ石の環を眺められます。
+
+[写真](lake.md) · [MP4](https://github.com/user-attachments/assets/72c843df-41b0-4a73-9442-df59039821ba)
+
+</td>
+<td width="50%" valign="top">
+
+**[都心の70階住戸](residence.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813
+
+</sub>
+
+窓の外に広がる街を眺め、リビングから茶室や書斎へ移動できます。
+
+[写真](residence.md) · [MP4](https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**[水都・霞ノ宮](kasumi.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213
+
+</sub>
+
+川音を聞きながら朱の太鼓橋を渡り、茶屋や舟文庫に立ち寄れます。
+
+[写真](kasumi.md) · [MP4](https://github.com/user-attachments/assets/56b8e55a-3f8e-4343-b42d-45d291ff8213)
+
+</td>
+<td width="50%" valign="top">
+
+**[星渦の大広間](sidereal.md)**
+
+<sub>
+
+https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614
+
+</sub>
+
+低い轟きが響く回廊を抜け、渦に巻き上がる白い流れを見渡せます。
+
+[写真](sidereal.md) · [MP4](https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614)
+
+</td>
+</tr>
+</table>
+
+各ページの景観写真はデスクトップの高品質設定で、撮影時だけ操作UIを非表示にしたものです。一部の操作画面は旧版です。現在の操作は[探索ガイド](../exploration.md)、撮影版の違いは[撮影記録](capture.md)をご覧ください。
 
 [起動と操作](../../README.md#起動と操作) · [探索ガイド](../exploration.md) · [撮影条件・出典・再取得](capture.md)

@@ -2,7 +2,7 @@
 
 無人の大広間に、靴音が響きます。大アーチの先では、流体が渦を巻きながら星空へ立ち上がります。
 
-[ギャラリー一覧](README.md) · [撮影点と散策路](../exploration.md#星渦の大広間)
+[ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#星渦の大広間)
 
 ## 大アーチに響く低い轟き
 
@@ -66,5 +66,7 @@ https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614
 東のテラスの上空から、外壁と左右の張り出しを確認できます。
 
 </details>
+
+[操作の説明](../exploration.md#星渦の大広間)を参照してください。
 
 [撮影条件・出典・再取得](capture.md) · [構図と建築の設計](../sidereal/hall.md)

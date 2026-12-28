@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/72c843df-41b0-4a73-9442-df59039821ba
 
 ## 撮影版の操作画面
 
-![湖畔の広間の操作パネルを含む画面](images/lake-hall-day-ui.webp)
+[![湖畔の広間の操作パネルを含む画面](images/lake-hall-day-ui.webp)](images/lake-hall-day-ui.webp)
 
 [操作の説明](../exploration.md#湖畔の広間)を参照してください。
 

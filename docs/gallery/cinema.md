@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/2dfca94b-3fa9-430b-88f0-7f91cb128e74
 
 ## 撮影版の操作画面
 
-![映画館シアターの操作パネルを含む画面](images/cinema-center-arrival-ui.webp)
+[![映画館シアターの操作パネルを含む画面](images/cinema-center-arrival-ui.webp)](images/cinema-center-arrival-ui.webp)
 
 [操作の説明](../exploration.md#映画館シアター)を参照してください。
 

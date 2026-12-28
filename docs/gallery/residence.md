@@ -58,7 +58,7 @@ https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813
 
 ## 撮影版の操作画面
 
-![都心の70階住戸の操作パネルを含む画面](images/residence-window-night-ui.webp)
+[![都心の70階住戸の操作パネルを含む画面](images/residence-window-night-ui.webp)](images/residence-window-night-ui.webp)
 
 [操作の説明](../exploration.md#都心の70階住戸)を参照してください。
 
