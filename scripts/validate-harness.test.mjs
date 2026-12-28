@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { checkAcceptance } from './check-acceptance.mjs';
 import { validateWorldWorkflow } from './validate-harness.mjs';
 
 const validatorSource = readFileSync(new URL('./validate-harness.mjs', import.meta.url), 'utf8');
@@ -364,4 +365,24 @@ test('checks main URL anchors against the candidate tree without network access'
   } finally {
     fixture.cleanup();
   }
+});
+
+test('acceptance preserves the original goals across additions and interrupts', () => {
+  const initial = '## 成果と受入\n- [ ] R1 一覧で再生\n- [ ] R2 移動を収録';
+  const saved = checkAcceptance(initial, {}, false);
+  const playback = initial.replace('[ ] R1', '[x] R1') + '\n- R1 実証 一覧で確認\n- 統合 公開ページで視聴';
+  assert.throws(() => checkAcceptance(playback, saved, true), /R2 未達/);
+  assert.throws(() => checkAcceptance(playback.replace(/- .*R2.*\n/, ''), saved, false), /R2 が消失/);
+  assert.throws(() => checkAcceptance(playback.replace('移動', '静止'), saved, true), /R2 が消失/);
+  const full = playback.replace('[ ] R2', '[x] R2') + '\n- R2 実証 移動前後を比較';
+  assert.throws(() => checkAcceptance(full + '\n- 再開待ち R2 操作確認', saved, true), /再開待ち/);
+  assert.throws(() => checkAcceptance(full + '\n- [ ] R3 追加', saved, true), /未登録/);
+  assert.throws(() => checkAcceptance(full + '\n- [ ] R2 重複', saved, true), /重複/);
+  assert.throws(() => checkAcceptance(full.replace('- 統合', '- 結果'), saved, true), /統合結果/);
+  assert.throws(() => checkAcceptance(full, saved, true, [{ state: 'open' }]), /未完/);
+  assert.deepEqual(checkAcceptance(full, saved, true, [{ state: 'closed', state_reason: 'completed' }]), saved);
+  const updated = playback + '\n- R2 合意変更 撮影条件をR3に変更\n- [x] R3 巡回\n- R3 実証 全域を確認';
+  const expanded = checkAcceptance(updated, saved, false);
+  assert.deepEqual(checkAcceptance(updated, expanded, true), expanded);
+  assert.throws(() => checkAcceptance(full, expanded, true), /R3 が消失/);
 });
