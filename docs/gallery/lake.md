@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#湖畔の広間)
 
-## 湖を眺めながら聴く箏
+## 箏の音を聴きながら窓辺へ
 
-低卓の向こうに石の環が見えます。湖を眺めながら、箏の音が広間に響き、次の一音までに静かに消えていく様子を聴いてみてください。
+箏が響く畳の上を、低卓の脇から湖に向かって進みます。窓辺から石の環を見上げ、最後は夜の広間から湖に浮かぶ灯籠を眺めます。
 
-https://github.com/user-attachments/assets/72c843df-41b0-4a73-9442-df59039821ba
+https://github.com/user-attachments/assets/69ee39d5-d254-46b8-ab77-e5ad4498752b
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/72c843df-41b0-4a73-9442-df59039821ba) · 12秒 · ステレオ · MP4 7.20 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/69ee39d5-d254-46b8-ab77-e5ad4498752b) · 1分 · ステレオ · MP4 46.53 MB
+
+0秒 広間から窓辺へ、箏の演奏 → 36秒 東の窓辺 → 47秒 夜の灯籠
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 

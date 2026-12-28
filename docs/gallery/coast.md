@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#散策路とファストトラベル)
 
-## 波打ち際から滝を望む
+## 波打ち際から山の稜線へ
 
-砂浜に寄せる波の音に、鳥の声が重なります。水際を歩く鳥の向こうに、対岸の滝が見えます。
+浜を下り、波と同じ高さから向こう岸の滝を見上げます。木立を抜けると水音が戻り、山中の湖に白い滝が映ります。
 
-https://github.com/user-attachments/assets/1f57554b-6790-4209-b4f7-24e33790c3d9
+https://github.com/user-attachments/assets/b85b1707-aa3e-41f0-b46f-09c0314787df
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/1f57554b-6790-4209-b4f7-24e33790c3d9) · 12秒 · ステレオ · MP4 9.33 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/b85b1707-aa3e-41f0-b46f-09c0314787df) · 1分 · ステレオ · MP4 63.23 MB
+
+0秒 浜の水際 → 12秒 密林 → 24秒 山中の湖 → 36秒 朱の参道 → 48秒 稜線
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 

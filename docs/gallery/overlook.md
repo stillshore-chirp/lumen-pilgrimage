@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#散策路とファストトラベル)
 
-## 街明かりと夜の虫の声
+## 昼の展望台と街明かり
 
-中央デッキから、街を横切る光の筋をたどります。遠くの車の音に、近くで鳴く虫の声が交じります。
+デッキの縁をたどり、街からパビリオンへと振り返ります。夜は上階と中央デッキから、盆地を横切る光の筋を見比べられます。
 
-https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac
+https://github.com/user-attachments/assets/69ad7f6e-f4b6-4a3a-b55b-516369fde37d
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/b91987b8-770f-4340-ae9f-3ddaa32109ac) · 12秒 · ステレオ · MP4 8.69 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/69ad7f6e-f4b6-4a3a-b55b-516369fde37d) · 1分 · ステレオ · MP4 52.89 MB
+
+0秒 中央デッキ → 13秒 東テラス → 24秒 パビリオン → 37秒 夜の上階 → 49秒 夜の中央デッキ
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 

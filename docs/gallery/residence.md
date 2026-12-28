@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#都心の70階住戸)
 
-## 窓辺からリビングへ
+## 南窓から書斎と夜の寝室へ
 
-窓の外の高層ビルから、ソファと食卓へ視線を移します。室内には街の低い音がかすかに届きます。
+南窓の足元に広がる街を見下ろし、ホームシアターから食卓へ視線を移します。障子や本棚に縁取られた昼の街並みと、主寝室からの夜景を見比べてください。
 
-https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813
+https://github.com/user-attachments/assets/516be58a-1237-4836-aa16-9208af737bc9
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/0a54334c-ccba-4d03-a4f0-8521fef47813) · 12秒 · ステレオ · MP4 4.50 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/516be58a-1237-4836-aa16-9208af737bc9) · 1分 · ステレオ · MP4 43.12 MB
+
+0秒 南窓 → 13秒 リビング → 26秒 茶室 → 36秒 書斎 → 47秒 夜の主寝室
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 

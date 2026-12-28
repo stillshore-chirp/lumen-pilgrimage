@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#星渦の大広間)
 
-## 大アーチに響く低い轟き
+## 大アーチを抜け、白い流れの上へ
 
-白い流れが渦の中へ引き込まれ、床に光が揺れます。低い轟きの奥で、流体の音がゆっくりとうねります。
+石床を進むと、列柱の間に渦が大きく見えてきます。東の回廊から広間を見渡し、西のテラスから飛び立つと、低い轟きに風切り音が重なります。
 
-https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614
+https://github.com/user-attachments/assets/3f9d324e-c8e8-4311-a77b-eed6c139afc7
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/5e22a40d-2c22-4f1d-bf21-15388b78b614) · 12秒 · ステレオ · MP4 7.86 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/3f9d324e-c8e8-4311-a77b-eed6c139afc7) · 1分 · ステレオ · MP4 60.33 MB
+
+0秒 大広間 → 15秒 大アーチ → 27秒 東の回廊 → 38秒 西のテラスから飛行 → 50秒 扉の上の暦
 
 通常画面の高品質、縦視野角48°で撮影しました。画像を選ぶと1920×1080で開きます。
 

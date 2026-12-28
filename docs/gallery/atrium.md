@@ -4,13 +4,15 @@
 
 [ギャラリー一覧](README.md) · [操作と行き方](../exploration.md#商業アトリウム)
 
-## 曲階段を見上げて
+## 天窓の下から上階の回廊へ
 
-曲階段の向こうに、吹き抜けを囲む回廊が見えます。広い館内には、空気の流れる音が静かに響きます。
+磨かれた床に天窓が映る正面通路を進み、店先を通って大階段を上がります。足音の響きを聴きながら、上階から吹き抜けを見下ろします。
 
-https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d
+https://github.com/user-attachments/assets/92b8a5c1-ba8b-4ede-ad41-c85a91828514
 
-[音声付き動画を開く](https://github.com/user-attachments/assets/176efc21-f2cd-4192-968d-dbdae935570d) · 12秒 · ステレオ · MP4 8.22 MB
+[音声付き動画を開く](https://github.com/user-attachments/assets/92b8a5c1-ba8b-4ede-ad41-c85a91828514) · 1分 · ステレオ · MP4 37.04 MB
+
+0秒 正面通路 → 15秒 店先 → 27秒 大階段 → 39秒 上階の回廊 → 50秒 ラウンジ
 
 デスクトップブラウザーの実描画。「高品質」で撮影しています。画像をクリックすると原寸で開けます。
 
