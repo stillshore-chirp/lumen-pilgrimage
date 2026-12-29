@@ -85,6 +85,18 @@ function markdown(value) {
     .replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ');
 }
 
+function selectionReason(gate, fallback) {
+  const reasons = gate.reasons ?? [gate.reason ?? fallback];
+  const trace = gate.traces?.find(item => item.kind === 'dependency' && item.edges.length);
+  const parts = reasons.slice(0, 3);
+  if (reasons.length > parts.length) parts.push(`+${reasons.length - parts.length} reasons in plan.json`);
+  if (trace) {
+    const route = trace.edges.map(edge => `—${edge.kind} (${edge.snapshot})→ ${edge.to}`);
+    parts.push(route.length > 6 ? `${trace.root} → … → ${trace.input} (see plan.json)` : [trace.root, ...route].join(' '));
+  }
+  return markdown(parts.join('; '));
+}
+
 export function formatSummary(report) {
   const lines = ['## Change-impact validation', '',
     `Selection: ${markdown(report.plan.selectionMode ?? 'planned')}. Execution tree: ${markdown(report.executionSha ?? 'local')}.`, '',
@@ -92,7 +104,7 @@ export function formatSummary(report) {
     '| Gate | Result | Reason |', '| --- | --- | --- |'];
   for (const gate of report.plan.selected) {
     const result = report.results.find(item => item.id === gate.id);
-    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? (report.planOnly ? 'planned; not executed' : 'not executed')} | ${markdown((gate.reasons ?? [gate.reason ?? 'affected']).join('; '))} |`);
+    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? (report.planOnly ? 'planned; not executed' : 'not executed')} | ${selectionReason(gate, 'affected')} |`);
   }
   for (const gate of report.plan.skipped) {
     lines.push(`| ${markdown(gate.id)} | not applicable | ${markdown((gate.reasons ?? [gate.reason ?? 'outside the changed input closure']).join('; '))} |`);
@@ -103,7 +115,7 @@ export function formatSummary(report) {
   const browsers = report.plan.browser ?? [];
   for (const gate of browsers.filter(item => item.selected)) {
     const result = report.results.find(item => item.id === gate.id);
-    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? 'planned browser check; not executed'} | ${markdown((gate.reasons ?? []).join('; '))} |`);
+    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? 'planned browser check; not executed'} | ${selectionReason(gate, 'browser')} |`);
   }
   if (!report.plan.selected.length) lines.push('| application tests | not applicable | No affected standard gates; no bare test discovery was started. |');
   if (report.plan.fallbackReasons?.length) lines.push('', `Full baseline reason: ${markdown(report.plan.fallbackReasons.join('; '))}`);

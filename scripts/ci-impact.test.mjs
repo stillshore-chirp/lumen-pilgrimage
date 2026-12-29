@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { planAffected } from './ci-impact.mjs';
-import { checkAffected } from './check-affected.mjs';
+import { checkAffected, formatSummary } from './check-affected.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
@@ -632,6 +632,46 @@ test('default local comparison uses origin/main plus staged, unstaged and untrac
   assert.deepEqual(plan.fallbackReasons, []);
   assert.deepEqual(plan.changedPaths, ['docs/guide.md', 'docs/new note.md', 'src/coast/world/lake/kotoPhysicalModel.ts']);
   assert.deepEqual(selected(plan), ['build', 'harness', 'koto']);
+});
+
+test('selection traces distinguish declarations, runtime, type and cycle-safe shortest paths', async t => {
+  const input = 'src/coast/world/kasumi/canal.ts';
+  const root = await fixture(t, {
+    [input]: 'export interface Canal {}',
+    'scripts/residence-control-catalog.test.mjs': "import './loop.mjs'; import('./link.mjs');",
+    'scripts/residence-browser.test.mjs': "import './link.mjs';",
+    'scripts/loop.mjs': "import './link.mjs';",
+    'scripts/link.mjs': "import './loop.mjs'; import type { Canal } from '../src/coast/world/kasumi/canal';",
+  });
+  const plan = await planAffected({ root, changedPaths: [input] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  const trace = id => plan.selected.find(gate => gate.id === id).traces;
+  assert.equal(trace('build')[0].kind, 'declared');
+  assert.equal(trace('kasumi')[0].input, input);
+  assert.deepEqual(trace('residence'), [{ input, kind: 'dependency', root: 'scripts/residence-control-catalog.test.mjs',
+    edges: [{ kind: 'dynamic', snapshot: 'current', to: 'scripts/link.mjs' },
+      { kind: 'type', snapshot: 'current', to: input }] }]);
+  assert.ok(!browser(plan).includes('residence-browser'));
+  assert.match(formatSummary({ plan, results: [], planOnly: true }), /dynamic .*link\.mjs .*type .*canal\.ts/);
+});
+
+test('a former runtime edge still explains browser selection after a type-only rewrite', async t => {
+  const path = 'scripts/residence-browser.test.mjs';
+  const input = 'src/coast/world/kasumi/canal.ts';
+  const root = await fixture(t, { [path]: "import '../src/coast/world/kasumi/canal';", [input]: '' });
+  const base = git(root, 'rev-parse', 'HEAD');
+  await put(root, path, "import type { Canal } from '../src/coast/world/kasumi/canal';");
+  await put(root, input, 'export interface Canal {}');
+  const head = commit(root, [path, input]);
+  const plan = await planAffected({ root, base, head });
+  const gate = plan.browser.find(item => item.id === 'residence-browser');
+  assert.deepEqual(gate.traces.find(item => item.input === input).edges,
+    [{ kind: 'runtime', snapshot: 'previous', to: input }]);
+  const current = await planAffected({ root, changedPaths: [input] });
+  assert.ok(!browser(current).includes(gate.id));
+  const unknown = await planAffected({ root, changedPaths: ['unknown.bin'] });
+  assert.ok(unknown.fallbackReasons.length);
+  assert.ok(unknown.selected.every(item => item.traces.length === 0));
 });
 
 test('merge-base PR scope excludes changes that exist only on the target branch', async t => {
