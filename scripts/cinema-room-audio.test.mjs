@@ -1,18 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { performance } from 'node:perf_hooks';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { runInNewContext } from 'node:vm';
 
 const src = new URL('../src/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(src);
 const { CINEMA_ROOM_PROCESSOR_SOURCE } =
   await import('../src/coast/world/cinema/cinemaRoomProcessor.ts');
 const { cinemaHrtfDirectionIndexForPose, createCinemaRoomAudio } =

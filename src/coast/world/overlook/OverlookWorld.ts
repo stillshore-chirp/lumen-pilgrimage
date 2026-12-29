@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { ExplorationScene } from '../../CoastApp';
-import { EXPLORATION_WORLDS } from '../../coastDestinations';
-import type { CoastQuality } from '../../CoastWorld';
+import type { SceneFor } from '../../ExplorationScene';
+import { defaultDestination } from '../../coastDestinations';
+import type { CoastQuality } from '../../sceneQuality';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';
 import { createCoastLighting } from '../coastLighting';
 import { createCoastSky } from '../coastSky';
@@ -19,7 +19,7 @@ import { createOverlookTraffic } from './overlookTraffic';
 import { createOverlookViewGrade } from './overlookViewTerrain';
 
 const DAY_SUN = new THREE.Vector3(-0.66, 0.51, -0.55).normalize();
-export async function loadOverlookScene(): Promise<ExplorationScene> {
+export async function loadOverlookScene(): Promise<SceneFor<'overlook'>> {
   const survey = await loadOverlookSurvey();
   const atmosphere = createCoastAtmosphere(DAY_SUN, {
     nightHorizon: 0x1b2330,
@@ -80,7 +80,7 @@ export async function loadOverlookScene(): Promise<ExplorationScene> {
   for (const object of earthworks.group.children) {
     if (object.name.includes('retaining walls') || object.name.includes('soil sections')) deck.navigationGeometry.addObject(object);
   }
-  const navigation = createOverlookNavigation(earthworks.sampleHeight, deck.navigationGeometry, EXPLORATION_WORLDS[1].places[0]);
+  const navigation = createOverlookNavigation(earthworks.sampleHeight, deck.navigationGeometry, defaultDestination('overlook'));
   const scene = new THREE.Scene();
   scene.add(sky.dome, sky.clouds, ground.group, earthworks.group, roadStructures.group, deck.group, city.group, traffic.group, airTraffic.group,
     createOverlookHillside(heightAt, earthworks.sampleHeight));

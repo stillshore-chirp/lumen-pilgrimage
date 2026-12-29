@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';
 import { createCoastSky } from '../coastSky';
 import { createAirTraffic, type AirTrafficRoute } from '../overlook/overlookAirTraffic';

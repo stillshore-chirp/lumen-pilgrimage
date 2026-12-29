@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,28 @@ import { checkAffected, formatSummary } from './check-affected.mjs';
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
 const browser = plan => plan.browser.filter(gate => gate.selected).map(gate => gate.id);
+
+test('guide validation runs when its world inventory or scene loaders change', async () => {
+  const paths = ['src/coast/worldProfiles.ts', 'src/coast/sceneLoaders.ts', 'scripts/world-guide.mjs'];
+  const plan = await planAffected({ changedPaths: paths });
+  assert.deepEqual(plan.fallbackReasons, []);
+  const inputs = plan.selected.find(g => g.id === 'harness').traces.map(trace => trace.input);
+  for (const path of paths) assert.ok(inputs.includes(path), path);
+});
+
+test('every monitor case and fixture is reachable from the ordered monitor suite', async () => {
+  const dir = 'scripts/monitor-browser/';
+  const paths = (await readdir(join(repository, dir))).filter(name => name.endsWith('.mjs')).map(name => dir + name);
+  const plan = await planAffected({ changedPaths: paths });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(browser(plan), ['monitor-browser']);
+  const inputs = plan.browser.find(g => g.id === 'monitor-browser').traces.map(trace => trace.input);
+  for (const path of paths) assert.ok(inputs.includes(path), path);
+  const shared = await planAffected({ changedPaths: ['scripts/app-observation.mjs'] });
+  assert.deepEqual(shared.fallbackReasons, []);
+  assert.ok(selected(shared).includes('ci-impact'));
+  assert.deepEqual(browser(shared), ['coast-browser', 'monitor-browser', 'residence-browser', 'cinema-browser', 'xr-ui-browser']);
+});
 
 test('gallery records keep validation, runtime edges and unknown-input fallback separate', async t => {
   const records = ['scripts/gallery-shots.json', 'docs/gallery/manifest.json', 'docs/sidereal/media/inner-fold.gif',
@@ -632,6 +654,43 @@ test('default local comparison uses origin/main plus staged, unstaged and untrac
   assert.deepEqual(plan.fallbackReasons, []);
   assert.deepEqual(plan.changedPaths, ['docs/guide.md', 'docs/new note.md', 'src/coast/world/lake/kotoPhysicalModel.ts']);
   assert.deepEqual(selected(plan), ['build', 'harness', 'koto']);
+});
+
+test('world implementations depend on scene contracts without reaching the app dispatcher', async () => {
+  const water = await planAffected({ changedPaths: ['src/coast/world/kasumi/canal.ts'] });
+  assert.deepEqual(water.blockingReasons, []);
+  assert.deepEqual(water.fallbackReasons, []);
+  assert.ok(selected(water).includes('kasumi'));
+  assert.ok(!selected(water).some(id => ['residence', 'cinema'].includes(id)));
+  assert.deepEqual(browser(water), ['kasumi-browser']);
+  const shared = await planAffected({ changedPaths: ['src/coast/ExplorationScene.ts'] });
+  for (const id of ['build', 'coast', 'residence', 'cinema']) assert.ok(selected(shared).includes(id), id);
+  const real = await planAffected({ changedPaths: ['src/coast/world/overlook/overlookModel.ts'] });
+  assert.ok(selected(real).includes('residence'));
+  assert.ok(browser(real).includes('residence-browser'));
+});
+
+test('new type-only app references block validation but removed edges still explain old consumers', async t => {
+  const scene = 'src/coast/world/residence/ResidenceWorld.ts';
+  const app = 'src/coast/CoastApp.ts';
+  const root = await fixture(t, {
+    [scene]: "import type { ExplorationScene } from '../../CoastApp';",
+    [app]: "export type ExplorationScene = {};",
+    'scripts/residence-navigation.test.mjs': "import '../src/coast/world/residence/ResidenceWorld';",
+  });
+  const base = git(root, 'rev-parse', 'HEAD');
+  for (const reference of ["import type { ExplorationScene } from '../../CoastApp';", "type Scene = import('../../CoastApp').ExplorationScene;"]) {
+    await put(root, scene, reference);
+    const plan = await planAffected({ root, changedPaths: [scene] });
+    assert.ok(plan.blockingReasons.some(reason => reason.includes(scene)));
+  }
+  await put(root, scene, 'export {};');
+  await put(root, app, 'export {};');
+  const head = commit(root, [scene, app]);
+  const fixed = await planAffected({ root, base, head });
+  assert.deepEqual(fixed.blockingReasons, []);
+  const trace = fixed.selected.find(g => g.id === 'residence').traces.find(item => item.input === app);
+  assert.deepEqual(trace.edges.at(-1), { kind: 'type', snapshot: 'previous', to: app });
 });
 
 test('selection traces distinguish declarations, runtime, type and cycle-safe shortest paths', async t => {

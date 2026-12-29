@@ -5,7 +5,7 @@ import {
 import type { Scene, ShaderMaterial, WebGLRenderer } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import {
   ATRIUM_BOUNDS, ATRIUM_CAFE, ATRIUM_FIRST_BRIDGE, ATRIUM_FIRST_LEVEL_FORECOURT, ATRIUM_GALLERY_EDGE,

@@ -1,3 +1,4 @@
+import { observeApp } from './app-observation.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -181,12 +182,9 @@ for (const layerType of ['base', 'projection']) test(`production ${layerType} XR
   page.on('pageerror', () => evidence.errors.push('PAGE_ERROR'));
   await context.addInitScript(installSimulatedXR, { layerType, eyeWidth: 320, eyeHeight: 320 });
   await context.addInitScript(installVignetteObservation);
-  await page.route('**/assets/CoastApp-*.js', async route => {
-    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length - 1, 1, 'The existing render boundary must be unique');
-    const body = source.replace(marker, 'window.vignetteProbeHook?.(this),' + marker);
-    evidence.bundles.push({ path: new URL(route.request().url()).pathname, sourceSha256: sha256(source), observedSha256: sha256(body) });
-    await route.fulfill({ response, body });
+  await observeApp(t, page, 'window.vignetteProbeHook?.(this),', {
+    record: ({ path, originalSha256, observationSha256 }) =>
+      evidence.bundles.push({ path, sourceSha256: originalSha256, observedSha256: observationSha256 }),
   });
   async function record(label) {
     const state = await page.evaluate(label => {
@@ -265,12 +263,9 @@ test('production projection XR reference, blocked, snap, vertical and scene exch
   page.on('pageerror', () => evidence.errors.push('PAGE_ERROR'));
   await context.addInitScript(installSimulatedXR, { layerType: 'projection', eyeWidth: 320, eyeHeight: 320 });
   await context.addInitScript(installVignetteObservation);
-  await page.route('**/assets/CoastApp-*.js', async route => {
-    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length - 1, 1);
-    const body = source.replace(marker, 'window.vignetteProbeHook?.(this),' + marker);
-    evidence.bundles.push({ path: new URL(route.request().url()).pathname, sourceSha256: sha256(source), observedSha256: sha256(body) });
-    await route.fulfill({ response, body });
+  await observeApp(t, page, 'window.vignetteProbeHook?.(this),', {
+    record: ({ path, originalSha256, observationSha256 }) =>
+      evidence.bundles.push({ path, sourceSha256: originalSha256, observedSha256: observationSha256 }),
   });
   const mutate = change => page.evaluate(change => window.xrFixture.mutate(change), change);
   async function snapshot(label) {
@@ -428,12 +423,9 @@ test('production projection layer scene pixels show the vignette over actual ste
   page.on('pageerror', () => evidence.errors.push('PAGE_ERROR'));
   await context.addInitScript(installSimulatedXR, { layerType: 'projection', eyeWidth: 320, eyeHeight: 320 });
   await context.addInitScript(installVignetteObservation);
-  await page.route('**/assets/CoastApp-*.js', async route => {
-    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length - 1, 1);
-    const body = source.replace(marker, 'window.vignetteProbeHook?.(this),' + marker);
-    evidence.bundles.push({ path: new URL(route.request().url()).pathname, sourceSha256: sha256(source), observedSha256: sha256(body) });
-    await route.fulfill({ response, body });
+  await observeApp(t, page, 'window.vignetteProbeHook?.(this),', {
+    record: ({ path, originalSha256, observationSha256 }) =>
+      evidence.bundles.push({ path, sourceSha256: originalSha256, observedSha256: observationSha256 }),
   });
   t.after(async () => {
     try { await writeFile(join(evidenceDirectory, 'projection-scene-readback.json'), JSON.stringify(evidence, null, 2)); }

@@ -3,7 +3,7 @@ import {
   CatmullRomCurve3, MeshStandardMaterial, PlaneGeometry, SpotLight, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4,
 } from 'three';
 import type { Material, Object3D, Texture, WebGLRenderer } from 'three';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import {

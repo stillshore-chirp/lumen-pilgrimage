@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import test from 'node:test';
 import { Color, CubeUVReflectionMapping, DirectionalLight, Group, InstancedMesh, Mesh, Texture } from 'three';
 import { shaderPreparationFixture } from './scene-shader-preparation-fixtures.mjs';
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-  return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(src);
 const { SceneShaderPreparation } = await import('../src/coast/SceneShaderPreparation.ts');
 test.after(() => hooks.deregister());
 

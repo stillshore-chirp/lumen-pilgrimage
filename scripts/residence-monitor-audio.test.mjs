@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Camera, Object3D } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, next) {
-  return next(context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts')
-    ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(src);
 const { createResidenceMonitorPlaybackFactory } = await import('../src/coast/world/residence/residenceMonitorAudio.ts');
 const { createResidencePropagationDelay } = await import('../src/coast/world/residence/residencePropagationDelay.ts');
 hooks.deregister();

@@ -2,7 +2,7 @@ import {
   AmbientLight, Color, DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, Group,
   HalfFloatType, HemisphereLight, LinearFilter, RGBAFormat, Scene,
 } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { SceneFor } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
@@ -55,7 +55,7 @@ function atriumRoomRadiance() {
   return texture;
 }
 
-export async function loadAtriumScene(): Promise<ExplorationScene> {
+export async function loadAtriumScene(): Promise<SceneFor<'atrium'>> {
   const scene = new Scene();
   const room = new Group();
   const radiance = atriumRoomRadiance();

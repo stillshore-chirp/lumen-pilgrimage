@@ -1,5 +1,5 @@
 import { AmbientLight, Color, DirectionalLight, FogExp2, Group, HemisphereLight, PointLight, Scene } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { SceneFor } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';
@@ -22,7 +22,7 @@ function sceneGroup(scene: Scene, name: string): Group {
   return group;
 }
 
-export async function loadLakeScene(): Promise<ExplorationScene> {
+export async function loadLakeScene(): Promise<SceneFor<'lake'>> {
   const scene = new Scene();
   const fog = new FogExp2(0x9cb3ca, 0.00162);
   scene.fog = fog;

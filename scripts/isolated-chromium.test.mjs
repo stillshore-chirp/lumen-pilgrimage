@@ -5,6 +5,34 @@ import config from '../vite.config.mjs';
 import { runInNewContext } from 'node:vm';
 import { chromium as driver } from 'playwright';
 import { chromium, simulatePointerLock } from './isolated-chromium.mjs';
+import { instrumentApp, observeApp, prepareRender } from './app-observation.mjs';
+
+test('observation retains the actual loader and signal and rejects ambiguous markers', () => {
+  const frame = prepareRender + 'a,b)';
+  for (const factory of ['case "coast":return {id:"coast",world:await Z.create({signal})}',
+    'coast:async a=>({id:"coast",world:await b3.create({signal:a})})']) {
+    const source = factory + ';' + frame;
+    const { body, record } = instrumentApp(source, 'probe(this),', true);
+    assert.equal(record.factoryCount, 1);
+    assert.equal(record.renderCount, 1);
+    assert.notEqual(record.originalSha256, record.observationSha256);
+    assert.ok(body.includes('observeBuild(()=>' + factory.match(/await (.+?\}\))/)[1] + ')'));
+    assert.ok(body.endsWith('probe(this),' + frame));
+    for (const drift of [factory, frame, factory + source, source + frame]) {
+      assert.equal(instrumentApp(drift, 'probe(this),', true).body, undefined);
+    }
+  }
+});
+
+test('observation reports drift without leaving navigation waiting or replacing the application', async () => {
+  let check, intercept, result;
+  await observeApp({ after(fn) { check = fn; } }, { route(_, fn) { intercept = fn; } }, 'observe(),');
+  assert.throws(check, /BUNDLE_NOT_SEEN/);
+  const response = { text: () => 'throw new Error("application failure");' };
+  await intercept({ fetch: () => response, fulfill(value) { result = value; } });
+  assert.deepEqual(result, { response });
+  assert.throws(check, /MARKER_MISMATCH/);
+});
 
 test('lock and release never call the host and do not escape a document', async () => {
   const createDocument = () => {

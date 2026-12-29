@@ -320,6 +320,24 @@ export function validateWorldWorkflow(documents) {
   return failures;
 }
 
+// Existing issue and PR links enter through this index. Check each heading's
+// own link, so an unrelated but valid link in a nested section cannot satisfy it.
+export function validateVerificationIndex(documents) {
+  const index = 'docs/verification.md';
+  const chapters = [...documents.keys()].filter(path => path.startsWith('docs/verification/'));
+  const source = documents.get(index) ?? '';
+  const headings = markdownHeadings(source);
+  const failures = [];
+  for (const [i, heading] of headings.entries()) {
+    if (heading.level === 1 || heading.title === 'ゲートの選び方') continue;
+    const text = source.slice(heading.end, headings[i + 1]?.index);
+    if (!chapters.some(path => hasSectionLink(index, text, path, heading.title))) {
+      failures.push(index + ': missing chapter link for ' + heading.title);
+    }
+  }
+  return failures;
+}
+
 function field(frontmatter, key) {
   const fields = [...frontmatter.matchAll(new RegExp(`^${key}:[ \\t]*(.*)$`, 'gm'))];
   return fields.length === 1 ? fields[0][1].trim().replace(/^(['"])(.*)\1$/, '$2').trim() : '';
@@ -391,6 +409,7 @@ function run() {
     }
   }
   errors.push(...validateWorldWorkflow(documents));
+  errors.push(...validateVerificationIndex(documents));
 
   for (const [doc, targets] of [
     ['AGENTS.md', [harnessGuide, documentationStructure]],

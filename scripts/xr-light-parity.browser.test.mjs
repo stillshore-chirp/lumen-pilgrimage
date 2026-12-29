@@ -1,3 +1,4 @@
+import { appBundle, prepareRender } from './app-observation.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -311,7 +312,7 @@ function compare(a, b, bounds, width) {
 
 let server, browser;
 const results = [], bundles = [];
-const sourceFiles = ['scripts/xr-light-parity.browser.test.mjs', 'scripts/simulated-xr.mjs', 'package-lock.json'];
+const sourceFiles = ['scripts/xr-light-parity.browser.test.mjs', 'scripts/app-observation.mjs', 'scripts/simulated-xr.mjs', 'package-lock.json'];
 const sourceHashes = Object.fromEntries(await Promise.all(sourceFiles.map(async path => [path, hash(await readFile(resolve(path)))])));
 const visualDataset = new Map(), pendingResponses = new Set();
 await mkdir(output, { recursive: true });
@@ -332,9 +333,10 @@ try {
     try {
       await page.addInitScript(installSimulatedXR, { layerType, eyeWidth: eyeSize, eyeHeight: eyeSize, reuseAnimationFrame: true, sources: [] });
       await page.addInitScript(instrument, { layerType, eyeSize, primeRightProjection, cadenceProbe });
-      await page.route('**/assets/CoastApp-*.js', async route => {
-        const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(', update = 'this.world.update(this.elapsed,';
-        assert.equal(source.split(marker).length, 2); assert.equal(source.split(update).length, 2);
+      await page.route(appBundle, async route => {
+        const response = await route.fetch(), source = await response.text(), marker = prepareRender, update = 'this.world.update(this.elapsed,';
+        assert.equal(source.split(marker).length, 2, 'APP_OBSERVATION_MARKER_MISMATCH');
+        assert.equal(source.split(update).length, 2, 'APP_OBSERVATION_UPDATE_MISMATCH');
         const body = source.replace(marker, 'window.lightParityHook?.(this),' + marker)
           .replace(update, 'this.world.update((window.lightParity?.freezeTime??this.elapsed),');
         bundles.push({ path: new URL(route.request().url()).pathname, originalSha256: hash(source), observedSha256: hash(body) });

@@ -1,5 +1,6 @@
+import { worldProfile } from '../worldProfiles';
 import { EXPLORATION_WORLDS, type ExplorationWorldId } from '../coastDestinations';
-import type { CoastQuality } from '../CoastWorld';
+import type { CoastQuality } from '../sceneQuality';
 import type { CoastTimeOfDay } from '../world/coastAtmosphere';
 import {
   describeExplorationSoundOperations, explorationSoundChannels, type ExplorationSoundController,
@@ -167,7 +168,7 @@ export class ExplorationViews {
         ...select(this.context.lake ? ['nav.environment.sky', 'nav.environment.objects'] : []),
       ];
       else if (route.page === 'sound') controls = select(['settings.sound.master', 'settings.sound.environment', 'settings.sound.footsteps',
-        ...(this.context.worldId === 'lake' ? [] : ['settings.sound.music']),
+        ...(worldProfile(this.context.worldId).score === null ? [] : ['settings.sound.music']),
         ...explorationSoundChannels(this.context.worldId).map(channel => `settings.sound.level.${channel.kind}`), 'settings.sound.resume']);
       else if (route.page === 'lighting') controls = select([...(this.context.cinema ? ['cinema.mode', ...cinemaScreenLightControls] : []),
         'settings.lighting.on', 'settings.lighting.off', 'settings.lighting.auto']);
@@ -326,11 +327,11 @@ export class ExplorationViews {
     const travelRoutes: UIRoute[] = [{ kind: 'travel' }];
     for (const world of EXPLORATION_WORLDS) {
       this.nav(`nav.travel.world.${world.id}`, world.label, { kind: 'travel', worldId: world.id }, [], undefined,
-        [...travelRoutes, ...(world.id === 'residence' ? [{ kind: 'equipment' as const, page: 'rooms' as const }, { kind: 'equipment' as const, page: 'devices' as const }] : [])]);
+        [...travelRoutes, ...(world.equipment ? [{ kind: 'equipment' as const, page: 'rooms' as const }, { kind: 'equipment' as const, page: 'devices' as const }] : [])]);
       for (const place of world.places) this.action(`travel.${world.id}.${place.id}`, `${place.label}へ移動`,
         () => { c.travel(world.id, place.id); this.host.close(); }, () => ({
           status: world.id === c.worldId && place.id === c.lastPlace() ? '直近の移動先' : undefined,
-        }), [{ kind: 'travel', worldId: world.id }], world.id === 'sidereal' || world.id === 'kasumi' ? [] : undefined);
+        }), [{ kind: 'travel', worldId: world.id }], world.additionalTravel ? [] : undefined);
     }
     const overview: UIRoute[] = [{ kind: 'environment', page: 'overview' }];
     this.nav('nav.environment.sound', '種類別の音量', { kind: 'environment', page: 'sound' }, ['help.sound.channels'], undefined, overview);
@@ -390,7 +391,7 @@ export class ExplorationViews {
     const soundDescriptions = describeExplorationSoundOperations(c.worldId);
     this.toggle('settings.sound.environment', '環境音', () => c.sound.read().environmentOn, () => c.sound.toggleEnvironment(), [soundRoute]);
     this.toggle('settings.sound.footsteps', '歩行音', () => c.sound.read().footstepsOn, () => c.sound.toggleFootsteps(), [soundRoute]);
-    if (c.worldId !== 'lake') this.toggle('settings.sound.music', '劇伴', () => c.sound.read().musicOn, () => c.sound.toggleMusic(), [soundRoute]);
+    if (worldProfile(c.worldId).score !== null) this.toggle('settings.sound.music', '劇伴', () => c.sound.read().musicOn, () => c.sound.toggleMusic(), [soundRoute]);
     this.range('settings.sound.master', '全体音量', 0, 300, 1, '%', () => c.sound.read().master * 100, value => c.sound.setMaster(value / 100), [soundRoute]);
     for (const channel of explorationSoundChannels(c.worldId)) this.range(`settings.sound.level.${channel.kind}`, channel.label, 0, 100, 1, '%',
       () => (c.sound.read().channels.find(item => item.kind === channel.kind)?.gain ?? 1) * 100, value => c.sound.setLevel(channel.kind, value / 100), [soundRoute]);

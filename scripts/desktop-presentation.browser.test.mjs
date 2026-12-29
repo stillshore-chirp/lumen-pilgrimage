@@ -1,3 +1,4 @@
+import { observeApp } from './app-observation.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from './isolated-chromium.mjs';
@@ -80,13 +81,7 @@ async function explore(t, mode, world = 'coast', time = 'day') {
       });
   }, mode);
   // Observe the actual production instance without exposing a test API in the application.
-  await page.route('**/assets/CoastApp-*.js', async (route) => {
-    const response = await route.fetch(),
-      source = await response.text(),
-      marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length, 2);
-    await route.fulfill({ response, body: source.replace(marker, 'window.exploring=this,' + marker) });
-  });
+  await observeApp(t, page, 'window.exploring=this,');
   await page.goto(`${origin}/?world=${world}&time=${time}${mode === 'override' ? '&renderer=webgl' : ''}`);
   await page.waitForFunction(() => window.exploring?.renderer.info.render.frame > 3);
   return page;

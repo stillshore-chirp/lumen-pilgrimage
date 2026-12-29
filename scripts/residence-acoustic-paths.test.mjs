@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, next) {
-  return next(context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts')
-    ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(src);
 const { createResidenceAcousticPathModel } = await import('../src/coast/world/residence/residenceAcousticPaths.ts');
 const { acousticPortals, acousticRooms, acousticDoorSnapshot } = await import('../src/coast/world/residence/residenceAcousticScene.ts');
 const { createResidenceMaterials } = await import('../src/coast/world/residence/residenceMaterials.ts');

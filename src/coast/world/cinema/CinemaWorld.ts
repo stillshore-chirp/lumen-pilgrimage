@@ -1,6 +1,6 @@
 import { Color, Scene, type Texture } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
-import type { CoastQuality } from '../../CoastWorld';
+import type { SceneFor } from '../../ExplorationScene';
+import type { CoastQuality } from '../../sceneQuality';
 import { CinemaAmbience } from './cinemaAmbience';
 import { createCinemaAuditorium } from './cinemaAuditorium';
 import { createCinemaDemo } from './cinemaDemo';
@@ -30,7 +30,7 @@ function screeningFormat(asset: CinemaScreeningAsset | undefined): string {
   return asset.program.objects.length ? `${bed}＋位置付き音源 ${asset.program.objects.length}本` : bed;
 }
 
-export function loadCinemaScene(): ExplorationScene {
+export function loadCinemaScene(): SceneFor<'cinema'> {
   const scene = new Scene();
   scene.background = new Color(0x090d0d);
   const auditorium = createCinemaAuditorium();

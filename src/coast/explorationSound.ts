@@ -1,6 +1,12 @@
 export type ExplorationSound = 'water' | 'birds' | 'insects' | 'wind' | 'traffic' | 'doors'
   | 'appliances' | 'preview' | 'footsteps' | 'crowd' | 'music' | 'koto';
 
+export interface ExplorationSoundAudio {
+  start(): Promise<void>;
+  isRunning(): boolean;
+  setMix(mix: ExplorationMix): void;
+}
+
 export interface ExplorationMix {
   readonly master: number;
   readonly environmentOn: boolean;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CoastQuality } from '../CoastWorld';
+import type { CoastQuality } from '../sceneQuality';
 import { groundHeight } from '../terrain';
 import { bindCoastSky, coastAerialGlsl, coastSkyGlsl, type CoastAtmosphere, type CoastTimeOfDay } from './coastAtmosphere';
 import { coastForestLight } from './coastForestLight';

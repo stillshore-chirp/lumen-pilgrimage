@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createResidenceContactMap } from './residenceContactMap';
 import { createResidenceLightSpill } from './residenceLightSpill';
 import { teaShojiTransmission } from './residenceShoji';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import type { WorldLightingMode, WorldLightingState } from '../../WorldLightingControl';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import { RESIDENCE_SUN } from './residenceCityMaterials';

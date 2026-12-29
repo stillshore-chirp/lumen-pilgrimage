@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const sourceFolder = new URL('../src/coast/world/lake/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(sourceFolder) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(sourceFolder);
 const [{ lakeNavigation, lakeWalkBlocked }, layout] = await Promise.all([
   import('../src/coast/world/lake/lakeNavigation.ts'),
   import('../src/coast/world/lake/lakeLayout.ts'),

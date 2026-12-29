@@ -43,7 +43,7 @@ const gates = [
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
   ...worlds.map(world => gate(world, ['coast', 'lake'].includes(world) ? `test:${world}:unit` : `test:${world}`, testPaths(tests[world]))),
-  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs', 'scripts/verification-handoff.mjs']),
+  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/app-observation.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs', 'scripts/verification-handoff.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
 // Keep those consumers explicit instead of treating the suite's name as its only world.
@@ -74,6 +74,10 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
 export const gateIds = { standard: gates.map(g => g.id), browser: browserGates.map(g => g.id) };
+export function browserExercises(id, script, entry) {
+  const dedicated = browserGates.find(gate => gate.id === id + '-browser');
+  return (dedicated ? [dedicated] : browserGates).some(gate => gate.args[1] === script && gate.roots.includes(entry));
+}
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
   ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected', 'isolated-chromium']].flatMap(testPaths));
 const sharedSources = new Set([
@@ -84,7 +88,8 @@ const sharedSources = new Set([
 sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
-const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
+const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/sceneLoaders.ts', 'src/coast/sceneStart.ts',
+  'src/coast/worldProfiles.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
 const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected|gallery-inputs)\.mjs$)/;
 const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)
@@ -346,6 +351,10 @@ function dependencies(path, source, files, fallbacks, snapshot, edges) {
       // Existing source-transforming tests import their captured local source as data: URLs.
       // Their readFile/new URL edges below describe those inputs instead.
     }
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const value = string(node.argument.literal);
+      if (value?.startsWith('.')) add(resolveDependency(path, value, files, true), 'type');
+    }
     // The catalog's repository loader imports these literal source paths via file: URLs.
     // They are real validation inputs even though they are not ordinary ESM specifiers.
     if (path === 'scripts/exploration-catalog.mjs' && ts.isCallExpression(node)
@@ -535,6 +544,12 @@ export async function planAffected(options = {}) {
       }
       const edges = new Map();
       if (source !== undefined) dependencies(path, source, allFiles, fallbackReasons, 'current', edges);
+      // Check the live graph before unioning it with historical consumers.
+      // Even a type-only return edge pulls the application dispatcher into every scene.
+      if (path.startsWith('src/') && path !== 'src/main.ts'
+        && (edges.has('src/coast/CoastApp.ts') || (path !== 'src/coast/CoastApp.ts' && edges.has('src/coast/sceneLoaders.ts')))) {
+        blockingReasons.push(`Source depends on the application entry point: ${path}. Import the scene contract instead.`);
+      }
       if (previous.has(path)) dependencies(path, previous.get(path), allFiles, fallbackReasons, 'previous', edges);
       graph.set(path, edges);
     }
@@ -564,6 +579,9 @@ export async function planAffected(options = {}) {
       continue;
     }
     let classified = controllerInput;
+    if (path === 'src/coast/worldProfiles.ts' || path === 'src/coast/sceneLoaders.ts') {
+      mark('harness', 'World guide registry: ' + path);
+    }
     if (galleryInputs.has(path)) {
       classified = true;
       mark('harness', `Gallery capture record: ${path}`);
@@ -589,6 +607,7 @@ export async function planAffected(options = {}) {
       mark('harness', `Software notice documentation or link target: ${path}`);
     }
     if (path === 'assets/sound/catalog.json' || path === 'scripts/validate-sound.mjs'
+      || path === 'src/coast/worldProfiles.ts' || path === 'scripts/world-inventory.mjs'
       || path.startsWith('public/sound/') || /^public\/.*\.(?:wav|flac|mp3|ogg|opus|m4a|aac|pcm)$/i.test(path)) {
       mark('audio-samples', 'Sound delivery or audit: ' + path);
       mark('build', 'Verify built audio inventory: ' + path);
@@ -646,7 +665,7 @@ export async function planAffected(options = {}) {
     }
     if (!classified) fallbackReasons.push(`Unclassified input: ${path}`);
   }
-  if (blockingReasons.length) fallbackReasons.push('The test inventory requires correction before any gate result can be accepted');
+  if (blockingReasons.length) fallbackReasons.push('The test inventory or source boundaries require correction before any gate result can be accepted');
   const blocking = [...new Set(blockingReasons)];
   const fallback = [...new Set(fallbackReasons)];
   const describe = (item, browser = false) => {

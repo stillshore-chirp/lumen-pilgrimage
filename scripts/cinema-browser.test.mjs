@@ -1,3 +1,4 @@
+import { observeApp } from './app-observation.mjs';
 import { finishPointerLook, resumeExploration, exitXR, openXRHome, selectXRTarget, closeWorkspace, expectSoundState, openView, setQuality, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
@@ -376,11 +377,7 @@ test('house ON preserves legible carpet output in both actual synthetic XR eyes'
   await page.addInitScript(installSimulatedXR, { layerType: 'base', eyeWidth: 320, eyeHeight: 320,
     reuseAnimationFrame: true, sources: [], observeUI: false });
   await page.addInitScript(installProbe, { frames: 4 });
-  await page.route('**/assets/CoastApp-*.js', async route => {
-    const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length, 2);
-    await route.fulfill({ response, body: source.replace(marker, 'window.xrVisualHook?.(this),' + marker) });
-  });
+  await observeApp(t, page, 'window.xrVisualHook?.(this),');
   try {
     await page.goto(`${origin}/?vr=pc&world=cinema&place=center&time=day`);
     await page.waitForFunction(() => window.xrVisual?.ready);

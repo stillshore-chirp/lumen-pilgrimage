@@ -1,3 +1,4 @@
+import { appBundle, prepareRender } from './app-observation.mjs';
 import './immersive-test-loader.mjs';
 import { backWorkspace, closeWorkspace, currentView, expectSoundState, openRemoteDevice, openPurpose, openView, requireView, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, startXR, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import assert from 'node:assert/strict';
@@ -443,7 +444,7 @@ async function capture(page, name, style) {
 }
 
 async function exposeResidenceScene(page) {
-  await page.route('**/assets/CoastApp-*.js', async rawRoute => {
+  await page.route(appBundle, async rawRoute => {
     const route = protectApi(rawRoute, 'Route');
     const response = await route.fetch();
     const source = await response.text();
@@ -451,8 +452,8 @@ async function exposeResidenceScene(page) {
     const evidence = pageEvidence.get(page);
     if (evidence) evidence.originalBundle = { path, sha256: sha256(source),
       matchesBuild: buildManifest?.artifacts?.[`dist${path}`] === sha256(source) };
-    const prepare = 'this.world.prepareRender?.(';
-    assert.ok(source.includes(prepare), 'The residence test hook requires exploration render preparation');
+    const prepare = prepareRender;
+    assert.equal(source.split(prepare).length, 2, 'APP_OBSERVATION_MARKER_MISMATCH');
     const hook = 'window.residenceProbe.scene=this.world.scene,'
       + 'window.residenceProbe.controls=this.views.context.sections,'
       + (evidence?.spatialCase ? '' : 'window.residenceProbe.relocate??=(pose=>this.controls.relocate(pose)),');
@@ -1627,11 +1628,11 @@ test('captures the designed seated and balcony sightlines', { timeout, skip: !sc
   const landscape = '.coast-ui { visibility: hidden; }';
   // The central sofa cushion is near E20/N1.30 and finishes at 0.50 m above the floor.
   let eye = { x: 20, y: 1.15, z: -1.30, yaw: 179.83, pitch: -17 };
-  await page.route('**/assets/CoastApp-*.js', async route => {
+  await page.route(appBundle, async route => {
     const response = await route.fetch();
     const source = await response.text();
-    const prepare = 'this.world.prepareRender?.(';
-    assert.ok(source.includes(prepare), 'The capture hook requires the exploration render preparation');
+    const prepare = prepareRender;
+    assert.equal(source.split(prepare).length, 2, 'APP_OBSERVATION_MARKER_MISMATCH');
     assert.ok(source.includes('copyDesktopView(') && source.includes('this.desktopCamera'),
       'The fixed-view fixture requires the actual desktop presentation camera');
     const updateView = 'this.controls.updateDesktopView(';

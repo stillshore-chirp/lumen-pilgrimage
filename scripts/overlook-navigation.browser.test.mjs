@@ -1,5 +1,5 @@
+import { observeApp } from './app-observation.mjs';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -10,7 +10,6 @@ import { installSimulatedXR } from './simulated-xr.mjs';
 
 const artifacts = process.env.OVERLOOK_NAVIGATION_ARTIFACTS;
 const viewport = { width: 960, height: 600 };
-const hash = value => createHash('sha256').update(value).digest('hex');
 const idle = { forward: 0, right: 0, vertical: 0, jump: false, dive: false, flight: false };
 let server, browser, browserServer, origin;
 async function bounded(promise, ms = 20000) {
@@ -48,19 +47,14 @@ function observeMainDraws() {
   gl.drawElements = function (...args) { if (!target) probe.draws++; return elements.apply(this, args); };
   gl.drawArrays = function (...args) { if (!target) probe.draws++; return arrays.apply(this, args); };
 }
-async function fixture(name, xr = false) {
+async function fixture(t, name, xr = false) {
   const page = await browser.newPage({ viewport }); page.setDefaultTimeout(20000);
   const evidence = { name, browser: browser.version(), viewport, condition: 'Built app; reference observation only; fixed 50ms simulated Controls input with intermediate draws', bundles: [], states: [], errors: [] };
   page.on('pageerror', () => evidence.errors.push('PAGE_ERROR'));
   await page.addInitScript(observeMainDraws);
   if (xr) await page.addInitScript(installSimulatedXR, { eyeWidth: 320, eyeHeight: 320 });
-  await page.route('**/assets/CoastApp-*.js', async route => {
-    const response = await route.fetch(), source = await response.text();
-    const marker = 'this.world.prepareRender?.(';
-    assert.equal(source.split(marker).length - 1, 1, 'One existing pre-render boundary for reference observation');
-    const body = source.replace(marker, 'window.overlookProbe={controls:this.controls,camera:this.camera,scene:this.world.scene,xr:this.xr},' + marker);
-    evidence.bundles.push({ path: new URL(route.request().url()).pathname, originalSha256: hash(source), observationSha256: hash(body) });
-    await route.fulfill({ response, body });
+  await observeApp(t, page, 'window.overlookProbe={controls:this.controls,camera:this.camera,scene:this.world.scene,xr:this.xr},', {
+    record: row => evidence.bundles.push(row),
   });
   const evaluate = (fn, value) => bounded(page.evaluate(fn, value));
   const draw = () => evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -144,7 +138,7 @@ function renderedTerrainHeight() {
 }
 
 test('overlook open exploration preserves arrivals stairs terrain support and round trips', { timeout: 180000 }, async t => {
-  const f = await fixture('overlook-exploration'), { page } = f;
+  const f = await fixture(t, 'overlook-exploration'), { page } = f;
   try {
     await page.goto(`${origin}/?world=overlook&place=main-deck&time=night`, { waitUntil: 'commit' }); await f.ready();
     for (const time of ['night', 'day']) {
@@ -190,7 +184,7 @@ test('overlook open exploration preserves arrivals stairs terrain support and ro
 });
 
 test('overlook simulated XR head meets the real rail and can retreat while tracking remains free', { timeout: 90000 }, async t => {
-  const f = await fixture('overlook-xr-rail', true), { page } = f;
+  const f = await fixture(t, 'overlook-xr-rail', true), { page } = f;
   try {
     await page.goto(`${origin}/?world=overlook&place=east-terrace&time=day`, { waitUntil: 'commit' }); await f.ready();
     await f.setup(34, 347.65, 0, true);

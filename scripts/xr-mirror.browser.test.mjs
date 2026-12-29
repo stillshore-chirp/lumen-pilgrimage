@@ -1,3 +1,4 @@
+import { observeApp } from './app-observation.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -267,8 +268,9 @@ for (const layer of ['base', 'projection']) test(`production PCVR ${layer} mirro
   const errors = [], bundles = []; page.on('pageerror', () => errors.push('PAGE_ERROR')); page.on('console', message => { if (message.type() === 'error') errors.push('CONSOLE_ERROR'); });
   await page.addInitScript(installSimulatedXR, { layerType: layer, eyeWidth: 480, eyeHeight: 480, reuseAnimationFrame: false, sources: layer === 'projection' ? [{ side: 'left' }, { side: 'right' }] : [] });
   await page.addInitScript(installMirrorLayerAdapter, layer); await page.addInitScript(installMirrorObservation);
-  await page.route('**/assets/CoastApp-*.js', async route => { const response = await route.fetch(), source = await response.text(), marker = 'this.world.prepareRender?.('; assert.equal(source.split(marker).length, 2);
-    bundles.push({ path: new URL(route.request().url()).pathname, originalSha256: createHash('sha256').update(source).digest('hex') }); await route.fulfill({ response, body: source.replace(marker, 'window.mirrorObservationHook?.(this),' + marker) }); });
+  await observeApp(t, page, 'window.mirrorObservationHook?.(this),', {
+    record: ({ path, originalSha256 }) => bundles.push({ path, originalSha256 }),
+  });
   await page.goto(`${productionOrigin}/?vr=pc&world=residence&place=living-theater&time=day`, { waitUntil: 'commit' }); await page.waitForFunction(() => window.mirrorObservation?.ready); await setQuality(page, 'light');
   const enter = async phase => {
     const shell = await openView(page, 'preferences.xr'), entry = uiControl(shell, 'xr.session.entry'); await page.waitForFunction(() => { const entry = document.querySelector('[data-ui-control="xr.session.entry"]'); return entry && !entry.disabled; });

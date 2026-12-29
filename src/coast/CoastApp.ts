@@ -1,36 +1,32 @@
 import { beginRendererCaptureFrame } from './world/PlanarReflectionPass';
 import { NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer, type Scene } from 'three';
-import { CoastAudio } from './CoastAudio';
+import { loadExplorationScene } from './sceneLoaders';
+import { worldProfile } from './worldProfiles';
 import { CoastXR } from './CoastXR';
-import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransport';
+import { createLakeKotoTransport } from './lakeKotoTransport';
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { yieldPresentationFrames } from '../xr/presentationYield';
 import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, desktopPostureFrameSeconds,
-  type CoastMovement, type CoastNavigation } from './CoastControls';
-import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
+  type CoastMovement } from './CoastControls';
+import { DesktopGrab } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
-import type { MonitorTheater } from '../monitor/monitorObject';
-import type { WorldMonitorOutput, WorldMonitorPlaybackFactory } from '../monitor/monitorAudio';
 import type { MonitorView, MonitorViewBinding } from '../monitor/monitorView';
-import type { CoastBirdCue } from './coastBirdCue';
-import { EXPLORATION_WORLDS, findDestination, type ExplorationWorldId } from './coastDestinations';
+import { defaultDestination, findDestination, type ExplorationWorldId } from './coastDestinations';
 import { decideTravel, parseStartupRoute, readInitialExplorationState, urlForTime } from './explorationRoute';
 import { createExplorationSoundController, type ExplorationSoundController } from './ExplorationSoundController';
 import { DesktopPresentation } from './DesktopPresentation';
-import { CoastWorld, type CoastQuality } from './CoastWorld';
-import type { ResidenceControlSection } from './ResidenceControlTypes';
+import type { ExplorationScene } from './ExplorationScene';
+import type { CoastQuality } from './sceneQuality';
+import type { CoastWorld } from './CoastWorld';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
 import type { CinemaControls } from './world/cinema/CinemaControls';
-import { createCinemaSeatTransition } from './world/cinema/cinemaSeatTransition';
-import { KASUMI_FOV } from './world/kasumi/kasumiLayout';
-import { SIDEREAL_FOV } from './world/sidereal/siderealLayout';
-import { LAKE_VIEW_FOV, LAKE_VIEW_VERTICAL_OFFSET } from './world/lake/lakeLayout';
+import { startSceneView, setSceneFov } from './sceneStart';
+import { createExplorationFrame } from './explorationFrame';
+import { travel } from './worldTravel';
 import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
-import type { WorldLightingControl } from './WorldLightingControl';
-import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
 import { SceneShaderPreparation } from './SceneShaderPreparation';
 import { ArrivalGeometry } from './ArrivalGeometry';
 import { SceneTexturePreparation } from './SceneTexturePreparation';
@@ -38,71 +34,19 @@ import { groundHeight } from './terrain';
 import { ExplorationUIHost, handleSceneEditingEscape } from './ui/ExplorationUIHost';
 import { ExplorationViews } from './ui/ExplorationViews';
 import { createExplorationRuntimeBindings } from './ui/ExplorationRuntimeBindings';
-import type { UIAvailability, UICatalogEntry } from './ui/ExplorationCommands';
+import type { UIAvailability } from './ui/ExplorationCommands';
 import './coast.css';
+
+export { loadExplorationScene };
 
 const qualitySettings = {
   light: { desktopResolution: 0.80 },
   high: { desktopResolution: 1.75 },
 } satisfies Record<CoastQuality, { desktopResolution: number }>;
-const FOV_STORAGE_KEY = 'lumen-pilgrimage:fov';
 
 const movementLabels: Record<CoastMovement, string> = {
   walk: '歩行', crouch: 'しゃがみ', wade: '浅瀬', swim: '遊泳', dive: '潜水', flight: '自由飛行',
 };
-
-interface ExplorationWorld extends WorldLightingControl {
-  readonly scene: Scene;
-  readonly theater?: MonitorTheater;
-  readonly monitorAudio?: WorldMonitorPlaybackFactory;
-  readonly monitorAudioOutputs?: readonly WorldMonitorOutput[];
-  readonly grabTargets?: readonly DesktopGrabTarget[];
-  setQuality(quality: CoastQuality): void;
-  setTimeOfDay(time: CoastTimeOfDay): void;
-  update(elapsed: number, camera: PerspectiveCamera): readonly CoastBirdCue[];
-  prepareRender?(renderer: WebGLRenderer, camera: PerspectiveCamera): void;
-  diveObstacleHeight?(x: number, z: number): number | undefined;
-  dispose(): void;
-}
-
-type ExplorationAudio = Pick<CoastAudio, 'start' | 'isRunning' | 'setMix' | 'dispose'> & {
-  update(position: Vector3, forward: Vector3, up: Vector3, elapsed: number, movement: CoastMovement,
-    birdCues: readonly CoastBirdCue[], grounded: boolean, navigationPosition: Vector3): void;
-  setTimeOfDay?(time: CoastTimeOfDay): void;
-  prepare?(): Promise<void>;
-};
-
-interface ExplorationInteraction {
-  label(position: Vector3, facing: Vector3): string | null;
-  invoke(): void | { readonly openSection: string };
-}
-
-export type ExplorationScene = {
-  readonly world: ExplorationWorld;
-  readonly audio: ExplorationAudio;
-  readonly interaction?: ExplorationInteraction;
-  readonly residenceControls?: readonly ResidenceControlSection[];
-  readonly cinemaControls?: CinemaControls;
-  readonly lakeSettings?: LakeSettings;
-  readonly lakeKoto?: LakeKotoControls;
-  readonly sceneOperations?: readonly UICatalogEntry[];
-} & (
-  | { readonly id: 'coast'; readonly navigation?: never }
-  | { readonly id: Exclude<ExplorationWorldId, 'coast'>; readonly navigation: CoastNavigation }
-);
-
-export async function loadExplorationScene(worldId: ExplorationWorldId, signal?: AbortSignal): Promise<ExplorationScene> {
-  switch (worldId) {
-    case 'residence': return (await import('./world/residence/ResidenceWorld')).loadResidenceScene();
-    case 'cinema': return (await import('./world/cinema/CinemaWorld')).loadCinemaScene();
-    case 'atrium': return (await import('./world/atrium/AtriumWorld')).loadAtriumScene();
-    case 'kasumi': return (await import('./world/kasumi/KasumiWorld')).loadKasumiScene();
-    case 'sidereal': return (await import('./world/sidereal/SiderealWorld')).loadSiderealScene();
-    case 'lake': return (await import('./world/lake/LakeWorld')).loadLakeScene();
-    case 'overlook': return (await import('./world/overlook/OverlookWorld')).loadOverlookScene();
-    case 'coast': return { id: 'coast', world: await CoastWorld.create({ signal }), audio: new CoastAudio() };
-  }
-}
 
 function readHistoryIndex(state: unknown): number {
   if (state && typeof state === 'object' && 'coastWorldIndex' in state
@@ -123,10 +67,10 @@ type TravelShaderPreparation = {
 };
 
 export class CoastApp {
-  private readonly world: ExplorationWorld;
+  private readonly world: ExplorationScene['world'];
   private readonly worldId: ExplorationWorldId;
   private readonly pcVR: boolean;
-  private readonly audio: ExplorationAudio;
+  private readonly audio: ExplorationScene['audio'];
   private readonly audioControls: ExplorationSoundController;
   private readonly camera: PerspectiveCamera;
   private readonly desktopCamera = new PerspectiveCamera();
@@ -142,7 +86,7 @@ export class CoastApp {
   private nativeInput?: { current: CoastApp; lifetime: AbortController };
   private readonly travelStatus = document.createElement('p');
   private readonly xr: CoastXR;
-  private readonly residenceShaders?: ResidenceShaderPreparation;
+  private readonly residenceShaders: ReturnType<typeof startSceneView>['residenceShaders'];
   private readonly immersiveMirror?: ImmersiveMirror;
   private xrSupported = false;
   private xrStatus?: ImmersiveStatus;
@@ -157,11 +101,11 @@ export class CoastApp {
   private readonly grabOccluded: ReturnType<typeof createDesktopGrabOcclusion>;
   private readonly grabHint = document.createElement('div');
   private readonly resize: ResizeObserver;
-  private readonly interaction?: ExplorationInteraction;
+  private readonly interaction?: ExplorationScene['interaction'];
   private readonly interactionButton?: HTMLButtonElement;
   private readonly cinemaControls?: CinemaControls;
   private readonly lakeSettings?: LakeSettings;
-  private readonly seatTransition?: ReturnType<typeof createCinemaSeatTransition>;
+  private readonly seatTransition: ReturnType<typeof startSceneView>['seatTransition'];
   private loadingTravel = false;
   private hasRetainedCinemaScreening = false;
   private showTravelStatusUntil = 0;
@@ -200,25 +144,12 @@ export class CoastApp {
     this.interaction = loaded.interaction;
     this.cinemaControls = loaded.cinemaControls;
     this.lakeSettings = loaded.lakeSettings;
-    const initial = readInitialExplorationState(this.worldId, currentUrl.search);
-    const description = EXPLORATION_WORLDS.find(world => world.id === this.worldId)!;
-    const residence = this.worldId === 'residence', cinema = this.worldId === 'cinema';
-    const atrium = this.worldId === 'atrium', lake = this.worldId === 'lake', overlook = this.worldId === 'overlook';
-    if (residence && this.renderer.xr.enabled) this.residenceShaders = new ResidenceShaderPreparation(this.renderer, this.world.scene);
-    if (cinema) this.seatTransition = createCinemaSeatTransition(this.world.scene);
-    this.camera = atrium ? new PerspectiveCamera(42, 1, .08, 92)
-      : overlook ? new PerspectiveCamera(54, 1, .20, 43500)
-      : this.worldId === 'kasumi' ? new PerspectiveCamera(KASUMI_FOV, 1, .08, 1800)
-      : this.worldId === 'sidereal' ? new PerspectiveCamera(SIDEREAL_FOV, 1, .08, 3000)
-      : lake ? new PerspectiveCamera(LAKE_VIEW_FOV, 1, .10, 2400)
-      : new PerspectiveCamera(60, 1, residence || cinema ? .08 : .12, residence ? 43500 : cinema ? 110 : 2500);
-    if (lake) this.camera.setViewOffset(1, 1, 0, LAKE_VIEW_VERTICAL_OFFSET, 1, 1);
-    this.defaultFov = this.camera.fov;
-    try {
-      const stored = Number(localStorage.getItem(FOV_STORAGE_KEY));
-      if (Number.isInteger(stored) && stored >= 40 && stored <= 95) this.camera.fov = stored;
-    } catch { /* FOV remains adjustable for this page. */ }
-    this.camera.updateProjectionMatrix();
+    const initial = startSceneView(loaded, currentUrl.search, this.renderer);
+    const { description, destination } = initial;
+    this.camera = initial.camera;
+    this.defaultFov = initial.defaultFov;
+    this.residenceShaders = initial.residenceShaders;
+    this.seatTransition = initial.seatTransition;
     this.grabOccluded = createDesktopGrabOcclusion(this.world.scene);
     this.desktopGrab = new DesktopGrab(this.desktopCamera, this.world.grabTargets, this.grabOccluded);
     this.runtimeBindings = createExplorationRuntimeBindings<CoastApp, PerspectiveCamera>({
@@ -235,7 +166,6 @@ export class CoastApp {
     this.time = initial.time;
     this.world.setTimeOfDay(this.time);
     this.audio.setTimeOfDay?.(this.time);
-    const destination = findDestination(this.worldId, initial.placeId) ?? description.places[0];
     this.lastPlaceId = destination.id;
     this.canvasLabel = `${description.label}の探索画面`;
     const canvas = this.renderer.domElement;
@@ -293,7 +223,7 @@ export class CoastApp {
         if (route.kind === 'watch' || route.kind === 'browser-preparation') void this.ensureMonitor();
       },
       onControlFocus: id => this.views.focusControl(id), worldLabel: () => description.label,
-      movementLabel: () => (cinema || atrium) && this.controls.currentMovement === 'crouch' ? '座位' : movementLabels[this.controls.currentMovement],
+      movementLabel: () => description.seated && this.controls.currentMovement === 'crouch' ? '座位' : movementLabels[this.controls.currentMovement],
       isImmersive: () => this.renderer.xr.isPresenting, isEditing: () => this.monitor?.blocksSceneInput === true,
       summary: () => {
         const state = this.monitor?.read();
@@ -572,10 +502,7 @@ export class CoastApp {
     });
   }
   private setFieldOfView(value: number | null): void {
-    const fov = value ?? this.defaultFov;
-    if (!Number.isFinite(fov) || fov < 40 || fov > 95) return;
-    this.camera.fov = fov; this.camera.updateProjectionMatrix();
-    try { if (value === null) localStorage.removeItem(FOV_STORAGE_KEY); else localStorage.setItem(FOV_STORAGE_KEY, String(fov)); } catch { /* Current page keeps the FOV. */ }
+    setSceneFov(this.camera, this.defaultFov, value);
   }
   private applyQuality(quality: CoastQuality): void {
     this.quality = quality; this.world.setQuality(quality); applyImmersiveRenderQuality(this.renderer.xr, quality); this.resizeViewport();
@@ -644,8 +571,7 @@ export class CoastApp {
     this.currentHistoryIndex = index;
     if (url.href === this.currentUrl.href) return;
     const { placeId, time } = readInitialExplorationState(worldId, url.search);
-    const description = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!;
-    const destination = findDestination(worldId, placeId) ?? description.places[0];
+    const destination = findDestination(worldId, placeId) ?? defaultDestination(worldId);
     this.controls.releaseInput();
     this.desktopGrab.release();
     this.controls.relocate(destination);
@@ -687,7 +613,7 @@ export class CoastApp {
     // Authored coast arrivals are supported standing poses. Reuse their public
     // destination/terrain/eye-height data without constructing input controls.
     const destination = findDestination('coast', initial.placeId)
-      ?? EXPLORATION_WORLDS.find(world => world.id === 'coast')!.places[0];
+      ?? defaultDestination('coast');
     camera.position.set(destination.x, groundHeight(destination.x, destination.z) + EYE_HEIGHT, destination.z);
     camera.rotation.set(destination.pitch, destination.yaw, 0, 'YXZ'); camera.updateMatrixWorld();
     const record: TravelShaderPreparation = { camera, scene: scene.world.scene, signal,
@@ -751,92 +677,58 @@ export class CoastApp {
     }
   }
 
-  private async changeWorld(url: URL, historyIndex?: number): Promise<void> {
+  private changeWorld(url: URL, historyIndex?: number): Promise<void> {
     const request = this.retireTravelRequest();
     const build = new AbortController();
     this.travelBuildAbort = build;
-    const abortBuild = () => build.abort();
-    this.events.signal.addEventListener('abort', abortBuild, { once: true });
-    if (this.events.signal.aborted) abortBuild();
     const { worldId } = parseStartupRoute(url.search);
-    const label = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!.label;
+    const label = worldProfile(worldId).label;
     this.uiHost.close();
     this.seatTransition?.cancel();
     this.controls.releaseInput();
     this.desktopGrab.release();
     this.uiHost.close();
     this.showTravelStatus(`${label}を読み込んでいます。`, true);
-    let loaded: ExplorationScene | undefined;
-    let next: CoastApp | undefined;
-    let targetHistoryIndex: number;
-    let finishAudioTransition: (() => void) | undefined;
-    let shaders: TravelShaderPreparation | undefined;
-    try {
-      await yieldPresentationFrames(this.renderer.xr, build.signal);
-      if (request !== this.travelRequest || this.disposed || this.events.signal.aborted || build.signal.aborted) return;
-      loaded = await loadExplorationScene(worldId, build.signal);
-      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
-        this.disposeUnstartedScene(loaded);
-        return;
-      }
-      if (worldId === 'coast') {
-        // The coast switch above loads this concrete world. Its CPU factory does
-        // not await optional GLTF packs; inventory only after their final bind.
-        await (loaded.world as CoastWorld).whenSceneryReady(build.signal);
-        if (build.signal.aborted || request !== this.travelRequest || this.disposed) {
-          this.disposeUnstartedScene(loaded); return;
-        }
-        shaders = this.beginCoastTravelPreparation(loaded, url, build.signal);
-        await this.settleCoastTravelPreparation(shaders);
-        if (build.signal.aborted || request !== this.travelRequest || this.disposed) {
-          this.disposeUnstartedScene(loaded); return;
-        }
-        if (!this.travelShaderReady(shaders)) throw new Error('Destination shader preparation failed');
-      }
-      finishAudioTransition = this.monitor ? await this.monitor.prepareWorldChange(build.signal,
-        loaded.world.monitorAudio ?? null, loaded.world.theater ?? null) : undefined;
-      if (request === this.travelRequest && !this.disposed && !build.signal.aborted && !this.travelShaderReady(shaders))
-        throw new Error('Destination shader generation changed during handoff');
-      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
-        finishAudioTransition?.();
-        this.disposeUnstartedScene(loaded);
-        return;
-      }
-      targetHistoryIndex = historyIndex ?? readHistoryIndex(history.state) + 1;
-      next = new CoastApp(this.mount, loaded, url, this.renderer, targetHistoryIndex, this.xr);
-      // Keep the document and its local File handles alive on both legs of the trip.
-      next.hasRetainedCinemaScreening = this.shouldKeepCinemaFiles;
-      await next.prepareStart(build.signal);
-      if (request === this.travelRequest && !this.disposed && !build.signal.aborted && !this.travelShaderReady(shaders))
-        throw new Error('Destination shader generation changed during startup');
-      if (request !== this.travelRequest || this.disposed || build.signal.aborted) {
-        finishAudioTransition?.(); next.disposeWorld(); return;
-      }
-    } catch {
-      finishAudioTransition?.();
-      if (next) next.disposeWorld();
-      else if (loaded) this.disposeUnstartedScene(loaded);
-      if (request === this.travelRequest && !this.disposed) {
+    return travel<TravelShaderPreparation>({
+      build, lifetime: this.events.signal,
+      current: () => request === this.travelRequest && !this.disposed,
+      yieldFrame: signal => yieldPresentationFrames(this.renderer.xr, signal),
+      load: signal => loadExplorationScene(worldId, signal),
+      // The coast factory leaves optional scenery packs pending. Only inventory their final bindings.
+      waitForScenery: worldId === 'coast' ? (scene, signal) => (scene.world as CoastWorld).whenSceneryReady(signal) : undefined,
+      begin: (scene, signal) => this.beginCoastTravelPreparation(scene, url, signal),
+      settle: record => this.settleCoastTravelPreparation(record),
+      ready: record => this.travelShaderReady(record),
+      release: record => {
+        if (this.travelShaders === record) this.travelShaders = undefined;
+        record.preparation?.dispose(); record.textures.dispose(); record.geometry?.dispose();
+      },
+      prepareAudio: ({ world }, signal) => this.monitor?.prepareWorldChange(signal,
+        world.monitorAudio ?? null, world.theater ?? null),
+      create: scene => {
+        const target = historyIndex ?? readHistoryIndex(history.state) + 1;
+        const next = new CoastApp(this.mount, scene, url, this.renderer, target, this.xr);
+        next.hasRetainedCinemaScreening = this.shouldKeepCinemaFiles;
+        return {
+          prepare: signal => next.prepareStart(signal),
+          dispose: () => next.disposeWorld(),
+          publish: () => {
+            if (historyIndex === undefined) history.pushState({ coastWorldIndex: target }, '', url);
+            next.commitStart(this);
+          },
+        };
+      },
+      discard: scene => this.disposeUnstartedScene(scene),
+      failed: () => {
         if (historyIndex !== undefined && historyIndex !== this.currentHistoryIndex) {
-          // Return to the displayed world's entry and leave the failed entry available to retry.
+          // Leave the failed entry available for retry.
           this.restoringHistory = true;
           history.go(this.currentHistoryIndex - historyIndex);
         }
         this.showTravelStatus(`${label}を読み込めませんでした。もう一度移動を試してください。`);
-      }
-      return;
-    } finally {
-      if (shaders) {
-        if (this.travelShaders === shaders) this.travelShaders = undefined;
-        shaders.preparation?.dispose(); shaders.textures.dispose(); shaders.geometry?.dispose();
-      }
-      this.events.signal.removeEventListener('abort', abortBuild);
-      if (this.travelBuildAbort === build) this.travelBuildAbort = undefined;
-    }
-    try {
-      if (historyIndex === undefined) history.pushState({ coastWorldIndex: targetHistoryIndex }, '', url);
-      next.commitStart(this);
-    } finally { finishAudioTransition?.(); }
+      },
+      detach: () => { if (this.travelBuildAbort === build) this.travelBuildAbort = undefined; },
+    });
   }
 
   private showTravelStatus(message: string, loading = false): void {
@@ -888,50 +780,58 @@ export class CoastApp {
     this.camera.updateProjectionMatrix();
   }
 
-  private readonly render = (now: number, frame?: XRFrame): void => {
-    beginRendererCaptureFrame(this.renderer);
-    const frameSeconds = this.lastFrame === 0 ? 0 : Math.max(0, (now - this.lastFrame) / 1000);
-    const dt = Math.min(frameSeconds, 0.05);
-    this.lastFrame = now;
-    this.elapsed += dt;
-    this.audioControls.refreshRuntime();
-    this.uiHost.tick(now);
-    const immersive = this.renderer.xr.isPresenting;
-    if (!immersive && !this.sceneInputBlocked()) this.controls.update(dt);
-    this.controls.updateDesktopView(desktopPostureFrameSeconds(frameSeconds), immersive || this.reducedMotionQuery.matches);
-    this.seatTransition?.update(dt);
-    const xrViewer = this.xr.update(frame, dt);
-    const viewer = immersive ? xrViewer : this.desktopViewer;
-    if (!immersive) this.desktopGrab.update();
-    const allowGrab = this.xr.sceneInputReady && !this.xr.isGrabbingWorldObject && !this.sceneDialogOpen()
-      && !this.loadingTravel && !this.seatTransition?.active;
-    if (!allowGrab) this.monitor?.releaseGrab();
-    this.monitor?.update(viewer, allowGrab ? frame : undefined);
-    const birdCues = this.world.update(this.elapsed, viewer);
-    this.updateGrabHint(now);
-    if (this.interactionButton) {
-      const label = immersive ? null : this.interactionLabel();
-      this.interactionButton.hidden = !label;
-      if (label && label !== this.interactionButton.textContent) this.interactionButton.textContent = label;
-    }
-    viewer.getWorldDirection(this.forward);
-    this.up.copy(viewer.up).applyQuaternion(viewer.quaternion);
-    const movement = this.controls.currentMovement;
-    this.audio.update(viewer.position, this.forward, this.up, this.elapsed,
-      immersive && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
-      this.camera.position);
-    const draw = () => {
-      this.world.prepareRender?.(this.renderer, viewer);
-      this.xr.observeMainRender(this.renderer, 'before');
-      this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
-      this.xr.observeMainRender(this.renderer, 'after');
-    };
-    if (!immersive && this.presentation && !this.renderer.getContext().isContextLost()) {
-      this.presentation.present(this.world.scene, draw);
-    } else draw();
-    if (immersive && frame) this.immersiveMirror?.copy(frame);
-    this.advanceShaderPreparation(viewer, immersive);
-  };
+  private readonly render = createExplorationFrame({
+    previous: () => this.lastFrame,
+    begin: (now, dt) => {
+      beginRendererCaptureFrame(this.renderer);
+      this.lastFrame = now;
+      this.elapsed += dt;
+      this.audioControls.refreshRuntime();
+      this.uiHost.tick(now);
+      return this.renderer.xr.isPresenting;
+    },
+    view: (frame, dt, frameSeconds, immersive) => {
+      if (!immersive && !this.sceneInputBlocked()) this.controls.update(dt);
+      this.controls.updateDesktopView(desktopPostureFrameSeconds(frameSeconds), immersive || this.reducedMotionQuery.matches);
+      this.seatTransition?.update(dt);
+      const xrViewer = this.xr.update(frame, dt);
+      const viewer = immersive ? xrViewer : this.desktopViewer;
+      if (!immersive) this.desktopGrab.update();
+      return viewer;
+    },
+    update: (viewer, immersive, now, frame) => {
+      const allowGrab = this.xr.sceneInputReady && !this.xr.isGrabbingWorldObject && !this.sceneDialogOpen()
+        && !this.loadingTravel && !this.seatTransition?.active;
+      if (!allowGrab) this.monitor?.releaseGrab();
+      this.monitor?.update(viewer, allowGrab ? frame : undefined);
+      const birdCues = this.world.update(this.elapsed, viewer);
+      this.updateGrabHint(now);
+      if (this.interactionButton) {
+        const label = immersive ? null : this.interactionLabel();
+        this.interactionButton.hidden = !label;
+        if (label && label !== this.interactionButton.textContent) this.interactionButton.textContent = label;
+      }
+      viewer.getWorldDirection(this.forward);
+      this.up.copy(viewer.up).applyQuaternion(viewer.quaternion);
+      const movement = this.controls.currentMovement;
+      this.audio.update(viewer.position, this.forward, this.up, this.elapsed,
+        immersive && movement === 'crouch' ? 'walk' : movement, birdCues, this.controls.isGrounded,
+        this.camera.position);
+    },
+    draw: (viewer, immersive) => {
+      const draw = () => {
+        this.world.prepareRender?.(this.renderer, viewer);
+        this.xr.observeMainRender(this.renderer, 'before');
+        this.renderer.render(this.world.scene, immersive ? this.xr.camera : viewer);
+        this.xr.observeMainRender(this.renderer, 'after');
+      };
+      if (!immersive && this.presentation && !this.renderer.getContext().isContextLost()) {
+        this.presentation.present(this.world.scene, draw);
+      } else draw();
+    },
+    mirror: frame => this.immersiveMirror?.copy(frame),
+    prepare: (viewer, immersive) => this.advanceShaderPreparation(viewer, immersive),
+  });
 
   private readonly onPageShow = (event: PageTransitionEvent): void => {
     if (!event.persisted) return;

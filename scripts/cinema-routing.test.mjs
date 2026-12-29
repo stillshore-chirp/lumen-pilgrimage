@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const src = new URL('../src/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(src);
 const { CINEMA_RENDER_SPEAKERS, createCinemaRouting, createCinemaRoutingShapes } =
   await import('../src/coast/world/cinema/cinemaSpeakers.ts');
 const { createCinemaObjectRouter } = await import('../src/coast/world/cinema/cinemaObjectRouting.ts');

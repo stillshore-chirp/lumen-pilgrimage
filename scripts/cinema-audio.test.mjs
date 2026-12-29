@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(src);
 const { CINEMA_SPEAKERS, cinemaReflections, cinemaReflectionTaper, cinemaSeatDrr, cinemaSeatTrim, createCinemaTail } =
   await import('../src/coast/world/cinema/cinemaAcoustics.ts');
 const { CINEMA_DESTINATIONS, CINEMA_ROWS, cinemaGroundHeight } =

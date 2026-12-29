@@ -5,8 +5,36 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { checkAcceptance } from './check-acceptance.mjs';
-import { validateWorldWorkflow } from './validate-harness.mjs';
+import { validateVerificationIndex, validateWorldWorkflow } from './validate-harness.mjs';
 import { readGallery, validateGallery } from './gallery-integrity.mjs';
+import { readWorldGuide, validateWorldGuide } from './world-guide.mjs';
+
+test('an old verification anchor must lead to its own chapter even if another valid link exists', () => {
+  const index = 'docs/verification.md';
+  const docs = new Map([
+    [index, '## One\n[One](verification/example.md#one)\n### Two\n[Two](verification/example.md#two)\n'],
+    ['docs/verification/example.md', '## One\n### Two\n'],
+  ]);
+  assert.deepEqual(validateVerificationIndex(docs), []);
+  docs.set(index, docs.get(index).replace('#one', '#two'));
+  assert.deepEqual(validateVerificationIndex(docs), [index + ': missing chapter link for One']);
+});
+
+test('current world tables, diagram and browser commands match loaders and travel actions', () => {
+  const guide = readWorldGuide();
+  validateWorldGuide(guide);
+  for (const [key, change, failure] of [
+    ['development', text => text.replace(/^\| `kasumi` .*$/m, ''), /development.*kasumi/],
+    ['development', text => text.replace('test:kasumi:browser', 'test:lake:browser'), /browser.*kasumi/],
+    ['development', text => text.replace('test:cinema:browser', 'test:coast:browser'), /browser.*cinema/],
+    ['worlds', text => text.replace('?world=atrium', '?world=lake'), /URL.*atrium/],
+    ['architecture', text => text.replace(' / sidereal /', ' /'), /diagram/],
+    ['loaders', text => text.replace('kasumi/KasumiWorld', 'sidereal/SiderealWorld'), /entry.*kasumi/],
+    ['catalog', rows => rows.filter(row => !row.id.startsWith('travel.kasumi.')), /travel.*kasumi/],
+  ]) {
+    assert.throws(() => validateWorldGuide({ ...guide, [key]: change(guide[key]) }), failure);
+  }
+});
 
 test('matches published gallery images, sources and motion records to the capture list', () => {
   validateGallery(readGallery());
@@ -52,10 +80,12 @@ const worldLinks = [
 ].join('\n');
 
 function worldDocuments() {
+  const headings = ['## ワールド制作の検証記録', '### 撮影と照合の記入表', '### 欠陥を検出できるかの確認', '### ハーネスの机上適用検証'];
   return new Map(Object.entries({
     'AGENTS.md': `[Quality](docs/agent-harness.md#ワールドの初回提示の品質基準) ${makerLink} [Capture](docs/agent-harness.md#原画像とプレイ画面の照合) [Design](docs/agent-harness.md#ワールド全域の先行設計)`,
     'docs/agent-harness.md': worldGuide,
-    'docs/verification.md': '## ワールド制作の検証記録\n### 撮影と照合の記入表\n### 欠陥を検出できるかの確認\n### ハーネスの机上適用検証\n',
+    'docs/verification.md': headings.map(line => line + '\n[Details](verification/world.md#' + line.split(' ')[1] + ')\n').join(''),
+    'docs/verification/world.md': headings.join('\n'),
     '.github/ISSUE_TEMPLATE/change.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     '.github/pull_request_template.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`,
     'plans/TEMPLATE.md': `### 参考画像・ワールド制作の工程証拠\n${worldLinks}`

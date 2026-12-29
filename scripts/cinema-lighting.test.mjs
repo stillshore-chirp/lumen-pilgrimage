@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import {
   BoxGeometry, Camera, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -8,12 +8,7 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const source = new URL('../src/coast/world/cinema/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const local = context.parentURL?.startsWith(source) && specifier.startsWith('.') && !/\.(ts|js|json)$/.test(specifier);
-    return nextResolve(local ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(source, specifier => !/\.(ts|js|json)$/.test(specifier));
 const { createCinemaLighting } = await import('../src/coast/world/cinema/cinemaLighting.ts');
 const {
   CINEMA_SCREEN_LIGHT_STRENGTH_STORAGE_KEY, normalizeCinemaScreenLightStrength,

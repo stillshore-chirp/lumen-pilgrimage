@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Color, Group, Mesh, ShaderMaterial, Texture, Vector3 } from 'three';
 
 const root = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  return nextResolve(context.parentURL?.startsWith(root) && specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier) ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(root, specifier => !/\.[a-z]+$/i.test(specifier));
 const { createWaterfalls, createWaterfallsSteps } = await import('../src/coast/world/coastWaterfall.ts');
 const { createCascadeGeometry } = await import('../src/coast/world/coastCascadeGeometry.ts');
 const { COAST_FALLS } = await import('../src/coast/terrain.ts');
