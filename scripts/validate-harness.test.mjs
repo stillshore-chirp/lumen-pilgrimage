@@ -7,6 +7,23 @@ import test from 'node:test';
 import { checkAcceptance } from './check-acceptance.mjs';
 import { validateWorldWorkflow } from './validate-harness.mjs';
 import { readGallery, validateGallery } from './gallery-integrity.mjs';
+import { readWorldGuide, validateWorldGuide } from './world-guide.mjs';
+
+test('current world tables, diagram and browser commands match loaders and travel actions', () => {
+  const guide = readWorldGuide();
+  validateWorldGuide(guide);
+  for (const [key, change, failure] of [
+    ['development', text => text.replace(/^\| `kasumi` .*$/m, ''), /development.*kasumi/],
+    ['development', text => text.replace('test:kasumi:browser', 'test:lake:browser'), /browser.*kasumi/],
+    ['development', text => text.replace('test:cinema:browser', 'test:coast:browser'), /browser.*cinema/],
+    ['worlds', text => text.replace('?world=atrium', '?world=lake'), /URL.*atrium/],
+    ['architecture', text => text.replace(' / sidereal /', ' /'), /diagram/],
+    ['loaders', text => text.replace('kasumi/KasumiWorld', 'sidereal/SiderealWorld'), /entry.*kasumi/],
+    ['catalog', rows => rows.filter(row => !row.id.startsWith('travel.kasumi.')), /travel.*kasumi/],
+  ]) {
+    assert.throws(() => validateWorldGuide({ ...guide, [key]: change(guide[key]) }), failure);
+  }
+});
 
 test('matches published gallery images, sources and motion records to the capture list', () => {
   validateGallery(readGallery());

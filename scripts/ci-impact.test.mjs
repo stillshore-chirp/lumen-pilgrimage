@@ -12,6 +12,14 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
 const browser = plan => plan.browser.filter(gate => gate.selected).map(gate => gate.id);
 
+test('guide validation runs when its world inventory or scene loaders change', async () => {
+  const paths = ['src/coast/worldProfiles.ts', 'src/coast/sceneLoaders.ts', 'scripts/world-guide.mjs'];
+  const plan = await planAffected({ changedPaths: paths });
+  assert.deepEqual(plan.fallbackReasons, []);
+  const inputs = plan.selected.find(g => g.id === 'harness').traces.map(trace => trace.input);
+  for (const path of paths) assert.ok(inputs.includes(path), path);
+});
+
 test('every monitor case and fixture is reachable from the ordered monitor suite', async () => {
   const dir = 'scripts/monitor-browser/';
   const paths = (await readdir(join(repository, dir))).filter(name => name.endsWith('.mjs')).map(name => dir + name);

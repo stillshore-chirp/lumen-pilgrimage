@@ -31,3 +31,33 @@ export function readWorldProfiles(source) {
   if (!profiles.size) throw new Error('Empty world registry');
   return profiles;
 }
+
+export function readSceneEntries(source) {
+  const properties = objectLiteral(source, 'loaders');
+  const tree = properties[0]?.getSourceFile();
+  const entries = new Map();
+  for (const property of properties) {
+    if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) throw new Error('Invalid scene loader');
+    const id = property.name.text;
+    const modules = [];
+    function inspect(node) {
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+        && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) modules.push(node.arguments[0].text);
+      if (ts.isPropertyAccessExpression(node) && node.name.text === 'create' && ts.isIdentifier(node.expression)) {
+        for (const statement of tree.statements.filter(ts.isImportDeclaration)) {
+          const bindings = statement.importClause?.namedBindings;
+          if (bindings && ts.isNamedImports(bindings) && bindings.elements.some(b => b.name.text === node.expression.text)) {
+            modules.push(statement.moduleSpecifier.text);
+          }
+        }
+      }
+      ts.forEachChild(node, inspect);
+    }
+    inspect(property.initializer);
+    if (entries.has(id) || modules.length !== 1 || !modules[0].startsWith('./')) {
+      throw new Error('Expected one local scene per loader: ' + id);
+    }
+    entries.set(id, 'src/coast/' + modules[0].slice(2) + '.ts');
+  }
+  return entries;
+}

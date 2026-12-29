@@ -7,7 +7,7 @@
 | 責務 | 主な担当 | 主な受け渡し |
 | --- | --- | --- |
 | 起動とアプリの進行 | [explorationRoute.ts](../src/coast/explorationRoute.ts) が URL から入口・初期状態を読み取り、移動先と時間帯の URL を計算します。[main.ts](../src/main.ts) は入口を切り替えます。[CoastApp](../src/coast/CoastApp.ts) は[シーン読込](../src/coast/sceneLoaders.ts)、描画、カメラ、入力、画面、フレーム更新と移動の副作用を接続します。 | URL の `world`・`place`・`time` の判断を、現在のワールドと移動状態へ反映します。 |
-| ワールド固有の環境 | [CoastWorld](../src/coast/CoastWorld.ts)、[OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts)、[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)、[CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)、[AtriumWorld](../src/coast/world/atrium/AtriumWorld.ts)、[LakeWorld](../src/coast/world/lake/LakeWorld.ts) が地形や建物、配置、描画と環境音を組み立てます。[受け渡す型](../src/coast/ExplorationScene.ts)と[品質段階](../src/coast/sceneQuality.ts)を共有し、ワールドから起動処理の型を参照しません。 | 各ワールドの地形・配置定義を描画、歩行判定、移動先の計算で共有します。詳細は [ワールド案内](worlds.md) とこの文書の各設計節に記録します。 |
+| ワールド固有の環境 | [CoastWorld](../src/coast/CoastWorld.ts)、[OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts)、[ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts)、[CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts)、[AtriumWorld](../src/coast/world/atrium/AtriumWorld.ts)、[LakeWorld](../src/coast/world/lake/LakeWorld.ts)、[SiderealWorld](../src/coast/world/sidereal/SiderealWorld.ts)、[KasumiWorld](../src/coast/world/kasumi/KasumiWorld.ts) が地形や建物、配置、描画と環境音を組み立てます。[受け渡す型](../src/coast/ExplorationScene.ts)と[品質段階](../src/coast/sceneQuality.ts)を共有し、ワールドから起動処理の型を参照しません。 | 各ワールドの地形・配置定義を描画、歩行判定、移動先の計算で共有します。詳細は [ワールド案内](worlds.md) とこの文書の各設計節に記録します。 |
 | 共通の操作画面 | [ExplorationUIHost](../src/coast/ui/ExplorationUIHost.ts) が1つの操作画面とフォーカスを所有し、[ExplorationViews](../src/coast/ui/ExplorationViews.ts) が目的別の画面を構成します。[共通command定義](../src/coast/ui/ExplorationCommands.ts) と [dispatch](../src/coast/ui/ExplorationDispatch.ts) を通常画面・WebXRで共有します。 | 操作の現在値・可否・理由は各controllerから読み、表示先ごとに投影します。経路、選択、スクロール位置はUIが所有します。 |
 | 移動と共通状態 | [CoastControls の CoastPose / CoastNavigation](../src/coast/CoastControls.ts) が入力、現在の姿勢、接地を扱います。 | 姿勢、ワールドの支持面、時間帯をフレーム更新へ渡し、描画と音響が同じ位置・昼夜に追従します。 |
 | 仮想モニター | [配信ページ](../src/monitor/monitorSender.ts)、[シグナリング](../server/virtual-monitor-signaling.mjs)、[セッション](../src/monitor/monitorSession.ts) が接続とメディアの受け渡しを担います。 | 視聴側は受け取った映像をワールド内の表示先へ渡し、音を専用のモニター音響へ渡します。シグナリングと直接通信の契約は [仮想モニター仕様](monitor.md) を参照してください。 |
@@ -23,8 +23,13 @@ flowchart LR
   main -->|通常の探索| app["CoastApp"]
   url -->|ワールド読込後: place / time| app
   main -->|monitor=sender| sender["配信ページ"]
-  assets["静的配布物<br/>dist/ の HTML・JS・public 素材"] --> worlds["6つのワールド<br/>coast / overlook / residence / cinema / atrium / lake"]
-  app --> worlds
+  assets["静的配布物<br/>dist/ の HTML・JS・public 素材"] --> worlds["8つのワールド<br/>coast / overlook / residence / cinema<br/>atrium / lake / sidereal / kasumi"]
+  definitions["worldProfiles.ts<br/>ID、環境、操作"] --> route
+  definitions --> ui
+  app --> travel["worldTravel.ts<br/>切替と取消"]
+  travel --> loaders["sceneLoaders.ts"]
+  app -->|初回| loaders
+  loaders --> worlds
   app --> ui["目的別の共通view・command"]
   ui --> dom["通常画面の単一dialog・配置編集欄"]
   ui --> xr["WebXRの操作パネル"]

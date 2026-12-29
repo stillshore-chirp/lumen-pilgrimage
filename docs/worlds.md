@@ -2,11 +2,11 @@
 
 [全8ワールドの写真](gallery/README.md)。撮影条件はギャラリーを参照してください。
 
-このページは、探索ワールドを会話履歴なしで読み直し、位置・地形・建築・音響の変更先を判断するための開発者向け案内です。利用者向けの操作と景観は[探索ガイド](exploration.md)、共通ランタイムの設計は[アーキテクチャ](architecture.md)を参照してください。現行のワールド構成と実装の入口は以下のとおりです。
+このページは、探索ワールドを会話履歴なしで読み直し、位置・地形・建築・音響の変更先を判断するための開発者向け案内です。利用者向けの操作と景観は[探索ガイド](exploration.md)、共通ランタイムの設計は[アーキテクチャ](architecture.md)を参照してください。[実装とブラウザー試験の対応表](development.md#ワールド別の編集先と検査)から各ワールドの編集先と回帰試験を選べます。
 
 | ワールド ID | 初期到着点・URL | 主な実装・設計資料 |
 | --- | --- | --- |
-| `coast` | 入り江の浜。通常起動時の既定ワールド。 | [CoastWorld](../src/coast/CoastWorld.ts) · [地形と水位](../src/coast/terrain.ts) |
+| `coast` | 入り江の浜。通常起動時の既定ワールド。`?world=coast` | [CoastWorld](../src/coast/CoastWorld.ts) · [地形と水位](../src/coast/terrain.ts) |
 | `overlook` | 中央展望デッキ。`?world=overlook` | [OverlookWorld](../src/coast/world/overlook/OverlookWorld.ts) · [標高と展望台の接地](../src/coast/world/overlook/overlookTerrain.ts) |
 | `residence` | 夜のリビング南窓。`?world=residence` | [ResidenceWorld](../src/coast/world/residence/ResidenceWorld.ts) · [70階住戸の設計](residence/residence-70f-design.md) |
 | `cinema` | 中段中央の座席。`?world=cinema` | [CinemaWorld](../src/coast/world/cinema/CinemaWorld.ts) · [客席・幕・退出点の配置](../src/coast/world/cinema/cinemaLayout.ts) |
@@ -17,7 +17,7 @@
 
 ## 起動 URL、時間帯、設定の引き継ぎ
 
-[起動ルートの判断](../src/coast/explorationRoute.ts)は `monitor` と `world` を読みます。`monitor=sender` はワールド選択より先に配信ページを開くルートになります。`world` は表にあるIDの完全一致でワールドを選びます。省略時と未登録値は海岸を選びます。[main.ts](../src/main.ts)は選ばれたルートに応じて配信ページを読み込むか、[CoastApp](../src/coast/CoastApp.ts)のワールド読込処理を呼びます。読み込みに失敗した場合は起動エラー画面を表示します。過去の `scene=expedition` はワールド選択に使われず、現行の探索を開きます。
+[起動ルートの判断](../src/coast/explorationRoute.ts)は `monitor` と `world` を読みます。`monitor=sender` はワールド選択より先に配信ページを開くルートになります。`world` は表にあるIDの完全一致でワールドを選びます。省略時と未登録値は海岸を選びます。[main.ts](../src/main.ts)は選ばれたルートに応じて配信ページを読み込むか、[CoastApp](../src/coast/CoastApp.ts)を通して[登録されたシーン](../src/coast/sceneLoaders.ts)を読み込みます。読み込みに失敗した場合は起動エラー画面を表示します。過去の `scene=expedition` はワールド選択に使われず、現行の探索を開きます。
 
 [explorationRoute.ts](../src/coast/explorationRoute.ts)の`readInitialExplorationState`は読み込み後の `place` と `time` を解釈し、[着地点一覧](../src/coast/coastDestinations.ts)がワールドごとの有効な移動先と座標を定義します。[CoastApp](../src/coast/CoastApp.ts)は解釈した初期状態を読み込み済みワールドへ適用し、有効な着地点がない場合は、そのワールドの着地点一覧の先頭を使います。各ワールドで使えるIDとラベルも一覧にまとめているので、新しい到着点は同じ一覧へ追加し、対応するナビゲーションの `spawn` とブラウザーテストも照合してください。
 

@@ -48,10 +48,8 @@ Windows PCVRは通常の `npm run pcvr` で互換起動します。ビルド後�
 | 起動ルートと初期状態、移動先・時間帯の URL 判断 | [`explorationRoute.ts`](../src/coast/explorationRoute.ts) |
 | ワールド読込、起動表示、移動の適用 | [`src/main.ts`](../src/main.ts)、[`CoastApp.ts`](../src/coast/CoastApp.ts)、[`CoastTravelPanel.ts`](../src/coast/CoastTravelPanel.ts) |
 | 操作、移動先と座標、共有する時間・場所の状態 | [`CoastControls.ts`](../src/coast/CoastControls.ts)、[`coastDestinations.ts`](../src/coast/coastDestinations.ts) |
-| 海岸・森・湖 | [`CoastWorld.ts`](../src/coast/CoastWorld.ts)、`src/coast/world/` の各景観モジュール |
-| 展望台 | [`OverlookWorld.ts`](../src/coast/world/overlook/OverlookWorld.ts) と `src/coast/world/overlook/` |
-| 70階住戸 | [`ResidenceWorld.ts`](../src/coast/world/residence/ResidenceWorld.ts)、[`residencePlan.ts`](../src/coast/world/residence/residencePlan.ts)、[`ResidenceControlPanel.ts`](../src/coast/ResidenceControlPanel.ts) |
-| 映画館 | [`CinemaWorld.ts`](../src/coast/world/cinema/CinemaWorld.ts)、[`cinemaLayout.ts`](../src/coast/world/cinema/cinemaLayout.ts) |
+| ワールドのID・時刻・カメラ・音・操作、実装の登録 | [設定](../src/coast/worldProfiles.ts)、[シーンの読込](../src/coast/sceneLoaders.ts)、[受け渡す型](../src/coast/ExplorationScene.ts) |
+| 読込後の初期化・切替時の取消と解放・フレーム進行 | [初期化](../src/coast/sceneStart.ts)、[移動](../src/coast/worldTravel.ts)、[毎フレームの処理](../src/coast/explorationFrame.ts) |
 | 仮想モニターの送信・視聴・キャプチャ・WebRTC・配置・音声 | [`monitorSender.ts`](../src/monitor/monitorSender.ts)、[`monitorCapture.ts`](../src/monitor/monitorCapture.ts)、[`monitorSession.ts`](../src/monitor/monitorSession.ts)、[`monitorXR.ts`](../src/monitor/monitorXR.ts)、[`monitorAudio.ts`](../src/monitor/monitorAudio.ts) |
 | 仮想モニターのセッション確立 | [`virtual-monitor-signaling.mjs`](../server/virtual-monitor-signaling.mjs) と [`vite.config.mjs`](../vite.config.mjs) |
 | 配布時に読む画像・音声・地理データ | `public/**`。制作・検証の案内は[素材ガイド](assets.md)、出典と再配布条件は各 `ATTRIBUTION.md` が正本です。 |
@@ -59,6 +57,23 @@ Windows PCVRは通常の `npm run pcvr` で互換起動します。ビルド後�
 | 独立したXR色診断 | [`tools/xr-color-probe.html`](../tools/xr-color-probe.html)、[`src/tools/XRColorProbe.ts`](../src/tools/XRColorProbe.ts)。[`vite.config.mjs`](../vite.config.mjs)の独立HTML entryとしてビルドし、[`scripts/xr-color-probe-browser.mjs`](../scripts/xr-color-probe-browser.mjs)を既存monitor browser gateから実行します。 |
 
 起動と責務のつながりは[設計](architecture.md)、操作と利用者向けの設定は[探索ガイド](exploration.md)にあります。編集前に[文書の責務と更新基準](documentation-structure.md)で対象の正本を選び、仕様・操作・素材に影響する場合は対応する文書も更新してください。
+
+## ワールド別の編集先と検査
+
+[ワールド案内](worlds.md)で初期到着点や仕様を確認し、次の表から実装へ進みます。右端はビルド後に行える代表的な単独検査です。共有処理や旅程に対する他の試験は[変更影響による選択](verification.md#変更影響によるゲート選択)で確認します。
+
+| ID | シーンと編集対象 | ブラウザー試験 |
+| --- | --- | --- |
+| `coast` | [入り江と山道](../src/coast/CoastWorld.ts)・[森と湖の地形](../src/coast/terrain.ts) | `npm run test:coast:browser` |
+| `overlook` | [丘陵展望台](../src/coast/world/overlook/OverlookWorld.ts)・[地形](../src/coast/world/overlook/overlookTerrain.ts) | `npm run test:coast:browser` |
+| `residence` | [都心の70階住戸](../src/coast/world/residence/ResidenceWorld.ts)・[平面](../src/coast/world/residence/residencePlan.ts)・[設備操作](../src/coast/ResidenceControlPanel.ts) | `npm run test:residence:browser` |
+| `cinema` | [映画館](../src/coast/world/cinema/CinemaWorld.ts)・[客席](../src/coast/world/cinema/cinemaLayout.ts) | `npm run test:cinema:browser` |
+| `atrium` | [商業アトリウム](../src/coast/world/atrium/AtriumWorld.ts)・[フロア](../src/coast/world/atrium/atriumLayout.ts) | `npm run test:atrium:browser` |
+| `lake` | [湖畔の広間](../src/coast/world/lake/LakeWorld.ts)・[配置](../src/coast/world/lake/lakeLayout.ts) | `npm run test:lake:browser` |
+| `sidereal` | [星渦の大広間](../src/coast/world/sidereal/SiderealWorld.ts)・[配置](../src/coast/world/sidereal/siderealLayout.ts) | `npm run test:sidereal:browser` |
+| `kasumi` | [水都・霞ノ宮](../src/coast/world/kasumi/KasumiWorld.ts)・[配置](../src/coast/world/kasumi/kasumiLayout.ts) | `npm run test:kasumi:browser` |
+
+ワールド追加時は設定と読込、[到着点](../src/coast/coastDestinations.ts)、[起動と移動の期待値](../scripts/exploration-route.test.mjs)、[検査対象](../scripts/ci-impact.mjs)を照合します。操作台帳を再生成し、この表、[構成図](architecture.md#全体構成とデータの流れ)、[ワールド案内](worlds.md)を更新します。`npm run validate:harness` は登録・シーン・操作台帳・案内・試験の対応を照合します。過去の測定記録は取得時の対象を維持します。
 
 ## 通常の変更手順
 

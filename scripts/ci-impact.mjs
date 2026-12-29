@@ -74,6 +74,10 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
 export const gateIds = { standard: gates.map(g => g.id), browser: browserGates.map(g => g.id) };
+export function browserExercises(id, script, entry) {
+  const dedicated = browserGates.find(gate => gate.id === id + '-browser');
+  return (dedicated ? [dedicated] : browserGates).some(gate => gate.args[1] === script && gate.roots.includes(entry));
+}
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
   ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected', 'isolated-chromium']].flatMap(testPaths));
 const sharedSources = new Set([
@@ -575,6 +579,9 @@ export async function planAffected(options = {}) {
       continue;
     }
     let classified = controllerInput;
+    if (path === 'src/coast/worldProfiles.ts' || path === 'src/coast/sceneLoaders.ts') {
+      mark('harness', 'World guide registry: ' + path);
+    }
     if (galleryInputs.has(path)) {
       classified = true;
       mark('harness', `Gallery capture record: ${path}`);
