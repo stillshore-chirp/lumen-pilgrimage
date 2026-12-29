@@ -324,6 +324,8 @@ WEBGPU_REQUIRED=1 WEBGPU_WORLDS=1 node --test scripts/desktop-presentation.brows
 
 ## 変更影響によるゲート選択
 
+担当交代時は[検証記録からの引き継ぎ](agent-harness.md#検証記録からの引き継ぎ)で、同一実行の計画・結果・ログを成果番号と照合します。
+
 `artifacts/ci/summary.md` は選択理由の抜粋です。`plan.json` の各ゲートの `traces` には、変更入力ごとに起点 `root` と到達経路 `edges` を一つ記録します。型だけの参照は `type`、静的・動的読込は `runtime`・`dynamic`、素材や台帳は `asset`・`url`・`read`・`manifest`・`loader` です。辺ごとに実行版 `current` または比較元 `previous` を示します。両版を合わせた影響判定なので、単一の版でそのまま実行された履歴とは限りません。明示登録は `declared`、全検査への切替は `fallbackReasons` で確認します。
 
 撮影リスト、ギャラリー台帳、登録済みGIFは `validate:harness` で画像の存在・ハッシュ、撮影条件・枚数とGIFの基本構造を照合します。実行側からの参照は別に追跡します。未知のJSON・GIF・制作ツールを拡張子だけで除外しません。

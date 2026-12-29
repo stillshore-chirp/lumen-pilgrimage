@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,10 +75,12 @@ export async function executeGate(gate, { root, output, npmPath = process.env.np
       child.once('close', (code, signal) => resolveClose({ code, signal }));
     });
   } finally { await log.close(); }
-  const text = await readFile(logPath, 'utf8');
+  const bytes = await readFile(logPath);
+  const text = bytes.toString('utf8');
   return { id: gate.id, status: !spawnFailed && closed.code === 0 && !closed.signal ? 'passed' : 'failed',
     exitCode: closed.code, signal: closed.signal, spawnFailed,
-    seconds: Number(((performance.now() - started) / 1000).toFixed(3)), log: logPath, totals: tapTotals(text) };
+    seconds: Number(((performance.now() - started) / 1000).toFixed(3)), log: logPath,
+    logSha256: createHash('sha256').update(bytes).digest('hex'), totals: tapTotals(text) };
 }
 
 function markdown(value) {
@@ -135,7 +138,12 @@ export async function checkAffected(options = {}, { root = repository, environme
     try { comparison = eventComparison(environment.GITHUB_EVENT_NAME, JSON.parse(await readFile(environment.GITHUB_EVENT_PATH, 'utf8'))); }
     catch { comparison = { forceAllReasons: ['CI event could not be read; execute the full baseline.'] }; }
   }
-  const plan = await planner({ root, ...comparison, includeWorkingTree: !options.ci && !options.head });
+  const plan = { ...await planner({ root, ...comparison, includeWorkingTree: !options.ci && !options.head }),
+    runId: randomUUID(), cleanCheckout: false };
+  try {
+    plan.cleanCheckout = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'],
+      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).length;
+  } catch { /* Keep results local-only when a clean revision cannot be established. */ }
   if (options.ci && environment.GITHUB_SHA && plan.executionHead && environment.GITHUB_SHA !== plan.executionHead) {
     plan.blockingReasons = [...(plan.blockingReasons ?? []), 'The checkout differs from the CI execution SHA.'];
   }
