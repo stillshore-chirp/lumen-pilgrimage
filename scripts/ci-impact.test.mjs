@@ -11,6 +11,24 @@ import { checkAffected } from './check-affected.mjs';
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
 const browser = plan => plan.browser.filter(gate => gate.selected).map(gate => gate.id);
+
+test('gallery records keep validation, runtime edges and unknown-input fallback separate', async t => {
+  const records = ['scripts/gallery-shots.json', 'docs/gallery/manifest.json', 'docs/sidereal/media/inner-fold.gif',
+    'docs/sidereal/media/eastern-current.gif', 'docs/gallery/motion/coast.gif'];
+  const docs = await planAffected({ changedPaths: records });
+  assert.deepEqual(docs.fallbackReasons, []);
+  assert.deepEqual(selected(docs), ['harness']);
+  assert.deepEqual(browser(docs), []);
+  const root = await fixture(t, {
+    'scripts/coast-browser.test.mjs': "new URL('../docs/gallery/manifest.json', import.meta.url);",
+    'docs/gallery/manifest.json': '{}',
+  });
+  const mixed = await planAffected({ root, changedPaths: records });
+  assert.deepEqual(browser(mixed), ['coast-browser']);
+  const unknown = ['docs/gallery/motion/new.gif', 'docs/gallery/other.json', 'scripts/gallery-tool.mjs', 'public/unknown.gif'];
+  const plan = await planAffected({ root, changedPaths: unknown });
+  for (const path of unknown) assert.ok(plan.fallbackReasons.includes('Unclassified input: ' + path));
+});
 async function put(root, path, source) {
   await mkdir(dirname(join(root, path)), { recursive: true });
   await writeFile(join(root, path), source);

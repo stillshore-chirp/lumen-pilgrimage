@@ -4,6 +4,7 @@ import { dirname, extname, isAbsolute, posix, relative, resolve } from 'node:pat
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import ts from 'typescript';
+import { galleryAnimations } from './gallery-inputs.mjs';
 
 const exec = promisify(execFile);
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -82,12 +83,13 @@ sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
 const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
-const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected)\.mjs$)/;
+const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected|gallery-inputs)\.mjs$)/;
 const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)
   || /(?:^|\/)ATTRIBUTION\.md$/.test(path) || /\.md$/.test(path);
 // These tools and their non-imported inputs produce documentation, not runtime assets.
 // Keep exact declarations so a new generator or revision format still requires review.
+const galleryInputs = new Set(['docs/gallery/manifest.json', 'scripts/gallery-shots.json', ...galleryAnimations]);
 const drawingInputs = new Set([
   'scripts/draw-cinema-speaker-mounts.mjs',
   'scripts/revise-residence-drawings.py',
@@ -524,6 +526,10 @@ export async function planAffected(options = {}) {
       continue;
     }
     let classified = controllerInput;
+    if (galleryInputs.has(path)) {
+      classified = true;
+      select('harness', `Gallery capture record: ${path}`);
+    }
     for (const item of gates) if (closures.get(item.id).has(path)) {
       select(item.id, `Test dependency: ${path}`); classified = true;
     }

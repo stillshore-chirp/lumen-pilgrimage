@@ -6,6 +6,25 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { checkAcceptance } from './check-acceptance.mjs';
 import { validateWorldWorkflow } from './validate-harness.mjs';
+import { readGallery, validateGallery } from './gallery-integrity.mjs';
+
+test('matches published gallery images, sources and motion records to the capture list', () => {
+  validateGallery(readGallery());
+});
+
+test('rejects inconsistent capture records before trusting image paths or hashes', () => {
+  for (const [change, failure] of [
+    [data => data.list.shots.pop(), /unknown or duplicate frame/],
+    [data => data.manifest.frames.push(data.manifest.frames[0]), /unknown or duplicate frame/],
+    [data => { data.list.shots[0].world = 'wrong'; }, /shot mismatch/],
+    [data => { data.manifest.images[0].file = '../outside.webp'; }, /strictly equal/],
+    [data => { data.manifest.images[0].sha256 = '0'.repeat(64); }, /image hash mismatch/],
+  ]) {
+    const data = readGallery();
+    change(data);
+    assert.throws(() => validateGallery(data), failure);
+  }
+});
 
 const validatorSource = readFileSync(new URL('./validate-harness.mjs', import.meta.url), 'utf8');
 const captureTableLink = '[Record](verification.md#撮影と照合の記入表)';

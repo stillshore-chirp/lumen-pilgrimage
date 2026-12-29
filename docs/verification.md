@@ -324,6 +324,8 @@ WEBGPU_REQUIRED=1 WEBGPU_WORLDS=1 node --test scripts/desktop-presentation.brows
 
 ## 変更影響によるゲート選択
 
+撮影リスト、ギャラリー台帳、登録済みGIFは `validate:harness` で画像の存在・ハッシュ、撮影条件・枚数とGIFの基本構造を照合します。実行側からの参照は別に追跡します。未知のJSON・GIF・制作ツールを拡張子だけで除外しません。
+
 通常の検証と全検査は目的を分けます。変更のないワールドの試験を、別のワールドを改修したというだけで実行しません。[選択器](../scripts/ci-impact.mjs)は単体試験・ブラウザーのconsumerから静的import、型依存、literal URLやsource読込みを追い、比較元の旧版と実際の実行treeの依存を合わせます。PRのmergeによってmain側に増えたconsumerも含め、topic headだけのgraphへ限定しません。JSON内の音声入力hash、生成bank/WAV、配布音源、共通音声素材などimportに現れない入力は、理由付きの宣言で補います。単なるディレクトリ名だけを影響判定に使いません。ブラウザーsuiteの名前だけで対象を決めず、海岸試験の住戸/映画館の足音、モニター試験の住戸照明・Quest操作など、そのsuiteが実際に開いて検証するsceneもconsumerとして保持します。
 
 ```sh
