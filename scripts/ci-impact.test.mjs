@@ -410,6 +410,19 @@ test('new offline declarations preserve existing world and shared controls, terr
   }
 });
 
+test('the sidereal score selects the browser suite exercising it, without requiring the coast journey', async () => {
+  const path = 'public/sound/orbit.flac';
+  const plan = await planAffected({ root: repository, changedPaths: [path] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(browser(plan), ['sidereal-browser']);
+  const sidereal = await readFile(join(repository, 'scripts/sidereal-browser.test.mjs'), 'utf8');
+  assert.ok(sidereal.includes('/sound/orbit.flac'));
+  const local = await planAffected({ root: repository, changedPaths: ['src/coast/world/kasumi/canal.ts'] });
+  assert.ok(!browser(local).includes('sidereal-browser'));
+  const shared = await planAffected({ root: repository, changedPaths: ['scripts/exploration-browser-probes.mjs'] });
+  assert.deepEqual(browser(shared), ['coast-browser', 'sidereal-browser']);
+});
+
 test('shared output and XR retain real application consumers', async () => {
   const output = await planAffected({ root: repository, changedPaths: ['src/coast/explorationOutput.ts'] });
   assert.deepEqual(output.fallbackReasons, []);
