@@ -475,6 +475,27 @@ export function currentFeatureIds(catalog) {
   return [...new Set(ids)].toSorted();
 }
 
+// Summarize identities only. Never copy operation payloads or repository-external paths into diagnostics.
+export function catalogChanges(previous, next) {
+  function changes(before, after, key, allowed) {
+    const index = rows => new Map(rows.map(row => {
+      const id = field(row, key);
+      if (typeof id !== 'string' || !allowed.test(id)) fail('INVALID_CATALOG_IDENTITY');
+      return [id, stable(row)];
+    }));
+    const a = index(before), b = index(after);
+    return {
+      added: [...b.keys()].filter(id => !a.has(id)),
+      changed: [...b.keys()].filter(id => a.has(id) && a.get(id) !== b.get(id)),
+      removed: [...a.keys()].filter(id => !b.has(id)),
+    };
+  }
+  return {
+    inputs: changes(previous.sourceInputs, next.sourceInputs, 'path', /^(?:src\/(?:[\w-]+\/)*[\w.-]+\.ts|scripts\/exploration-catalog\.mjs|package(?:-lock)?\.json)$/),
+    operations: changes(previous.operations, next.operations, 'id', identity),
+  };
+}
+
 async function main(argv) {
   const mode = argv.includes('--write') ? 'write' : argv.includes('--collect-invariants') ? 'invariants' : 'check';
   const argument = key => { const index = argv.indexOf(key); return index < 0 ? undefined : argv[index + 1]; };
@@ -498,7 +519,11 @@ async function main(argv) {
     // catalog; it does not require a second handwritten feature manifest.
     const previous = await readFile(resolve(repositoryRoot, catalogPath), 'utf8').catch(() => undefined);
     if (!previous) fail('FIRST_GENERATION_REQUIRES_MIGRATION_BASELINE');
-    migration = validateMigration(merged, currentFeatureIds(JSON.parse(previous)));
+    const baseline = JSON.parse(previous);
+    migration = validateMigration(merged, currentFeatureIds(baseline));
+    if (previous !== stable(catalog)) {
+      console.log(stable({ differences: catalogChanges(baseline, catalog) }).trim());
+    }
   }
   if (evidencePath) await writeFile(evidencePath, stable({ scope: 'Private metadata correspondence; no operation execution', catalog, migration }));
   if (mode === 'invariants') {
@@ -510,7 +535,10 @@ async function main(argv) {
   if (!catalog.generation.runtimeRegistrationComplete || migration?.result === 'incomplete') fail('CATALOG_INCOMPLETE');
   const bytes = stable(catalog);
   if (mode === 'write') await writeFile(resolve(repositoryRoot, catalogPath), bytes);
-  else if (await readFile(resolve(repositoryRoot, catalogPath), 'utf8').catch(() => '') !== bytes) fail('GENERATED_CATALOG_STALE');
+  else if (await readFile(resolve(repositoryRoot, catalogPath), 'utf8').catch(() => '') !== bytes) {
+    console.error('Run npm run generate:interaction-catalog and review the changes to docs/interaction-catalog.json.');
+    fail('GENERATED_CATALOG_STALE');
+  }
   console.log(stable({ result: 'pass', mode, operations: catalog.operations.length,
     featureBindings: new Set(catalog.operations.flatMap(operation => operation.featureBindings.map(binding => binding.featureId))).size,
     operationExecutionClaimed: false }).trim());

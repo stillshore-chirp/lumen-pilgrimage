@@ -1,3 +1,4 @@
+import { installBrowserProbes } from './exploration-browser-probes.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { preview } from 'vite';
 import {
   closeWorkspace,
   exitXR,
+  expectSoundState,
   openView,
   setQuality,
   setTime,
@@ -150,7 +152,7 @@ async function frame(page, id) {
   );
 }
 
-test('sidereal photo, locomotion, spatial audio, simulated eyes and return travel', { timeout: 260000 }, async (t) => {
+async function openHallPage(t, viewport, timeout) {
   const server = await preview({ logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
   t.after(() => server.close());
   const browser = await chromium.launch({
@@ -158,8 +160,47 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
     args: ['--enable-unsafe-swiftshader'],
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1104, height: 618 } });
-  page.setDefaultTimeout(45000);
+  const page = await browser.newPage({ viewport });
+  page.setDefaultTimeout(timeout);
+  return { page, url: `http://127.0.0.1:${server.httpServer.address().port}/` };
+}
+
+test('music starts alone, releases its graph and remembers an independent level', { timeout: 65_000 }, async t => {
+  const wide = process.env.COAST_CHROME_CHANNEL || process.env.COAST_SCREENSHOTS;
+  const { page, url } = await openHallPage(t, wide ? { width: 1280, height: 800 } : { width: 768, height: 480 }, 15_000);
+  const fetched = [];
+  try {
+    await page.addInitScript(installBrowserProbes);
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/sound/')) fetched.push(path);
+    });
+    await page.goto(url + '?world=sidereal', { waitUntil: 'commit' });
+    const shell = await openView(page, 'environment.sound');
+    const music = uiControl(shell, 'settings.sound.level.music');
+    assert.equal(await music.inputValue(), '50');
+    await music.focus();
+    await music.press('ArrowLeft');
+    assert.equal(await music.inputValue(), '49');
+    assert.deepEqual(fetched, []);
+    await toggleSound(page, 'music', { close: false, from: false });
+    await expectSoundState(page, 'environment', false);
+    await expectSoundState(page, 'footsteps', false);
+    await page.waitForFunction(() => window.coastProbe.sourceStarts === 1 && window.coastProbe.peak() > 0.0001);
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+    await music.fill('0');
+    await page.waitForFunction(() => window.coastProbe.peak() < 0.000001);
+    await toggleSound(page, 'music', { close: false, from: true });
+    await page.waitForFunction(() => window.coastProbe.snapshot().every(entry => entry.state === 'closed'));
+    await page.reload({ waitUntil: 'commit' });
+    await expectSoundState(page, 'music', false);
+    assert.equal(await music.inputValue(), '0');
+    assert.deepEqual(fetched, ['/sound/orbit.flac']);
+  } finally { await page.close(); }
+});
+
+test('sidereal photo, locomotion, spatial audio, simulated eyes and return travel', { timeout: 260000 }, async (t) => {
+  const { page, url } = await openHallPage(t, { width: 1104, height: 618 }, 45_000);
   const errors = [];
   page.on('pageerror', () => errors.push('page error'));
   page.on('console', (msg) => {
@@ -167,7 +208,7 @@ test('sidereal photo, locomotion, spatial audio, simulated eyes and return trave
   });
   await page.addInitScript(observe);
   await page.addInitScript(installSimulatedXR);
-  await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/?world=sidereal');
+  await page.goto(url + '?world=sidereal');
   await page.getByLabel('星渦の大広間の探索画面').waitFor({ state: 'attached' });
   await page.waitForFunction(() => window.hallView.position?.z > -0.02);
   const start = await page.evaluate(() => window.hallView.position);

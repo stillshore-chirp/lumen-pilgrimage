@@ -6,10 +6,29 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { planAffected } from './ci-impact.mjs';
+import { checkAffected, formatSummary } from './check-affected.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
 const browser = plan => plan.browser.filter(gate => gate.selected).map(gate => gate.id);
+
+test('gallery records keep validation, runtime edges and unknown-input fallback separate', async t => {
+  const records = ['scripts/gallery-shots.json', 'docs/gallery/manifest.json', 'docs/sidereal/media/inner-fold.gif',
+    'docs/sidereal/media/eastern-current.gif', 'docs/gallery/motion/coast.gif'];
+  const docs = await planAffected({ changedPaths: records });
+  assert.deepEqual(docs.fallbackReasons, []);
+  assert.deepEqual(selected(docs), ['harness']);
+  assert.deepEqual(browser(docs), []);
+  const root = await fixture(t, {
+    'scripts/coast-browser.test.mjs': "new URL('../docs/gallery/manifest.json', import.meta.url);",
+    'docs/gallery/manifest.json': '{}',
+  });
+  const mixed = await planAffected({ root, changedPaths: records });
+  assert.deepEqual(browser(mixed), ['coast-browser']);
+  const unknown = ['docs/gallery/motion/new.gif', 'docs/gallery/other.json', 'scripts/gallery-tool.mjs', 'public/unknown.gif'];
+  const plan = await planAffected({ root, changedPaths: unknown });
+  for (const path of unknown) assert.ok(plan.fallbackReasons.includes('Unclassified input: ' + path));
+});
 async function put(root, path, source) {
   await mkdir(dirname(join(root, path)), { recursive: true });
   await writeFile(join(root, path), source);
@@ -36,6 +55,40 @@ function commit(root, paths) {
   git(root, 'commit', '--quiet', '-m', 'Fixture change');
   return git(root, 'rev-parse', 'HEAD');
 }
+
+test('every application module and HTML entry contributes its own build reason, independently of test ownership', async () => {
+  const files = git(repository, 'ls-files', '-z', '--', 'src', 'tools', 'index.html')
+    .split('\0').filter(path => /\.(?:ts|css|html)$/.test(path));
+  assert.ok(files.includes('src/tools/XRColorProbe.ts') && files.includes('tools/xr-color-probe.html'));
+  const plan = await planAffected({ root: repository, changedPaths: files });
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(plan.fallbackReasons, ['Shared build, dependency or CI configuration changed: index.html']);
+  const build = new Set(plan.selected.find(g => g.id === 'build').reasons);
+  for (const path of files) if (path !== 'index.html') assert.ok(build.has(`Application source: ${path}`), path);
+});
+
+test('a new browser-only TS dependency cannot pass push CI with a type error', async t => {
+  const path = 'src/tools/newProbe.ts';
+  const root = await fixture(t, {
+    [path]: 'const n: number = 1;',
+    'scripts/monitor-browser.test.mjs': "import '../src/tools/newProbe.ts';",
+  });
+  await put(root, 'package.json', JSON.stringify({ scripts: { build: 'tsc --noEmit src/tools/newProbe.ts' } }));
+  await symlink(join(repository, 'node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const before = commit(root, ['package.json']);
+  await put(root, path, "const n: number = 'invalid';");
+  const after = commit(root, [path]);
+  const event = join(root, 'push.json');
+  await writeFile(event, JSON.stringify({ before, after }));
+  const { exitCode, report } = await checkAffected({ ci: true }, { root, print() {}, environment: {
+    GITHUB_EVENT_NAME: 'push', GITHUB_EVENT_PATH: event, GITHUB_SHA: after, npm_execpath: process.env.npm_execpath,
+  } });
+  assert.deepEqual(report.plan.fallbackReasons, []);
+  assert.deepEqual(selected(report.plan), ['build']);
+  assert.deepEqual(browser(report.plan), ['monitor-browser']);
+  assert.equal(exitCode, 1);
+  assert.match(await readFile(join(root, 'artifacts/ci/build.log'), 'utf8'), /TS2322/);
+});
 
 test('PCVR launcher source selects build and its focused gate without unrelated worlds or package changes', async t => {
   const launcher = 'scripts/pcvr-chrome.mjs', cases = 'scripts/pcvr-chrome.test.mjs';
@@ -210,10 +263,10 @@ test('manual Light capture registration does not admit unknown test variants or 
   assert.ok(proposed.blockingReasons.includes(`Unclassified test: ${unknown}`));
   assert.ok(proposed.fallbackReasons.includes(`Unclassified input: ${unknown}`));
   const mismatch = await fixture(t, { [manual]: '', 'package.json': JSON.stringify({ scripts: {
-    'test:coast': 'node --test scripts/coast-controls.test.mjs',
+    'test:coast:unit': 'node --test scripts/coast-controls.test.mjs',
   } }) });
   const roster = await planAffected({ root: mismatch, changedPaths: [manual] });
-  assert.ok(roster.blockingReasons.includes('Test roster differs from package script: test:coast'));
+  assert.ok(roster.blockingReasons.includes('Test roster differs from package script: test:coast:unit'));
   const missing = await fixture(t, { [manual]: '', 'package.json': JSON.stringify({ name: 'lumen-pilgrimage', scripts: {} }) });
   const absent = await planAffected({ root: missing, changedPaths: ['docs/guide.md'] });
   assert.ok(absent.blockingReasons.includes('Required test root is missing: scripts/coast-controls.test.mjs'));
@@ -367,12 +420,26 @@ test('new offline declarations preserve existing world and shared controls, terr
     assert.ok(selected(original).includes('build'), `Application source retains typecheck/build: ${path}`);
     assert.deepEqual(combined.fallbackReasons, [], path);
     assert.deepEqual(browser(combined), browser(original), path);
-    assert.deepEqual(selected(combined), ['build', 'harness', ...selected(original).filter(id => !['build', 'harness'].includes(id))], path);
+    assert.deepEqual(selected(combined).filter(id => id !== 'harness'), selected(original), path);
+    assert.ok(selected(combined).includes('harness'));
     if (path.endsWith('cinemaLayout.ts')) assert.ok(selected(combined).includes('cinema'));
     else for (const id of ['coast', 'monitor', 'residence', 'cinema', 'atrium', 'lake']) {
       assert.ok(browser(combined).includes(`${id}-browser`), `${path} must retain ${id}`);
     }
   }
+});
+
+test('the sidereal score selects the browser suite exercising it, without requiring the coast journey', async () => {
+  const path = 'public/sound/orbit.flac';
+  const plan = await planAffected({ root: repository, changedPaths: [path] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(browser(plan), ['sidereal-browser']);
+  const sidereal = await readFile(join(repository, 'scripts/sidereal-browser.test.mjs'), 'utf8');
+  assert.ok(sidereal.includes('/sound/orbit.flac'));
+  const local = await planAffected({ root: repository, changedPaths: ['src/coast/world/kasumi/canal.ts'] });
+  assert.ok(!browser(local).includes('sidereal-browser'));
+  const shared = await planAffected({ root: repository, changedPaths: ['scripts/exploration-browser-probes.mjs'] });
+  assert.deepEqual(browser(shared), ['coast-browser', 'sidereal-browser']);
 });
 
 test('shared output and XR retain real application consumers', async () => {
@@ -567,6 +634,46 @@ test('default local comparison uses origin/main plus staged, unstaged and untrac
   assert.deepEqual(selected(plan), ['build', 'harness', 'koto']);
 });
 
+test('selection traces distinguish declarations, runtime, type and cycle-safe shortest paths', async t => {
+  const input = 'src/coast/world/kasumi/canal.ts';
+  const root = await fixture(t, {
+    [input]: 'export interface Canal {}',
+    'scripts/residence-control-catalog.test.mjs': "import './loop.mjs'; import('./link.mjs');",
+    'scripts/residence-browser.test.mjs': "import './link.mjs';",
+    'scripts/loop.mjs': "import './link.mjs';",
+    'scripts/link.mjs': "import './loop.mjs'; import type { Canal } from '../src/coast/world/kasumi/canal';",
+  });
+  const plan = await planAffected({ root, changedPaths: [input] });
+  assert.deepEqual(plan.fallbackReasons, []);
+  const trace = id => plan.selected.find(gate => gate.id === id).traces;
+  assert.equal(trace('build')[0].kind, 'declared');
+  assert.equal(trace('kasumi')[0].input, input);
+  assert.deepEqual(trace('residence'), [{ input, kind: 'dependency', root: 'scripts/residence-control-catalog.test.mjs',
+    edges: [{ kind: 'dynamic', snapshot: 'current', to: 'scripts/link.mjs' },
+      { kind: 'type', snapshot: 'current', to: input }] }]);
+  assert.ok(!browser(plan).includes('residence-browser'));
+  assert.match(formatSummary({ plan, results: [], planOnly: true }), /dynamic .*link\.mjs .*type .*canal\.ts/);
+});
+
+test('a former runtime edge still explains browser selection after a type-only rewrite', async t => {
+  const path = 'scripts/residence-browser.test.mjs';
+  const input = 'src/coast/world/kasumi/canal.ts';
+  const root = await fixture(t, { [path]: "import '../src/coast/world/kasumi/canal';", [input]: '' });
+  const base = git(root, 'rev-parse', 'HEAD');
+  await put(root, path, "import type { Canal } from '../src/coast/world/kasumi/canal';");
+  await put(root, input, 'export interface Canal {}');
+  const head = commit(root, [path, input]);
+  const plan = await planAffected({ root, base, head });
+  const gate = plan.browser.find(item => item.id === 'residence-browser');
+  assert.deepEqual(gate.traces.find(item => item.input === input).edges,
+    [{ kind: 'runtime', snapshot: 'previous', to: input }]);
+  const current = await planAffected({ root, changedPaths: [input] });
+  assert.ok(!browser(current).includes(gate.id));
+  const unknown = await planAffected({ root, changedPaths: ['unknown.bin'] });
+  assert.ok(unknown.fallbackReasons.length);
+  assert.ok(unknown.selected.every(item => item.traces.length === 0));
+});
+
 test('merge-base PR scope excludes changes that exist only on the target branch', async t => {
   const root = await fixture(t, { 'docs/base.md': '# Base' });
   const branch = git(root, 'branch', '--show-current');
@@ -624,7 +731,7 @@ test('validator changes select their own gate, and package/config/roster changes
   const harness = await planAffected({ root: repository, changedPaths: ['scripts/validate-harness.test.mjs'] });
   assert.deepEqual(selected(harness), ['harness']);
   const root = await fixture(t, {
-    'package.json': JSON.stringify({ scripts: { 'test:coast': 'node --test scripts/coast-controls.test.mjs' } }),
+    'package.json': JSON.stringify({ scripts: { 'test:coast:unit': 'node --test scripts/coast-controls.test.mjs' } }),
   });
   const mismatch = await planAffected({ root, changedPaths: ['docs/guide.md'] });
   assert.ok(mismatch.blockingReasons.some(reason => reason.includes('roster')));
@@ -679,6 +786,25 @@ test('object rename input and invalid escaping paths are handled explicitly', as
 });
 
 
+test('catalog checks run once before expensive work for all recorded inputs and standalone entry points', async () => {
+  const { scripts } = JSON.parse(await readFile(join(repository, 'package.json')));
+  for (const name of ['check', 'test:coast']) {
+    assert.ok(scripts[name].startsWith('npm run validate:interaction-catalog && '));
+    assert.equal(scripts[name].match(/validate:interaction-catalog/g).length, 1);
+    assert.ok(scripts[name].includes('npm run test:coast:unit'));
+  }
+  assert.doesNotMatch(scripts['test:coast:unit'], /validate:interaction-catalog/);
+  const { sourceInputs } = JSON.parse(await readFile(join(repository, 'docs/interaction-catalog.json')));
+  const paths = sourceInputs.map(row => row.path).filter(path => !/^package/.test(path));
+  const plan = await planAffected({ changedPaths: paths });
+  assert.deepEqual(plan.fallbackReasons, []);
+  const [catalog] = plan.selected;
+  assert.equal(catalog.id, 'catalog');
+  for (const path of paths) assert.ok(catalog.reasons.includes('Interaction catalog input: ' + path), path);
+  assert.equal(plan.selected.filter(g => g.args.includes('validate:interaction-catalog')).length, 1);
+  assert.ok(plan.selected.some(g => g.args.includes('test:coast:unit')));
+});
+
 test('interaction catalog repository-loader inputs reach the UI validation gate', async t => {
   const root = await fixture(t, {
     'src/coast/ui/FixtureDefinition.ts': 'export const definition = 1;\n',
@@ -689,6 +815,7 @@ test('interaction catalog repository-loader inputs reach the UI validation gate'
   assert.deepEqual(plan.fallbackReasons, []);
   assert.ok(selected(plan).includes('build'));
   assert.ok(selected(plan).includes('coast'), 'the current catalog check depends on its actual source definitions');
+  assert.equal(selected(plan)[0], 'catalog');
   assert.ok(!selected(plan).includes('koto'));
   assert.deepEqual(browser(plan), []);
 });
@@ -706,7 +833,7 @@ test('current catalog edits select metadata validation and documentation checks'
   const root = await fixture(t, { 'docs/interaction-catalog.json': '{}\n' });
   const plan = await planAffected({ root, changedPaths: ['docs/interaction-catalog.json'] });
   assert.deepEqual(plan.fallbackReasons, []);
-  assert.deepEqual(selected(plan), ['harness', 'coast']);
+  assert.deepEqual(selected(plan), ['catalog', 'harness', 'coast']);
   assert.deepEqual(browser(plan), []);
 });
 

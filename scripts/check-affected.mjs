@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,10 +43,10 @@ export function parseArguments(argv) {
   return options;
 }
 
-function tapTotals(text) {
+export function testTotals(text) {
   const totals = {};
   for (const key of ['tests', 'pass', 'fail', 'skipped']) {
-    const counts = [...text.matchAll(new RegExp(`^# ${key} (\\d+)$`, 'gm'))];
+    const counts = [...text.matchAll(new RegExp(`^(?:#|ℹ) ${key} (\\d+)$`, 'gm'))];
     if (counts.length) totals[key] = counts.reduce((sum, item) => sum + Number(item[1]), 0);
   }
   return totals;
@@ -74,15 +75,29 @@ export async function executeGate(gate, { root, output, npmPath = process.env.np
       child.once('close', (code, signal) => resolveClose({ code, signal }));
     });
   } finally { await log.close(); }
-  const text = await readFile(logPath, 'utf8');
+  const bytes = await readFile(logPath);
+  const text = bytes.toString('utf8');
   return { id: gate.id, status: !spawnFailed && closed.code === 0 && !closed.signal ? 'passed' : 'failed',
     exitCode: closed.code, signal: closed.signal, spawnFailed,
-    seconds: Number(((performance.now() - started) / 1000).toFixed(3)), log: logPath, totals: tapTotals(text) };
+    seconds: Number(((performance.now() - started) / 1000).toFixed(3)), log: logPath,
+    logSha256: createHash('sha256').update(bytes).digest('hex'), totals: testTotals(text) };
 }
 
 function markdown(value) {
   return String(value).replaceAll('\\', '\\\\').replaceAll('|', '\\|').replaceAll('`', '\\`')
     .replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ');
+}
+
+function selectionReason(gate, fallback) {
+  const reasons = gate.reasons ?? [gate.reason ?? fallback];
+  const trace = gate.traces?.find(item => item.kind === 'dependency' && item.edges.length);
+  const parts = reasons.slice(0, 3);
+  if (reasons.length > parts.length) parts.push(`+${reasons.length - parts.length} reasons in plan.json`);
+  if (trace) {
+    const route = trace.edges.map(edge => `—${edge.kind} (${edge.snapshot})→ ${edge.to}`);
+    parts.push(route.length > 6 ? `${trace.root} → … → ${trace.input} (see plan.json)` : [trace.root, ...route].join(' '));
+  }
+  return markdown(parts.join('; '));
 }
 
 export function formatSummary(report) {
@@ -92,7 +107,7 @@ export function formatSummary(report) {
     '| Gate | Result | Reason |', '| --- | --- | --- |'];
   for (const gate of report.plan.selected) {
     const result = report.results.find(item => item.id === gate.id);
-    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? (report.planOnly ? 'planned; not executed' : 'not executed')} | ${markdown((gate.reasons ?? [gate.reason ?? 'affected']).join('; '))} |`);
+    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? (report.planOnly ? 'planned; not executed' : 'not executed')} | ${selectionReason(gate, 'affected')} |`);
   }
   for (const gate of report.plan.skipped) {
     lines.push(`| ${markdown(gate.id)} | not applicable | ${markdown((gate.reasons ?? [gate.reason ?? 'outside the changed input closure']).join('; '))} |`);
@@ -103,15 +118,18 @@ export function formatSummary(report) {
   const browsers = report.plan.browser ?? [];
   for (const gate of browsers.filter(item => item.selected)) {
     const result = report.results.find(item => item.id === gate.id);
-    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? 'planned browser check; not executed'} | ${markdown((gate.reasons ?? []).join('; '))} |`);
+    lines.push(`| ${markdown(gate.id)} | ${result?.status ?? 'planned browser check; not executed'} | ${selectionReason(gate, 'browser')} |`);
   }
   if (!report.plan.selected.length) lines.push('| application tests | not applicable | No affected standard gates; no bare test discovery was started. |');
   if (report.plan.fallbackReasons?.length) lines.push('', `Full baseline reason: ${markdown(report.plan.fallbackReasons.join('; '))}`);
   if (report.plan.blockingReasons?.length) lines.push('', `Planning blocked: ${markdown(report.plan.blockingReasons.join('; '))}`);
+  if (report.results.some(item => item.id === 'catalog' && item.status === 'failed')) lines.push('', catalogHelp);
   lines.push('', `Changed paths: ${report.plan.changedPaths.length}. Passed: ${report.results.filter(item => item.status === 'passed').length}; failed: ${report.results.filter(item => item.status === 'failed').length}.`,
     '', 'Not applicable and unexecuted checks are not reported as passed. Browser output and physical-device quality remain distinct.');
   return lines.join('\n') + '\n';
 }
+
+const catalogHelp = 'Inspect catalog.log for missing registrations and operation changes. For GENERATED_CATALOG_STALE, run npm run generate:interaction-catalog, review docs/interaction-catalog.json and recheck.';
 
 export async function checkAffected(options = {}, { root = repository, environment = process.env, planner = planAffected,
   execute = executeGate, print = console.log } = {}) {
@@ -120,7 +138,12 @@ export async function checkAffected(options = {}, { root = repository, environme
     try { comparison = eventComparison(environment.GITHUB_EVENT_NAME, JSON.parse(await readFile(environment.GITHUB_EVENT_PATH, 'utf8'))); }
     catch { comparison = { forceAllReasons: ['CI event could not be read; execute the full baseline.'] }; }
   }
-  const plan = await planner({ root, ...comparison, includeWorkingTree: !options.ci && !options.head });
+  const plan = { ...await planner({ root, ...comparison, includeWorkingTree: !options.ci && !options.head }),
+    runId: randomUUID(), cleanCheckout: false };
+  try {
+    plan.cleanCheckout = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'],
+      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).length;
+  } catch { /* Keep results local-only when a clean revision cannot be established. */ }
   if (options.ci && environment.GITHUB_SHA && plan.executionHead && environment.GITHUB_SHA !== plan.executionHead) {
     plan.blockingReasons = [...(plan.blockingReasons ?? []), 'The checkout differs from the CI execution SHA.'];
   }
@@ -138,7 +161,7 @@ export async function checkAffected(options = {}, { root = repository, environme
       const browsers = (plan.browser ?? []).filter(item => item.selected);
       if (browsers.length && !gates.some(item => item.id === 'build')) {
         const build = { id: 'build', command: 'npm', args: ['run', 'build'], reasons: ['Selected browser checks require dist/.'] };
-        gates.unshift(build);
+        gates.splice(gates[0]?.id === 'catalog' ? 1 : 0, 0, build);
         report.additionalGates = [build];
       }
       gates.push(...browsers);
@@ -148,6 +171,7 @@ export async function checkAffected(options = {}, { root = repository, environme
       try { result = await execute(gate, { root, output, npmPath: environment.npm_execpath }); }
       catch { result = { id: gate.id, status: 'failed', exitCode: null, executionError: true, seconds: 0, totals: {} }; }
       report.results.push(result);
+      if (gate.id === 'catalog' && result.status === 'failed') print(catalogHelp);
       print(`${result.id}: ${result.status}; ${result.seconds}s; ${JSON.stringify(result.totals)}`);
       if (result.status !== 'passed') break;
     }

@@ -292,7 +292,7 @@ CPU/GCとHRTF負荷は録音器を外した実ブラウザーで、同じpose・
 | 仮想モニター、WebXR | `npm run check:affected -- --browser` | 別タブの接続、合成メディアの伝送、表示・配置・音声、Fキーでの掴みと解放、模擬WebXRでの探索を確認します。OSの画面選択ダイアログは試験用に置き換えます。 |
 | 住戸または映画館 | `npm run check:affected -- --browser`（個別は residence/cinema のbrowser） | 該当ワールドの画面操作とブラウザー描画を確認します。物理ディスプレイ、スピーカー、VR機器の出力品質は所有者の運用確認へ分けます。 |
 | 商業アトリウム | `npm run check:affected -- --browser`（個別は `test:atrium:browser`） | ソファ初期位置、立ち上がり、上階への移動、点灯による画面の変化を確認します。 |
-| 星渦の大広間 | `npm run check:affected -- --browser`（個別は `test:sidereal`、ビルド後に `test:sidereal:browser`） | [投影・着地点と境界](../scripts/sidereal-navigation.test.mjs)、[固定視点の運動・飛行・音量・模擬XR・再訪](../scripts/sidereal-browser.test.mjs)。追加の比較は[設計資料](sidereal/hall.md)に従う。[撮影・巡回と移流の測定結果](sidereal/verification.md)。 |
+| 星渦の大広間 | `npm run check:affected -- --browser`（個別は `test:sidereal`、ビルド後に `test:sidereal:browser`） | [投影・着地点と境界](../scripts/sidereal-navigation.test.mjs)、[固定視点の運動・飛行・音量・劇伴の単独再生と停止・音量の保存・模擬XR・再訪](../scripts/sidereal-browser.test.mjs)。追加の比較は[設計資料](sidereal/hall.md)に従う。[撮影・巡回と移流の測定結果](sidereal/verification.md)。 |
 | 水都・霞ノ宮 | `npm run check:affected -- --browser`（個別は `test:kasumi`、ビルド後に `test:kasumi:browser`） | [投影と街路・建物の境界](../scripts/kasumi-navigation.test.mjs) · [全域の検証記録](kasumi/verification.md) · [水面の動き・明暗・入室・登坂・音・模擬XR・再訪](../scripts/kasumi-browser.test.mjs) |
 | 湖畔の広間 | `npm run check:affected -- --browser`（個別は `test:lake:browser`） | 正面の昼夜、Fキーと模擬WebXRのグリップによる行灯と光源の持ち運び、両窓と背面の歩行境界、全方向の見え方、ワールド間の時刻、環境音と模擬WebXRを確認します。 |
 
@@ -324,6 +324,14 @@ WEBGPU_REQUIRED=1 WEBGPU_WORLDS=1 node --test scripts/desktop-presentation.brows
 
 ## 変更影響によるゲート選択
 
+担当交代時は[検証記録からの引き継ぎ](agent-harness.md#検証記録からの引き継ぎ)で、同一実行の計画・結果・ログを成果番号と照合します。
+
+`artifacts/ci/summary.md` は選択理由の抜粋です。`plan.json` の各ゲートの `traces` には、変更入力ごとに起点 `root` と到達経路 `edges` を一つ記録します。型だけの参照は `type`、静的・動的読込は `runtime`・`dynamic`、素材や台帳は `asset`・`url`・`read`・`manifest`・`loader` です。辺ごとに実行版 `current` または比較元 `previous` を示します。両版を合わせた影響判定なので、単一の版でそのまま実行された履歴とは限りません。明示登録は `declared`、全検査への切替は `fallbackReasons` で確認します。
+
+撮影リスト、ギャラリー台帳、登録済みGIFは `validate:harness` で画像の存在・ハッシュ、撮影条件・枚数とGIFの基本構造を照合します。実行側からの参照は別に追跡します。未知のJSON・GIF・制作ツールを拡張子だけで除外しません。
+
+操作台帳の生成器、旧版と現行の入力、台帳本体では最初に `catalog` を実行します。`GENERATED_CATALOG_STALE` なら `artifacts/ci/catalog.log` で入力と操作IDの追加・変更・消失を分けて調べ、定義・登録の不足を直します。`npm run generate:interaction-catalog` で更新して差分を確認し、再検査してください。CIは書き換えません。`npm run test:coast` と `npm run check` も台帳を先に検査し、後続は重複しない `test:coast:unit` を使います。
+
 通常の検証と全検査は目的を分けます。変更のないワールドの試験を、別のワールドを改修したというだけで実行しません。[選択器](../scripts/ci-impact.mjs)は単体試験・ブラウザーのconsumerから静的import、型依存、literal URLやsource読込みを追い、比較元の旧版と実際の実行treeの依存を合わせます。PRのmergeによってmain側に増えたconsumerも含め、topic headだけのgraphへ限定しません。JSON内の音声入力hash、生成bank/WAV、配布音源、共通音声素材などimportに現れない入力は、理由付きの宣言で補います。単なるディレクトリ名だけを影響判定に使いません。ブラウザーsuiteの名前だけで対象を決めず、海岸試験の住戸/映画館の足音、モニター試験の住戸照明・Quest操作など、そのsuiteが実際に開いて検証するsceneもconsumerとして保持します。
 
 ```sh
@@ -344,6 +352,7 @@ npm run check:affected -- --base BASE_SHA --head HEAD
 
 | 入力の例 | 選択する範囲・扱い |
 | --- | --- |
+| アプリのTS・CSS、独立HTML入口 | テスト側からしか参照されない場合も型検査を含むbuildを選ぶ。所有先・利用元とも不明なら全検査を維持する |
 | 箏のオフライン物理モデルだけ | 共通の型/buildと箏の数値・音源入力の検査。変更していない他ワールドやbrowserは選ばない |
 | 同梱箏WAV・音声bank・権利台帳 | 実ファイル/台帳/音源の整合、必要な湖畔・比較画面consumer。WAVの実出力をmock fetchだけで合格にしない |
 | 共通の音声出力・操作/XR | その入力に依存する複数ワールド/モニターを選ぶ。共有入力の変更である根拠を残す |

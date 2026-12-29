@@ -76,11 +76,11 @@
     },
     {
       "path": "package.json",
-      "sha256": "764444b2d979a331ed1f742c20f64d2e101631c3d922bbe478335cd7a7a3d8cb"
+      "sha256": "b76b7bdf3532e3e9d6f518a19779ccc41c95c0599863b57090e9a829a0cf62d2"
     },
     {
       "path": "scripts/exploration-catalog.mjs",
-      "sha256": "dc3b7bb566552a422edc8fa900449a25db50859fc8d5f139d36636c4c4d8f5a5"
+      "sha256": "eeaf3599a617ba25ba0ccd5c04951c0cfbcd219a7650a309242192444119878e"
     },
     {
       "path": "src/coast/CoastApp.ts",

@@ -4,6 +4,7 @@ import { dirname, extname, isAbsolute, posix, relative, resolve } from 'node:pat
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import ts from 'typescript';
+import { galleryAnimations } from './gallery-inputs.mjs';
 
 const exec = promisify(execFile);
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -35,13 +36,14 @@ const browsers = {
 const testPaths = names => names.map(name => `scripts/${name}.test.mjs`);
 const gate = (id, script, roots = []) => ({ id, command: 'npm', args: ['run', script], roots });
 const gates = [
+  gate('catalog', 'validate:interaction-catalog', ['scripts/exploration-catalog.mjs']),
   // The PCVR launcher serves the production build rather than a development scene.
   gate('build', 'build', ['scripts/pcvr-chrome.mjs', 'scripts/pcvr-start.mjs']),
   gate('harness', 'validate:harness', ['scripts/validate-harness.test.mjs', 'scripts/validate-harness.mjs']),
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
-  ...worlds.map(world => gate(world, world === 'lake' ? 'test:lake:unit' : `test:${world}`, testPaths(tests[world]))),
-  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
+  ...worlds.map(world => gate(world, ['coast', 'lake'].includes(world) ? `test:${world}:unit` : `test:${world}`, testPaths(tests[world]))),
+  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs', 'scripts/verification-handoff.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
 // Keep those consumers explicit instead of treating the suite's name as its only world.
@@ -71,6 +73,7 @@ const browserGates = [...worlds.map(world => gate(`${world}-browser`, `test:${wo
   ...coastSceneRoots, residenceSceneRoot, cinemaSceneRoot,
   'src/coast/world/lake/LakeWorld.ts', 'src/coast/world/atrium/AtriumWorld.ts',
 ])];
+export const gateIds = { standard: gates.map(g => g.id), browser: browserGates.map(g => g.id) };
 const knownTests = new Set([...Object.values(tests), ...Object.values(browsers),
   ['xr-interaction.browser', 'xr-vignette.browser', 'xr-mirror.browser', 'validate-harness', 'validate-audio-samples', 'pcvr-chrome', 'ci-impact', 'check-affected', 'isolated-chromium']].flatMap(testPaths));
 const sharedSources = new Set([
@@ -82,12 +85,13 @@ sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
 const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
-const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected)\.mjs$)/;
+const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected|gallery-inputs)\.mjs$)/;
 const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)
   || /(?:^|\/)ATTRIBUTION\.md$/.test(path) || /\.md$/.test(path);
 // These tools and their non-imported inputs produce documentation, not runtime assets.
 // Keep exact declarations so a new generator or revision format still requires review.
+const galleryInputs = new Set(['docs/gallery/manifest.json', 'scripts/gallery-shots.json', ...galleryAnimations]);
 const drawingInputs = new Set([
   'scripts/draw-cinema-speaker-mounts.mjs',
   'scripts/revise-residence-drawings.py',
@@ -130,6 +134,7 @@ const softwareNoticeInputs = new Set([
   'public/licenses/three-0.184.0.json',
 ]);
 const controllerManifestPath = 'public/xr-controllers/manifest.json';
+const interactionCatalog = 'docs/interaction-catalog.json';
 const controllerIntakeTool = 'scripts/prepare-xr-controller-assets.py';
 
 // GLB paths are selected from a local manifest, not ordinary JS imports. Keep
@@ -270,7 +275,8 @@ async function previousSnapshot(root, base) {
   });
   const files = new Set(inventory.map(entry => entry.path));
   const blobs = inventory.filter(entry => entry.type === 'blob' && (/^(?:src|scripts|server)\//.test(entry.path) && codeExtension.test(entry.path)
-    || entry.path === 'assets/sound/catalog.json' || entry.path === 'assets/lake-audio/sample-manifest.json' || entry.path === controllerManifestPath));
+    || entry.path === 'assets/sound/catalog.json' || entry.path === 'assets/lake-audio/sample-manifest.json'
+    || entry.path === interactionCatalog || entry.path === controllerManifestPath));
   if (!blobs.length) return { sources: new Map(), files };
   const bytes = await new Promise((resolveOutput, reject) => {
     const child = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -307,12 +313,18 @@ function resolveDependency(from, value, files, required = false) {
   // Keep deleted targets as edges: the previous graph supplies their former consumers.
   return found ?? (required ? extname(path) ? path : `${path}.ts` : undefined);
 }
-function dependencies(path, source, files, fallbacks) {
+// Store an edge witness together with the decision. Runtime reachability wins over
+// a type-only edge, and the execution tree wins ties with the comparison tree.
+function connect(edges, target, kind, snapshot) {
+  const existing = edges.get(target);
+  if (!existing || (existing.kind === 'type' && kind !== 'type')) edges.set(target, { kind, snapshot });
+}
+
+function dependencies(path, source, files, fallbacks, snapshot, edges) {
   const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, /\.tsx?$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.JS);
   if (ast.parseDiagnostics.length) fallbacks.push(`Dependency parsing failed: ${path}`);
-  const edges = new Map();
-  const add = (target, runtime = true) => {
-    if (target && !target.startsWith('../')) edges.set(target, (edges.get(target) ?? false) || runtime);
+  const add = (target, kind) => {
+    if (target && !target.startsWith('../')) connect(edges, target, kind, snapshot);
   };
   const string = node => node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined;
   const readNames = new Set(['readFile', 'readFileSync']);
@@ -324,12 +336,12 @@ function dependencies(path, source, files, fallbacks) {
         const bindings = clause?.namedBindings;
         const onlyTypes = node.isTypeOnly || clause?.isTypeOnly || clause && !clause.name && bindings
           && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every(binding => binding.isTypeOnly);
-        add(resolveDependency(path, value, files, true), !onlyTypes);
+        add(resolveDependency(path, value, files, true), onlyTypes ? 'type' : 'runtime');
       }
     }
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const value = string(node.arguments[0]);
-      if (value?.startsWith('.')) add(resolveDependency(path, value, files, true));
+      if (value?.startsWith('.')) add(resolveDependency(path, value, files, true), 'dynamic');
       else if (!value && path.startsWith('src/')) fallbacks.push(`Computed runtime import cannot be classified: ${path}`);
       // Existing source-transforming tests import their captured local source as data: URLs.
       // Their readFile/new URL edges below describe those inputs instead.
@@ -339,18 +351,18 @@ function dependencies(path, source, files, fallbacks) {
     if (path === 'scripts/exploration-catalog.mjs' && ts.isCallExpression(node)
       && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'load') {
       const value = string(node.arguments[0]);
-      if (value?.startsWith('src/') && files.has(value)) add(value);
+      if (value?.startsWith('src/') && files.has(value)) add(value, 'loader');
       else fallbacks.push(`Interaction catalog input cannot be classified: ${path}`);
     }
     if (ts.isNewExpression(node) && node.expression.getText(ast) === 'URL' && node.arguments?.length >= 2
       && node.arguments[1].getText(ast) === 'import.meta.url') {
       const value = string(node.arguments[0]);
-      if (value?.startsWith('.')) add(resolveDependency(path, value, files));
+      if (value?.startsWith('.')) add(resolveDependency(path, value, files), 'url');
     }
     if (ts.isCallExpression(node) && readNames.has(node.expression.getText(ast))) {
       const collect = part => {
         const value = string(part);
-        if (value && /^(?:src|scripts|public|assets|server)\//.test(value)) add(files.has(value) ? value : undefined);
+        if (value && /^(?:src|scripts|public|assets|server)\//.test(value)) add(files.has(value) ? value : undefined, 'read');
         ts.forEachChild(part, collect);
       };
       for (const argument of node.arguments) collect(argument);
@@ -361,27 +373,30 @@ function dependencies(path, source, files, fallbacks) {
       const value = string(node);
       if (value && !value.includes('\n')) {
         const asset = value.replace(/^\//, '');
-        if (files.has(`public/${asset}`)) add(`public/${asset}`);
+        if (files.has(`public/${asset}`)) add(`public/${asset}`, 'asset');
         else if (/^[^/]+\.(?:wav|ogg|flac|webp|glb|bin)$/.test(asset)) {
-          for (const file of files) if (file.startsWith('public/') && posix.basename(file) === asset) add(file);
+          for (const file of files) if (file.startsWith('public/') && posix.basename(file) === asset) add(file, 'asset');
         }
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(ast);
-  return edges;
 }
+// Breadth first, one shortest witness per input. Preserve the two traversal
+// states: a later asset-reading consumer can visit a code-only module again.
 function closure(roots, graph, browserWorld) {
-  const seen = new Set();
+  const seen = new Map();
   const visited = new Set();
-  const visit = (path, sourceOnly = false) => {
+  const queue = roots.map(path => ({ path, sourceOnly: false }));
+  for (const step of queue) {
+    const { path, sourceOnly } = step;
     const key = `${sourceOnly ? 'source-module' : 'runtime'}:${path}`;
-    if (visited.has(key)) return;
+    if (visited.has(key)) continue;
     visited.add(key);
-    seen.add(path);
-    for (const [target, runtime] of graph.get(path) ?? []) {
-      if (browserWorld && !runtime) continue;
+    if (!seen.has(path)) seen.set(path, step);
+    for (const [target, edge] of graph.get(path) ?? []) {
+      if (browserWorld && edge.kind === 'type') continue;
       const targetOwner = owner(target);
       if (browserWorld && dispatchModules.has(path) && targetOwner && !['shared', browserWorld].includes(targetOwner)) continue;
       // The invariant catalog and constructor-free UI/control method tests import code,
@@ -392,12 +407,22 @@ function closure(roots, graph, browserWorld) {
         || ['scripts/exploration-ui.test.mjs', 'scripts/coast-controls.test.mjs'].includes(path)
           && target === 'src/coast/CoastApp.ts';
       if (codeOnly && !codeExtension.test(target) && !target.endsWith('.json')) continue;
-      visit(target, codeOnly);
+      queue.push({ path: target, sourceOnly: codeOnly, parent: step, edge });
     }
-  };
-  for (const root of roots) visit(root);
+  }
   return seen;
 }
+
+function dependencyTrace(step) {
+  const input = step.path;
+  const edges = [];
+  while (step.parent) {
+    edges.push({ ...step.edge, to: step.path });
+    step = step.parent;
+  }
+  return { input, kind: 'dependency', root: step.path, edges: edges.reverse() };
+}
+
 function checkTestRoster(paths, packageJson, blockingReasons) {
   for (const path of paths) if (testExtension.test(path) && !knownTests.has(path) && !browserEvidenceInputs.has(path)) {
     blockingReasons.push(`Unclassified test: ${path}`);
@@ -426,9 +451,17 @@ export async function planAffected(options = {}) {
   const blockingReasons = [];
   const comparison = await changes(root, options, fallbackReasons);
   const reasons = new Map([...gates, ...browserGates].map(item => [item.id, []]));
-  const select = (id, reason) => reasons.get(id)?.push(reason);
+  const traces = new Map([...reasons.keys()].map(id => [id, new Map()]));
+  const select = (id, reason, input, step) => {
+    reasons.get(id)?.push(reason);
+    const entries = traces.get(id);
+    if (!entries) return;
+    if (step) entries.set(input, dependencyTrace(step));
+    else if (!entries.has(input)) entries.set(input, { input, kind: 'declared', reason });
+  };
   let files = new Set();
   const graph = new Map();
+  const catalogInputs = new Set([interactionCatalog]);
   const audioInputs = new Set();
   const soundWorlds = new Map();
   const managedAudioDirectories = new Set();
@@ -455,6 +488,12 @@ export async function planAffected(options = {}) {
     const snapshot = comparison.base ? await previousSnapshot(root, comparison.base) : { sources: new Map(), files: new Set() };
     const previous = snapshot.sources;
     const allFiles = new Set([...files, ...snapshot.files]);
+    // The manifest also includes source references which are not imported by the loader.
+    // Keep the previous list for removals, and follow the loader separately for new inputs.
+    for (const text of [previous.get(interactionCatalog), files.has(interactionCatalog)
+      && await readFile(resolve(root, interactionCatalog), 'utf8')]) {
+      if (text) for (const input of JSON.parse(text).sourceInputs ?? []) catalogInputs.add(input.path);
+    }
     const catalog = 'assets/sound/catalog.json';
     for (const text of [previous.get(catalog), files.has(catalog) && await readFile(resolve(root, catalog), 'utf8')]) {
       if (!text) continue;
@@ -480,119 +519,130 @@ export async function planAffected(options = {}) {
         if (typeof input.generator === 'string') audioInputs.add(input.generator);
       }
     }
-    const controllerManifests = [];
-    if (files.has(controllerManifestPath)) controllerManifests.push(await readFile(resolve(root, controllerManifestPath), 'utf8'));
-    if (previous.has(controllerManifestPath)) controllerManifests.push(previous.get(controllerManifestPath));
     const controllerEdges = new Map();
-    for (const text of controllerManifests) for (const [path, runtime] of controllerAssetEdges(text, allFiles)) {
-      controllerEdges.set(path, runtime);
+    for (const [version, text] of [
+      ['current', files.has(controllerManifestPath) && await readFile(resolve(root, controllerManifestPath), 'utf8')],
+      ['previous', previous.get(controllerManifestPath)],
+    ]) if (text) {
+      for (const path of controllerAssetEdges(text, allFiles).keys()) connect(controllerEdges, path, 'manifest', version);
     }
-    if (controllerManifests.length) graph.set(controllerManifestPath, controllerEdges);
+    if (controllerEdges.size) graph.set(controllerManifestPath, controllerEdges);
     for (const path of allFiles) {
       if (!/^(?:src|scripts|server)\//.test(path) || !codeExtension.test(path) || ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs'].includes(path)) continue;
       let source;
       try { source = await readFile(resolve(root, path), 'utf8'); } catch {
         if (!previous.has(path) && !comparison.changedPaths.includes(path)) throw new Error('Dependency source cannot be read');
       }
-      const edges = source === undefined ? new Map() : dependencies(path, source, allFiles, fallbackReasons);
-      if (previous.has(path)) for (const [target, runtime] of dependencies(path, previous.get(path), allFiles, fallbackReasons)) {
-        edges.set(target, (edges.get(target) ?? false) || runtime);
-      }
+      const edges = new Map();
+      if (source !== undefined) dependencies(path, source, allFiles, fallbackReasons, 'current', edges);
+      if (previous.has(path)) dependencies(path, previous.get(path), allFiles, fallbackReasons, 'previous', edges);
       graph.set(path, edges);
     }
   } catch { fallbackReasons.push('The dependency graph or test inventory could not be read'); }
   const closures = new Map(gates.map(item => [item.id, closure(item.roots, graph)]));
   const browserClosures = new Map(browserGates.map(item => [item.id, closure(item.roots, graph, item.id.replace('-browser', ''))]));
-  for (const path of comparison.removedPaths) select('harness', `Removed or renamed repository link target: ${path}`);
+  for (const path of comparison.removedPaths) select('harness', `Removed or renamed repository link target: ${path}`, path);
   for (const path of comparison.changedPaths) {
+    const mark = (id, reason, step) => select(id, reason, path, step);
     if (fullInputs.test(path)) { fallbackReasons.push(`Shared build, dependency or CI configuration changed: ${path}`); continue; }
+    // A test can read a file without compiling it. Build every application input,
+    // even when a browser-only edge is its only consumer. Keep unknowns unclassified
+    // until an owner or a consumer has actually accounted for them.
+    if (/^src\/.*\.(?:[cm]?[jt]sx?|css|html)$/.test(path) || /^tools\/.*\.html$/.test(path)) {
+      mark('build', `Application source: ${path}`);
+    }
     const controllerInput = path.startsWith('public/xr-controllers/') || path === controllerIntakeTool;
     if (controllerInput) {
-      select('coast', `Controller asset provenance or offline reproduction: ${path}`);
-      select('harness', `Controller asset documentation or notices: ${path}`);
-      if (path.startsWith('public/')) select('build', `Distributed controller asset: ${path}`);
+      mark('coast', `Controller asset provenance or offline reproduction: ${path}`);
+      mark('harness', `Controller asset documentation or notices: ${path}`);
+      if (path.startsWith('public/')) mark('build', `Distributed controller asset: ${path}`);
     }
+    if (catalogInputs.has(path)) mark('catalog', `Interaction catalog input: ${path}`);
     if (docs(path) && !softwareNoticeInputs.has(path)) {
-      select('harness', `Documentation or reference input: ${path}`);
-      if (path === 'docs/interaction-catalog.json') select('coast', `Current interaction catalog: ${path}`);
+      mark('harness', `Documentation or reference input: ${path}`);
+      if (path === 'docs/interaction-catalog.json') mark('coast', `Current interaction catalog: ${path}`);
       continue;
     }
     let classified = controllerInput;
+    if (galleryInputs.has(path)) {
+      classified = true;
+      mark('harness', `Gallery capture record: ${path}`);
+    }
     for (const item of gates) if (closures.get(item.id).has(path)) {
-      select(item.id, `Test dependency: ${path}`); classified = true;
+      mark(item.id, `Test dependency: ${path}`, closures.get(item.id).get(path)); classified = true;
     }
     for (const item of browserGates) if (browserClosures.get(item.id).has(path)) {
-      select(item.id, `Runtime or browser-test dependency: ${path}`); classified = true;
+      mark(item.id, `Runtime or browser-test dependency: ${path}`, browserClosures.get(item.id).get(path)); classified = true;
     }
     if (browserEvidenceInputs.has(path)) {
       classified = true;
       for (const consumer of [browserEvidenceInputs.get(path)].flat()) {
-        select(consumer, `Browser scene evidence tooling: ${path}`);
+        mark(consumer, `Browser scene evidence tooling: ${path}`);
       }
     }
     if (drawingInputs.has(path)) {
-      classified = true; select('harness', `Offline drawing generator or revision input: ${path}`);
+      classified = true; mark('harness', `Offline drawing generator or revision input: ${path}`);
     }
     if (softwareNoticeInputs.has(path)) {
       classified = true;
-      select('build', `Distributed software notice or generator: ${path}`);
-      select('harness', `Software notice documentation or link target: ${path}`);
+      mark('build', `Distributed software notice or generator: ${path}`);
+      mark('harness', `Software notice documentation or link target: ${path}`);
     }
     if (path === 'assets/sound/catalog.json' || path === 'scripts/validate-sound.mjs'
       || path.startsWith('public/sound/') || /^public\/.*\.(?:wav|flac|mp3|ogg|opus|m4a|aac|pcm)$/i.test(path)) {
-      select('audio-samples', 'Sound delivery or audit: ' + path);
-      select('build', 'Verify built audio inventory: ' + path);
+      mark('audio-samples', 'Sound delivery or audit: ' + path);
+      mark('build', 'Verify built audio inventory: ' + path);
       classified = true;
       for (const world of soundWorlds.get(path) ?? []) {
-        select(world, 'Sound consumer: ' + path);
-        select(world + '-browser', 'Spatial playback: ' + path);
+        mark(world, 'Sound consumer: ' + path);
+        mark(world + '-browser', 'Spatial playback: ' + path);
       }
       if (path === 'public/sound/reeds.flac') {
-        select('koto', 'Positional koto delivery');
-        select('koto-browser', 'Koto audition tools');
+        mark('koto', 'Positional koto delivery');
+        mark('koto-browser', 'Koto audition tools');
       }
     }
     if (audioInputs.has(path) || [...managedAudioDirectories].some(directory => path === directory || path.startsWith(`${directory}/`))) {
-      select('audio-samples', `Declared audio provenance input: ${path}`); classified = true;
+      mark('audio-samples', `Declared audio provenance input: ${path}`); classified = true;
     }
     const sourceOwner = owner(path);
     if (sourceOwner) {
       classified = true;
-      select('build', `Application source: ${path}`);
-      if (sourceOwner !== 'shared' && sourceOwner !== 'audition') select(sourceOwner, `Owned source: ${path}`);
-      if (sourceOwner === 'audition') select('koto-browser', `Audition UI: ${path}`);
+      mark('build', `Application source: ${path}`);
+      if (sourceOwner !== 'shared' && sourceOwner !== 'audition') mark(sourceOwner, `Owned source: ${path}`);
+      if (sourceOwner === 'audition') mark('koto-browser', `Audition UI: ${path}`);
     }
     const publicOwner = path.match(/^public\/(coast|residence|cinema|atrium|lake|sidereal|kasumi)-(?:audio|materials)\//)?.[1]
       ?? (path.startsWith('public/coast-overlook/') ? 'coast' : undefined);
     if (publicOwner) {
       classified = true;
-      select('build', `Distributed asset: ${path}`);
-      select(publicOwner === 'lake' && path.startsWith('public/lake-audio/') ? 'koto' : publicOwner, `Asset contract: ${path}`);
+      mark('build', `Distributed asset: ${path}`);
+      mark(publicOwner === 'lake' && path.startsWith('public/lake-audio/') ? 'koto' : publicOwner, `Asset contract: ${path}`);
       // Explicit directory ownership covers computed asset URLs; literal URLs above additionally
       // retain cross-world consumers, for example the same coast bird recordings in the lake.
-      if (!path.startsWith('public/lake-audio/')) select(`${publicOwner}-browser`, `World asset: ${path}`);
-      if (path.startsWith('public/lake-audio/')) select('audio-samples', `Managed audio distribution: ${path}`);
+      if (!path.startsWith('public/lake-audio/')) mark(`${publicOwner}-browser`, `World asset: ${path}`);
+      if (path.startsWith('public/lake-audio/')) mark('audio-samples', `Managed audio distribution: ${path}`);
     }
     if (path.startsWith('assets/lake-audio/') || /^scripts\/(?:koto-[^/]+|prepare-koto-[^/]+)\.(?:mjs|py)$/.test(path)
       || path.startsWith('scripts/research/koto-identifiability/')) {
       classified = true;
-      select('koto', `Offline koto production or evidence input: ${path}`);
-      select('audio-samples', `Koto provenance or generator input: ${path}`);
+      mark('koto', `Offline koto production or evidence input: ${path}`);
+      mark('audio-samples', `Koto provenance or generator input: ${path}`);
     }
     if (path.startsWith('assets/lake-materials/')) {
-      classified = true; select('lake', `Lake material source: ${path}`); select('lake-browser', `Lake material source: ${path}`);
+      classified = true; mark('lake', `Lake material source: ${path}`); mark('lake-browser', `Lake material source: ${path}`);
     }
     if (/^scripts\/(?:prepare-overlook-(?:city|elevation))\.py$/.test(path)) {
-      classified = true; select('coast', `Coast asset generator: ${path}`); select('coast-browser', `Coast asset generator: ${path}`);
+      classified = true; mark('coast', `Coast asset generator: ${path}`); mark('coast-browser', `Coast asset generator: ${path}`);
     }
     if (/^scripts\/(?:prepare-cinema-hrtf\.py|cinema-screening-fixture\.mjs)$/.test(path)) {
-      classified = true; select('cinema', `Cinema asset or fixture generator: ${path}`); select('cinema-browser', `Cinema fixture input: ${path}`);
+      classified = true; mark('cinema', `Cinema asset or fixture generator: ${path}`); mark('cinema-browser', `Cinema fixture input: ${path}`);
     }
     if (/^scripts\/(?:draw-atrium-tenant-interiors|check-atrium-tenant-interiors)\.py$/.test(path)) {
-      classified = true; select('atrium', `Atrium asset tooling: ${path}`); select('atrium-browser', `Atrium asset tooling: ${path}`);
+      classified = true; mark('atrium', `Atrium asset tooling: ${path}`); mark('atrium-browser', `Atrium asset tooling: ${path}`);
     }
     if (/^(?:\.gitignore|\.gitattributes|\.codex\/environments\/environment\.toml)$/.test(path)) {
-      classified = true; select('harness', `Repository tooling input: ${path}`);
+      classified = true; mark('harness', `Repository tooling input: ${path}`);
     }
     if (!classified) fallbackReasons.push(`Unclassified input: ${path}`);
   }
@@ -604,6 +654,7 @@ export async function planAffected(options = {}) {
     if (fallback.length) why.unshift('Conservative fallback: the complete gate set is required');
     const selected = why.length > 0;
     return { id: item.id, command: item.command, args: item.args, ...(browser ? { selected } : {}),
+      traces: [...traces.get(item.id).values()],
       reasons: selected ? why : ['No changed input occurs in this gate dependency closure or its declared non-imported inputs'] };
   };
   const selected = gates.filter(item => fallback.length || reasons.get(item.id).length).map(item => describe(item));

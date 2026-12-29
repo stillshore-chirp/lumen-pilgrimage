@@ -6,7 +6,7 @@ import { resolve, posix, win32 } from 'node:path';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import {
-  CatalogError, normalizeSourceInputPath, sanitizeOperation, sanitizeRoute, sanitizeSnapshot, mergeSnapshots,
+  CatalogError, catalogChanges, normalizeSourceInputPath, sanitizeOperation, sanitizeRoute, sanitizeSnapshot, mergeSnapshots,
   validateMigration, validateSourceReferences, validateDefinitionClosure, createPublicCatalog, sanitizeSceneInteraction, currentFeatureIds,
 } from './exploration-catalog.mjs';
 
@@ -75,6 +75,21 @@ test('same definition across worlds is merged but conflicting kinds fail', () =>
   const shared=mergeSnapshots([snapshot([entry({})]),snapshot([entry({})],{worldId:'lake'})]);
   assert.equal(shared.operations.length,1);assert.equal(shared.operations[0].contexts.length,2);
   assert.throws(()=>mergeSnapshots([snapshot([entry({})]),snapshot([entry({kind:'range'})],{worldId:'lake'})]),code('CONFLICTING_OPERATION_DEFINITION'));
+});
+
+test('diagnostics distinguish source drift from added, modified and missing operation identities', () => {
+  const before = { sourceInputs: [{ path: 'src/Fixture.ts', sha256: 'old' }],
+    operations: [operation(), operation({ id: 'old' })] };
+  const after = { sourceInputs: [{ path: 'src/Fixture.ts', sha256: 'new' }], operations: before.operations };
+  assert.deepEqual(catalogChanges(before, after), {
+    inputs: { added: [], changed: ['src/Fixture.ts'], removed: [] },
+    operations: { added: [], changed: [], removed: [] },
+  });
+  after.operations = [operation({ adapter: 'another-adapter' }), operation({ id: 'new' })];
+  assert.deepEqual(catalogChanges(before, after).operations,
+    { added: ['new'], changed: ['fixture.toggle'], removed: ['old'] });
+  before.sourceInputs[0].path = '../outside.ts';
+  assert.throws(() => catalogChanges(before, after), code('INVALID_CATALOG_IDENTITY'));
 });
 
 test('migration separates missing, additional, orphan, duplicate and composed static parts', () => {
