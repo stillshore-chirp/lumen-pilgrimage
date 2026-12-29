@@ -43,10 +43,10 @@ export function parseArguments(argv) {
   return options;
 }
 
-function tapTotals(text) {
+export function testTotals(text) {
   const totals = {};
   for (const key of ['tests', 'pass', 'fail', 'skipped']) {
-    const counts = [...text.matchAll(new RegExp(`^# ${key} (\\d+)$`, 'gm'))];
+    const counts = [...text.matchAll(new RegExp(`^(?:#|ℹ) ${key} (\\d+)$`, 'gm'))];
     if (counts.length) totals[key] = counts.reduce((sum, item) => sum + Number(item[1]), 0);
   }
   return totals;
@@ -80,7 +80,7 @@ export async function executeGate(gate, { root, output, npmPath = process.env.np
   return { id: gate.id, status: !spawnFailed && closed.code === 0 && !closed.signal ? 'passed' : 'failed',
     exitCode: closed.code, signal: closed.signal, spawnFailed,
     seconds: Number(((performance.now() - started) / 1000).toFixed(3)), log: logPath,
-    logSha256: createHash('sha256').update(bytes).digest('hex'), totals: tapTotals(text) };
+    logSha256: createHash('sha256').update(bytes).digest('hex'), totals: testTotals(text) };
 }
 
 function markdown(value) {

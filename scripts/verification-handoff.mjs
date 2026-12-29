@@ -12,6 +12,14 @@ const revision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(val
 const known = new Set([...gateIds.standard, ...gateIds.browser]);
 const sameKeys = (actual, expected) => isDeepStrictEqual([...actual].sort(), [...expected].sort());
 
+function completeCounts(id, totals) {
+  // Build and catalog report command status only. Missing counters from a
+  // test reporter cannot distinguish a clean run from an entirely skipped one.
+  if (id === 'build' || id === 'catalog') return !totals?.fail && !totals?.skipped;
+  return Number.isSafeInteger(totals?.tests) && totals.tests > 0 && totals.pass === totals.tests
+    && totals.fail === 0 && totals.skipped === 0;
+}
+
 /** Reconstruct evidence, never an acceptance decision. Only fixed labels, counts,
  * validated revisions, goal numbers and known gate names leave the local record. */
 export async function handoff({ directory, number, goals, mapping, previous }) {
@@ -69,7 +77,7 @@ export async function handoff({ directory, number, goals, mapping, previous }) {
       if (row.status === 'failed') state = 'failed';
       else if (concerns.length || !bytes || digest(bytes) !== row.logSha256 || row.status !== 'passed'
         || row.exitCode !== 0 || row.signal !== null || row.spawnFailed !== false || row.executionError
-        || row.totals?.fail || row.totals?.skipped) state = 'needs-review';
+        || !completeCounts(id, row.totals)) state = 'needs-review';
       else state = 'passed';
     }
     evidence[id] = { state, reference: row ? id + '.log' : 'plan.json' };

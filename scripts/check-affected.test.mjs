@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkAffected, eventComparison, executeGate, parseArguments } from './check-affected.mjs';
+import { checkAffected, eventComparison, executeGate, parseArguments, testTotals } from './check-affected.mjs';
 
 const base = '1'.repeat(40), head = '2'.repeat(40);
 const gate = id => ({ id, command: 'npm', args: ['run', id], reasons: ['fixture input changed'] });
@@ -28,6 +28,7 @@ async function handoffFixture(t) {
     changedPaths: ['private input'], fallbackReasons: [], blockingReasons: [] };
   const log = 'private diagnostic';
   const results = ['build', 'coast-browser'].map(id => ({ id, status: 'passed', exitCode: 0, signal: null,
+    totals: id === 'build' ? {} : { tests: 1, pass: 1, skipped: 0, fail: 0 },
     spawnFailed: false, log: 'private location', logSha256: createHash('sha256').update(log).digest('hex') }));
   for (const result of results) await writeFile(join(directory, result.id + '.log'), log);
   const report = { schemaVersion: 1, executionSha: head, expectedCiExecutionSha: head, planOnly: false,
@@ -57,6 +58,24 @@ test('handoff reconstructs gate evidence, suppresses raw fields and compares res
   }
   await rm(join(args.directory, 'build.log'));
   assert.equal((await handoff(args)).evidence.build.state, 'needs-review');
+});
+
+test('unknown reporters and incomplete test counts never promote skipped cases to passed', async t => {
+  const { args, report, save } = await handoffFixture(t);
+  for (const prefix of ['#', 'ℹ']) {
+    const counts = testTotals(['tests 1', 'pass 0', 'fail 0', 'skipped 1'].map(item => prefix + ' ' + item).join('\r\n'));
+    assert.deepEqual(counts, { tests: 1, pass: 0, fail: 0, skipped: 1 });
+  }
+  for (const totals of [undefined, testTotals('unknown reporter'), { tests: 1, pass: 1, fail: 0 },
+    { tests: 1, pass: 0, fail: 0, skipped: 1 }, { tests: 0, pass: 0, fail: 0, skipped: 0 },
+    { tests: 2, pass: 1, fail: 0, skipped: 0 }]) {
+    report.results[1].totals = totals;
+    await save();
+    const result = await handoff(args);
+    assert.deepEqual(result.remaining, ['coast-browser']);
+    assert.equal(result.evidence['coast-browser'].state, 'needs-review');
+    assert.equal(result.evidence.build.state, 'passed');
+  }
 });
 
 test('handoff never treats stale, missing, skipped or unexecuted evidence as success', async t => {
