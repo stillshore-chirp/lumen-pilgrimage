@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -350,10 +350,7 @@ async function loadPhysical() {
   let source;
   try { source = await readFile(physicalPath, 'utf8'); } catch { return null; }
   const src = pathToFileURL(resolve(root, 'src') + '/').href;
-  const hooks = registerHooks({ resolve(specifier, context, next) {
-    return next(context.parentURL?.startsWith(src) && specifier.startsWith('.') && !extname(specifier)
-      ? `${specifier}.ts` : specifier, context);
-  } });
+  const hooks = registerSourceImports(src, specifier => !extname(specifier));
   try {
     const module = await import(pathToFileURL(physicalPath).href);
     if (typeof module.renderPhysicalKotoNote !== 'function') return null;

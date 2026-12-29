@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(src);
 const { CINEMA_RETURN_OUTLETS, CINEMA_RETURN_COFFER_BOXES, CINEMA_VENTILATION_PARTS,
   cinemaVentilationWallBoxes, cinemaVentilationBlocked } = await import('../src/coast/world/cinema/cinemaVentilation.ts');
 const { createCinemaAuditorium } = await import('../src/coast/world/cinema/cinemaAuditorium.ts');

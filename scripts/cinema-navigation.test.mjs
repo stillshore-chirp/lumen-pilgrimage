@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Box2, Box3, Group, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector2, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 
 const source = new URL('../src/coast/world/cinema/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(source) && specifier.startsWith('./') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(source, specifier => specifier.startsWith('./') && !specifier.endsWith('.ts'));
 const {
   CINEMA_AISLES, CINEMA_BOUNDS, CINEMA_CEILING_BAFFLES, CINEMA_CEILING_COFFERS, CINEMA_CROSS_AISLES, CINEMA_DESTINATIONS, CINEMA_DOOR_WIDTH,
   CINEMA_EXITS, CINEMA_PLACES, CINEMA_ROOM_HEIGHT, CINEMA_ROWS, CINEMA_SCREEN, CINEMA_TREADS,

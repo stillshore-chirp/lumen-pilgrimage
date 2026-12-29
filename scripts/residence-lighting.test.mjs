@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { after, test } from 'node:test';
 import { Group, Scene, Vector3 } from 'three';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(src);
 const { residencePlanRectPath } = await import('../src/coast/ResidenceControlPlan.ts');
 const { RESIDENCE_ROOMS } = await import('../src/coast/world/residence/residencePlan.ts');
 const { createResidenceMaterials } = await import('../src/coast/world/residence/residenceMaterials.ts');

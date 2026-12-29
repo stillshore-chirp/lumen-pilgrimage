@@ -1,15 +1,10 @@
 import { samples as clip, brightnessOf, energyOf } from './sound-samples.mjs';
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(src);
 const {
   BALCONY_DOOR, RESIDENCE_INTERIOR_DOORS, RESIDENCE_ROADS, STREET_REFLECTION,
   residenceReceiver, residenceSoundPath, residenceSurfaceAt, residenceTrafficPath,

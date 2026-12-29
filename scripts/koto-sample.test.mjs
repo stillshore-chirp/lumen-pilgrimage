@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { extname } from 'node:path';
 import { test } from 'node:test';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, next) {
-  return next(context.parentURL?.startsWith(src) && specifier.startsWith('.') && !extname(specifier)
-    ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(src, specifier => !extname(specifier));
 const { renderSampleKotoNote, renderHybridKotoNote, kotoSampleSupports, KotoSampleUnavailableError }
   = await import('../src/coast/world/lake/kotoSampleModel.ts');
 hooks.deregister();

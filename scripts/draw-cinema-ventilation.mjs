@@ -1,13 +1,8 @@
 import { writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 
 const source = new URL('../src/coast/world/cinema/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const local = context.parentURL?.startsWith(source) && specifier.startsWith('./') && !specifier.endsWith('.ts');
-    return nextResolve(local ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(source, specifier => specifier.startsWith('./') && !specifier.endsWith('.ts'));
 const { CINEMA_RETURN_OUTLETS, CINEMA_RETURN_COFFER_BOXES, CINEMA_VENTILATION_PARTS,
   cinemaVentilationWallBoxes } = await import('../src/coast/world/cinema/cinemaVentilation.ts');
 hook.deregister();

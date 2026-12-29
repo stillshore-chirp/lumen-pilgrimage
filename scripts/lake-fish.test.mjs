@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { Group, MathUtils, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 
 const source = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const local = context.parentURL?.startsWith(source) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(local ? specifier + '.ts' : specifier, context);
-  },
-});
+const hooks = registerSourceImports(source);
 const [{ buildLakeFish }, { buildLakeWater }, { createCoastAtmosphere, COAST_SUN_DIRECTION }, layout] = await Promise.all([
   import('../src/coast/world/lake/lakeWildlifeFish.ts'),
   import('../src/coast/world/lake/lakeWater.ts'),

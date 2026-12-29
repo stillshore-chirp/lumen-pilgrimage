@@ -1,15 +1,10 @@
 import { writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { fileURLToPath } from 'node:url';
 import { Vector3 } from 'three';
 
 const source = new URL('../src/coast/world/cinema/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const local = context.parentURL?.startsWith(source) && specifier.startsWith('./') && !specifier.endsWith('.ts');
-    return nextResolve(local ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(source, specifier => specifier.startsWith('./') && !specifier.endsWith('.ts'));
 const { CINEMA_SPEAKER_EQUIPMENT } = await import('../src/coast/world/cinema/cinemaSpeakerGeometry.ts');
 const { CINEMA_SPEAKER_DETAIL } = await import('../src/coast/world/cinema/cinemaSpeakerEquipment.ts');
 hook.deregister();

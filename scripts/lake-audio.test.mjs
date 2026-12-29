@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { extname } from 'node:path';
 import { test } from 'node:test';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !extname(specifier);
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hooks = registerSourceImports(src, specifier => !extname(specifier));
 const { lakeSoundPaths, lakeSurfaceAt } = await import('../src/coast/world/lake/lakeAudioAcoustics.ts');
 const { LAKE_DESTINATIONS, LAKE_GLAZING, LAKE_HALL, LAKE_SIDE_VENTS, LAKE_TATAMI, LAKE_WATER_Y } =
   await import('../src/coast/world/lake/lakeLayout.ts');

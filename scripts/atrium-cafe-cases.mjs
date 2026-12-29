@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const atriumUrl = new URL('../src/coast/world/atrium/', import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    return context.parentURL?.startsWith(atriumUrl) && specifier.startsWith('./') && !specifier.endsWith('.ts')
-      ? nextResolve(`${specifier}.ts`, context) : nextResolve(specifier, context);
-  },
-});
+const hooks = registerSourceImports(atriumUrl, specifier => specifier.startsWith('./') && !specifier.endsWith('.ts'));
 const { ATRIUM_CAFE_BAY: bay, ATRIUM_CAFE_PLAN: plan, ATRIUM_CAFE_SPEAKERS: speakers,
   atriumCafeWorldPoint, atriumCafeLocalPoint } = await import('../src/coast/world/atrium/atriumCafePlan.ts');
 const { atriumNavigation: nav } = await import('../src/coast/world/atrium/atriumNavigation.ts');

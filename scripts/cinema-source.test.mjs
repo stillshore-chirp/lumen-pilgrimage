@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const sourceRoot = new URL('../src/', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const internal = context.parentURL?.startsWith(sourceRoot) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-    return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-  },
-});
+const hook = registerSourceImports(sourceRoot);
 const { openCinemaScreening } = await import('../src/coast/world/cinema/cinemaSource.ts');
 hook.deregister();
 

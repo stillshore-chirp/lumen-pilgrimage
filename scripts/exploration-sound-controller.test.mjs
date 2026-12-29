@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 
 const src = new URL('../src/', import.meta.url).href;
-const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  const internal = context.parentURL?.startsWith(src) && specifier.startsWith('.') && !specifier.endsWith('.ts');
-  return nextResolve(internal ? `${specifier}.ts` : specifier, context);
-} });
+const hooks = registerSourceImports(src);
 const { createExplorationSoundController, describeExplorationSoundOperations } = await import('../src/coast/ExplorationSoundController.ts');
 const { DEFAULT_EXPLORATION_MIX } = await import('../src/coast/explorationSound.ts');
 hooks.deregister();

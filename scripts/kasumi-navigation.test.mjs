@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { registerSourceImports } from './source-resolution.mjs';
 import { test } from 'node:test';
 import { CanvasTexture, DoubleSide, Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Raycaster, Scene } from 'three';
 import {
@@ -170,13 +170,7 @@ let builders;
 async function loadBuilders() {
   if (builders) return builders;
   const root = new URL('../src/', import.meta.url).href;
-  const hooks = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      const local =
-        context.parentURL?.startsWith(root) && specifier.startsWith('.') && !/\.(ts|js|json)$/.test(specifier);
-      return nextResolve(local ? specifier + '.ts' : specifier, context);
-    },
-  });
+  const hooks = registerSourceImports(root, specifier => !/\.(ts|js|json)$/.test(specifier));
   try {
     builders = {
       ...(await import('../src/coast/world/kasumi/fabric.ts')),
