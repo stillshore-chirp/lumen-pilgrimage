@@ -2,6 +2,17 @@
 
 [検証の入口と選択表](../verification.md#ゲートの選び方)
 
+## ワールド設定の分離前後の比較
+
+[設定の登録](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/415)と[場面の初期化](https://github.com/stillshore-chirp/lumen-pilgrimage/issues/416)で、移動先の順序と音の種類が変わらないことを確認した。比較対象は変更前の `810bbd2` と変更後の `93e683f` のアプリ。どちらも同じ Chromium のヘッドレス環境で、初期設定、昼、DPR 1。メニューの各画面を開き、Tab を1回入力した後で比較した。
+
+| 水都・霞ノ宮 640×640 | 変更前 | 変更後 |
+| --- | --- | --- |
+| 移動先 | ![移動先の順序とフォーカス、変更前](media/kasumi-travel-before.png) | ![移動先の順序とフォーカス、変更後](media/kasumi-travel-after.png) |
+| 音・環境 | ![音量と切替項目、変更前](media/kasumi-sound-before.png) | ![音量と切替項目、変更後](media/kasumi-sound-after.png) |
+
+星渦の大広間 1280×800 でも同じ2画面を比較した。4組とも表示文、操作要素の配置と寸法、フォーカスの保持が一致し、横方向のはみ出しは0pxだった。背景の動きは同期していない。画面外の到着点は[移動先の独立した期待値](../../scripts/exploration-route.test.mjs)、操作の網羅性は[操作台帳](../interaction-catalog.json)で別に照合する。
+
 ## 確認項目
 
 ### 共通UIの操作・表示・応答
