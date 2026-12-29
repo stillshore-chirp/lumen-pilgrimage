@@ -4,6 +4,8 @@
 
 ## WebGPU表示の切替
 
+[ScenePass](../../src/coast/gpu/ScenePass.ts) は Three.js の描画プログラムとレンダラーの状態を参照する。Three.js の更新時は通常画面と模擬XRの切替・復帰に加え、全ワールドの昼夜で実描画を確認する。アダプターが使えなかった場合は、確認した代替経路と未確認の描画条件を記録する。
+
 `npm run build` 後に次を実行する。実アダプターを利用できる端末で [ブラウザー試験](../../scripts/desktop-presentation.browser.test.mjs) の全条件を必須にする。
 
 ```sh
