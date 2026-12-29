@@ -84,7 +84,8 @@ const sharedSources = new Set([
 sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
-const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/sceneLoaders.ts', 'src/coast/worldProfiles.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
+const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/sceneLoaders.ts', 'src/coast/sceneStart.ts',
+  'src/coast/worldProfiles.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
 const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected|gallery-inputs)\.mjs$)/;
 const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)

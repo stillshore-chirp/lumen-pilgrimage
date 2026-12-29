@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './exploration-lifecycle-cases.mjs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';

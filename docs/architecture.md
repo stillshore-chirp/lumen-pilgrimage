@@ -14,6 +14,8 @@
 
 [ワールド定義](../src/coast/worldProfiles.ts) のキーがURLのIDとメニュー順を決めます。名称・初期時刻・視野・音・操作の設定をここに集め、[着地点と旧名の解決](../src/coast/coastDestinations.ts) と [読込関数](../src/coast/sceneLoaders.ts) は全IDを型で照合します。場面ごとの構築は起動情報の読取りから分離し、各読込関数は自分のIDを持つシーンだけを返せます。追加時は独立した経路試験、操作台帳、音源検査と各ブラウザー試験の登録も照合します。
 
+[場面の初期化](../src/coast/sceneStart.ts) は到着点、カメラと場面固有の準備を決めます。[移動処理](../src/coast/worldTravel.ts) では読込中はシーン、候補生成後は候補アプリが破棄対象です。表示中のアプリは準備完了まで維持し、音声の引継ぎは確定・取消・失敗のいずれでも終了させます。[フレーム処理](../src/coast/explorationFrame.ts) は姿勢に実時間、物理に最大50msを渡し、同じ視点で世界・音、主描画、必要なミラー、次の場面の準備をこの順序で進めます。
+
 ```mermaid
 flowchart LR
   url["URL: monitor / world"] --> route["explorationRoute.ts"]
