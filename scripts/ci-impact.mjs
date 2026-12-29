@@ -36,12 +36,13 @@ const browsers = {
 const testPaths = names => names.map(name => `scripts/${name}.test.mjs`);
 const gate = (id, script, roots = []) => ({ id, command: 'npm', args: ['run', script], roots });
 const gates = [
+  gate('catalog', 'validate:interaction-catalog', ['scripts/exploration-catalog.mjs']),
   // The PCVR launcher serves the production build rather than a development scene.
   gate('build', 'build', ['scripts/pcvr-chrome.mjs', 'scripts/pcvr-start.mjs']),
   gate('harness', 'validate:harness', ['scripts/validate-harness.test.mjs', 'scripts/validate-harness.mjs']),
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
-  ...worlds.map(world => gate(world, world === 'lake' ? 'test:lake:unit' : `test:${world}`, testPaths(tests[world]))),
+  ...worlds.map(world => gate(world, ['coast', 'lake'].includes(world) ? `test:${world}:unit` : `test:${world}`, testPaths(tests[world]))),
   gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
@@ -132,6 +133,7 @@ const softwareNoticeInputs = new Set([
   'public/licenses/three-0.184.0.json',
 ]);
 const controllerManifestPath = 'public/xr-controllers/manifest.json';
+const interactionCatalog = 'docs/interaction-catalog.json';
 const controllerIntakeTool = 'scripts/prepare-xr-controller-assets.py';
 
 // GLB paths are selected from a local manifest, not ordinary JS imports. Keep
@@ -272,7 +274,8 @@ async function previousSnapshot(root, base) {
   });
   const files = new Set(inventory.map(entry => entry.path));
   const blobs = inventory.filter(entry => entry.type === 'blob' && (/^(?:src|scripts|server)\//.test(entry.path) && codeExtension.test(entry.path)
-    || entry.path === 'assets/sound/catalog.json' || entry.path === 'assets/lake-audio/sample-manifest.json' || entry.path === controllerManifestPath));
+    || entry.path === 'assets/sound/catalog.json' || entry.path === 'assets/lake-audio/sample-manifest.json'
+    || entry.path === interactionCatalog || entry.path === controllerManifestPath));
   if (!blobs.length) return { sources: new Map(), files };
   const bytes = await new Promise((resolveOutput, reject) => {
     const child = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -431,6 +434,7 @@ export async function planAffected(options = {}) {
   const select = (id, reason) => reasons.get(id)?.push(reason);
   let files = new Set();
   const graph = new Map();
+  const catalogInputs = new Set([interactionCatalog]);
   const audioInputs = new Set();
   const soundWorlds = new Map();
   const managedAudioDirectories = new Set();
@@ -457,6 +461,12 @@ export async function planAffected(options = {}) {
     const snapshot = comparison.base ? await previousSnapshot(root, comparison.base) : { sources: new Map(), files: new Set() };
     const previous = snapshot.sources;
     const allFiles = new Set([...files, ...snapshot.files]);
+    // The manifest also includes source references which are not imported by the loader.
+    // Keep the previous list for removals, and follow the loader separately for new inputs.
+    for (const text of [previous.get(interactionCatalog), files.has(interactionCatalog)
+      && await readFile(resolve(root, interactionCatalog), 'utf8')]) {
+      if (text) for (const input of JSON.parse(text).sourceInputs ?? []) catalogInputs.add(input.path);
+    }
     const catalog = 'assets/sound/catalog.json';
     for (const text of [previous.get(catalog), files.has(catalog) && await readFile(resolve(root, catalog), 'utf8')]) {
       if (!text) continue;
@@ -520,6 +530,7 @@ export async function planAffected(options = {}) {
       select('harness', `Controller asset documentation or notices: ${path}`);
       if (path.startsWith('public/')) select('build', `Distributed controller asset: ${path}`);
     }
+    if (catalogInputs.has(path)) select('catalog', `Interaction catalog input: ${path}`);
     if (docs(path) && !softwareNoticeInputs.has(path)) {
       select('harness', `Documentation or reference input: ${path}`);
       if (path === 'docs/interaction-catalog.json') select('coast', `Current interaction catalog: ${path}`);

@@ -108,10 +108,13 @@ export function formatSummary(report) {
   if (!report.plan.selected.length) lines.push('| application tests | not applicable | No affected standard gates; no bare test discovery was started. |');
   if (report.plan.fallbackReasons?.length) lines.push('', `Full baseline reason: ${markdown(report.plan.fallbackReasons.join('; '))}`);
   if (report.plan.blockingReasons?.length) lines.push('', `Planning blocked: ${markdown(report.plan.blockingReasons.join('; '))}`);
+  if (report.results.some(item => item.id === 'catalog' && item.status === 'failed')) lines.push('', catalogHelp);
   lines.push('', `Changed paths: ${report.plan.changedPaths.length}. Passed: ${report.results.filter(item => item.status === 'passed').length}; failed: ${report.results.filter(item => item.status === 'failed').length}.`,
     '', 'Not applicable and unexecuted checks are not reported as passed. Browser output and physical-device quality remain distinct.');
   return lines.join('\n') + '\n';
 }
+
+const catalogHelp = 'Inspect catalog.log for missing registrations and operation changes. For GENERATED_CATALOG_STALE, run npm run generate:interaction-catalog, review docs/interaction-catalog.json and recheck.';
 
 export async function checkAffected(options = {}, { root = repository, environment = process.env, planner = planAffected,
   execute = executeGate, print = console.log } = {}) {
@@ -138,7 +141,7 @@ export async function checkAffected(options = {}, { root = repository, environme
       const browsers = (plan.browser ?? []).filter(item => item.selected);
       if (browsers.length && !gates.some(item => item.id === 'build')) {
         const build = { id: 'build', command: 'npm', args: ['run', 'build'], reasons: ['Selected browser checks require dist/.'] };
-        gates.unshift(build);
+        gates.splice(gates[0]?.id === 'catalog' ? 1 : 0, 0, build);
         report.additionalGates = [build];
       }
       gates.push(...browsers);
@@ -148,6 +151,7 @@ export async function checkAffected(options = {}, { root = repository, environme
       try { result = await execute(gate, { root, output, npmPath: environment.npm_execpath }); }
       catch { result = { id: gate.id, status: 'failed', exitCode: null, executionError: true, seconds: 0, totals: {} }; }
       report.results.push(result);
+      if (gate.id === 'catalog' && result.status === 'failed') print(catalogHelp);
       print(`${result.id}: ${result.status}; ${result.seconds}s; ${JSON.stringify(result.totals)}`);
       if (result.status !== 'passed') break;
     }

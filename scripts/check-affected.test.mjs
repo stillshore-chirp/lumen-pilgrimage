@@ -52,6 +52,17 @@ test('a failed selected process fails validation and prevents unneeded later com
   assert.match(summary, /later \| not executed/); assert.match(summary, /cinema \| not applicable/);
 });
 
+test('a stale catalog stops even a browser prerequisite build and reports the recovery command', async t => {
+  const root = await temporary(t);
+  const result = await checkAffected({ browser: true }, { root, environment: {}, print() {},
+    planner: async () => ({ ...plan([gate('catalog'), gate('coast')]), browser: [{ ...gate('coast-browser'), selected: true }] }),
+    execute: async ({ id }) => ({ id, status: 'failed', exitCode: 1 }),
+  });
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.report.results.map(row => row.id), ['catalog']);
+  assert.match(await readFile(join(root, 'artifacts/ci/summary.md'), 'utf8'), /npm run generate:interaction-catalog/);
+});
+
 test('spawn errors and exceptions are failures with retained result records', async t => {
   const root = await temporary(t);
   const missing = await executeGate(gate('anything'), { root, output: join(root, 'spawn'), npmPath: join(root, 'missing-npm-cli.mjs') });
