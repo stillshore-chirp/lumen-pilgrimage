@@ -506,6 +506,12 @@ export async function planAffected(options = {}) {
   for (const path of comparison.removedPaths) select('harness', `Removed or renamed repository link target: ${path}`);
   for (const path of comparison.changedPaths) {
     if (fullInputs.test(path)) { fallbackReasons.push(`Shared build, dependency or CI configuration changed: ${path}`); continue; }
+    // A test can read a file without compiling it. Build every application input,
+    // even when a browser-only edge is its only consumer. Keep unknowns unclassified
+    // until an owner or a consumer has actually accounted for them.
+    if (/^src\/.*\.(?:[cm]?[jt]sx?|css|html)$/.test(path) || /^tools\/.*\.html$/.test(path)) {
+      select('build', `Application source: ${path}`);
+    }
     const controllerInput = path.startsWith('public/xr-controllers/') || path === controllerIntakeTool;
     if (controllerInput) {
       select('coast', `Controller asset provenance or offline reproduction: ${path}`);

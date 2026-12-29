@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { planAffected } from './ci-impact.mjs';
+import { checkAffected } from './check-affected.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
@@ -36,6 +37,40 @@ function commit(root, paths) {
   git(root, 'commit', '--quiet', '-m', 'Fixture change');
   return git(root, 'rev-parse', 'HEAD');
 }
+
+test('every application module and HTML entry contributes its own build reason, independently of test ownership', async () => {
+  const files = git(repository, 'ls-files', '-z', '--', 'src', 'tools', 'index.html')
+    .split('\0').filter(path => /\.(?:ts|css|html)$/.test(path));
+  assert.ok(files.includes('src/tools/XRColorProbe.ts') && files.includes('tools/xr-color-probe.html'));
+  const plan = await planAffected({ root: repository, changedPaths: files });
+  assert.deepEqual(plan.blockingReasons, []);
+  assert.deepEqual(plan.fallbackReasons, ['Shared build, dependency or CI configuration changed: index.html']);
+  const build = new Set(plan.selected.find(g => g.id === 'build').reasons);
+  for (const path of files) if (path !== 'index.html') assert.ok(build.has(`Application source: ${path}`), path);
+});
+
+test('a new browser-only TS dependency cannot pass push CI with a type error', async t => {
+  const path = 'src/tools/newProbe.ts';
+  const root = await fixture(t, {
+    [path]: 'const n: number = 1;',
+    'scripts/monitor-browser.test.mjs': "import '../src/tools/newProbe.ts';",
+  });
+  await put(root, 'package.json', JSON.stringify({ scripts: { build: 'tsc --noEmit src/tools/newProbe.ts' } }));
+  await symlink(join(repository, 'node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const before = commit(root, ['package.json']);
+  await put(root, path, "const n: number = 'invalid';");
+  const after = commit(root, [path]);
+  const event = join(root, 'push.json');
+  await writeFile(event, JSON.stringify({ before, after }));
+  const { exitCode, report } = await checkAffected({ ci: true }, { root, print() {}, environment: {
+    GITHUB_EVENT_NAME: 'push', GITHUB_EVENT_PATH: event, GITHUB_SHA: after, npm_execpath: process.env.npm_execpath,
+  } });
+  assert.deepEqual(report.plan.fallbackReasons, []);
+  assert.deepEqual(selected(report.plan), ['build']);
+  assert.deepEqual(browser(report.plan), ['monitor-browser']);
+  assert.equal(exitCode, 1);
+  assert.match(await readFile(join(root, 'artifacts/ci/build.log'), 'utf8'), /TS2322/);
+});
 
 test('PCVR launcher source selects build and its focused gate without unrelated worlds or package changes', async t => {
   const launcher = 'scripts/pcvr-chrome.mjs', cases = 'scripts/pcvr-chrome.test.mjs';
