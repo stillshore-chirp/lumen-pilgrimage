@@ -1,5 +1,5 @@
 import { Scene, type Vector3 } from 'three';
-import type { ExplorationScene } from '../../ExplorationScene';
+import type { SceneFor } from '../../ExplorationScene';
 import { findDestination } from '../../coastDestinations';
 import { ResidenceAudio } from './residenceAudio';
 import { createResidenceCity } from './residenceCity';
@@ -64,7 +64,7 @@ function occupiesDoorway(position: Vector3): boolean {
   return Math.abs(position.x - doorEast) < 0.38 && northDistanceToDoor(position.z) < 0.22;
 }
 
-export async function loadResidenceScene(): Promise<ExplorationScene> {
+export async function loadResidenceScene(): Promise<SceneFor<'residence'>> {
   const city = await createResidenceCity();
   const materials = createResidenceMaterials();
   const shell = createResidenceShell(materials);

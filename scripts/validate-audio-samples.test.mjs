@@ -94,6 +94,16 @@ test('managed audio inventory rejects an unrecorded file and unadopted derivativ
 });
 
 import { auditCatalog, auditDelivery, inspectPlayer } from './validate-sound.mjs';
+import { readWorldProfiles } from './world-inventory.mjs';
+
+test('playback inventory rejects duplicate, empty or implicit world registrations', () => {
+  const source = fields => `const profiles = { ${fields} } as const satisfies Record<string, WorldProfile>;`;
+  assert.deepEqual([...readWorldProfiles(source("coast: {score:'horizon'}, lake: {score:null}"))],
+    [['coast', { score: 'horizon' }], ['lake', { score: null }]]);
+  for (const fields of ['', 'coast: {}', 'coast: {score:null}, coast: {score:null}', '...more', 'coast: {score:key}']) {
+    assert.throws(() => readWorldProfiles(source(fields)));
+  }
+});
 
 test('delivery requires Sound provenance, complete edits and an exact lossless file inventory', async t => {
   const { readFile } = await import('node:fs/promises');

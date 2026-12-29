@@ -1,6 +1,7 @@
 import { beginRendererCaptureFrame } from './world/PlanarReflectionPass';
 import { NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer, type Scene } from 'three';
-import { CoastAudio } from './CoastAudio';
+import { loadExplorationScene } from './sceneLoaders';
+import { worldProfile } from './worldProfiles';
 import { CoastXR } from './CoastXR';
 import { createLakeKotoTransport } from './lakeKotoTransport';
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
@@ -12,19 +13,16 @@ import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, desktopPosture
 import { DesktopGrab } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
 import type { MonitorView, MonitorViewBinding } from '../monitor/monitorView';
-import { EXPLORATION_WORLDS, findDestination, type ExplorationWorldId } from './coastDestinations';
+import { defaultDestination, findDestination, type ExplorationWorldId } from './coastDestinations';
 import { decideTravel, parseStartupRoute, readInitialExplorationState, urlForTime } from './explorationRoute';
 import { createExplorationSoundController, type ExplorationSoundController } from './ExplorationSoundController';
 import { DesktopPresentation } from './DesktopPresentation';
 import type { ExplorationScene } from './ExplorationScene';
 import type { CoastQuality } from './sceneQuality';
-import { CoastWorld } from './CoastWorld';
+import type { CoastWorld } from './CoastWorld';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
 import type { CinemaControls } from './world/cinema/CinemaControls';
 import { createCinemaSeatTransition } from './world/cinema/cinemaSeatTransition';
-import { KASUMI_FOV } from './world/kasumi/kasumiLayout';
-import { SIDEREAL_FOV } from './world/sidereal/siderealLayout';
-import { LAKE_VIEW_FOV, LAKE_VIEW_VERTICAL_OFFSET } from './world/lake/lakeLayout';
 import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
@@ -38,6 +36,8 @@ import { createExplorationRuntimeBindings } from './ui/ExplorationRuntimeBinding
 import type { UIAvailability } from './ui/ExplorationCommands';
 import './coast.css';
 
+export { loadExplorationScene };
+
 const qualitySettings = {
   light: { desktopResolution: 0.80 },
   high: { desktopResolution: 1.75 },
@@ -47,19 +47,6 @@ const FOV_STORAGE_KEY = 'lumen-pilgrimage:fov';
 const movementLabels: Record<CoastMovement, string> = {
   walk: '歩行', crouch: 'しゃがみ', wade: '浅瀬', swim: '遊泳', dive: '潜水', flight: '自由飛行',
 };
-
-export async function loadExplorationScene(worldId: ExplorationWorldId, signal?: AbortSignal): Promise<ExplorationScene> {
-  switch (worldId) {
-    case 'residence': return (await import('./world/residence/ResidenceWorld')).loadResidenceScene();
-    case 'cinema': return (await import('./world/cinema/CinemaWorld')).loadCinemaScene();
-    case 'atrium': return (await import('./world/atrium/AtriumWorld')).loadAtriumScene();
-    case 'kasumi': return (await import('./world/kasumi/KasumiWorld')).loadKasumiScene();
-    case 'sidereal': return (await import('./world/sidereal/SiderealWorld')).loadSiderealScene();
-    case 'lake': return (await import('./world/lake/LakeWorld')).loadLakeScene();
-    case 'overlook': return (await import('./world/overlook/OverlookWorld')).loadOverlookScene();
-    case 'coast': return { id: 'coast', world: await CoastWorld.create({ signal }), audio: new CoastAudio() };
-  }
-}
 
 function readHistoryIndex(state: unknown): number {
   if (state && typeof state === 'object' && 'coastWorldIndex' in state
@@ -158,18 +145,13 @@ export class CoastApp {
     this.cinemaControls = loaded.cinemaControls;
     this.lakeSettings = loaded.lakeSettings;
     const initial = readInitialExplorationState(this.worldId, currentUrl.search);
-    const description = EXPLORATION_WORLDS.find(world => world.id === this.worldId)!;
+    const description = worldProfile(this.worldId);
     const residence = this.worldId === 'residence', cinema = this.worldId === 'cinema';
-    const atrium = this.worldId === 'atrium', lake = this.worldId === 'lake', overlook = this.worldId === 'overlook';
     if (residence && this.renderer.xr.enabled) this.residenceShaders = new ResidenceShaderPreparation(this.renderer, this.world.scene);
     if (cinema) this.seatTransition = createCinemaSeatTransition(this.world.scene);
-    this.camera = atrium ? new PerspectiveCamera(42, 1, .08, 92)
-      : overlook ? new PerspectiveCamera(54, 1, .20, 43500)
-      : this.worldId === 'kasumi' ? new PerspectiveCamera(KASUMI_FOV, 1, .08, 1800)
-      : this.worldId === 'sidereal' ? new PerspectiveCamera(SIDEREAL_FOV, 1, .08, 3000)
-      : lake ? new PerspectiveCamera(LAKE_VIEW_FOV, 1, .10, 2400)
-      : new PerspectiveCamera(60, 1, residence || cinema ? .08 : .12, residence ? 43500 : cinema ? 110 : 2500);
-    if (lake) this.camera.setViewOffset(1, 1, 0, LAKE_VIEW_VERTICAL_OFFSET, 1, 1);
+    const { fov, near, far, offset } = description.camera;
+    this.camera = new PerspectiveCamera(fov, 1, near, far);
+    if (offset !== undefined) this.camera.setViewOffset(1, 1, 0, offset, 1, 1);
     this.defaultFov = this.camera.fov;
     try {
       const stored = Number(localStorage.getItem(FOV_STORAGE_KEY));
@@ -192,7 +174,7 @@ export class CoastApp {
     this.time = initial.time;
     this.world.setTimeOfDay(this.time);
     this.audio.setTimeOfDay?.(this.time);
-    const destination = findDestination(this.worldId, initial.placeId) ?? description.places[0];
+    const destination = findDestination(this.worldId, initial.placeId) ?? defaultDestination(this.worldId);
     this.lastPlaceId = destination.id;
     this.canvasLabel = `${description.label}の探索画面`;
     const canvas = this.renderer.domElement;
@@ -250,7 +232,7 @@ export class CoastApp {
         if (route.kind === 'watch' || route.kind === 'browser-preparation') void this.ensureMonitor();
       },
       onControlFocus: id => this.views.focusControl(id), worldLabel: () => description.label,
-      movementLabel: () => (cinema || atrium) && this.controls.currentMovement === 'crouch' ? '座位' : movementLabels[this.controls.currentMovement],
+      movementLabel: () => description.seated && this.controls.currentMovement === 'crouch' ? '座位' : movementLabels[this.controls.currentMovement],
       isImmersive: () => this.renderer.xr.isPresenting, isEditing: () => this.monitor?.blocksSceneInput === true,
       summary: () => {
         const state = this.monitor?.read();
@@ -601,8 +583,7 @@ export class CoastApp {
     this.currentHistoryIndex = index;
     if (url.href === this.currentUrl.href) return;
     const { placeId, time } = readInitialExplorationState(worldId, url.search);
-    const description = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!;
-    const destination = findDestination(worldId, placeId) ?? description.places[0];
+    const destination = findDestination(worldId, placeId) ?? defaultDestination(worldId);
     this.controls.releaseInput();
     this.desktopGrab.release();
     this.controls.relocate(destination);
@@ -644,7 +625,7 @@ export class CoastApp {
     // Authored coast arrivals are supported standing poses. Reuse their public
     // destination/terrain/eye-height data without constructing input controls.
     const destination = findDestination('coast', initial.placeId)
-      ?? EXPLORATION_WORLDS.find(world => world.id === 'coast')!.places[0];
+      ?? defaultDestination('coast');
     camera.position.set(destination.x, groundHeight(destination.x, destination.z) + EYE_HEIGHT, destination.z);
     camera.rotation.set(destination.pitch, destination.yaw, 0, 'YXZ'); camera.updateMatrixWorld();
     const record: TravelShaderPreparation = { camera, scene: scene.world.scene, signal,
@@ -716,7 +697,7 @@ export class CoastApp {
     this.events.signal.addEventListener('abort', abortBuild, { once: true });
     if (this.events.signal.aborted) abortBuild();
     const { worldId } = parseStartupRoute(url.search);
-    const label = EXPLORATION_WORLDS.find(({ id }) => id === worldId)!.label;
+    const label = worldProfile(worldId).label;
     this.uiHost.close();
     this.seatTransition?.cancel();
     this.controls.releaseInput();

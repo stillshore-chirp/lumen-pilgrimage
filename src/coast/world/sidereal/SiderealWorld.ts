@@ -7,7 +7,7 @@ import {
   SRGBColorSpace,
   TextureLoader,
 } from 'three';
-import type { ExplorationScene } from '../../ExplorationScene';
+import type { SceneFor } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { SiderealAudio } from './siderealAudio';
@@ -16,7 +16,7 @@ import { buildSiderealFloor } from './siderealFloor';
 import { buildSiderealHall } from './siderealHall';
 import { siderealNavigation } from './siderealLayout';
 
-export async function loadSiderealScene(): Promise<ExplorationScene> {
+export async function loadSiderealScene(): Promise<SceneFor<'sidereal'>> {
   const scene = new Scene();
   const ambient = new AmbientLight(0xc9d9e5);
   const sky = new HemisphereLight(0xffefd8, 0x968f8b);

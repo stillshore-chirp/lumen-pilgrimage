@@ -1,4 +1,4 @@
-import type { ExplorationWorldId } from './coastDestinations';
+import { worldProfile, type ExplorationWorldId } from './worldProfiles';
 import type { UIOperationDescriptor, UIAvailability } from './ui/ExplorationCommands';
 import {
   readExplorationSoundSettings, saveExplorationSoundSettings,
@@ -6,29 +6,15 @@ import {
 } from './explorationSound';
 import { WorldScore } from './worldScore';
 
-const worldSounds: Record<ExplorationWorldId, readonly ExplorationSound[]> = {
-  coast: ['water', 'birds', 'insects'],
-  overlook: ['birds', 'insects', 'traffic'],
-  residence: ['traffic', 'wind', 'doors', 'appliances'],
-  cinema: ['preview', 'wind'],
-  atrium: ['crowd', 'appliances'],
-  lake: ['water', 'birds'],
-  sidereal: ['wind', 'water'],
-  kasumi: ['water', 'wind'],
-};
 const soundLabels: Record<ExplorationSound, string> = {
   music: '劇伴の音量', koto: '箏の音量', water: '水音', birds: '鳥の声', insects: '虫の声', wind: '風音', traffic: '交通音',
   doors: '戸の開閉音', appliances: '設備音', preview: '上映音', footsteps: '歩行音', crowd: '館内のざわめき',
 };
 
 export function explorationSoundChannels(world: ExplorationWorldId) {
-  const labels: Partial<Record<ExplorationSound, string>> = world === 'cinema' ? { wind: '換気音' }
-    : world === 'kasumi' ? { water: '水路の流れ', wind: '樹々と鐘の音' }
-    : world === 'sidereal' ? { wind: '渦の響き', water: '流体のうねり' }
-    : world === 'atrium' ? { crowd: '店舗の設備音', appliances: '共用部の換気音' } : {};
-  const channels: ExplorationSound[] = ['footsteps', ...worldSounds[world]];
-  channels.unshift(world === 'lake' ? 'koto' : 'music');
-  return channels.map(kind => ({ kind, label: labels[kind] ?? soundLabels[kind] }));
+  const { sounds, soundLabels: labels, score } = worldProfile(world);
+  const channels: ExplorationSound[] = [score === null ? 'koto' : 'music', 'footsteps', ...sounds];
+  return channels.map(kind => ({ kind, label: labels?.[kind] ?? soundLabels[kind] }));
 }
 
 /** Safe catalog uses the same world channel definition as the controller. */
@@ -36,7 +22,7 @@ export function describeExplorationSoundOperations(world: ExplorationWorldId): r
   const definitions = [
     { id: 'settings.sound.environment', kind: 'toggle' as const },
     { id: 'settings.sound.footsteps', kind: 'toggle' as const },
-    ...(world === 'lake' ? [] : [{ id: 'settings.sound.music', kind: 'toggle' as const }]),
+    ...(worldProfile(world).score === null ? [] : [{ id: 'settings.sound.music', kind: 'toggle' as const }]),
     { id: 'settings.sound.resume', kind: 'action' as const },
     { id: 'settings.sound.master', kind: 'range' as const },
     ...explorationSoundChannels(world).map(({ kind }) => ({ id: `settings.sound.level.${kind}`, kind: 'range' as const })),

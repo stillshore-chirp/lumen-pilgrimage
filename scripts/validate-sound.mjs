@@ -3,6 +3,7 @@ import { lstat, open, readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { readWorldProfiles } from './world-inventory.mjs';
 
 const worlds = new Set(['coast', 'overlook', 'lake', 'sidereal', 'kasumi', 'residence', 'atrium', 'cinema']);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -184,9 +185,11 @@ export async function validateSound(root, dist = false) {
     const source = await readFile(resolve(root, 'src', path), 'utf8');
     const result = inspectPlayer(path, source, names);
     errors.push(...result.errors);
-    if (path === 'coast/worldScore.ts') {
-      for (const [, world, key] of source.matchAll(/(\w+): '([a-z-]+)'/g)) {
-        if (!worlds.has(world)) continue;
+    if (path === 'coast/worldProfiles.ts') {
+      const profiles = readWorldProfiles(source);
+      if (profiles.size !== worlds.size || [...worlds].some(id => !profiles.has(id))) errors.push('unknown or missing playback world');
+      for (const [world, { score: key }] of profiles) {
+        if (key === null) continue;
         if (!names.has(key) || catalog.files[key].channels !== 2) errors.push('unknown stereo score for ' + world);
         else used.get(key).add(world);
       }

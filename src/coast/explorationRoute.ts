@@ -1,4 +1,5 @@
-import type { CoastDestination, ExplorationWorldId } from './coastDestinations';
+import type { CoastDestination } from './coastDestinations';
+import { isWorldId, worldProfile, type ExplorationWorldId } from './worldProfiles';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
 
 export interface StartupRoute {
@@ -27,9 +28,7 @@ export type TravelDecision =
 export function parseStartupRoute(search: string): StartupRoute {
   const options = new URLSearchParams(search);
   const requestedWorld = options.get('world');
-  const worldId: ExplorationWorldId = requestedWorld === 'overlook' || requestedWorld === 'residence'
-    || requestedWorld === 'cinema' || requestedWorld === 'atrium' || requestedWorld === 'lake'
-    || requestedWorld === 'sidereal' || requestedWorld === 'kasumi' ? requestedWorld : 'coast';
+  const worldId = isWorldId(requestedWorld) ? requestedWorld : 'coast';
   return { monitorSender: options.get('monitor') === 'sender', worldId };
 }
 
@@ -37,7 +36,7 @@ export function readInitialExplorationState(worldId: ExplorationWorldId, search:
   const options = new URLSearchParams(search);
   return {
     placeId: options.get('place'),
-    time: options.get('time') === 'night' || (worldId === 'residence' && !options.has('time')) ? 'night' : 'day',
+    time: !options.has('time') ? worldProfile(worldId).time : options.get('time') === 'night' ? 'night' : 'day',
   };
 }
 

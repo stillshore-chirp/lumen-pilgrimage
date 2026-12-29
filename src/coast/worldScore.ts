@@ -1,12 +1,6 @@
-import type { ExplorationWorldId } from './coastDestinations';
+import { worldProfile, type ExplorationWorldId } from './worldProfiles';
 import { connectExplorationOutput } from './explorationOutput';
 import { SoundBank } from './soundBank';
-
-// The lake has its own positional, manually operated koto transport.
-const scores: Partial<Record<ExplorationWorldId, string>> = {
-  coast: 'horizon', overlook: 'lanterns', residence: 'loft', cinema: 'overture',
-  atrium: 'arcade', sidereal: 'orbit', kasumi: 'bridges',
-};
 
 /** Opt-in stereo music. Its download and autoplay state are independent of spatial effects. */
 export class WorldScore {
@@ -15,7 +9,7 @@ export class WorldScore {
   private screened = false;
   private readonly name?: string;
 
-  constructor(world: ExplorationWorldId) { this.name = scores[world]; }
+  constructor(world: ExplorationWorldId) { this.name = worldProfile(world).score ?? undefined; }
 
   get available(): boolean { return Boolean(this.name); }
   get running(): boolean { return Boolean(this.session?.source && this.session.context.state === 'running'); }

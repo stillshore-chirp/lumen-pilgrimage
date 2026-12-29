@@ -15,6 +15,31 @@ const [route, destinations] = await Promise.all([
 ]);
 hooks.deregister();
 
+test('startup, camera, sounds and ordered travel targets retain the published world contracts', () => {
+  const expected = [
+    ['coast', '入り江と山道', 'inlet,forest,lake,vermilion,ridge', 60, .12, 2500, 'water,birds,insects', 'horizon'],
+    ['overlook', '丘陵展望台', 'main-deck,west-terrace,east-terrace,upper-deck', 54, .2, 43500, 'birds,insects,traffic', 'lanterns'],
+    ['residence', '都心の70階住戸', 'living-window,living-theater,foyer,primary-bedroom,tea-room,study', 60, .08, 43500, 'traffic,wind,doors,appliances', 'loft'],
+    ['cinema', '映画館シアター（大）', 'center,front,rear,accessible', 60, .08, 110, 'preview,wind', 'overture'],
+    ['atrium', '商業アトリウム', 'lounge,concourse,stair-foot,upper-gallery', 42, .08, 92, 'crowd,appliances', 'arcade'],
+    ['lake', '湖畔の広間', 'hall,west-window,east-window', 52, .1, 2400, 'water,birds', null],
+    ['sidereal', '星渦の大広間', 'nave,rim,gallery,west,east', 48, .08, 3000, 'wind,water', 'orbit'],
+    ['kasumi', '水都・霞ノ宮', 'wharf,tea,arc,bell,gate,prayer', 40, .08, 1800, 'water,wind', 'bridges'],
+  ];
+  assert.deepEqual(destinations.EXPLORATION_WORLDS.map(({ id, label, places, camera, sounds, score }) =>
+    [id, label, places.map(place => place.id).join(','), camera.fov, camera.near, camera.far, sounds.join(','), score]), expected);
+  for (const world of destinations.EXPLORATION_WORLDS) {
+    assert.equal(world.camera.offset, world.id === 'lake' ? -.138 : undefined);
+    assert.equal(route.readInitialExplorationState(world.id, '').time, world.id === 'residence' ? 'night' : 'day');
+    assert.equal(destinations.defaultDestination(world.id), world.places[0]);
+    for (const place of world.places) assert.equal(destinations.findDestination(world.id, place.id), place);
+  }
+  for (const unknown of ['constructor', '__proto__', 'toString']) {
+    assert.equal(route.parseStartupRoute('?world=' + unknown).worldId, 'coast');
+    assert.equal(destinations.findDestination(unknown, 'inlet'), undefined);
+  }
+});
+
 test('monitor sender selection wins across exploration URL combinations', () => {
   for (const search of [
     '?monitor=sender',

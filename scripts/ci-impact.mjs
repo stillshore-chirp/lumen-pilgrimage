@@ -84,7 +84,7 @@ const sharedSources = new Set([
 sharedSources.add('src/coast/world/PlanarReflectionPass.ts');
 // These orchestration modules dispatch to worlds. Their other-world branches are not consumers
 // of the world currently under browser test. Cross-world imports inside a scene remain real edges.
-const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
+const dispatchModules = new Set(['src/main.ts', 'src/coast/CoastApp.ts', 'src/coast/sceneLoaders.ts', 'src/coast/worldProfiles.ts', 'src/coast/coastDestinations.ts', 'src/coast/explorationRoute.ts']);
 const fullInputs = /^(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|index\.html|\.github\/workflows\/|scripts\/(?:ci-impact(?:\.test)?|check-affected|gallery-inputs)\.mjs$)/;
 const docs = path => path === 'docs/interaction-catalog.json' || /\.(?:md|pdf|png|jpe?g|webp|svg)$/i.test(path)
   && /^(?:docs\/|plans\/|references\/|\.agents\/|\.github\/|README|AGENTS)/.test(path)
@@ -541,7 +541,8 @@ export async function planAffected(options = {}) {
       if (source !== undefined) dependencies(path, source, allFiles, fallbackReasons, 'current', edges);
       // Check the live graph before unioning it with historical consumers.
       // Even a type-only return edge pulls the application dispatcher into every scene.
-      if (path.startsWith('src/') && path !== 'src/main.ts' && edges.has('src/coast/CoastApp.ts')) {
+      if (path.startsWith('src/') && path !== 'src/main.ts'
+        && (edges.has('src/coast/CoastApp.ts') || (path !== 'src/coast/CoastApp.ts' && edges.has('src/coast/sceneLoaders.ts')))) {
         blockingReasons.push(`Source depends on the application entry point: ${path}. Import the scene contract instead.`);
       }
       if (previous.has(path)) dependencies(path, previous.get(path), allFiles, fallbackReasons, 'previous', edges);
@@ -598,6 +599,7 @@ export async function planAffected(options = {}) {
       mark('harness', `Software notice documentation or link target: ${path}`);
     }
     if (path === 'assets/sound/catalog.json' || path === 'scripts/validate-sound.mjs'
+      || path === 'src/coast/worldProfiles.ts' || path === 'scripts/world-inventory.mjs'
       || path.startsWith('public/sound/') || /^public\/.*\.(?:wav|flac|mp3|ogg|opus|m4a|aac|pcm)$/i.test(path)) {
       mark('audio-samples', 'Sound delivery or audit: ' + path);
       mark('build', 'Verify built audio inventory: ' + path);

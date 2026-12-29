@@ -4,7 +4,7 @@ import type { WorldMonitorOutput, WorldMonitorPlaybackFactory } from '../monitor
 import type { CoastMovement, CoastNavigation } from './CoastControls';
 import type { DesktopGrabTarget } from './DesktopGrab';
 import type { CoastBirdCue } from './coastBirdCue';
-import type { ExplorationWorldId } from './coastDestinations';
+import type { ExplorationWorldId } from './worldProfiles';
 import type { ExplorationSoundAudio } from './explorationSound';
 import type { LakeKotoControls } from './lakeKotoTransport';
 import type { ResidenceControlSection } from './ResidenceControlTypes';
@@ -55,3 +55,5 @@ export type ExplorationScene = {
   | { readonly id: 'coast'; readonly navigation?: never }
   | { readonly id: Exclude<ExplorationWorldId, 'coast'>; readonly navigation: CoastNavigation }
 );
+
+export type SceneFor<Id extends ExplorationWorldId> = ExplorationScene & { readonly id: Id };
