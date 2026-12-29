@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,20 @@ import { checkAffected, formatSummary } from './check-affected.mjs';
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const selected = plan => plan.selected.map(gate => gate.id);
 const browser = plan => plan.browser.filter(gate => gate.selected).map(gate => gate.id);
+
+test('every monitor case and fixture is reachable from the ordered monitor suite', async () => {
+  const dir = 'scripts/monitor-browser/';
+  const paths = (await readdir(join(repository, dir))).filter(name => name.endsWith('.mjs')).map(name => dir + name);
+  const plan = await planAffected({ changedPaths: paths });
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.deepEqual(browser(plan), ['monitor-browser']);
+  const inputs = plan.browser.find(g => g.id === 'monitor-browser').traces.map(trace => trace.input);
+  for (const path of paths) assert.ok(inputs.includes(path), path);
+  const shared = await planAffected({ changedPaths: ['scripts/app-observation.mjs'] });
+  assert.deepEqual(shared.fallbackReasons, []);
+  assert.ok(selected(shared).includes('ci-impact'));
+  assert.deepEqual(browser(shared), ['coast-browser', 'monitor-browser', 'residence-browser', 'cinema-browser', 'xr-ui-browser']);
+});
 
 test('gallery records keep validation, runtime edges and unknown-input fallback separate', async t => {
   const records = ['scripts/gallery-shots.json', 'docs/gallery/manifest.json', 'docs/sidereal/media/inner-fold.gif',

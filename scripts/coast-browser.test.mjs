@@ -1,9 +1,9 @@
+import { observeApp } from './app-observation.mjs';
 import { installBrowserProbes } from './exploration-browser-probes.mjs';
 import { diagnoseCoastArrivalFailure, finishPointerLook, resumeExploration, closeWorkspace, expectSoundState, exitXR, openPurpose, openView, openXRHome, requestXR, requireView, selectXRTarget, selectNativeChoiceByKeyboard, setQuality, setTime, setWorldLighting, toggleSound, travelTo, uiControl, workspace } from './exploration-ui-helpers.mjs';
 import { installSimulatedXR } from './simulated-xr.mjs';
 import { prepareSimulatedXRMenu } from './simulated-xr-menu-setup.mjs';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -401,7 +401,7 @@ function observePosturePresentation() {
   }
 }
 
-test('desktop C renders a continuous posture transition without changing tracked XR eyes', { timeout }, async () => {
+test('desktop C renders a continuous posture transition without changing tracked XR eyes', { timeout }, async t => {
   const page = await newPage();
   const evidence = { scope: 'Actual main-draw camera and listener; logical foot/physics have separate Controls CPU evidence',
     walkingScope: 'Two real input paths and finite rendered positions only; equal standing/crouched/Shift speeds are the unchanged Controls unit contract, not ratios between different terrain samples',
@@ -479,14 +479,8 @@ test('desktop C renders a continuous posture transition without changing tracked
       'Transition duration uses observed raw frame time, separate from input latency');
   };
   try {
-    await page.route('**/assets/CoastApp-*.js', async route => {
-      const response = await route.fetch(), source = await response.text();
-      const marker = 'this.world.prepareRender?.(';
-      assert.equal(source.split(marker).length - 1, 1, 'One existing pre-render boundary for read-only Controls observation');
-      const body = source.replace(marker, 'window.postureControlReference=this.controls,' + marker);
-      evidence.bundles.push({ originalSha256: createHash('sha256').update(source).digest('hex'),
-        observationSha256: createHash('sha256').update(body).digest('hex') });
-      await route.fulfill({ response, body });
+    await observeApp(t, page, 'window.postureControlReference=this.controls,', {
+      record: ({ originalSha256, observationSha256 }) => evidence.bundles.push({ originalSha256, observationSha256 }),
     });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript({ content: `(${installSimulatedXR.toString()})({layerType:'projection'});`

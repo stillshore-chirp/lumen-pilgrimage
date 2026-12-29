@@ -43,7 +43,7 @@ const gates = [
   gate('audio-samples', 'validate:audio-samples', ['scripts/validate-audio-samples.test.mjs', 'scripts/validate-audio-samples.mjs']),
   gate('pcvr', 'test:pcvr', ['scripts/pcvr-chrome.test.mjs']),
   ...worlds.map(world => gate(world, ['coast', 'lake'].includes(world) ? `test:${world}:unit` : `test:${world}`, testPaths(tests[world]))),
-  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs', 'scripts/verification-handoff.mjs']),
+  gate('ci-impact', 'test:ci-impact', ['scripts/ci-impact.test.mjs', 'scripts/check-affected.test.mjs', 'scripts/isolated-chromium.test.mjs', 'scripts/app-observation.mjs', 'scripts/ci-impact.mjs', 'scripts/check-affected.mjs', 'scripts/verification-handoff.mjs']),
 ];
 // Browser suites also enter other scenes through actual fast travel, audio and XR tests.
 // Keep those consumers explicit instead of treating the suite's name as its only world.
