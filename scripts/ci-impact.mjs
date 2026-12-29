@@ -346,6 +346,10 @@ function dependencies(path, source, files, fallbacks, snapshot, edges) {
       // Existing source-transforming tests import their captured local source as data: URLs.
       // Their readFile/new URL edges below describe those inputs instead.
     }
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const value = string(node.argument.literal);
+      if (value?.startsWith('.')) add(resolveDependency(path, value, files, true), 'type');
+    }
     // The catalog's repository loader imports these literal source paths via file: URLs.
     // They are real validation inputs even though they are not ordinary ESM specifiers.
     if (path === 'scripts/exploration-catalog.mjs' && ts.isCallExpression(node)
@@ -535,6 +539,11 @@ export async function planAffected(options = {}) {
       }
       const edges = new Map();
       if (source !== undefined) dependencies(path, source, allFiles, fallbackReasons, 'current', edges);
+      // Check the live graph before unioning it with historical consumers.
+      // Even a type-only return edge pulls the application dispatcher into every scene.
+      if (path.startsWith('src/') && path !== 'src/main.ts' && edges.has('src/coast/CoastApp.ts')) {
+        blockingReasons.push(`Source depends on the application entry point: ${path}. Import the scene contract instead.`);
+      }
       if (previous.has(path)) dependencies(path, previous.get(path), allFiles, fallbackReasons, 'previous', edges);
       graph.set(path, edges);
     }
@@ -646,7 +655,7 @@ export async function planAffected(options = {}) {
     }
     if (!classified) fallbackReasons.push(`Unclassified input: ${path}`);
   }
-  if (blockingReasons.length) fallbackReasons.push('The test inventory requires correction before any gate result can be accepted');
+  if (blockingReasons.length) fallbackReasons.push('The test inventory or source boundaries require correction before any gate result can be accepted');
   const blocking = [...new Set(blockingReasons)];
   const fallback = [...new Set(fallbackReasons)];
   const describe = (item, browser = false) => {

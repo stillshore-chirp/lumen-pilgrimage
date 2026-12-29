@@ -2,25 +2,23 @@ import { beginRendererCaptureFrame } from './world/PlanarReflectionPass';
 import { NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer, type Scene } from 'three';
 import { CoastAudio } from './CoastAudio';
 import { CoastXR } from './CoastXR';
-import { createLakeKotoTransport, type LakeKotoControls } from './lakeKotoTransport';
+import { createLakeKotoTransport } from './lakeKotoTransport';
 import type { ImmersiveStatus } from '../xr/ImmersiveSession';
 import { applyImmersiveRenderQuality } from '../xr/ImmersiveRenderQuality';
 import { ImmersiveMirror } from '../xr/ImmersiveMirror';
 import { yieldPresentationFrames } from '../xr/presentationYield';
 import { CoastControls, EYE_HEIGHT, describeCoastInputOperations, desktopPostureFrameSeconds,
-  type CoastMovement, type CoastNavigation } from './CoastControls';
-import { DesktopGrab, type DesktopGrabTarget } from './DesktopGrab';
+  type CoastMovement } from './CoastControls';
+import { DesktopGrab } from './DesktopGrab';
 import { createDesktopGrabOcclusion } from './desktopGrabOcclusion';
-import type { MonitorTheater } from '../monitor/monitorObject';
-import type { WorldMonitorOutput, WorldMonitorPlaybackFactory } from '../monitor/monitorAudio';
 import type { MonitorView, MonitorViewBinding } from '../monitor/monitorView';
-import type { CoastBirdCue } from './coastBirdCue';
 import { EXPLORATION_WORLDS, findDestination, type ExplorationWorldId } from './coastDestinations';
 import { decideTravel, parseStartupRoute, readInitialExplorationState, urlForTime } from './explorationRoute';
 import { createExplorationSoundController, type ExplorationSoundController } from './ExplorationSoundController';
 import { DesktopPresentation } from './DesktopPresentation';
-import { CoastWorld, type CoastQuality } from './CoastWorld';
-import type { ResidenceControlSection } from './ResidenceControlTypes';
+import type { ExplorationScene } from './ExplorationScene';
+import type { CoastQuality } from './sceneQuality';
+import { CoastWorld } from './CoastWorld';
 import type { CoastTimeOfDay } from './world/coastAtmosphere';
 import type { CinemaControls } from './world/cinema/CinemaControls';
 import { createCinemaSeatTransition } from './world/cinema/cinemaSeatTransition';
@@ -29,7 +27,6 @@ import { SIDEREAL_FOV } from './world/sidereal/siderealLayout';
 import { LAKE_VIEW_FOV, LAKE_VIEW_VERTICAL_OFFSET } from './world/lake/lakeLayout';
 import type { LakeSettings } from './world/lake/lakeSettings';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
-import type { WorldLightingControl } from './WorldLightingControl';
 import { ResidenceShaderPreparation } from './world/residence/residenceShaderPreparation';
 import { SceneShaderPreparation } from './SceneShaderPreparation';
 import { ArrivalGeometry } from './ArrivalGeometry';
@@ -38,7 +35,7 @@ import { groundHeight } from './terrain';
 import { ExplorationUIHost, handleSceneEditingEscape } from './ui/ExplorationUIHost';
 import { ExplorationViews } from './ui/ExplorationViews';
 import { createExplorationRuntimeBindings } from './ui/ExplorationRuntimeBindings';
-import type { UIAvailability, UICatalogEntry } from './ui/ExplorationCommands';
+import type { UIAvailability } from './ui/ExplorationCommands';
 import './coast.css';
 
 const qualitySettings = {
@@ -50,46 +47,6 @@ const FOV_STORAGE_KEY = 'lumen-pilgrimage:fov';
 const movementLabels: Record<CoastMovement, string> = {
   walk: '歩行', crouch: 'しゃがみ', wade: '浅瀬', swim: '遊泳', dive: '潜水', flight: '自由飛行',
 };
-
-interface ExplorationWorld extends WorldLightingControl {
-  readonly scene: Scene;
-  readonly theater?: MonitorTheater;
-  readonly monitorAudio?: WorldMonitorPlaybackFactory;
-  readonly monitorAudioOutputs?: readonly WorldMonitorOutput[];
-  readonly grabTargets?: readonly DesktopGrabTarget[];
-  setQuality(quality: CoastQuality): void;
-  setTimeOfDay(time: CoastTimeOfDay): void;
-  update(elapsed: number, camera: PerspectiveCamera): readonly CoastBirdCue[];
-  prepareRender?(renderer: WebGLRenderer, camera: PerspectiveCamera): void;
-  diveObstacleHeight?(x: number, z: number): number | undefined;
-  dispose(): void;
-}
-
-type ExplorationAudio = Pick<CoastAudio, 'start' | 'isRunning' | 'setMix' | 'dispose'> & {
-  update(position: Vector3, forward: Vector3, up: Vector3, elapsed: number, movement: CoastMovement,
-    birdCues: readonly CoastBirdCue[], grounded: boolean, navigationPosition: Vector3): void;
-  setTimeOfDay?(time: CoastTimeOfDay): void;
-  prepare?(): Promise<void>;
-};
-
-interface ExplorationInteraction {
-  label(position: Vector3, facing: Vector3): string | null;
-  invoke(): void | { readonly openSection: string };
-}
-
-export type ExplorationScene = {
-  readonly world: ExplorationWorld;
-  readonly audio: ExplorationAudio;
-  readonly interaction?: ExplorationInteraction;
-  readonly residenceControls?: readonly ResidenceControlSection[];
-  readonly cinemaControls?: CinemaControls;
-  readonly lakeSettings?: LakeSettings;
-  readonly lakeKoto?: LakeKotoControls;
-  readonly sceneOperations?: readonly UICatalogEntry[];
-} & (
-  | { readonly id: 'coast'; readonly navigation?: never }
-  | { readonly id: Exclude<ExplorationWorldId, 'coast'>; readonly navigation: CoastNavigation }
-);
 
 export async function loadExplorationScene(worldId: ExplorationWorldId, signal?: AbortSignal): Promise<ExplorationScene> {
   switch (worldId) {
@@ -123,10 +80,10 @@ type TravelShaderPreparation = {
 };
 
 export class CoastApp {
-  private readonly world: ExplorationWorld;
+  private readonly world: ExplorationScene['world'];
   private readonly worldId: ExplorationWorldId;
   private readonly pcVR: boolean;
-  private readonly audio: ExplorationAudio;
+  private readonly audio: ExplorationScene['audio'];
   private readonly audioControls: ExplorationSoundController;
   private readonly camera: PerspectiveCamera;
   private readonly desktopCamera = new PerspectiveCamera();
@@ -157,7 +114,7 @@ export class CoastApp {
   private readonly grabOccluded: ReturnType<typeof createDesktopGrabOcclusion>;
   private readonly grabHint = document.createElement('div');
   private readonly resize: ResizeObserver;
-  private readonly interaction?: ExplorationInteraction;
+  private readonly interaction?: ExplorationScene['interaction'];
   private readonly interactionButton?: HTMLButtonElement;
   private readonly cinemaControls?: CinemaControls;
   private readonly lakeSettings?: LakeSettings;

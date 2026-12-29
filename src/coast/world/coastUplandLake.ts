@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { PlanarReflectionPass } from './PlanarReflectionPass';
-import type { CoastQuality } from '../CoastWorld';
+import type { CoastQuality } from '../sceneQuality';
 import { groundHeight, UPLAND_FALL, UPLAND_LAKE, uplandLakeRadius } from '../terrain';
 import { bindCoastSky, coastSkyGlsl, type CoastAtmosphere } from './coastAtmosphere';
 import { coastNoise } from './coastNoise';

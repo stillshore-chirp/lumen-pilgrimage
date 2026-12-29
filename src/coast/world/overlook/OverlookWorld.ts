@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { EXPLORATION_WORLDS } from '../../coastDestinations';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';
 import { createCoastLighting } from '../coastLighting';
 import { createCoastSky } from '../coastSky';

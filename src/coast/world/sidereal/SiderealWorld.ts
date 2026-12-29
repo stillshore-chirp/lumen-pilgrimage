@@ -7,7 +7,7 @@ import {
   SRGBColorSpace,
   TextureLoader,
 } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { SiderealAudio } from './siderealAudio';

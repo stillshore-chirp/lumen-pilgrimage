@@ -84,7 +84,7 @@
     },
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "0bc0d44e266dc0fdee7b9970ffcf5292a0987e5fa3e249936a92a97c7e3daabc"
+      "sha256": "622d474c630b959ba8a9d36b2b025b3327be608b95a352aaef0f254d203b68a9"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -92,7 +92,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "42aa3759fb80e32f70771377b674eadf99f33c2a250904e3c0fc2fb8eb57f09d"
+      "sha256": "46bca1385656df76c20888e856952f356432df1f924b08e304e35c9a34dcd475"
     },
     {
       "path": "src/coast/ResidenceControlPlan.ts",
@@ -124,7 +124,7 @@
     },
     {
       "path": "src/coast/explorationSound.ts",
-      "sha256": "5012088e79f70fe33f535d1b414f8f43b24cc18ddf1ab85fc485cd5e381fde43"
+      "sha256": "62a46fe394cf45a83e804cbd90254034584cefede7f81c4ad9b31830c5ca0e64"
     },
     {
       "path": "src/coast/floorGrabPosition.ts",
@@ -152,7 +152,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "60102a30c99e73d27537774d7dc9f80a28157f50fd1e9b1750470a33957810d6"
+      "sha256": "092cf2e1da655cf3462b4dc8ca798ed902886503fd1d030c2e277a2efe5db0fe"
     },
     {
       "path": "src/coast/world/PlanarReflectionPass.ts",
@@ -192,7 +192,7 @@
     },
     {
       "path": "src/coast/world/coastSurface.ts",
-      "sha256": "606ef0f3a720ef866a74e7e7d9d73cbe38b0d66689c5bee6946a3a47967f4973"
+      "sha256": "239a8bc7c2101bffc974e3e2972b4155b27bba5e811f8547d9809c5423c56ccf"
     },
     {
       "path": "src/coast/world/cooperativeNormals.ts",
@@ -256,7 +256,7 @@
     },
     {
       "path": "src/coast/world/overlook/overlookTraffic.ts",
-      "sha256": "f09f1861d218daf449e06a70f2ae22d6ac79c9851c3e312330f67e7b25db6cf2"
+      "sha256": "7e703e28edff8f457a9863b299418dc05b3ba29c66d902afec5d7cf7d15c9f30"
     },
     {
       "path": "src/coast/world/overlook/overlookUpperDeck.ts",
@@ -264,7 +264,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "3e34d51f77ed3c94f40eef18f0bbc3face66b7ce68dc57180dd7f51fb23472fb"
+      "sha256": "7ea4c18fcc4a083d58443e5c90efdc9baf2c7f564c67f70b55279b9d580f262e"
     },
     {
       "path": "src/coast/world/residence/residenceAcousticGeometry.ts",
@@ -304,7 +304,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceCity.ts",
-      "sha256": "fee885bc87302be6fead69a1cea240f06f2e79046b7340ca02533051c8015b2c"
+      "sha256": "57ab7b06df27a1ac0f1177c7324f1ec254365645b679924879b629efd6c52a98"
     },
     {
       "path": "src/coast/world/residence/residenceCityMaterials.ts",
@@ -380,7 +380,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceLighting.ts",
-      "sha256": "1f839fe8c86e88555227cf48059a4a35f0ea3b7d37149d245b8e9c1a4bc58e33"
+      "sha256": "78de74c519d40ec650fddbcea46c6113a8b7cf7f3437cc1386fdf467f5133752"
     },
     {
       "path": "src/coast/world/residence/residenceMaterials.ts",
@@ -412,7 +412,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceReflections.ts",
-      "sha256": "969b789a9a04135ff3bf8caab349c12d31859fb78c9d182bd123cbccaff24f8e"
+      "sha256": "dc3ffe6a4f642ae3a301c344a5f3b72a86fd7d1197b6636965c26cc7a972dfb4"
     },
     {
       "path": "src/coast/world/residence/residenceScreenOcclusion.ts",
@@ -502,7 +502,7 @@
   "sourceDefinitions": [
     {
       "path": "src/coast/CoastApp.ts",
-      "sha256": "0bc0d44e266dc0fdee7b9970ffcf5292a0987e5fa3e249936a92a97c7e3daabc"
+      "sha256": "622d474c630b959ba8a9d36b2b025b3327be608b95a352aaef0f254d203b68a9"
     },
     {
       "path": "src/coast/CoastControls.ts",
@@ -510,7 +510,7 @@
     },
     {
       "path": "src/coast/ExplorationSoundController.ts",
-      "sha256": "42aa3759fb80e32f70771377b674eadf99f33c2a250904e3c0fc2fb8eb57f09d"
+      "sha256": "46bca1385656df76c20888e856952f356432df1f924b08e304e35c9a34dcd475"
     },
     {
       "path": "src/coast/ResidenceControlTypes.ts",
@@ -518,7 +518,7 @@
     },
     {
       "path": "src/coast/ui/ExplorationViews.ts",
-      "sha256": "60102a30c99e73d27537774d7dc9f80a28157f50fd1e9b1750470a33957810d6"
+      "sha256": "092cf2e1da655cf3462b4dc8ca798ed902886503fd1d030c2e277a2efe5db0fe"
     },
     {
       "path": "src/coast/world/cinema/CinemaControls.ts",
@@ -542,7 +542,7 @@
     },
     {
       "path": "src/coast/world/residence/residenceLighting.ts",
-      "sha256": "1f839fe8c86e88555227cf48059a4a35f0ea3b7d37149d245b8e9c1a4bc58e33"
+      "sha256": "78de74c519d40ec650fddbcea46c6113a8b7cf7f3437cc1386fdf467f5133752"
     },
     {
       "path": "src/coast/world/residence/residenceShoji.ts",
@@ -550,7 +550,7 @@
     },
     {
       "path": "src/coast/world/residence/ResidenceWorld.ts",
-      "sha256": "3e34d51f77ed3c94f40eef18f0bbc3face66b7ce68dc57180dd7f51fb23472fb"
+      "sha256": "7ea4c18fcc4a083d58443e5c90efdc9baf2c7f564c67f70b55279b9d580f262e"
     },
     {
       "path": "src/monitor/monitorCommands.ts",

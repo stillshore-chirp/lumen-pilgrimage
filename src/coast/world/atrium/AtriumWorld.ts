@@ -2,7 +2,7 @@ import {
   AmbientLight, Color, DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, Group,
   HalfFloatType, HemisphereLight, LinearFilter, RGBAFormat, Scene,
 } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import type { CoastTimeOfDay } from '../coastAtmosphere';

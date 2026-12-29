@@ -1,5 +1,5 @@
 import { AmbientLight, Color, DirectionalLight, FogExp2, Group, HemisphereLight, PointLight, Scene } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';
 import type { WorldLightingMode } from '../../WorldLightingControl';
 import { createCoastAtmosphere, type CoastTimeOfDay } from '../coastAtmosphere';

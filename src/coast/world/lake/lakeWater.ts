@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { PlanarReflectionPass, PlanarReflectionRefreshState } from '../PlanarReflectionPass';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import { bindCoastSky, type CoastAtmosphere } from '../coastAtmosphere';
 import { LAKE_HALL, LAKE_TERRAIN, LAKE_WATER_Y } from './lakeLayout';
 import { lakeBedShader, lakeWaterShader } from './lakeWaterShaders';

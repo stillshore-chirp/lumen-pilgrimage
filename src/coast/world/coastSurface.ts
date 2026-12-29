@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { registerDesktopGrabOccluder } from '../desktopGrabOcclusion';
-import type { CoastQuality } from '../CoastWorld';
+import type { CoastQuality } from '../sceneQuality';
 import {
   COAST_BOUNDS, LANDSCAPE_BOUNDS, coastBedrock, forestStreamDistance, sampleCoastGround,
   smoothstep, uplandSpillWetness,

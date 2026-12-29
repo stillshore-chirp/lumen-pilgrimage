@@ -1,5 +1,5 @@
 import { Scene, type PerspectiveCamera } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { KasumiAudio } from './kasumiAudio';
 import { kasumiNavigation } from './kasumiLayout';
 import { disposeSceneDrawables } from '../../disposeSceneDrawables';

@@ -1,5 +1,5 @@
 import { EXPLORATION_WORLDS, type ExplorationWorldId } from '../coastDestinations';
-import type { CoastQuality } from '../CoastWorld';
+import type { CoastQuality } from '../sceneQuality';
 import type { CoastTimeOfDay } from '../world/coastAtmosphere';
 import {
   describeExplorationSoundOperations, explorationSoundChannels, type ExplorationSoundController,

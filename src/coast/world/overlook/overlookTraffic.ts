@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import { seededDetail } from './overlookModel';
 import { createOverlookRoadSurface as roadwaySurface, ROAD_LAMP_SPACING as lampSpacing, ROAD_LAMP_TINT as roadLampTint } from './overlookRoadSurface';

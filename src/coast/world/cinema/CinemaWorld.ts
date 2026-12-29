@@ -1,6 +1,6 @@
 import { Color, Scene, type Texture } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
-import type { CoastQuality } from '../../CoastWorld';
+import type { ExplorationScene } from '../../ExplorationScene';
+import type { CoastQuality } from '../../sceneQuality';
 import { CinemaAmbience } from './cinemaAmbience';
 import { createCinemaAuditorium } from './cinemaAuditorium';
 import { createCinemaDemo } from './cinemaDemo';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { getRendererCaptureFrame, PlanarReflectionPass, PlanarReflectionRefreshState, saveRendererCaptureState } from '../PlanarReflectionPass';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import type { ResidenceMaterials } from './residenceMaterials';
 import { createResidenceScreenOcclusion } from './residenceScreenOcclusion';

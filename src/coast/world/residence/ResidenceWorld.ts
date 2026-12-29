@@ -1,5 +1,5 @@
 import { Scene, type Vector3 } from 'three';
-import type { ExplorationScene } from '../../CoastApp';
+import type { ExplorationScene } from '../../ExplorationScene';
 import { findDestination } from '../../coastDestinations';
 import { ResidenceAudio } from './residenceAudio';
 import { createResidenceCity } from './residenceCity';

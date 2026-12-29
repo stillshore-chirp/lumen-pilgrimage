@@ -24,8 +24,7 @@ import { createWaterfalls, createWaterfallsSteps } from './world/coastWaterfall'
 import { SEA_WATER_SCATTER, STREAM_WATER_SCATTER } from './world/coastWaterOptics';
 import { drainBuild, runCooperativeBuild, type BuildSteps } from './cooperativeBuild';
 import { disposeSceneDrawables } from './disposeSceneDrawables';
-
-export type CoastQuality = 'light' | 'high';
+import type { CoastQuality } from './sceneQuality';
 
 function createShoreRocks(stone: THREE.Texture): THREE.Group {
   const geometry = new THREE.IcosahedronGeometry(1, 2);

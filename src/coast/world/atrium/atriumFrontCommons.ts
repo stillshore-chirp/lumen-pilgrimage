@@ -1,5 +1,5 @@
 import type { Group, Texture, WebGLRenderer } from 'three';
-import type { CoastQuality } from '../../CoastWorld';
+import type { CoastQuality } from '../../sceneQuality';
 import type { CoastTimeOfDay } from '../coastAtmosphere';
 import { buildAtriumFrontGarden } from './atriumFrontGarden';
 import { buildAtriumFrontInteriors } from './atriumFrontInteriors';

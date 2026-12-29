@@ -634,6 +634,43 @@ test('default local comparison uses origin/main plus staged, unstaged and untrac
   assert.deepEqual(selected(plan), ['build', 'harness', 'koto']);
 });
 
+test('world implementations depend on scene contracts without reaching the app dispatcher', async () => {
+  const water = await planAffected({ changedPaths: ['src/coast/world/kasumi/canal.ts'] });
+  assert.deepEqual(water.blockingReasons, []);
+  assert.deepEqual(water.fallbackReasons, []);
+  assert.ok(selected(water).includes('kasumi'));
+  assert.ok(!selected(water).some(id => ['residence', 'cinema'].includes(id)));
+  assert.deepEqual(browser(water), ['kasumi-browser']);
+  const shared = await planAffected({ changedPaths: ['src/coast/ExplorationScene.ts'] });
+  for (const id of ['build', 'coast', 'residence', 'cinema']) assert.ok(selected(shared).includes(id), id);
+  const real = await planAffected({ changedPaths: ['src/coast/world/overlook/overlookModel.ts'] });
+  assert.ok(selected(real).includes('residence'));
+  assert.ok(browser(real).includes('residence-browser'));
+});
+
+test('new type-only app references block validation but removed edges still explain old consumers', async t => {
+  const scene = 'src/coast/world/residence/ResidenceWorld.ts';
+  const app = 'src/coast/CoastApp.ts';
+  const root = await fixture(t, {
+    [scene]: "import type { ExplorationScene } from '../../CoastApp';",
+    [app]: "export type ExplorationScene = {};",
+    'scripts/residence-navigation.test.mjs': "import '../src/coast/world/residence/ResidenceWorld';",
+  });
+  const base = git(root, 'rev-parse', 'HEAD');
+  for (const reference of ["import type { ExplorationScene } from '../../CoastApp';", "type Scene = import('../../CoastApp').ExplorationScene;"]) {
+    await put(root, scene, reference);
+    const plan = await planAffected({ root, changedPaths: [scene] });
+    assert.ok(plan.blockingReasons.some(reason => reason.includes(scene)));
+  }
+  await put(root, scene, 'export {};');
+  await put(root, app, 'export {};');
+  const head = commit(root, [scene, app]);
+  const fixed = await planAffected({ root, base, head });
+  assert.deepEqual(fixed.blockingReasons, []);
+  const trace = fixed.selected.find(g => g.id === 'residence').traces.find(item => item.input === app);
+  assert.deepEqual(trace.edges.at(-1), { kind: 'type', snapshot: 'previous', to: app });
+});
+
 test('selection traces distinguish declarations, runtime, type and cycle-safe shortest paths', async t => {
   const input = 'src/coast/world/kasumi/canal.ts';
   const root = await fixture(t, {

@@ -2,7 +2,7 @@ import type { ExplorationWorldId } from './coastDestinations';
 import type { UIOperationDescriptor, UIAvailability } from './ui/ExplorationCommands';
 import {
   readExplorationSoundSettings, saveExplorationSoundSettings,
-  type ExplorationMix, type ExplorationSound, type ExplorationSoundSettings,
+  type ExplorationSoundAudio, type ExplorationSound, type ExplorationSoundSettings,
 } from './explorationSound';
 import { WorldScore } from './worldScore';
 
@@ -48,11 +48,6 @@ export function describeExplorationSoundOperations(world: ExplorationWorldId): r
   }));
 }
 
-export interface ExplorationSoundAudio {
-  start(): Promise<void>;
-  isRunning(): boolean;
-  setMix(mix: ExplorationMix): void;
-}
 export interface ExplorationSoundSnapshot {
   readonly worldId: ExplorationWorldId;
   readonly master: number;
